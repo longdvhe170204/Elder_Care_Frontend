@@ -8,9 +8,10 @@ import { useWide } from './useWide'
 // Danh sách và khung chi tiết (DESIGN.md mục 5, 7.2 detail-panel). Từ 1280px: khung cố định bên phải 420px, chỉ hiện
 // khi đã chọn một mục; mở thì focus vào khung, có nút Đóng và Esc, đóng thì focus trở về mục đã mở (WCAG 2.1.2).
 // Hẹp hơn: Sheet mở đè (Sheet tự trả focus). renderDetail nhận { Title, Description } để khung và Sheet có đúng
-// tiêu đề cho trình đọc màn hình; detailKey đổi khi chọn mục khác.
-export function DetailLayout({ open, detailKey, onClose, label, renderDetail, children }) {
-  const wide = useWide()
+// tiêu đề cho trình đọc màn hình; detailKey đổi khi chọn mục khác. sheetOnly: danh sách nằm trong hộp thoại (không có
+// chỗ cho khung cố định) thì chi tiết luôn mở bằng Sheet.
+export function DetailLayout({ open, detailKey, onClose, label, renderDetail, sheetOnly = false, children }) {
+  const wide = useWide() && !sheetOnly
   const panelOpen = wide && open
   const panelRef = useRef(null)
   const triggerRef = useRef(null)

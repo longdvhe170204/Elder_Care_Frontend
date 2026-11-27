@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getCostsPeriods, getCostsStatements } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -113,41 +114,11 @@ export function ChargesPage({
     setRevision((value) => value + 1)
   }
 
-  if (workspace === 'purchases' && can('PURCHASE_ON_BEHALF', 'VIEW'))
-    return (
-      <div className="flex flex-col gap-5">
-        <PageHeader title="Đề nghị mua hộ" />
-        <Button variant="outline" onClick={() => setWorkspace('statements')}>
-          Về bảng chi phí
-        </Button>
-        <PurchaseRequests />
-      </div>
-    )
-
-  if (workspace !== 'statements' && can('COST_ADJUSTMENT', 'CREATE'))
-    return (
-      <div className="space-y-4">
-        <PageHeader
-          title={
-            workspace === 'sources'
-              ? 'Gom chi phí phát sinh'
-              : workspace === 'manual'
-                ? 'Lập khoản nhập tay'
-                : 'Biến động sau chốt'
-          }
-        />
-        <Button variant="outline" onClick={() => setWorkspace('statements')}>
-          Về bảng chi phí
-        </Button>
-        {workspace === 'sources' ? (
-          <BillingSources onChanged={changed} preset={preset} />
-        ) : workspace === 'manual' ? (
-          <ManualCostForm onCreated={() => changed('Đã lập khoản nhập tay nháp.')} />
-        ) : (
-          <PostFinalizationChanges />
-        )}
-      </div>
-    )
+  // Demo 2026-11-27 (E, chờ chủ dự án duyệt): Gom chi phí, Lập khoản nhập tay, Biến động sau chốt, Đề nghị mua hộ mở
+  // bằng hộp thoại đè lên danh sách bảng
+  const form = can(...(workspace === 'purchases' ? ['PURCHASE_ON_BEHALF', 'VIEW'] : ['COST_ADJUSTMENT', 'CREATE']))
+    ? FORMS[workspace]
+    : null
 
   return (
     <DetailLayout
@@ -301,6 +272,46 @@ export function ChargesPage({
           )}
         </>
       )}
+      <Dialog open={!!form} onOpenChange={(open) => !open && setWorkspace('statements')}>
+        <DialogContent className={`max-h-[90vh] overflow-y-auto ${form?.width ?? ''}`}>
+          <DialogHeader>
+            <DialogTitle className="type-title">{form?.title}</DialogTitle>
+            <DialogDescription>{form?.description}</DialogDescription>
+          </DialogHeader>
+          {workspace === 'sources' ? (
+            <BillingSources onChanged={changed} preset={preset} />
+          ) : workspace === 'manual' ? (
+            <ManualCostForm onCreated={() => changed('Đã lập khoản nhập tay nháp.')} />
+          ) : workspace === 'changes' ? (
+            <PostFinalizationChanges />
+          ) : workspace === 'purchases' ? (
+            <PurchaseRequests sheetOnly />
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </DetailLayout>
   )
+}
+
+const FORMS = {
+  sources: {
+    title: 'Gom chi phí phát sinh',
+    description: 'Lập khoản nháp từ các sự kiện tính phí chưa lập.',
+    width: 'sm:max-w-4xl',
+  },
+  manual: {
+    title: 'Lập khoản nhập tay',
+    description: 'Chỉ cho khoản ngoài danh mục; khoản cần lý do và được duyệt từng khoản.',
+    width: 'sm:max-w-xl',
+  },
+  changes: {
+    title: 'Biến động sau chốt',
+    description: 'Thay đổi của bản ghi nguồn sau khi khoản đã chốt, cần lập khoản điều chỉnh.',
+    width: 'sm:max-w-3xl',
+  },
+  purchases: {
+    title: 'Đề nghị mua hộ',
+    description: 'Bấm một đề nghị để xem chi tiết và thao tác.',
+    width: 'sm:max-w-4xl',
+  },
 }

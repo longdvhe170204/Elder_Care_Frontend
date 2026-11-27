@@ -286,8 +286,10 @@ it('nutGomChiPhiPhatSinh_moManGom', async () => {
     </PermissionsProvider>,
   )
   fireEvent.click(await screen.findByRole('button', { name: 'Gom chi phí phát sinh' }))
-  expect(await screen.findByRole('heading', { name: 'Gom chi phí phát sinh' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Gom toàn bộ chi phí chưa lập' })).toBeInTheDocument()
+  // Demo 2026-11-27 (E): form mở trong hộp thoại, danh sách bảng vẫn ở phía sau
+  const dialog = await screen.findByRole('dialog', { name: 'Gom chi phí phát sinh' })
+  expect(within(dialog).getByRole('button', { name: 'Gom toàn bộ chi phí chưa lập' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Chi phí', hidden: true })).toBeInTheDocument()
 })
 
 // Demo 2026-11-26 (E): mở từ điều kiện (a) của Kết thúc lưu trú: vào thẳng Gom chi phí của người đó, khoảng ngày tự tính
@@ -323,4 +325,47 @@ it('bangKyCuoi_hanhChinhChotLuon_nhanNutVaHopXacNhan', async () => {
   expect(within(dialog).getByText(/Khoản nhập tay, mua hộ, điều chỉnh/)).toBeInTheDocument()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận chốt bảng kỳ cuối' }))
   await waitFor(() => expect(api.calls('POST', '/costs/statements/31/submit-for-finalization')).toHaveLength(1))
+})
+
+// Demo 2026-11-27 (E): Đề nghị mua hộ mở trong hộp thoại; màn rộng vẫn mở chi tiết bằng Sheet chồng lên hộp thoại
+it('deNghiMuaHo_moTrongHopThoai_chiTietMoChong', async () => {
+  const matchMedia = window.matchMedia
+  window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
+  try {
+    api.on(
+      'GET',
+      '/me/permissions',
+      json(200, [
+        { function: 'COST_ADJUSTMENT', operation: 'VIEW' },
+        { function: 'PURCHASE_ON_BEHALF', operation: 'VIEW' },
+      ]),
+    )
+    api.on(
+      'GET',
+      '/purchase-assistance-requests',
+      json(200, [
+        {
+          id: 9,
+          residentId: 7,
+          description: 'Sữa',
+          quantity: 1,
+          estimatedAmount: 300000,
+          status: 'AWAITING_CONSENT',
+          decisions: [],
+        },
+      ]),
+    )
+    render(
+      <PermissionsProvider>
+        <ChargesPage />
+      </PermissionsProvider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Đề nghị mua hộ' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Đề nghị mua hộ' })
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Xem đề nghị #9' }))
+    expect(await screen.findByRole('dialog', { name: 'Đề nghị #9' })).toBeInTheDocument()
+    expect(screen.queryByRole('complementary', { name: 'Chi tiết đề nghị mua hộ' })).toBeNull()
+  } finally {
+    window.matchMedia = matchMedia
+  }
 })
