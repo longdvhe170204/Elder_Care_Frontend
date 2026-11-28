@@ -6,13 +6,13 @@ import { Input } from '@/components/ui/input'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 
-// Tự đặt lại mật khẩu (002 T105; US3 #12 → #14; FR-052a, BR-M15-25; hợp đồng /auth/password-reset/*): nhập tên đăng
-// nhập, nhận mã qua tin nhắn tới số trong hồ sơ, nhập mã và mật khẩu mới. Máy chủ trả như nhau dù tài khoản có thật hay
-// không, nên màn không nói mã đã được gửi hay chưa. Chỉ hiện khi kênh tin nhắn đã cấu hình (availability).
+// Tự đặt lại mật khẩu (002 T105; US3 #12 → #14; FR-052a, BR-M15-25; hợp đồng /auth/password-reset/*): nhập số điện
+// thoại đã đăng ký (sửa 2026-11-29, trước đó nhập tên đăng nhập), nhận mã 6 chữ số qua tin nhắn tới số đó, nhập mã và
+// mật khẩu mới. Máy chủ trả như nhau dù số có khớp tài khoản hay không, nên màn không nói mã đã được gửi hay chưa. Chỉ hiện khi kênh tin nhắn đã cấu hình (availability).
 
 export function ForgotPassword({ onDone, onCancel }) {
   const [step, setStep] = useState('request')
-  const [username, setUsername] = useState('')
+  const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
   const [next, setNext] = useState('')
   const [again, setAgain] = useState('')
@@ -23,14 +23,14 @@ export function ForgotPassword({ onDone, onCancel }) {
   async function request(event) {
     event.preventDefault()
     setFailure(null)
-    if (!username.trim()) {
-      setErrors({ username: 'Nhập tên đăng nhập' })
+    if (!phone.trim()) {
+      setErrors({ phone: 'Nhập số điện thoại' })
       return
     }
     setErrors({})
     setSaving(true)
     try {
-      await postAuthPasswordResetRequest({ body: { username: username.trim() } })
+      await postAuthPasswordResetRequest({ body: { phoneNumber: phone.trim() } })
       setStep('confirm')
     } catch (error) {
       setFailure(problemOf(error))
@@ -51,7 +51,7 @@ export function ForgotPassword({ onDone, onCancel }) {
 
     setSaving(true)
     try {
-      await postAuthPasswordResetConfirm({ body: { username: username.trim(), code: code.trim(), newPassword: next } })
+      await postAuthPasswordResetConfirm({ body: { phoneNumber: phone.trim(), code: code.trim(), newPassword: next } })
       onDone()
     } catch (error) {
       setFailure(problemOf(error))
@@ -63,18 +63,20 @@ export function ForgotPassword({ onDone, onCancel }) {
   if (step === 'request') {
     return (
       <form onSubmit={request} noValidate className="flex flex-col gap-4">
-        <p>Nhập tên đăng nhập. Nếu hồ sơ có số điện thoại đã đăng ký, viện gửi mã đặt lại mật khẩu tới số đó.</p>
-        <Field data-invalid={!!errors.username || undefined}>
-          <FieldLabel htmlFor="reset-user">Tên đăng nhập</FieldLabel>
+        <p>Nhập số điện thoại đã đăng ký với viện. Viện gửi mã đặt lại mật khẩu gồm 6 chữ số tới số đó.</p>
+        <Field data-invalid={!!errors.phone || undefined}>
+          <FieldLabel htmlFor="reset-phone">Số điện thoại</FieldLabel>
           <Input
-            id="reset-user"
-            autoComplete="username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            aria-invalid={!!errors.username || undefined}
-            className="h-11"
+            id="reset-phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            aria-invalid={!!errors.phone || undefined}
+            className="h-11 tabular-nums"
           />
-          {errors.username && <FieldError>{errors.username}</FieldError>}
+          {errors.phone && <FieldError>{errors.phone}</FieldError>}
         </Field>
         <ProblemAlert problem={failure} />
         <Button type="submit" className="h-11" disabled={saving}>
@@ -90,8 +92,8 @@ export function ForgotPassword({ onDone, onCancel }) {
   return (
     <form onSubmit={confirm} noValidate className="flex flex-col gap-4">
       <p>
-        Nếu tài khoản có số điện thoại đã đăng ký, mã đã được gửi tới số đó. Không nhận được mã thì liên hệ viện để được
-        cấp lại mật khẩu.
+        Nếu số điện thoại đã đăng ký với viện, mã gồm 6 chữ số đã được gửi tới số đó. Không nhận được mã thì liên hệ viện
+        để được cấp lại mật khẩu.
       </p>
       <FieldGroup>
         <Field data-invalid={!!errors.code || undefined}>

@@ -36,10 +36,10 @@ describe('ForgotPassword', () => {
     render(<LoginPage onNavigate={vi.fn()} />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Quên mật khẩu?' }))
-    fireEvent.change(screen.getByLabelText('Tên đăng nhập'), { target: { value: ' nt-a ' } })
+    fireEvent.change(screen.getByLabelText('Số điện thoại'), { target: { value: ' 0912 000 111 ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Gửi mã' }))
 
-    expect(await screen.findByText(/Nếu tài khoản có số điện thoại đã đăng ký/)).toBeInTheDocument()
+    expect(await screen.findByText(/Nếu số điện thoại đã đăng ký với viện/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Mã trong tin nhắn'), { target: { value: '123456' } })
     fireEvent.change(screen.getByLabelText('Mật khẩu mới'), { target: { value: 'moi12345' } })
     fireEvent.change(screen.getByLabelText('Nhập lại mật khẩu mới'), { target: { value: 'moi12345' } })
@@ -48,8 +48,8 @@ describe('ForgotPassword', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Đã đặt mật khẩu mới')
     const [[, request]] = api.calls('POST', '/auth/password-reset/request')
     const [[, confirm]] = api.calls('POST', '/auth/password-reset/confirm')
-    expect(JSON.parse(request.body)).toEqual({ username: 'nt-a' })
-    expect(JSON.parse(confirm.body)).toEqual({ username: 'nt-a', code: '123456', newPassword: 'moi12345' })
+    expect(JSON.parse(request.body)).toEqual({ phoneNumber: '0912 000 111' })
+    expect(JSON.parse(confirm.body)).toEqual({ phoneNumber: '0912 000 111', code: '123456', newPassword: 'moi12345' })
   })
 
   it('FR_052a_maSai_baoLoiMayChu_giuManNhapMa', async () => {
@@ -63,7 +63,7 @@ describe('ForgotPassword', () => {
     render(<LoginPage onNavigate={vi.fn()} />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Quên mật khẩu?' }))
-    fireEvent.change(screen.getByLabelText('Tên đăng nhập'), { target: { value: 'nt-a' } })
+    fireEvent.change(screen.getByLabelText('Số điện thoại'), { target: { value: '0912000111' } })
     fireEvent.click(screen.getByRole('button', { name: 'Gửi mã' }))
     fireEvent.change(await screen.findByLabelText('Mã trong tin nhắn'), { target: { value: '000000' } })
     fireEvent.change(screen.getByLabelText('Mật khẩu mới'), { target: { value: 'moi12345' } })
