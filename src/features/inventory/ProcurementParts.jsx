@@ -61,6 +61,7 @@ export function ProcurementDetail({ request, departmentName, residentName, onCha
   function open(next) {
     setMode(next)
     setSubmitted(false)
+    setReason('')
     setFailure(null)
   }
 
@@ -121,6 +122,10 @@ export function ProcurementDetail({ request, departmentName, residentName, onCha
   }
 
   async function recordPurchased() {
+  // BR-M11-18, Q-463: vượt số được duyệt thì ghi lý do; mức cho phép do backend (CFG-M11-07) quyết, vượt quá mức thì thiếu lý do bị từ chối
+  const exceedsApproved =
+    wholeNumber(actual) !== null && request.approvedAmount != null && wholeNumber(actual) > request.approvedAmount
+
     setSubmitted(true)
     if (Object.values(purchaseErrors).some(Boolean)) return
     setBusy(true)
@@ -144,6 +149,7 @@ export function ProcurementDetail({ request, departmentName, residentName, onCha
         supplier: supplier.trim(),
         receiptFileIds: uploaded.current.ids,
       },
+        ...(exceedsApproved && reason.trim() && { reason: reason.trim() }),
       `Đã ghi đã mua ${label}, chờ Kế toán đối chiếu`,
     )
   }
@@ -199,6 +205,12 @@ export function ProcurementDetail({ request, departmentName, residentName, onCha
           )}
         </div>
         {receivedLabel(request) && <Info label="Tiếp nhận thuốc">{receivedLabel(request)}</Info>}
+        {request.excessReason && (
+          <Info label="Phần vượt số được duyệt">
+            {`${request.excessApproved ? 'Quản lý viện đã chấp nhận' : 'Chờ Quản lý viện chấp nhận'}. Lý do: ${request.excessReason}`}
+          </Info>
+        )}
+        {waitingRefund && <Info label="Hoàn tiền">Chờ bộ phận hoàn tiền; Kế toán xác nhận khi đã hoàn.</Info>}
         {request.originalRequestId && <Info label="Bổ sung cho">{`Yêu cầu #${request.originalRequestId}`}</Info>}
       </div>
 
@@ -254,7 +266,7 @@ export function ProcurementDetail({ request, departmentName, residentName, onCha
         </div>
       )}
 
-      {['reject', 'cancel', 'return'].includes(mode) && (
+      {['reject', 'cancel', 'return', 'excess'].includes(mode) && (
         <div className="flex flex-col gap-3 border-t pt-4">
           {mode === 'cancel' && status === 'DRAFT' ? (
             <p className="type-body-sm">Hủy yêu cầu Nháp này? Yêu cầu đã hủy không mở lại được.</p>
@@ -278,6 +290,15 @@ export function ProcurementDetail({ request, departmentName, residentName, onCha
               </Button>
             )}
             {mode === 'cancel' && (
+            {mode === 'excess' && (
+              <Button
+                className="h-11"
+                disabled={busy}
+                onClick={() => withReason('approve-excess', `Đã chấp nhận phần vượt của ${label}`)}
+              >
+                Xác nhận chấp nhận phần vượt
+              </Button>
+            )}
               <Button
                 variant="destructive"
                 className="h-11"
@@ -334,8 +355,18 @@ export function ProcurementDetail({ request, departmentName, residentName, onCha
               {show(purchaseErrors, 'receipts') && <FieldError>{purchaseErrors.receipts}</FieldError>}
             </Field>
           </FieldGroup>
+            {exceedsApproved && (
+              <ReasonField
+                id="procurement-excess-reason"
+                label="Lý do vượt số được duyệt (bắt buộc khi vượt quá mức cho phép)"
+                value={reason}
+                onChange={setReason}
+                error={null}
+              />
+            )}
           <p className="type-body-sm text-muted-foreground">
-            Vượt số được duyệt quá mức cho phép thì không ghi được; lập yêu cầu bổ sung cho phần vượt.
+            Vượt số được duyệt quá mức cho phép vẫn ghi được nhưng phải có lý do; Quản lý viện chấp nhận phần vượt trước khi Kế
+            toán đối chiếu.
           </p>
           <div className="flex justify-end gap-2">
             {back}
@@ -470,6 +501,11 @@ const EMPTY_LINE = {
   prescriptionId: '',
   activeIngredient: '',
   strength: '',
+          {allowed('approve-excess') && (
+            <Button className="h-11" onClick={() => open('excess')}>
+              Chấp nhận phần vượt…
+            </Button>
+          )}
   dosageForm: '',
   unit: '',
 }
