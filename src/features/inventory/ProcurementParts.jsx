@@ -56,6 +56,7 @@ export function ProcurementDetail({ request, departmentName, residentName, onCha
   const status = request.status
   const allowed = (command) => (request.allowedCommands ?? []).includes(command)
   const medication = request.type === 'MEDICATION'
+  const waitingRefund = status === 'DISCREPANCY' && request.discrepancyResolution === 'REQUEST_REFUND'
   const label = `yêu cầu #${request.id}`
 
   function open(next) {
@@ -182,7 +183,7 @@ export function ProcurementDetail({ request, departmentName, residentName, onCha
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <StatusBadge status={PROCUREMENT_STATUS_LABELS[status] ?? status} />
+        <StatusBadge status={waitingRefund ? 'Lệch, chờ hoàn tiền' : (PROCUREMENT_STATUS_LABELS[status] ?? status)} />
         <Title className="type-title">{`Yêu cầu #${request.id}: ${typeLabel(request.type)}`}</Title>
         <Description className="type-body-sm text-muted-foreground">{departmentName}</Description>
       </div>
@@ -377,6 +378,24 @@ export function ProcurementDetail({ request, departmentName, residentName, onCha
         </div>
       )}
 
+      {mode === 'refund' && (
+        <div className="flex flex-col gap-3 border-t pt-4">
+          <p className="type-body-sm">
+            Xác nhận bộ phận đã hoàn tiền theo yêu cầu của Quản lý viện? Yêu cầu sẽ đóng ở trạng thái Đã đối chiếu.
+          </p>
+          <div className="flex justify-end gap-2">
+            {back}
+            <Button
+              className="h-11"
+              disabled={busy}
+              onClick={() => run('confirm-refund', undefined, `Đã xác nhận hoàn tiền ${label}`)}
+            >
+              Xác nhận đã hoàn
+            </Button>
+          </div>
+        </div>
+      )}
+
       {mode === 'discrepancy' && (
         <div className="flex flex-col gap-3 border-t pt-4">
           <TextField
@@ -492,6 +511,11 @@ export function ProcurementDetail({ request, departmentName, residentName, onCha
     </div>
   )
 }
+          {allowed('confirm-refund') && (
+            <Button className="h-11" onClick={() => open('refund')}>
+              Xác nhận đã hoàn tiền…
+            </Button>
+          )}
 
 const EMPTY_LINE = {
   name: '',
