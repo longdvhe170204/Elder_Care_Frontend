@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, LogOut, Menu, Moon, Sun, UserRound, X } from 'lucide-react'
+import { ArrowLeftRight, ChevronDown, LogOut, Menu, Moon, Sun, UserRound, X } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { getMeNotifications } from '@/api'
+import { hasBothPortals } from '@/common/session'
 import { applyTheme, readTheme } from '@/common/theme'
 import { cn } from '@/lib/utils'
 import { ACCOUNT_PAGE, ROLES, groupOfPage, navForRole } from './navigation'
@@ -122,6 +123,18 @@ function UserBlock({ role, onRoleChange, session, onLogout, accountOpen, onOpenA
           <UserRound className="size-5" aria-hidden="true" />
         </button>
         <ThemeToggle />
+        {/* Tài khoản vừa là nhân viên vừa là người thân đổi sang cổng người thân (Q-462) */}
+        {hasBothPortals(session) && (
+          <button
+            type="button"
+            onClick={() => window.location.assign('/choose-portal')}
+            aria-label="Đổi cổng"
+            title="Đổi cổng: nhân viên của viện hoặc người thân"
+            className={ICON_BUTTON}
+          >
+            <ArrowLeftRight className="size-5" aria-hidden="true" />
+          </button>
+        )}
         {session && (
           <button type="button" onClick={onLogout} aria-label="Đăng xuất" title="Đăng xuất" className={ICON_BUTTON}>
             <LogOut className="size-5" aria-hidden="true" />

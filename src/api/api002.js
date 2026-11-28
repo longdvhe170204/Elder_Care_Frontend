@@ -27,6 +27,9 @@ export const getMe = (params) => request('GET', '/me', params)
 /** Nhân viên tự bổ sung, sửa số điện thoại và email trên hồ sơ nhân viên của mình (bổ sung 2026-11-09, chủ dự án duyệt) (FR-042) */
 export const putMeContact = (params) => request('PUT', '/me/contact', params)
 
+/** Chọn hoặc đổi cổng của phiên — nhân viên của viện hay người thân (Q-462, bổ sung 2026-11-29, chủ dự án chốt) (FR-003, FR-042) */
+export const putMePortal = (params) => request('PUT', '/me/portal', params)
+
 /** Tập khóa quyền hiện hành của người dùng, để client ẩn hiện chức năng (FR-042) */
 export const getMePermissions = (params) => request('GET', '/me/permissions', params)
 
