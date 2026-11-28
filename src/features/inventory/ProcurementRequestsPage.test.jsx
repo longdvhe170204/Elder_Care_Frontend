@@ -179,10 +179,7 @@ describe('Yêu cầu mua sắm', () => {
     api.on(
       'POST',
       '/procurement-requests/42/record-purchased',
-      problem(409, 'APPROVED_AMOUNT_EXCEEDED', {
-        detail: 'Lập yêu cầu bổ sung cho phần vượt',
-        unmetConditions: [{ code: 'APPROVED_AMOUNT_EXCEEDED', description: 'Số thực tế vượt số được duyệt quá 10%' }],
-      }),
+      problem(422, 'REASON_REQUIRED', { detail: 'Vượt số được duyệt quá mức cho phép: cần lý do' }),
     )
     const panel = await openRequest(table, 'Yêu cầu #42')
     fireEvent.click(within(panel).getByRole('button', { name: 'Ghi đã mua…' }))
@@ -197,7 +194,7 @@ describe('Yêu cầu mua sắm', () => {
     const file = new File(['%PDF'], 'hoa-don.pdf', { type: 'application/pdf' })
     fireEvent.change(within(panel).getByLabelText('Chứng từ'), { target: { files: [file] } })
     fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đã mua' }))
-    expect(await within(panel).findByText('Số thực tế vượt số được duyệt quá 10%')).toBeInTheDocument()
+    expect(await within(panel).findByText('Vượt số được duyệt quá mức cho phép: cần lý do')).toBeInTheDocument()
     const [, init] = api.calls('POST', '/procurement-requests/42/record-purchased')[0]
     expect(JSON.parse(init.body)).toEqual({
       actualAmount: 2500000,
@@ -205,8 +202,79 @@ describe('Yêu cầu mua sắm', () => {
       supplier: 'Chợ Bến Thành',
       receiptFileIds: [701],
     })
-    // Giá trị đã gõ giữ lại sau lỗi 409 (DESIGN.md 9.2 điểm 4)
+    // Giá trị đã gõ giữ lại sau lỗi (DESIGN.md 9.2 điểm 4)
     expect(within(panel).getByLabelText('Nhà cung cấp')).toHaveValue('Chợ Bến Thành')
+
+    // Q-463: nhập lý do vượt rồi gửi lại thì lý do đi cùng lệnh
+    api.on('POST', '/procurement-requests/42/record-purchased', json(200, {}))
+    fireEvent.change(within(panel).getByLabelText(/Lý do vượt số được duyệt/), { target: { value: 'Giá thịt tăng' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đã mua' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests/42/record-purchased')).toHaveLength(2))
+    const [, again] = api.calls('POST', '/procurement-requests/42/record-purchased')[1]
+    expect(JSON.parse(again.body)).toMatchObject({ actualAmount: 2500000, reason: 'Giá thịt tăng' })
+  })
+
+  it('Q463_khongVuot_khongHienOLyDoVuot', async () => {
+    permissions(LEAD)
+    const table = await renderPage('KITCHEN_STAFF')
+    const panel = await openRequest(table, 'Yêu cầu #42')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Ghi đã mua…' }))
+    fireEvent.change(within(panel).getByLabelText('Số tiền thực tế'), { target: { value: '1700000' } })
+    expect(within(panel).queryByLabelText(/Lý do vượt số được duyệt/)).not.toBeInTheDocument()
+    fireEvent.change(within(panel).getByLabelText('Số tiền thực tế'), { target: { value: '1900000' } })
+    expect(within(panel).getByLabelText(/Lý do vượt số được duyệt/)).toBeInTheDocument()
+  })
+
+  it('Q463_quanLyVienChapNhanPhanVuot_batBuocLyDo', async () => {
+    permissions([
+      ['PURCHASE_REQUEST', 'VIEW'],
+      ['PURCHASE_REQUEST', 'APPROVE'],
+    ])
+    const excess = {
+      ...TO_RECONCILE,
+      id: 47,
+      actualAmount: 2100000,
+      excessReason: 'Giá thịt tăng',
+      excessApproved: false,
+      allowedCommands: ['approve-excess'],
+    }
+    api.on('GET', '/procurement-requests', json(200, [excess]))
+    api.on('POST', '/procurement-requests/47/approve-excess', json(200, {}))
+    const table = await renderPage('NURSING_HOME_MANAGER')
+    const panel = await openRequest(table, 'Yêu cầu #47')
+    expect(within(panel).getByText(/Chờ Quản lý viện chấp nhận. Lý do: Giá thịt tăng/)).toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: 'Xác nhận khớp' })).not.toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Chấp nhận phần vượt…' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận chấp nhận phần vượt' }))
+    expect(await within(panel).findByText('Nhập lý do')).toBeInTheDocument()
+    fireEvent.change(within(panel).getByLabelText('Lý do'), { target: { value: 'Giá chợ tăng thật' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận chấp nhận phần vượt' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests/47/approve-excess')).toHaveLength(1))
+    const [, init] = api.calls('POST', '/procurement-requests/47/approve-excess')[0]
+    expect(JSON.parse(init.body)).toEqual({ reason: 'Giá chợ tăng thật' })
+  })
+
+  it('Q463_yeuCauHoanTien_giuLech_keToanXacNhanDaHoan', async () => {
+    permissions([
+      ['PURCHASE_REQUEST', 'VIEW'],
+      ['PURCHASE_REQUEST', 'UPDATE'],
+    ])
+    const refund = {
+      ...TO_RECONCILE,
+      id: 48,
+      status: 'DISCREPANCY',
+      discrepancyResolution: 'REQUEST_REFUND',
+      allowedCommands: ['confirm-refund'],
+    }
+    api.on('GET', '/procurement-requests', json(200, [refund]))
+    api.on('POST', '/procurement-requests/48/confirm-refund', json(200, {}))
+    const table = await renderPage('ACCOUNTANT')
+    const panel = await openRequest(table, 'Yêu cầu #48')
+    expect(within(panel).getByText('Lệch, chờ hoàn tiền')).toBeInTheDocument()
+    expect(within(panel).getByText(/Chờ bộ phận hoàn tiền/)).toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận đã hoàn tiền…' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận đã hoàn' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests/48/confirm-refund')).toHaveLength(1))
   })
 
   it('FR_008b_keToanDoiChieu_ghiLech_kemSoTien', async () => {
