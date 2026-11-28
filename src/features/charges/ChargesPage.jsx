@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DetailLayout } from '@/common/DetailLayout'
 import { PageHeader } from '@/common/PageHeader'
+import { SectionTabs } from '@/common/SectionTabs'
 import { EmptyState } from '@/common/PageState'
 import { FilterBar } from '@/common/FilterBar'
 import { PermissionDeniedState } from '@/common/PageState'
@@ -24,6 +25,17 @@ import { ManualCostForm } from './ManualCostForm'
 import { AccountingExport } from './AccountingExport'
 import { controlClass, money, periodLabel, STATEMENT_STATUS } from './chargeLabels'
 import { residentLabel, residentMatches, useResidentDirectory } from './useResidentDirectory'
+
+// Bộ lọc trạng thái mở sẵn theo việc của vai trò (DESIGN.md mục 0: đổi nhóm lọc trong mẫu); vẫn chọn lại được.
+const DEFAULT_FILTER = { OFFICE_STAFF: 'OPEN', NURSING_HOME_MANAGER: 'AWAITING_FINALIZATION', ACCOUNTANT: 'FINALIZED' }
+
+// Việc tiếp theo của vai trò trên một bảng, chỉ suy ra từ trạng thái bảng (Q-306: không tự tính thêm).
+function nextStep(role, row) {
+  if (row.status === 'OPEN') return role === 'OFFICE_STAFF' ? 'Kiểm tra khoản, gửi chốt' : 'Hành chính đang chuẩn bị'
+  if (row.status === 'AWAITING_FINALIZATION')
+    return role === 'NURSING_HOME_MANAGER' ? 'Duyệt và chốt' : 'Chờ Quản lý viện chốt'
+  return 'Đã chốt'
+}
 
 // 010 T019: chỉ đọc dữ liệu thật qua client sinh; không lập sẵn bảng, không tự chọn khoản.
 // residentId, workspace, until (demo 2026-11-26): mở từ điều kiện (a) của Kết thúc lưu trú, vào thẳng Gom chi phí của người
@@ -41,7 +53,7 @@ export function ChargesPage({
   const [periods, setPeriods] = useState(null)
   const [periodId, setPeriodId] = useState('')
   const [rows, setRows] = useState(null)
-  const [filter, setFilter] = useState('ALL')
+  const [filter, setFilter] = useState(statementId ? 'ALL' : (DEFAULT_FILTER[role] ?? 'ALL'))
   const [search, setSearch] = useState('')
   const residents = useResidentDirectory()
   const [opened, setOpened] = useState(statementId)
@@ -113,35 +125,40 @@ export function ChargesPage({
     setRevision((value) => value + 1)
   }
 
-  if (workspace === 'purchases' && can('PURCHASE_ON_BEHALF', 'VIEW'))
+  // Các phần của màn là thanh tab (DESIGN.md 7.2 "Điều hướng phụ trong màn"), không còn nút thay cả trang.
+  const canCreate = can('COST_ADJUSTMENT', 'CREATE')
+  const tabs = [
+    ['statements', 'Bảng chi phí'],
+    ...(canCreate
+      ? [
+          ['sources', 'Gom chi phí'],
+          ['manual', 'Khoản nhập tay'],
+          ['changes', 'Biến động sau chốt'],
+        ]
+      : []),
+    ...(can('PURCHASE_ON_BEHALF', 'VIEW') ? [['purchases', 'Đề nghị mua hộ']] : []),
+  ]
+  const active = tabs.some(([key]) => key === workspace) ? workspace : 'statements'
+  const sections =
+    tabs.length > 1 ? (
+      <SectionTabs label="Các phần của màn Chi phí" tabs={tabs} value={active} onChange={setWorkspace} />
+    ) : null
+
+  if (active === 'purchases')
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader title="Đề nghị mua hộ" />
-        <Button variant="outline" onClick={() => setWorkspace('statements')}>
-          Về bảng chi phí
-        </Button>
+        <PageHeader title="Chi phí">{sections}</PageHeader>
         <PurchaseRequests />
       </div>
     )
 
-  if (workspace !== 'statements' && can('COST_ADJUSTMENT', 'CREATE'))
+  if (active !== 'statements')
     return (
       <div className="space-y-4">
-        <PageHeader
-          title={
-            workspace === 'sources'
-              ? 'Gom chi phí phát sinh'
-              : workspace === 'manual'
-                ? 'Lập khoản nhập tay'
-                : 'Biến động sau chốt'
-          }
-        />
-        <Button variant="outline" onClick={() => setWorkspace('statements')}>
-          Về bảng chi phí
-        </Button>
-        {workspace === 'sources' ? (
+        <PageHeader title="Chi phí">{sections}</PageHeader>
+        {active === 'sources' ? (
           <BillingSources onChanged={changed} preset={preset} />
-        ) : workspace === 'manual' ? (
+        ) : active === 'manual' ? (
           <ManualCostForm onCreated={() => changed('Đã lập khoản nhập tay nháp.')} />
         ) : (
           <PostFinalizationChanges />
@@ -159,25 +176,9 @@ export function ChargesPage({
         <StatementDetail key={opened} id={opened} onChanged={changed} onDenied={deny} {...titles} />
       )}
     >
-      <PageHeader title="Chi phí" subtitle="Kiểm tra từng khoản, duyệt và chốt bảng chi phí theo kỳ." />
-      {can('PURCHASE_ON_BEHALF', 'VIEW') && (
-        <div className="flex gap-3">
-          <Button variant="outline" onClick={() => setWorkspace('purchases')}>
-            Đề nghị mua hộ
-          </Button>
-        </div>
-      )}
-      {can('COST_ADJUSTMENT', 'CREATE') && (
-        <div className="flex gap-3">
-          <Button onClick={() => setWorkspace('sources')}>Gom chi phí phát sinh</Button>
-          <Button variant="outline" onClick={() => setWorkspace('manual')}>
-            Lập khoản nhập tay
-          </Button>
-          <Button variant="outline" onClick={() => setWorkspace('changes')}>
-            Biến động sau chốt
-          </Button>
-        </div>
-      )}
+      <PageHeader title="Chi phí" subtitle="Kiểm tra từng khoản, duyệt và chốt bảng chi phí theo kỳ.">
+        {sections}
+      </PageHeader>
       <Card className="p-4">
         <FilterBar>
           <Field>
@@ -202,10 +203,9 @@ export function ChargesPage({
             </select>
           </Field>
           <Field>
-            <FieldLabel htmlFor="charge-resident">Tìm theo tên, mã hồ sơ</FieldLabel>
+            <FieldLabel htmlFor="charge-resident">Tên hoặc mã hồ sơ</FieldLabel>
             <Input
               id="charge-resident"
-              inputMode="numeric"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -266,6 +266,7 @@ export function ChargesPage({
                       <TableHead>Loại bảng</TableHead>
                       <TableHead>Tổng</TableHead>
                       <TableHead>Trạng thái</TableHead>
+                      <TableHead>Việc tiếp theo</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -292,6 +293,7 @@ export function ChargesPage({
                         <TableCell>
                           <StatusBadge status={STATEMENT_STATUS[row.status]} />
                         </TableCell>
+                        <TableCell>{nextStep(role, row)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
