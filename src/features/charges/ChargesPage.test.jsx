@@ -263,9 +263,9 @@ it('bangChiPhi_hienTen_timTheoTen', async () => {
   fireEvent.change(screen.getByLabelText('Kỳ chi phí'), { target: { value: '10' } })
   expect(await screen.findByText('Nguyễn Thị Lan (NCT-0005)')).toBeInTheDocument()
   expect(screen.queryByText('Người cao tuổi mã 5')).toBeNull()
-  fireEvent.change(screen.getByLabelText('Tìm theo tên, mã hồ sơ'), { target: { value: 'thị lan' } })
+  fireEvent.change(screen.getByLabelText('Tên hoặc mã hồ sơ'), { target: { value: 'thị lan' } })
   expect(screen.getByRole('button', { name: 'Xem bảng #31' })).toBeInTheDocument()
-  fireEvent.change(screen.getByLabelText('Tìm theo tên, mã hồ sơ'), { target: { value: 'Trần' } })
+  fireEvent.change(screen.getByLabelText('Tên hoặc mã hồ sơ'), { target: { value: 'Trần' } })
   expect(screen.queryByRole('button', { name: 'Xem bảng #31' })).toBeNull()
 })
 
@@ -285,8 +285,8 @@ it('nutGomChiPhiPhatSinh_moManGom', async () => {
       <ChargesPage />
     </PermissionsProvider>,
   )
-  fireEvent.click(await screen.findByRole('button', { name: 'Gom chi phí phát sinh' }))
-  expect(await screen.findByRole('heading', { name: 'Gom chi phí phát sinh' })).toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Gom chi phí' }))
+  expect(await screen.findByRole('tab', { name: 'Gom chi phí', selected: true })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Gom toàn bộ chi phí chưa lập' })).toBeInTheDocument()
 })
 
@@ -306,21 +306,113 @@ it('moTuKetThucLuuTru_vaoThangGomChiPhi_khoangNgayTuTinh', async () => {
       <ChargesPage residentId={5} workspace="sources" until="2026-11-28" />
     </PermissionsProvider>,
   )
-  expect(await screen.findByRole('heading', { name: 'Gom chi phí phát sinh' })).toBeInTheDocument()
+  expect(await screen.findByRole('tab', { name: 'Gom chi phí', selected: true })).toBeInTheDocument()
   expect(
     await screen.findByText('Khoảng ngày: 01/11/2026 (bắt đầu hợp đồng) đến 28/11/2026 (kết thúc dự kiến).'),
   ).toBeInTheDocument()
 })
 
-// Demo 2026-11-25 (E, chờ chủ dự án duyệt): bảng kỳ cuối do Hành chính chốt luôn khi gửi; Quản lý viện chỉ được báo
-it('bangKyCuoi_hanhChinhChotLuon_nhanNutVaHopXacNhan', async () => {
+// Bảng kỳ cuối đi như bảng thường: Hành chính gửi chốt, Quản lý viện chốt (BR-M11-08)
+it('bangKyCuoi_hanhChinhGuiChot_khongCoNutChotKyCuoi', async () => {
   statement = { ...statement, finalPeriod: true }
   api.on('POST', '/costs/statements/31/submit-for-finalization', json(200, {}))
   await openStatement()
-  expect(screen.queryByRole('button', { name: 'Gửi chốt' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Chốt bảng kỳ cuối' }))
-  const dialog = screen.getByRole('dialog', { name: 'Xác nhận chốt bảng kỳ cuối' })
-  expect(within(dialog).getByText(/Khoản nhập tay, mua hộ, điều chỉnh/)).toBeInTheDocument()
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận chốt bảng kỳ cuối' }))
+  expect(screen.queryByRole('button', { name: 'Chốt bảng kỳ cuối' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi chốt' }))
+  const dialog = screen.getByRole('dialog', { name: 'Xác nhận gửi chốt bảng' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gửi chốt' }))
   await waitFor(() => expect(api.calls('POST', '/costs/statements/31/submit-for-finalization')).toHaveLength(1))
+})
+
+async function renderAs(role, props = {}) {
+  render(
+    <PermissionsProvider>
+      <ChargesPage role={role} {...props} />
+    </PermissionsProvider>,
+  )
+  await screen.findByRole('option', { name: /10\/2026/ })
+  fireEvent.change(screen.getByLabelText('Kỳ chi phí'), { target: { value: '10' } })
+}
+
+// Giảm thao tác (BF-09): bộ lọc trạng thái mở sẵn theo việc của vai trò, cột "Việc tiếp theo" chỉ suy từ trạng thái
+it('hanhChinh_macDinhLocBangDangMo_cotViecTiepTheo', async () => {
+  api.on('GET', '/costs/statements', () =>
+    json(200, [
+      { ...statement, items: undefined },
+      { ...statement, id: 32, status: 'FINALIZED', items: undefined },
+    ]),
+  )
+  await renderAs('OFFICE_STAFF')
+  expect(await screen.findByRole('button', { name: 'Xem bảng #31' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Xem bảng #32' })).toBeNull()
+  expect(screen.getByText('Kiểm tra khoản, gửi chốt')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /^Tất cả/ }))
+  expect(screen.getByRole('button', { name: 'Xem bảng #32' })).toBeInTheDocument()
+})
+
+it('quanLyVien_macDinhLocBangChoChot_cotViecTiepTheo', async () => {
+  api.on('GET', '/costs/statements', () =>
+    json(200, [
+      { ...statement, items: undefined },
+      { ...statement, id: 32, status: 'AWAITING_FINALIZATION', items: undefined },
+    ]),
+  )
+  await renderAs('NURSING_HOME_MANAGER')
+  expect(await screen.findByRole('button', { name: 'Xem bảng #32' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Xem bảng #31' })).toBeNull()
+  expect(screen.getByText('Duyệt và chốt')).toBeInTheDocument()
+})
+
+it('moTuThongBao_khongLocTheoVaiTro', async () => {
+  render(
+    <PermissionsProvider>
+      <ChargesPage role="ACCOUNTANT" statementId={31} />
+    </PermissionsProvider>,
+  )
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Bảng #31' })).toBeInTheDocument())
+})
+
+// Nút chính là bước tiếp theo của bảng: còn khoản nháp thì Kiểm tra, hết nháp thì Gửi chốt
+it('khungChiTiet_mutNutChinhTheoBuocTiepTheo', async () => {
+  await openStatement()
+  const check = await screen.findByRole('button', { name: 'Kiểm tra theo bộ lọc' })
+  expect(check.className).toContain('bg-primary')
+  expect(screen.getByRole('button', { name: 'Gửi chốt' }).className).not.toContain('bg-primary')
+})
+
+it('khungChiTiet_henDaKiemTra_nutChinhLaGuiChot', async () => {
+  statement = { ...statement, items: [{ ...event, status: 'CHECKED' }] }
+  await openStatement()
+  const submit = await screen.findByRole('button', { name: 'Gửi chốt' })
+  expect(submit.className).toContain('bg-primary')
+})
+
+// Các phần của màn là thanh tab theo quyền, không còn nút thay cả trang
+it('thanhTab_chiHienKhiCoNhieuPhan', async () => {
+  await renderAs('OFFICE_STAFF')
+  expect(screen.queryByRole('tablist')).toBeNull()
+})
+
+it('thanhTab_coQuyenLap_hienCacPhan_chuyenKhongCanNutVe', async () => {
+  api.on(
+    'GET',
+    '/me/permissions',
+    json(200, [
+      { function: 'COST_ADJUSTMENT', operation: 'VIEW' },
+      { function: 'COST_ADJUSTMENT', operation: 'CREATE' },
+      { function: 'PERIOD_CLOSING', operation: 'VIEW' },
+    ]),
+  )
+  await renderAs('OFFICE_STAFF')
+  const tabs = within(await screen.findByRole('tablist', { name: 'Các phần của màn Chi phí' }))
+  expect(tabs.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+    'Bảng chi phí',
+    'Gom chi phí',
+    'Khoản nhập tay',
+    'Biến động sau chốt',
+  ])
+  fireEvent.click(tabs.getByRole('tab', { name: 'Khoản nhập tay' }))
+  expect(screen.queryByRole('button', { name: 'Về bảng chi phí' })).toBeNull()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Bảng chi phí' }))
+  expect(await screen.findByLabelText('Kỳ chi phí')).toBeInTheDocument()
 })
