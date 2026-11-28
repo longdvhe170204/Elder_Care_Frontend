@@ -144,6 +144,13 @@ export function StatementDetail({ id, Title, Description, onChanged, onDenied })
       </>
     )
   const editable = statement.status !== 'FINALIZED'
+  // Nút chính (default) là bước tiếp theo của vai trò trên bảng này (DESIGN.md 7.1: một nút chính mỗi khung).
+  const all = statement.items ?? []
+  const hasDraft = all.some((item) => item.status === 'DRAFT')
+  const hasChecked = all.some((item) => item.status === 'CHECKED')
+  let primary = null
+  if (statement.status === 'OPEN') primary = update && hasDraft ? 'CHECK' : 'SUBMIT'
+  else if (statement.status === 'AWAITING_FINALIZATION') primary = approve && hasChecked ? 'APPROVE' : 'FINALIZE'
   const items = (statement.items ?? []).filter(
     (item) =>
       (!filter.costType || item.costType === filter.costType) &&
@@ -252,32 +259,38 @@ export function StatementDetail({ id, Title, Description, onChanged, onDenied })
       {editable && (
         <div className="flex flex-wrap gap-2">
           {update && (
-            <>
-              <Button disabled={!selected.length || pending || stale} onClick={() => open('CHECK', selected)}>
-                Kiểm tra các khoản đã chọn
-              </Button>
-              <Button variant="outline" disabled={pending || stale} onClick={() => open('CHECK', [], null, true)}>
-                Kiểm tra theo bộ lọc
-              </Button>
-            </>
+            <Button
+              variant={primary === 'CHECK' ? 'default' : 'outline'}
+              disabled={(!selected.length && !items.length) || pending || stale}
+              onClick={() => (selected.length ? open('CHECK', selected) : open('CHECK', [], null, true))}
+            >
+              {selected.length ? 'Kiểm tra các khoản đã chọn' : 'Kiểm tra theo bộ lọc'}
+            </Button>
           )}
           {approve && (
-            <>
-              <Button disabled={!selected.length || pending || stale} onClick={() => open('APPROVE', selected)}>
-                Duyệt các khoản đã chọn
-              </Button>
-              <Button variant="outline" disabled={pending || stale} onClick={() => open('APPROVE', [], null, true)}>
-                Duyệt theo bộ lọc
-              </Button>
-            </>
+            <Button
+              variant={primary === 'APPROVE' ? 'default' : 'outline'}
+              disabled={(!selected.length && !items.length) || pending || stale}
+              onClick={() => (selected.length ? open('APPROVE', selected) : open('APPROVE', [], null, true))}
+            >
+              {selected.length ? 'Duyệt các khoản đã chọn' : 'Duyệt theo bộ lọc'}
+            </Button>
           )}
           {statement.status === 'OPEN' && can('PERIOD_CLOSING', 'UPDATE') && (
-            <Button variant="outline" disabled={pending || stale} onClick={() => open('SUBMIT')}>
-              {statement.finalPeriod ? 'Chốt bảng kỳ cuối' : 'Gửi chốt'}
+            <Button
+              variant={primary === 'SUBMIT' ? 'default' : 'outline'}
+              disabled={pending || stale}
+              onClick={() => open('SUBMIT')}
+            >
+              Gửi chốt
             </Button>
           )}
           {statement.status === 'AWAITING_FINALIZATION' && can('PERIOD_CLOSING', 'FINALIZE') && (
-            <Button disabled={pending || stale || !etag} onClick={() => open('FINALIZE')}>
+            <Button
+              variant={primary === 'FINALIZE' ? 'default' : 'outline'}
+              disabled={pending || stale || !etag}
+              onClick={() => open('FINALIZE')}
+            >
               Chốt bảng
             </Button>
           )}
