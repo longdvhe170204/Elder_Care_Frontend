@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import {
-  AlertTriangle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -27,6 +26,7 @@ import { PageHeader } from '@/common/PageHeader'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
+import { getCatalogsByType, postCatalogsByType } from '@/api/api001'
 import {
   getMedications,
   getMedicationsById,
@@ -54,6 +54,14 @@ export function MedicationCatalogPage({ role }) {
   const [deactivateReason, setDeactivateReason] = useState('')
   const [formSubmitting, setFormSubmitting] = useState(false)
 
+  // Danh mục hoạt chất / dị nguyên (chỉ để hiển thị tên dễ đọc thay vì mã số)
+  const [allergens, setAllergens] = useState([])
+  const [allergenIds, setAllergenIds] = useState([])
+  const [allergenQuery, setAllergenQuery] = useState('')
+  const [newAllergenName, setNewAllergenName] = useState('')
+  const [addingAllergen, setAddingAllergen] = useState(false)
+  const [formError, setFormError] = useState('')
+
   // Form State
   const [formValues, setFormValues] = useState({
     name: '',
@@ -61,14 +69,25 @@ export function MedicationCatalogPage({ role }) {
     dosageForm: '',
     defaultRoute: '',
     usageUnit: '',
-    allergenIds: '',
     beforeWindowMinutes: '',
     afterWindowMinutes: '',
     specialControl: false,
-    allowInternalPrescribe: true,
+    allowInternalPrescribe: false,
   })
 
-  const isManager = role === 'NURSING_HOME_MANAGER'
+  const canManage = role === 'NURSING_HOME_MANAGER' || role === 'DOCTOR'
+
+  useEffect(() => {
+    let cancelled = false
+    getCatalogsByType({ path: { type: 'allergens' } })
+      .then(({ data }) => {
+        if (!cancelled && Array.isArray(data)) setAllergens(data)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -105,16 +124,20 @@ export function MedicationCatalogPage({ role }) {
 
   function handleOpenCreate() {
     setEditingItem(null)
+    setAllergenIds([])
+    setAllergenQuery('')
+    setNewAllergenName('')
+    setFormError('')
     setFormValues({
       name: '',
       concentration: '',
       dosageForm: '',
       defaultRoute: 'Uống',
       usageUnit: 'viên',
-      allergenIds: '101',
       beforeWindowMinutes: '30',
       afterWindowMinutes: '30',
       specialControl: false,
+      allowInternalPrescribe: false,
     })
     setProblem(null)
     setIsFormOpen(true)
@@ -122,13 +145,16 @@ export function MedicationCatalogPage({ role }) {
 
   function handleOpenEdit(item) {
     setEditingItem(item)
+    setAllergenIds(Array.isArray(item.allergenIds) ? item.allergenIds : [])
+    setAllergenQuery('')
+    setNewAllergenName('')
+    setFormError('')
     setFormValues({
       name: item.name,
       concentration: item.concentration,
       dosageForm: item.dosageForm,
       defaultRoute: item.defaultRoute,
       usageUnit: item.usageUnit,
-      allergenIds: Array.isArray(item.allergenIds) ? item.allergenIds.join(', ') : '',
       beforeWindowMinutes: item.beforeWindowMinutes ?? '',
       afterWindowMinutes: item.afterWindowMinutes ?? '',
       specialControl: item.specialControl ?? false,
@@ -138,8 +164,35 @@ export function MedicationCatalogPage({ role }) {
     setIsFormOpen(true)
   }
 
+  async function handleAddAllergen() {
+    const trimmed = newAllergenName.trim()
+    if (!trimmed) return
+    setAddingAllergen(true)
+    setProblem(null)
+    try {
+      const { data } = await postCatalogsByType({
+        path: { type: 'allergens' },
+        body: { name: trimmed, group: 'ACTIVE_INGREDIENT' },
+      })
+      if (data) {
+        setAllergens((prev) => (prev.some((a) => a.id === data.id) ? prev : [data, ...prev]))
+        setAllergenIds((prev) => (prev.includes(data.id) ? prev : [...prev, data.id]))
+      }
+      setNewAllergenName('')
+    } catch (err) {
+      setProblem(problemOf(err))
+    } finally {
+      setAddingAllergen(false)
+    }
+  }
+
   async function handleSaveForm(e) {
     e.preventDefault()
+    if (allergenIds.length === 0) {
+      setFormError('Chọn ít nhất một hoạt chất cho thuốc.')
+      return
+    }
+    setFormError('')
     setFormSubmitting(true)
     setProblem(null)
 
@@ -149,11 +202,7 @@ export function MedicationCatalogPage({ role }) {
       dosageForm: formValues.dosageForm.trim(),
       defaultRoute: formValues.defaultRoute.trim(),
       usageUnit: formValues.usageUnit.trim(),
-      allergenIds: formValues.allergenIds
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .map(Number),
+      allergenIds,
       beforeWindowMinutes: formValues.beforeWindowMinutes ? Number(formValues.beforeWindowMinutes) : null,
       afterWindowMinutes: formValues.afterWindowMinutes ? Number(formValues.afterWindowMinutes) : null,
       specialControl: formValues.specialControl,
@@ -184,7 +233,6 @@ export function MedicationCatalogPage({ role }) {
             id: Date.now(),
             ...payload,
             active: true,
-            missingPricingItem: true,
           }
           setItems((prev) => [newItem, ...prev])
         }
@@ -236,14 +284,14 @@ export function MedicationCatalogPage({ role }) {
       <PageHeader
         title="Danh mục thuốc"
         subtitle={
-          isManager
+          canManage
             ? 'Quản lý danh mục hoạt chất, hàm lượng, dạng bào chế và cửa sổ dùng thuốc (FR-001 → FR-003).'
-            : 'Tra cứu danh mục thuốc, hoạt chất và cửa sổ dùng thuốc (Chỉ Quản lý viện có quyền Thêm/Sửa/Ngừng theo Phụ lục 27).'
+            : 'Tra cứu danh mục thuốc, hoạt chất và cửa sổ dùng thuốc (Chỉ Quản lý viện hoặc Bác sĩ có quyền Thêm/Sửa/Ngừng theo Phụ lục 27).'
         }
         aside={
-          !isManager ? (
+          !canManage ? (
             <div className="text-xs text-slate-500 bg-slate-100 rounded-xl px-3.5 py-2 border border-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300">
-              Vai trò: <strong className="text-slate-800 dark:text-slate-100">{role === 'DOCTOR' ? 'Bác sĩ' : role === 'NURSING_STAFF' ? 'Điều dưỡng' : role}</strong> (Chỉ xem)
+              Vai trò: <strong className="text-slate-800 dark:text-slate-100">{role === 'NURSING_STAFF' ? 'Điều dưỡng' : role}</strong> (Chỉ xem)
             </div>
           ) : null
         }
@@ -359,7 +407,7 @@ export function MedicationCatalogPage({ role }) {
             ))}
           </div>
 
-          {isManager && (
+          {canManage && (
             <Button
               onClick={handleOpenCreate}
               size="sm"
@@ -378,18 +426,19 @@ export function MedicationCatalogPage({ role }) {
             <thead className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
               <tr>
                 <th className="px-5 py-3.5">Tên & Hàm lượng</th>
+                <th className="px-4 py-3.5">Hoạt chất</th>
                 <th className="px-4 py-3.5">Dạng bào chế</th>
                 <th className="px-4 py-3.5">Đường dùng & Đơn vị</th>
                 <th className="px-4 py-3.5">Cửa sổ dùng thuốc</th>
                 <th className="px-4 py-3.5">Đặc tính & Cảnh báo</th>
                 <th className="px-4 py-3.5">Trạng thái</th>
-                {isManager && <th className="px-5 py-3.5 text-right">Thao tác</th>}
+                {canManage && <th className="px-5 py-3.5 text-right">Thao tác</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {loading ? (
                 <tr>
-                  <td colSpan={isManager ? 7 : 6} className="text-center py-12 text-slate-500">
+                  <td colSpan={canManage ? 8 : 7} className="text-center py-12 text-slate-500">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <div className="size-6 animate-spin rounded-full border-2 border-slate-300 border-t-[#24496f]" />
                       <span>Đang tải dữ liệu danh mục thuốc...</span>
@@ -398,7 +447,7 @@ export function MedicationCatalogPage({ role }) {
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={isManager ? 7 : 6} className="text-center py-12 text-slate-500">
+                  <td colSpan={canManage ? 8 : 7} className="text-center py-12 text-slate-500">
                     <div className="flex flex-col items-center justify-center gap-1.5">
                       <Pill className="size-8 text-slate-300 dark:text-slate-600" />
                       <span className="font-semibold text-slate-700 dark:text-slate-300">Không tìm thấy thuốc nào phù hợp điều kiện tìm kiếm.</span>
@@ -407,7 +456,11 @@ export function MedicationCatalogPage({ role }) {
                   </td>
                 </tr>
               ) : (
-                paginatedItems.map((item) => (
+                paginatedItems.map((item) => {
+                  const ingredientNames = (item.allergenIds ?? [])
+                    .map((id) => allergens.find((a) => a.id === id)?.name)
+                    .filter(Boolean)
+                  return (
                   <tr key={item.id} className="hover:bg-slate-50/70 transition-colors dark:hover:bg-slate-800/40">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
@@ -419,6 +472,22 @@ export function MedicationCatalogPage({ role }) {
                           <span className="text-xs font-mono font-semibold text-slate-500">{item.concentration}</span>
                         </div>
                       </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      {ingredientNames.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {ingredientNames.map((n) => (
+                            <span
+                              key={n}
+                              className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                            >
+                              {n}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">Chưa có tên hoạt chất</span>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 text-slate-700 dark:text-slate-300 font-medium">
                       {item.dosageForm}
@@ -443,12 +512,12 @@ export function MedicationCatalogPage({ role }) {
                             <ShieldAlert className="size-3" /> Kiểm soát đặc biệt
                           </span>
                         )}
-                        {item.missingPricingItem && (
+                        {item.allowInternalPrescribe !== false && !item.specialControl && (
                           <span
-                            title="Thuốc nguồn viện chưa có dịch vụ FACILITY_MEDICATION ở 004 (FR-003)"
-                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-50 text-orange-800 border border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800"
+                            title="Điều dưỡng cho dùng theo hướng dẫn của gia đình khi có người đại diện hướng dẫn (Q-461)"
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
                           >
-                            <AlertTriangle className="size-3" /> Chưa có mục vật phẩm viện
+                            Thuốc không kê đơn
                           </span>
                         )}
                       </div>
@@ -466,7 +535,7 @@ export function MedicationCatalogPage({ role }) {
                         {item.active ? 'Hiệu lực' : 'Đã ngừng'}
                       </span>
                     </td>
-                    {isManager && (
+                    {canManage && (
                       <td className="px-5 py-3.5 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <Button
@@ -493,7 +562,8 @@ export function MedicationCatalogPage({ role }) {
                       </td>
                     )}
                   </tr>
-                ))
+                  )
+                })
               )}
             </tbody>
           </table>
@@ -550,6 +620,8 @@ export function MedicationCatalogPage({ role }) {
           </DialogHeader>
 
           <form onSubmit={handleSaveForm} className="space-y-4 py-2">
+            {isFormOpen && problem && <ProblemAlert problem={problem} />}
+            {formError && <p role="alert" className="text-xs font-medium text-red-600">{formError}</p>}
             <div>
               <Label htmlFor="name" className="text-xs font-semibold">Tên thuốc *</Label>
               <Input
@@ -612,16 +684,95 @@ export function MedicationCatalogPage({ role }) {
               </div>
             </div>
 
-            <div>
-              <Label htmlFor="allergenIds" className="text-xs font-semibold">Mã dị nguyên / Hoạt chất (phân cách bằng dấu phẩy) *</Label>
+            <div className="space-y-2">
+              <Label htmlFor="allergenSearch" className="text-xs font-semibold">Hoạt chất / Dị nguyên *</Label>
+              {allergenIds.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {allergenIds.map((id) => {
+                    const matched = allergens.find((a) => a.id === id)
+                    return (
+                      <span
+                        key={id}
+                        className="inline-flex items-center gap-1 rounded-full bg-sky-50 border border-sky-200 px-2.5 py-0.5 text-[11px] font-semibold text-sky-900 dark:bg-sky-950/40 dark:border-sky-800 dark:text-sky-200"
+                      >
+                        {matched?.name ?? 'Đã liên kết hoạt chất'}
+                        <button
+                          type="button"
+                          aria-label={`Bỏ ${matched?.name ?? 'hoạt chất'}`}
+                          onClick={() => setAllergenIds((prev) => prev.filter((x) => x !== id))}
+                          className="ml-0.5 text-sky-700 hover:text-destructive"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </span>
+                    )
+                  })}
+                </div>
+              )}
               <Input
-                id="allergenIds"
-                required
-                value={formValues.allergenIds}
-                onChange={(e) => setFormValues((v) => ({ ...v, allergenIds: e.target.value }))}
-                placeholder="101, 102..."
-                className="h-10 rounded-xl text-xs mt-1 font-mono"
+                id="allergenSearch"
+                value={allergenQuery}
+                onChange={(e) => setAllergenQuery(e.target.value)}
+                placeholder="Tìm theo tên hoạt chất..."
+                className="h-9 rounded-xl text-xs"
               />
+              <div className="flex max-h-32 flex-col divide-y overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                {allergens
+                  .filter((a) => a.status === 'ACTIVE' || allergenIds.includes(a.id))
+                  .filter((a) => !allergenQuery.trim() || a.name?.toLowerCase().includes(allergenQuery.trim().toLowerCase()))
+                  .sort((a, b) => (a.group === 'ACTIVE_INGREDIENT' ? -1 : b.group === 'ACTIVE_INGREDIENT' ? 1 : 0))
+                  .map((a) => {
+                    const checked = allergenIds.includes(a.id)
+                    return (
+                      <label
+                        key={a.id}
+                        className="flex cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                      >
+                        <span className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setAllergenIds((prev) =>
+                                e.target.checked ? [...prev, a.id] : prev.filter((x) => x !== a.id),
+                              )
+                            }
+                          />
+                          <span className="font-medium text-slate-800 dark:text-slate-200">{a.name}</span>
+                        </span>
+                        {a.group && a.group !== 'ACTIVE_INGREDIENT' && (
+                          <span className="text-[11px] text-slate-400">
+                            {a.group === 'FOOD' ? 'Thực phẩm' : 'Khác'}
+                          </span>
+                        )}
+                      </label>
+                    )
+                  })}
+                {allergens.length === 0 && (
+                  <span className="px-3 py-2 text-[11px] text-slate-400">Chưa tải được danh sách hoạt chất.</span>
+                )}
+              </div>
+              {canManage && (
+                <div className="flex items-center gap-2 pt-1">
+                  <Input
+                    aria-label="Tên hoạt chất mới"
+                    value={newAllergenName}
+                    onChange={(e) => setNewAllergenName(e.target.value)}
+                    placeholder="Thêm hoạt chất mới nếu chưa có..."
+                    className="h-9 flex-1 rounded-xl text-xs"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={addingAllergen || !newAllergenName.trim()}
+                    onClick={handleAddAllergen}
+                    className="h-9 rounded-xl px-3 text-xs font-semibold"
+                  >
+                    Thêm hoạt chất
+                  </Button>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -673,7 +824,10 @@ export function MedicationCatalogPage({ role }) {
                 className="rounded border-slate-300 text-sky-600 focus:ring-sky-500 size-4"
               />
               <Label htmlFor="allowInternalPrescribe" className="cursor-pointer font-medium text-xs text-slate-700 dark:text-slate-300">
-                Cho phép bác sĩ nội bộ kê đơn (tắt nếu thuốc ngoài phạm vi chuyên môn của viện)
+                Thuốc không kê đơn
+                <span className="block text-[11px] font-normal text-slate-500">
+                  Bật: Điều dưỡng cho dùng theo lời người nhà. Tắt: chỉ dùng khi có toa.
+                </span>
               </Label>
             </div>
 

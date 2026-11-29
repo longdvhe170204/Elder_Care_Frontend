@@ -20,7 +20,6 @@ const AMLODIPIN = {
   afterWindowMinutes: 60,
   specialControl: false,
   active: true,
-  missingPricingItem: true,
 }
 
 beforeEach(() => {
@@ -33,12 +32,13 @@ afterEach(() => {
 })
 
 describe('MedicationCatalogPage', () => {
-  it('FR_003_traDanhMuc_hienDauChuaCoMucVatPham', async () => {
+  it('FR_003_traDanhMuc_hienDauThuocKhongKeDon_khongCoCanhBaoMucVatPham', async () => {
     render(<MedicationCatalogPage role="DOCTOR" />)
 
     expect(await screen.findByText('Amlodipin')).toBeInTheDocument()
     expect(screen.getByText('5mg')).toBeInTheDocument()
-    expect(screen.getByText('Chưa có mục vật phẩm viện')).toBeInTheDocument()
+    expect(screen.getByText('Thuốc không kê đơn')).toBeInTheDocument()
+    expect(screen.queryByText('Chưa có mục vật phẩm viện')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Hiệu lực' }))
     await screen.findByText('Amlodipin')
@@ -88,5 +88,57 @@ describe('MedicationCatalogPage', () => {
     await vi.waitFor(() => expect(api.calls('POST', '/medications/2/deactivate')).toHaveLength(1))
     const [, init] = api.calls('POST', '/medications/2/deactivate')[0]
     expect(JSON.parse(init.body)).toEqual({ reason: 'Ngừng phân phối' })
+  })
+
+  it('FR_001_danhMucThuoc_hienTenHoatChatThayViMa_vaThemMoiBangTen', async () => {
+    api.on(
+      'GET',
+      '/catalogs/allergens',
+      json(200, [
+        { id: 201, name: 'Hoạt chất Amlodipin', group: 'ACTIVE_INGREDIENT', status: 'ACTIVE' },
+        { id: 202, name: 'Paracetamol', group: 'ACTIVE_INGREDIENT', status: 'ACTIVE' },
+      ]),
+    )
+    api.on(
+      'POST',
+      '/catalogs/allergens',
+      json(201, { id: 9106, name: 'Losartan', group: 'ACTIVE_INGREDIENT', status: 'ACTIVE' }),
+    )
+    api.on('POST', '/medications', json(201, { ...AMLODIPIN, id: 9, name: 'Cozaar', allergenIds: [9106] }))
+
+    render(<MedicationCatalogPage role="NURSING_HOME_MANAGER" />)
+    expect(await screen.findByText('Hoạt chất Amlodipin')).toBeInTheDocument()
+    expect(screen.queryByText('201')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /Thêm thuốc/ }))
+    fireEvent.change(screen.getByLabelText('Tên thuốc *'), { target: { value: 'Cozaar' } })
+    fireEvent.change(screen.getByLabelText('Hàm lượng *'), { target: { value: '50mg' } })
+    fireEvent.change(screen.getByLabelText('Dạng bào chế *'), { target: { value: 'Viên nén' } })
+
+    fireEvent.change(screen.getByLabelText('Tên hoạt chất mới'), { target: { value: 'Losartan' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm hoạt chất' }))
+    await screen.findByRole('button', { name: 'Bỏ Losartan' })
+    expect(api.calls('POST', '/catalogs/allergens')).toHaveLength(1)
+    expect(JSON.parse(api.calls('POST', '/catalogs/allergens')[0][1].body)).toEqual({
+      name: 'Losartan',
+      group: 'ACTIVE_INGREDIENT',
+    })
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Thêm thuốc' }).at(-1))
+    await vi.waitFor(() => expect(api.calls('POST', '/medications')).toHaveLength(1))
+    expect(JSON.parse(api.calls('POST', '/medications')[0][1].body).allergenIds).toEqual([9106])
+  })
+
+  it('FR_002_bacSiCoQuyenThemSuaNgungThuoc_dieuDuongChiXem', async () => {
+    const { rerender } = render(<MedicationCatalogPage role="DOCTOR" />)
+    expect(await screen.findByText('Amlodipin')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Thêm thuốc/ })).toBeInTheDocument()
+    expect(screen.getByTitle('Sửa thông tin thuốc')).toBeInTheDocument()
+    expect(screen.getByTitle('Ngừng hiệu lực thuốc')).toBeInTheDocument()
+
+    rerender(<MedicationCatalogPage role="NURSING_STAFF" />)
+    expect(screen.queryByRole('button', { name: /Thêm thuốc/ })).toBeNull()
+    expect(screen.queryByTitle('Sửa thông tin thuốc')).toBeNull()
+    expect(screen.getByText(/\(Chỉ xem\)/)).toBeInTheDocument()
   })
 })

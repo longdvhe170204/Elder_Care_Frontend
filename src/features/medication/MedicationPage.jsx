@@ -759,7 +759,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
       {mode === 'history' ? (
         <DoseHistoryPanel />
       ) : mode === 'family' ? (
-        <FamilyMedicationPanel canRecord={canRecord} onSaved={setAnnouncement} />
+        <FamilyMedicationPanel role={role} canRecord={canRecord} onSaved={setAnnouncement} />
       ) : mode === 'temporary' ? (
         <TemporaryNursePanel onSaved={setAnnouncement} />
       ) : mode === 'reconciliation' ? (

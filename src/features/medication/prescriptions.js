@@ -1,6 +1,7 @@
 import { getResidentsById } from '@/api/api001'
 import {
   getMedications,
+  getPrescriptionsByIdPrnAdministrations,
   getResidentsByResidentIdPrescriptions,
   postPrescriptionsByIdChangeDosage,
   postPrescriptionsByIdDiscontinue,
@@ -14,11 +15,12 @@ import {
 } from '@/api/api006'
 import { residentView } from './doseRoundView'
 import { prescriptionView } from './prescriptionView'
+import { prnOrderView } from './prnView'
 
 // Đọc và ghi đơn thuốc qua client sinh từ hợp đồng (api-006 prescription, medications; api-001 Profile). Danh mục
 // hoặc hồ sơ không đọc được thì màn ghi "chưa có", không chặn danh sách đơn; đơn lỗi thì ném lỗi cho màn.
 
-export async function loadPrescriptionBoard(residentId) {
+export async function loadPrescriptionBoard(residentId, now = new Date()) {
   const [prescriptions, catalog, profile] = await Promise.allSettled([
     getResidentsByResidentIdPrescriptions({ path: { residentId } }),
     getMedications({}),
@@ -26,12 +28,35 @@ export async function loadPrescriptionBoard(residentId) {
   ])
   if (prescriptions.status === 'rejected') throw prescriptions.reason
   const medications = catalog.status === 'fulfilled' ? catalog.value.data : []
+  const residentProfile = profile.status === 'fulfilled' ? profile.value.data : undefined
+  const activePrn = prescriptions.value.data.filter((p) => p.prescriptionType === 'PRN' && p.status === 'ACTIVE')
+  const prnHistories = await Promise.allSettled(
+    activePrn.map((p) => getPrescriptionsByIdPrnAdministrations({ path: { id: p.id } })),
+  )
+  const prnOrders = Object.fromEntries(
+    activePrn.flatMap((prescription, i) => {
+      if (prnHistories[i].status !== 'fulfilled') return []
+      return [
+        [
+          prescription.id,
+          prnOrderView({
+            prescription,
+            history: prnHistories[i].value.data,
+            medication: medications.find((m) => m.id === prescription.medicationId),
+            profile: residentProfile,
+            now,
+          }),
+        ],
+      ]
+    }),
+  )
   return {
     medications,
-    resident: residentView(residentId, profile.status === 'fulfilled' ? profile.value.data : undefined, undefined),
+    resident: residentView(residentId, residentProfile, undefined),
     prescriptions: prescriptions.value.data.map((prescription) =>
       prescriptionView({ prescription, medication: medications.find((m) => m.id === prescription.medicationId) }),
     ),
+    prnOrders,
   }
 }
 
