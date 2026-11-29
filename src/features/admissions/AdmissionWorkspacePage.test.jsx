@@ -293,11 +293,56 @@ describe('AdmissionWorkspacePage', () => {
     fireEvent.click(
       within(within(dialog).getByRole('group', { name: 'Ý kiến' })).getByRole('button', { name: 'Đồng ý' }),
     )
+    // Q-467: người cao tuổi tự nói Đồng ý thì bắt buộc bản ký hoặc điểm chỉ
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu ý kiến' }))
+    expect(await within(dialog).findByText('Chọn tệp bản ký hoặc điểm chỉ')).toBeInTheDocument()
+    expect(api.calls('POST', '/admission-applications/7/admission-opinion')).toHaveLength(0)
+
+    api.on('POST', '/files', json(201, { fileId: 55 }))
+    const signed = new File(['x'], 'ban-ky.pdf', { type: 'application/pdf' })
+    fireEvent.change(within(dialog).getByLabelText(/Bản ký hoặc điểm chỉ/), { target: { files: [signed] } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu ý kiến' }))
 
     await waitFor(() => expect(api.calls('POST', '/admission-applications/7/admission-opinion')).toHaveLength(1))
     const body = JSON.parse(api.calls('POST', '/admission-applications/7/admission-opinion')[0][1].body)
-    expect(body).toEqual({ opinion: 'AGREE', source: { type: 'RESIDENT' } })
+    expect(body).toEqual({ opinion: 'AGREE', source: { type: 'RESIDENT' }, evidenceFileId: 55 })
+  })
+
+  // Q-467: nguồn khác hoặc Không bày tỏ được thì bắt buộc ghi hoàn cảnh và người chứng kiến, tệp không bắt buộc
+  it('Q_467_khongBayToDuoc_batBuocGhiHoanCanh', async () => {
+    api.on(
+      'GET',
+      '/admission-applications/7/admission-conditions',
+      json(200, { ...CONDITIONS, admissionOpinion: null }),
+    )
+    api.on('POST', '/admission-applications/7/admission-opinion', json(201, { id: 3, opinion: 'UNABLE_TO_EXPRESS' }))
+    renderPage()
+    await heading()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi ý kiến' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(
+      within(within(dialog).getByRole('group', { name: 'Nguồn' })).getByRole('button', { name: 'Nhân viên quan sát' }),
+    )
+    fireEvent.click(
+      within(within(dialog).getByRole('group', { name: 'Ý kiến' })).getByRole('button', { name: 'Không bày tỏ được' }),
+    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu ý kiến' }))
+    expect(await within(dialog).findByText('Ghi hoàn cảnh ghi nhận và người chứng kiến')).toBeInTheDocument()
+
+    fireEvent.change(within(dialog).getByLabelText(/Hoàn cảnh ghi nhận, người chứng kiến/), {
+      target: { value: 'Cụ không nói được, Điều dưỡng Lan chứng kiến' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu ý kiến' }))
+
+    await waitFor(() => expect(api.calls('POST', '/admission-applications/7/admission-opinion')).toHaveLength(1))
+    const body = JSON.parse(api.calls('POST', '/admission-applications/7/admission-opinion')[0][1].body)
+    expect(body).toEqual({
+      opinion: 'UNABLE_TO_EXPRESS',
+      source: { type: 'OBSERVING_STAFF' },
+      note: 'Cụ không nói được, Điều dưỡng Lan chứng kiến',
+    })
+    expect(api.calls('POST', '/files')).toHaveLength(0)
   })
 
   it('nguoiThanChuaXong_ghiNguoiThanMoManSoHuuChonSanNguoiCaoTuoi', async () => {
