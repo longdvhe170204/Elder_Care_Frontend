@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { LoginPage } from './LoginPage'
+import { isPhoneNumber } from './phoneNumber'
 
 // 002 T105 (US3 #12, #13; FR-052a, Q-06; hợp đồng /auth/password-reset/*): "Quên mật khẩu" chỉ hiện khi kênh tin nhắn
 // đã cấu hình; màn không nói mã đã được gửi hay chưa; mã sai báo lỗi chung của máy chủ.
@@ -78,5 +79,25 @@ describe('ForgotPassword', () => {
     expect(screen.getByLabelText('Mã trong tin nhắn')).toBeInTheDocument()
     expect(screen.queryByLabelText('Mật khẩu mới')).not.toBeInTheDocument()
     expect(api.calls('POST', '/auth/password-reset/confirm')).toHaveLength(0)
+  })
+
+  it('FR_052a_soSaiDinhDang_baoLoi_khongGoiMayChu', async () => {
+    api.on('GET', '/auth/password-reset/availability', json(200, { available: true }))
+    api.on('POST', '/auth/password-reset/request', empty(202))
+    render(<LoginPage onNavigate={vi.fn()} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Quên mật khẩu?' }))
+    fireEvent.change(screen.getByLabelText('Số điện thoại'), { target: { value: '11' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi mã' }))
+
+    expect(await screen.findByText('Số điện thoại chưa đúng, ví dụ 0912 345 678')).toBeInTheDocument()
+    expect(api.calls('POST', '/auth/password-reset/request')).toHaveLength(0)
+  })
+
+  it('FR_052a_isPhoneNumber_diDong10So_coDinh11So_dau84', () => {
+    for (const ok of ['0912345678', '0912 345 678', '+84 912-345-678', '84912345678', '(028) 3822.1234'])
+      expect(isPhoneNumber(ok), ok).toBe(true)
+    for (const bad of ['11', '091234567', '912345678', '0912abc678', '091234567890'])
+      expect(isPhoneNumber(bad), bad).toBe(false)
   })
 })

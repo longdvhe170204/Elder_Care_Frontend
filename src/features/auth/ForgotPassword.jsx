@@ -5,6 +5,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/c
 import { Input } from '@/components/ui/input'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
+import { isPhoneNumber } from './phoneNumber'
 
 // Tự đặt lại mật khẩu (002 T105; US3 #12 → #14; FR-052a, BR-M15-25; hợp đồng /auth/password-reset/*), ba bước (sửa
 // 2026-11-29, chủ dự án yêu cầu): nhập số điện thoại đã đăng ký → nhập mã 6 chữ số, máy chủ kiểm ngay (/verify) → nhập
@@ -37,6 +38,10 @@ export function ForgotPassword({ onDone, onCancel }) {
     setFailure(null)
     if (!phone.trim()) {
       setErrors({ phone: 'Nhập số điện thoại' })
+      return
+    }
+    if (!isPhoneNumber(phone.trim())) {
+      setErrors({ phone: 'Số điện thoại chưa đúng, ví dụ 0912 345 678' })
       return
     }
     setErrors({})
@@ -112,8 +117,8 @@ export function ForgotPassword({ onDone, onCancel }) {
     return (
       <form onSubmit={verify} noValidate className="flex flex-col gap-4">
         <p>
-          Nếu số điện thoại đã đăng ký với viện, mã gồm 6 chữ số đã được gửi tới số đó. Không nhận được mã thì liên hệ viện
-          để được cấp lại mật khẩu.
+          Nếu số điện thoại đã đăng ký với viện, mã gồm 6 chữ số đã được gửi tới số đó. Không nhận được mã thì liên hệ
+          viện để được cấp lại mật khẩu.
         </p>
         <Field data-invalid={!!errors.code || undefined}>
           <FieldLabel htmlFor="reset-code">Mã trong tin nhắn</FieldLabel>
