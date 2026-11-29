@@ -44,6 +44,13 @@ export const BILLING_PERIODS = [
   ['SESSION', 'Theo buổi'],
 ]
 
+// Q-462: kỳ tính phí lưu trú được phép theo loại lưu trú (backend chặn tổ hợp khác, 422 BILLING_PERIOD_NOT_ALLOWED)
+export const PERIODS_OF_RESIDENCE = {
+  LONG_TERM_RESIDENTIAL: ['MONTH'],
+  SHORT_TERM_RESIDENTIAL: ['MONTH', 'DAY'],
+  DAY_CARE: ['MONTH', 'SESSION'],
+}
+
 export const CONDITION_STATUS = {
   MET: 'Đạt',
   NOT_MET: 'Chưa đạt',
@@ -55,7 +62,7 @@ export const CONDITION_STATUS = {
 export const OPINIONS = [
   ['AGREE', 'Đồng ý'],
   ['DISAGREE', 'Không đồng ý'],
-  ['UNABLE_TO_EXPRESS', 'Không thể bày tỏ'],
+  ['UNABLE_TO_EXPRESS', 'Không bày tỏ được'],
 ]
 
 export const OPINION_SOURCES = [
@@ -77,12 +84,13 @@ export const PROGRESS_STEPS = {
 
 export const SERVICE_TYPES = [
   ['CARE', 'Chăm sóc'],
+  ['CARE_SUPPLEMENT', 'Phụ phí chăm sóc'],
   ['RESIDENCY_FEE', 'Phí lưu trú'],
   ['DAY_CARE_SESSION', 'Buổi bán trú'],
   ['REHABILITATION', 'Phục hồi chức năng'],
   ['ACTIVITY', 'Hoạt động'],
   ['MEDICAL_ESCORT', 'Đưa đi khám'],
-  ['INJECTION', 'Tiêm'],
+  ['INJECTION', 'Tiêm (không dùng)'],
   ['FAMILY_STAY', 'Người thân ở lại'],
   ['MEAL', 'Bữa ăn'],
   ['FACILITY_SUPPLIED_MEDICATION', 'Thuốc viện cấp'],
@@ -90,6 +98,9 @@ export const SERVICE_TYPES = [
   ['MEDICAL_SUPPLY', 'Vật tư y tế'],
   ['OTHER', 'Khác'],
 ]
+
+// Q-464: viện không khám chữa bệnh; loại tiêm chỉ còn ở dữ liệu cũ, không tạo mới (backend trả 422)
+export const RETIRED_SERVICE_TYPES = ['INJECTION']
 
 export const SERVICE_BILLING_PERIODS = [
   ['MONTH', 'Tháng'],

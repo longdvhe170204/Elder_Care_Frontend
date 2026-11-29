@@ -18,6 +18,9 @@ export const getAuthPasswordResetAvailability = (params) => request('GET', '/aut
 /** Xin mã đặt lại mật khẩu qua tin nhắn (bổ sung 2026-11-03, Q-399) (FR-052a, BR-M15-25) */
 export const postAuthPasswordResetRequest = (params) => request('POST', '/auth/password-reset/request', params)
 
+/** Kiểm mã đặt lại mật khẩu trước khi nhập mật khẩu mới (bổ sung 2026-11-29, chủ dự án yêu cầu) (FR-052a, BR-M15-25) */
+export const postAuthPasswordResetVerify = (params) => request('POST', '/auth/password-reset/verify', params)
+
 /** Đặt mật khẩu mới bằng mã đã nhận (bổ sung 2026-11-03, Q-399) (FR-052a, BR-M15-25) */
 export const postAuthPasswordResetConfirm = (params) => request('POST', '/auth/password-reset/confirm', params)
 
@@ -26,6 +29,9 @@ export const getMe = (params) => request('GET', '/me', params)
 
 /** Nhân viên tự bổ sung, sửa số điện thoại và email trên hồ sơ nhân viên của mình (bổ sung 2026-11-09, chủ dự án duyệt) (FR-042) */
 export const putMeContact = (params) => request('PUT', '/me/contact', params)
+
+/** Chọn hoặc đổi cổng của phiên — nhân viên của viện hay người thân (Q-462, bổ sung 2026-11-29, chủ dự án chốt) (FR-003, FR-042) */
+export const putMePortal = (params) => request('PUT', '/me/portal', params)
 
 /** Tập khóa quyền hiện hành của người dùng, để client ẩn hiện chức năng (FR-042) */
 export const getMePermissions = (params) => request('GET', '/me/permissions', params)

@@ -16,7 +16,16 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
-import { CARE_LEVELS, SELECT, SERVICE_BILLING_PERIODS, SERVICE_TYPES, labelOf, money, newKey } from './admissionLabels'
+import {
+  CARE_LEVELS,
+  RETIRED_SERVICE_TYPES,
+  SELECT,
+  SERVICE_BILLING_PERIODS,
+  SERVICE_TYPES,
+  labelOf,
+  money,
+  newKey,
+} from './admissionLabels'
 import { Choices, Info, ReasonField } from './FormParts'
 import { MoneyInput } from '@/common/MoneyInput'
 
@@ -313,7 +322,7 @@ export function ServiceSheet({ service, onClose, onDone }) {
             <FieldLabel htmlFor="service-type">Loại dịch vụ</FieldLabel>
             <select id="service-type" className={SELECT} value={type} onChange={(e) => setType(e.target.value)}>
               <option value="">Chọn loại dịch vụ</option>
-              {SERVICE_TYPES.map(([code, text]) => (
+              {SERVICE_TYPES.filter(([code]) => code === type || !RETIRED_SERVICE_TYPES.includes(code)).map(([code, text]) => (
                 <option key={code} value={code}>
                   {text}
                 </option>

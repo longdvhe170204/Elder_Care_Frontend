@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { homeOf } from '@/common/session'
-import { LoginForm } from '@/features/auth/LoginPage'
+import { LoginForm, LoginShell } from '@/features/auth/LoginPage'
 
 // Hết phiên trên web (002 T047b; FR-013a; DESIGN.md 9.1 tiêu chí 2.2.5, 9.3 tiêu chí 2.2.1). Đếm giờ không thao tác như
 // máy chủ: mỗi phản hồi của yêu cầu do người dùng gây ra đếm lại, yêu cầu tự làm mới (X-Background-Refresh) thì không.
@@ -99,21 +99,28 @@ export function SessionGuard({ accountId, timeoutSeconds, onLogout, children }) 
       <Dialog open={expired} disablePointerDismissal onOpenChange={() => {}}>
         <DialogPortal>
           <DialogOverlay className="bg-background" />
+          {/* Cùng khung với màn đăng nhập chung (LoginShell) để người dùng nhận ra ngay là màn đăng nhập */}
           <DialogPrimitive.Popup
             data-slot="dialog-content"
-            className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100%-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-xl bg-popover p-6 text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-sm"
+            aria-labelledby="session-ended-title"
+            aria-describedby="session-ended-desc"
+            className="fixed inset-0 z-50 overflow-y-auto bg-card text-foreground outline-none"
           >
-            <DialogHeader>
-              <DialogTitle className="type-title">Phiên đăng nhập đã hết</DialogTitle>
-              <DialogDescription className="type-body text-foreground">
-                Phiên kết thúc vì không có thao tác quá thời gian cho phép. Đăng nhập lại đúng tài khoản này để làm
-                tiếp; phần đang nhập vẫn còn nguyên.
-              </DialogDescription>
-            </DialogHeader>
-            <LoginForm submitLabel="Đăng nhập lại" onLoggedIn={loggedIn} />
-            <Button variant="ghost" className="h-11" onClick={onLogout}>
-              Đăng xuất
-            </Button>
+            <LoginShell
+              title="Phiên đăng nhập đã hết"
+              titleId="session-ended-title"
+              description={
+                <p id="session-ended-desc" className="text-sm text-muted-foreground">
+                  Phiên kết thúc vì không có thao tác quá thời gian cho phép. Đăng nhập lại đúng tài khoản này để làm
+                  tiếp; phần đang nhập vẫn còn nguyên.
+                </p>
+              }
+            >
+              <LoginForm large submitLabel="Đăng nhập lại" onLoggedIn={loggedIn} />
+              <Button variant="ghost" className="h-11" onClick={onLogout}>
+                Đăng xuất
+              </Button>
+            </LoginShell>
           </DialogPrimitive.Popup>
         </DialogPortal>
       </Dialog>

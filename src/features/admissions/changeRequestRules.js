@@ -1,4 +1,5 @@
 import { formatDate } from '@/common/dateTime'
+import { PERIODS_OF_RESIDENCE } from './admissionLabels'
 
 // Kiểm tra và gợi ý cho form yêu cầu thay đổi lưu trú (004 FR-037 → FR-041) và phần Hành chính xác nhận với người đại diện
 // kèm bằng chứng trước khi gửi Quản lý viện duyệt (chủ dự án yêu cầu 2026-11-20; api-004
@@ -84,6 +85,13 @@ export function validateChange({ types, value, date, contract }) {
       const missing = requiredCompanions(contract?.residenceType, value.residenceType).filter((t) => !types.includes(t))
       if (missing.length > 0)
         errors.residenceType = `Đổi sang loại này cần chọn thêm loại thay đổi: ${missing.map((t) => COMPANION_TEXT[t]).join(', ')}`
+      // Q-462: kỳ tính phí sau thay đổi (kỳ mới nếu chọn, không thì kỳ hiện hành) phải hợp loại mới
+      const allowed = PERIODS_OF_RESIDENCE[value.residenceType] ?? []
+      const period = value.residencyFeeBillingPeriod ?? contract?.residencyFeeBillingPeriod
+      if (value.residencyFeeBillingPeriod && !allowed.includes(value.residencyFeeBillingPeriod))
+        errors.residencyFeeBillingPeriod = 'Kỳ tính phí này không dùng được cho loại lưu trú mới'
+      else if (period && !allowed.includes(period))
+        errors.residencyFeeBillingPeriod = 'Chọn kỳ tính phí mới cho loại lưu trú mới'
     }
   }
   if (types.includes('CARE_LEVEL')) {
@@ -280,16 +288,17 @@ export function withCompanions(types, currentType, previousNewType, nextNewType)
   return [...kept, ...after.filter((t) => !kept.includes(t))]
 }
 
-// Loại dịch vụ thêm được qua loại thay đổi Dịch vụ (FR-043k, Q-426, R21), theo thứ tự hiện trên form
+// Loại dịch vụ thêm được qua loại thay đổi Dịch vụ (FR-043k, Q-426, R21; Q-464 bỏ tiêm, thêm phụ phí chăm sóc), theo thứ
+// tự hiện trên form
 export const REGISTRABLE_SERVICE_GROUPS = [
+  ['CARE_SUPPLEMENT', 'Phụ phí chăm sóc'],
   ['REHABILITATION', 'Phục hồi chức năng'],
   ['ACTIVITY', 'Hoạt động'],
   ['MEDICAL_ESCORT', 'Đưa đi khám'],
-  ['INJECTION', 'Tiêm'],
 ]
 
 export const SERVICE_CHOICE_HINT =
-  'Chỉ đăng ký phục hồi chức năng, hoạt động dài hạn, đưa đi khám, tiêm. Mức chăm sóc đổi ở loại Mức chăm sóc; phí lưu trú đổi ở loại Giường; tã, bỉm, thuốc, suất ăn không đăng ký ở đây.'
+  'Chỉ đăng ký phụ phí chăm sóc, phục hồi chức năng, hoạt động dài hạn, đưa đi khám. Mức chăm sóc đổi ở loại Mức chăm sóc; phí lưu trú đổi ở loại Giường; tã, bỉm, thuốc, suất ăn không đăng ký ở đây.'
 
 // Dịch vụ trên form: dòng đang có trong hợp đồng (mọi loại) để bớt; dịch vụ Hiệu lực chưa có, thuộc 4 loại, để thêm,
 // nhóm theo loại. Dòng hợp đồng không còn trong danh mục thì hiện mã.

@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, LogOut, Menu, Moon, Sun, UserRound, X } from 'lucide-react'
+import { ArrowLeftRight, ChevronDown, HandHelping, LogOut, Menu, Moon, Sun, UserRound, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
-import { getMeNotifications } from '@/api'
+import { getMeNotifications, getMeWorkItems } from '@/api'
+import { usePermissions } from '@/common/permissions/permissions'
+import { hasBothPortals } from '@/common/session'
 import { applyTheme, readTheme } from '@/common/theme'
+import { AssistDialog } from '@/features/alerts/AssistRequest'
 import { cn } from '@/lib/utils'
 import { ACCOUNT_PAGE, ROLES, groupOfPage, navForRole } from './navigation'
 import { ICONS } from './navIcons'
@@ -122,6 +126,18 @@ function UserBlock({ role, onRoleChange, session, onLogout, accountOpen, onOpenA
           <UserRound className="size-5" aria-hidden="true" />
         </button>
         <ThemeToggle />
+        {/* Tài khoản vừa là nhân viên vừa là người thân đổi sang cổng người thân (Q-462) */}
+        {hasBothPortals(session) && (
+          <button
+            type="button"
+            onClick={() => window.location.assign('/choose-portal')}
+            aria-label="Đổi cổng"
+            title="Đổi cổng: nhân viên của viện hoặc người thân"
+            className={ICON_BUTTON}
+          >
+            <ArrowLeftRight className="size-5" aria-hidden="true" />
+          </button>
+        )}
         {session && (
           <button type="button" onClick={onLogout} aria-label="Đăng xuất" title="Đăng xuất" className={ICON_BUTTON}>
             <LogOut className="size-5" aria-hidden="true" />
@@ -195,6 +211,31 @@ function useUnreadCount(enabled, page) {
   return enabled ? count : 0
 }
 
+// Số việc đang chờ bạn cạnh mục "Tổng quan" (000 FR-073, T120; total của GET /me/work-items). Như số thông báo: chỉ khi
+// đăng nhập thật, tải lại mỗi phút, khi quay lại cửa sổ và khi đổi màn (vừa làm xong một việc).
+function useWorkCount(enabled, page) {
+  const [count, setCount] = useState(0)
+  useEffect(() => {
+    if (!enabled) return undefined
+    let live = true
+    const load = () =>
+      getMeWorkItems()
+        .then(({ data }) => live && setCount(data?.total ?? 0))
+        .catch(() => {})
+    load()
+    const timer = setInterval(load, UNREAD_REFRESH_MS)
+    window.addEventListener('focus', load)
+    return () => {
+      live = false
+      clearInterval(timer)
+      window.removeEventListener('focus', load)
+    }
+  }, [enabled, page])
+  return enabled ? count : 0
+}
+
+const BADGE_TEXT = { dashboard: 'việc chờ bạn' }
+
 function NavItem({ item, page, onSelect, badges }) {
   const Icon = ICONS[item.icon]
   const active = item.key === page
@@ -220,7 +261,7 @@ function NavItem({ item, page, onSelect, badges }) {
           >
             {badge > 99 ? '99+' : badge}
           </span>
-          <span className="sr-only">{`, ${badge} chưa xem`}</span>
+          <span className="sr-only">{`, ${badge} ${BADGE_TEXT[item.key] ?? 'chưa xem'}`}</span>
         </>
       )}
     </button>
@@ -277,11 +318,47 @@ function NavList({ groups, page, onSelect, openGroups, onGroupOpenChange, badges
 
 const DESKTOP = '(min-width: 768px)'
 
+// Q-463 (chủ dự án duyệt 2026-11-28; DESIGN.md mục 5): nút "Cần hỗ trợ" của nhân viên ở mọi màn: máy tính dưới logo của
+// menu trái, dưới 768px trên thanh trên. Màn Cảnh báo, Sự cố đã có nút ở đầu màn (kèm nhắc yêu cầu cùng vụ) nên khung không
+// đặt thêm. Hiện theo quyền EMERGENCY_ASSIST_BUTTON:CREATE; backend vẫn kiểm khi gửi.
+const PAGES_WITH_OWN_ASSIST = ['alerts', 'incidents']
+
+function ShellAssist({ compact, onOpenAlert }) {
+  const [open, setOpen] = useState(false)
+  const toAlert = (alertId) => {
+    setOpen(false)
+    onOpenAlert(alertId)
+  }
+  return (
+    <>
+      {compact ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Cần hỗ trợ"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-destructive text-white hover:bg-destructive/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <HandHelping className="size-5" aria-hidden="true" />
+        </button>
+      ) : (
+        <Button className="h-11 w-full bg-destructive text-white hover:bg-destructive/90" onClick={() => setOpen(true)}>
+          <HandHelping aria-hidden="true" />
+          Cần hỗ trợ
+        </Button>
+      )}
+      {open && <AssistDialog onClose={() => setOpen(false)} onOpenAlert={toAlert} onJoined={toAlert} />}
+    </>
+  )
+}
+
 export function AppShell({ role, hasFunction, built, onRoleChange, session, onLogout, page, onPageChange, children }) {
   const groups = navForRole(role, hasFunction, built)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [openGroups, setGroupOpen] = useOpenGroups(page, role)
-  const badges = { notifications: useUnreadCount(!!session, page) }
+  const badges = { notifications: useUnreadCount(!!session, page), dashboard: useWorkCount(!!session, page) }
+  const { can } = usePermissions()
+  const assist = !!session && can('EMERGENCY_ASSIST_BUTTON', 'CREATE') && !PAGES_WITH_OWN_ASSIST.includes(page)
+  const openAlert = (alertId) => onPageChange('alerts', { alertId })
   const pageLabel =
     page === ACCOUNT_PAGE
       ? 'Tài khoản của tôi'
@@ -333,6 +410,7 @@ export function AppShell({ role, hasFunction, built, onRoleChange, session, onLo
           <Menu className="size-5" aria-hidden="true" />
         </button>
         <span className="min-w-0 flex-1 truncate type-label text-sidebar-primary-foreground">{pageLabel}</span>
+        {assist && <ShellAssist compact onOpenAlert={openAlert} />}
         <RoleAvatar label={roleLabel} className="mr-2 size-8" />
       </header>
 
@@ -374,6 +452,11 @@ export function AppShell({ role, hasFunction, built, onRoleChange, session, onLo
           <LeafMark />
           <span className="type-title text-sidebar-primary-foreground">Elder_Care</span>
         </div>
+        {assist && (
+          <div className="px-3 pb-1">
+            <ShellAssist onOpenAlert={openAlert} />
+          </div>
+        )}
         <NavList
           groups={groups}
           page={page}
