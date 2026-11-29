@@ -27,6 +27,10 @@ const DOSE = {
   requiresOnline: false,
   medicationSource: 'FACILITY',
   usableBatches: [],
+  // Q-463: liều đã được chính tài khoản đang đăng nhập Nhận thuốc
+  receivedBy: 42,
+  receivedByName: 'Trần Thu Hà',
+  receivedAt: '2026-11-08T01:52:00Z',
 }
 
 beforeEach(() => {
@@ -35,6 +39,7 @@ beforeEach(() => {
   api.on('GET', '/residents/9', json(200, { id: 9, personalInfo: { fullName: 'Trần Thị Mai' }, activeHealthItems: [] }))
   api.on('GET', '/residents/9/location', json(200, { location: { room: 'P201', label: 'Khu A – Tầng 2 – P201 – G1' } }))
   api.on('GET', '/me/shifts', json(200, []))
+  api.on('GET', '/me', json(200, { user: { accountId: 42 } }))
 })
 
 afterEach(() => vi.unstubAllGlobals())

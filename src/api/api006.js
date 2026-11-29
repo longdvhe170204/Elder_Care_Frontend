@@ -81,6 +81,12 @@ export const postMedicationDosesByDoseKeyPostpone = (params) => request('POST', 
 /** Tạm giữ 1 liều do chỉ số đo bất thường (chỉ tạm giữ liều này, không ngừng toàn đơn) */
 export const postMedicationDosesByDoseKeyHold = (params) => request('POST', '/medication-doses/{doseKey}/hold', params)
 
+/** Nhận thuốc của liều trước khi cho uống (BR-M07-26, Q-463) */
+export const postMedicationDosesByDoseKeyReceive = (params) => request('POST', '/medication-doses/{doseKey}/receive', params)
+
+/** Trả lại thuốc đã nhận (Q-463) */
+export const postMedicationDosesByDoseKeyReturn = (params) => request('POST', '/medication-doses/{doseKey}/return', params)
+
 /** Điều dưỡng đang được chỉ định phụ trách tạm của tầng (còn hiệu lực) (BR-M07-31) */
 export const getFloorsByFloorAreaIdTemporaryNurses = (params) => request('GET', '/floors/{floorAreaId}/temporary-nurses', params)
 
@@ -135,7 +141,7 @@ export const postMedicationReconciliationsByIdDraft = (params) => request('POST'
 /** Trả lại về Mở (bắt buộc lý do) (FR-035) */
 export const postMedicationReconciliationsByIdReturn = (params) => request('POST', '/medication-reconciliations/{id}/return', params)
 
-/** Hủy phiếu đối chiếu đang Mở hoặc Chờ xác nhận (bắt buộc lý do) (FR-034) */
+/** Hủy phiếu Mở hoặc Chờ xác nhận (bắt buộc lý do; bổ sung 2026-11-26, Q-447) (FR-035) */
 export const postMedicationReconciliationsByIdCancel = (params) => request('POST', '/medication-reconciliations/{id}/cancel', params)
 
 /** Xác nhận phiếu và áp quyết định từng dòng trong một lệnh (FR-036, FR-038, FR-034a, BR-M07-09) */
