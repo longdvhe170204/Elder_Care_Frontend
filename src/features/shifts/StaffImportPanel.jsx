@@ -7,6 +7,8 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { formatDate } from '@/common/dateTime'
 import { FileInput } from '@/common/FileInput'
+import { KeyRound } from 'lucide-react'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 const COLUMNS = [
   ['fullName', 'Họ tên'],
   ['position', 'Chức danh'],
@@ -14,13 +16,35 @@ const COLUMNS = [
   ['startDate', 'Ngày bắt đầu làm việc'],
   ['specialty', 'Chuyên môn'],
   ['email', 'Email'],
+  ['username', 'Tên đăng nhập'],
+  ['department', 'Bộ phận'],
 ]
+// Q-465: danh sách mật khẩu tạm tạo ở trình duyệt từ phản hồi xác nhận; hệ thống không lưu (BOM để Excel đọc đúng tiếng Việt)
+function passwordFile(accounts) {
+  const cell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v))
+  const lines = [
+    ['Dòng', 'Họ tên', 'Tên đăng nhập', 'Mật khẩu tạm'],
+    ...accounts.map((a) => [a.rowNumber, a.fullName, a.username, a.temporaryPassword]),
+  ]
+  return new Blob(['﻿' + lines.map((l) => l.map(cell).join(',')).join('\r\n')], {
+    type: 'text/csv;charset=utf-8',
+  })
+}
 export function StaffImportPanel({ onDone }) {
   const [file, setFile] = useState(null),
     [preview, setPreview] = useState(null),
     [failure, setFailure] = useState(null),
     [notice, setNotice] = useState(''),
+    [accounts, setAccounts] = useState([]),
     [busy, setBusy] = useState(false)
+  function savePasswords() {
+    const url = URL.createObjectURL(passwordFile(accounts))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'mat-khau-tam.csv'
+    link.click()
+    URL.revokeObjectURL(url)
+  }
   async function download() {
     setBusy(true)
     try {
@@ -42,6 +66,7 @@ export function StaffImportPanel({ onDone }) {
     setBusy(true)
     setFailure(null)
     setNotice('')
+    setAccounts([])
     const form = new FormData()
     form.append('file', file)
     try {
@@ -51,7 +76,11 @@ export function StaffImportPanel({ onDone }) {
       })
       if (confirm) {
         setPreview(null)
-        setNotice(`Đã tạo ${data.createdProfileCount} hồ sơ nhân viên.`)
+        const created = data.accounts ?? []
+        setAccounts(created)
+        setNotice(
+          `Đã tạo ${data.createdProfileCount} hồ sơ nhân viên${created.length ? `, ${created.length} tài khoản` : ''}.`,
+        )
         onDone?.()
       } else setPreview(data)
     } catch (error) {
@@ -71,8 +100,9 @@ export function StaffImportPanel({ onDone }) {
         </Button>
       </div>
       <p className="text-muted-foreground">
-        Dùng file .xlsx đúng mẫu, tối đa 5 MB. Bốn cột đầu bắt buộc. Xem trước để kiểm tra; hệ thống kiểm lại toàn bộ
-        file khi xác nhận.
+        Dùng file .xlsx đúng mẫu, tối đa 5 MB. Bốn cột đầu bắt buộc. Chức danh dùng hệ thống được tạo luôn tài khoản: để
+        trống tên đăng nhập thì lấy số điện thoại, cần ghi bộ phận (trừ Quản lý viện). Xem trước để kiểm tra; hệ thống
+        kiểm lại toàn bộ file khi xác nhận.
       </p>
       <Field>
         <FieldLabel htmlFor="staff-import-file">File Excel</FieldLabel>
@@ -84,12 +114,50 @@ export function StaffImportPanel({ onDone }) {
             setFile(e.target.files?.[0] ?? null)
             setPreview(null)
             setNotice('')
+            setAccounts([])
             setFailure(null)
           }}
         />
       </Field>
       <ProblemAlert problem={failure} />
       {notice && <p role="status">{notice}</p>}
+      {accounts.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <Alert variant="attention">
+            <KeyRound aria-hidden="true" />
+            <AlertTitle>Mật khẩu tạm của {accounts.length} tài khoản vừa tạo</AlertTitle>
+            <AlertDescription>
+              Chỉ hiện một lần: tải danh sách hoặc ghi lại trước khi rời màn hay chọn file khác. Giao trực tiếp cho từng
+              người; người dùng phải đổi mật khẩu khi đăng nhập.
+            </AlertDescription>
+          </Alert>
+          <div>
+            <Button variant="outline" onClick={savePasswords}>
+              Tải danh sách mật khẩu tạm
+            </Button>
+          </div>
+          <Table aria-label="Mật khẩu tạm của tài khoản vừa tạo">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Dòng</TableHead>
+                <TableHead>Họ tên</TableHead>
+                <TableHead>Tên đăng nhập</TableHead>
+                <TableHead>Mật khẩu tạm</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {accounts.map((a) => (
+                <TableRow key={a.staffId}>
+                  <TableCell>{a.rowNumber}</TableCell>
+                  <TableCell>{a.fullName}</TableCell>
+                  <TableCell>{a.username}</TableCell>
+                  <TableCell className="tabular-nums select-all">{a.temporaryPassword}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={!file || busy} onClick={() => send(false)}>
           {busy ? 'Đang xử lý…' : 'Xem trước'}

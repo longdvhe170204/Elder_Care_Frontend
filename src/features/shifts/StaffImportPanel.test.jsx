@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { json, mockRoutes } from '@/test/fetchRoutes'
 import { StaffImportPanel } from './StaffImportPanel'
 let api
@@ -83,6 +83,60 @@ it('FR_001b_xacNhan409HienLaiBangLoi_vaKhongBaoThanhCong', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận nhập' }))
   expect((await screen.findAllByText(/vừa được sử dụng/))[0]).toBeVisible()
   expect(screen.getByRole('button', { name: 'Xác nhận nhập' })).toBeDisabled()
+})
+it('Q_465_xemTruocHienTenDangNhapVaBoPhan', async () => {
+  api.on(
+    'POST',
+    '/staff/import/preview',
+    json(200, {
+      ...PREVIEW,
+      rows: [{ ...PREVIEW.rows[0], username: '0901234567', department: 'Y tế', departmentId: 2, createsAccount: true }],
+    }),
+  )
+  render(<StaffImportPanel />)
+  await preview()
+  expect(screen.getByRole('columnheader', { name: 'Tên đăng nhập' })).toBeVisible()
+  expect(screen.getByRole('columnheader', { name: 'Bộ phận' })).toBeVisible()
+  // số điện thoại và tên đăng nhập (lấy theo số điện thoại) cùng hiện
+  expect(screen.getAllByText('0901234567', { selector: 'td span' })).toHaveLength(2)
+  expect(screen.getByText('Y tế')).toBeVisible()
+})
+it('Q_465_xacNhanHienMatKhauTamMotLan_vaTaiDanhSach', async () => {
+  api.on('POST', '/staff/import/preview', json(200, PREVIEW))
+  api.on(
+    'POST',
+    '/staff/import/confirm',
+    json(201, {
+      createdProfileCount: 1,
+      importBatchId: 3,
+      staffIds: [9],
+      accounts: [
+        {
+          rowNumber: 2,
+          staffId: 9,
+          fullName: 'Trần Thu Hà',
+          username: '0901234567',
+          temporaryPassword: 'Tam12345abcd',
+        },
+      ],
+    }),
+  )
+  const created = vi.fn(() => 'blob:staff-accounts')
+  URL.createObjectURL = created
+  URL.revokeObjectURL = vi.fn()
+  render(<StaffImportPanel onDone={vi.fn()} />)
+  await preview()
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận nhập' }))
+  expect(await screen.findByText(/Đã tạo 1 hồ sơ nhân viên, 1 tài khoản/)).toBeVisible()
+  const table = screen.getByRole('table', { name: 'Mật khẩu tạm của tài khoản vừa tạo' })
+  expect(within(table).getByText('Tam12345abcd')).toBeVisible()
+  expect(within(table).getByText('Trần Thu Hà')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Tải danh sách mật khẩu tạm' }))
+  const csv = await created.mock.calls[0][0].text()
+  expect(csv).toContain('Trần Thu Hà,0901234567,Tam12345abcd')
+  // Đổi file thì danh sách mất, không xem lại được
+  fireEvent.change(screen.getByLabelText('File Excel'), { target: { files: [new File(['new'], 'new.xlsx')] } })
+  expect(screen.queryByText('Tam12345abcd')).not.toBeInTheDocument()
 })
 it('FR_001b_doiFilePhaiXemTruocLai', async () => {
   api.on('POST', '/staff/import/preview', json(200, PREVIEW))

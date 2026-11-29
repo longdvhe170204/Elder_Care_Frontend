@@ -8,18 +8,24 @@ import {
   postStaffByIdChangeDepartment,
 } from '@/api'
 import { Button } from '@/components/ui/button'
-import { Field, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
+import { TemporaryPasswordNotice } from '@/features/accounts/TemporaryPasswordNotice'
 import { Choice } from './ShiftForm'
+import { isManagerPosition, usesSystem } from './staffPositions'
 export function StaffProfileForm({ person, etag, departments, onDone }) {
   const [value, setValue] = useState(person ?? { fullName: '', position: '' }),
     [match, setMatch] = useState(etag),
     [failure, setFailure] = useState(null),
-    [busy, setBusy] = useState(false)
+    [busy, setBusy] = useState(false),
+    [account, setAccount] = useState(null)
   const change = (key, next) => setValue((v) => ({ ...v, [key]: next }))
+  // Q-465: thêm mới với chức danh dùng hệ thống thì nhập được tên đăng nhập để tạo luôn tài khoản
+  const withAccount = !person && usesSystem(value.position)
+  const username = withAccount ? (value.username ?? '').trim() : ''
   async function reload() {
     setBusy(true)
     try {
@@ -43,15 +49,28 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
           value[k] || undefined,
         ]),
       )
+      if (username) body.username = username
       const headers = { 'Idempotency-Key': crypto.randomUUID(), ...(person && { 'If-Match': match }) }
-      await (person ? putStaffById : postStaff)({ path: { id: person?.id }, headers, body })
-      onDone()
+      const { data } = await (person ? putStaffById : postStaff)({ path: { id: person?.id }, headers, body })
+      if (data?.account) setAccount(data.account)
+      else onDone()
     } catch (error) {
       setFailure(problemOf(error))
     } finally {
       setBusy(false)
     }
   }
+  if (account)
+    return (
+      <div className="flex flex-col gap-4">
+        <h3 className="type-title">Đã thêm nhân viên</h3>
+        <p role="status">
+          Đã tạo hồ sơ {value.fullName} và tài khoản {account.username}.
+        </p>
+        <TemporaryPasswordNotice password={account.temporaryPassword} />
+        <Button onClick={onDone}>Xong</Button>
+      </div>
+    )
   return (
     <form onSubmit={save} className="flex flex-col gap-4">
       <h3 className="type-title">{person ? 'Sửa hồ sơ' : 'Thêm nhân viên'}</h3>
@@ -85,6 +104,7 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
         <Choice
           label="Bộ phận"
           id="staff-department"
+          required={Boolean(username) && !isManagerPosition(value.position)}
           value={value.departmentId ?? ''}
           onChange={(e) => change('departmentId', e.target.value ? Number(e.target.value) : null)}
         >
@@ -98,8 +118,24 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
             ))}
         </Choice>
       )}
+      {withAccount && (
+        <Field>
+          <FieldLabel htmlFor="staff-username">Tên đăng nhập</FieldLabel>
+          <Input
+            id="staff-username"
+            autoComplete="off"
+            maxLength={100}
+            value={value.username ?? ''}
+            onChange={(e) => change('username', e.target.value)}
+          />
+          <FieldDescription>
+            Không bắt buộc. Có tên đăng nhập thì tạo luôn tài khoản với vai trò theo chức danh
+            {isManagerPosition(value.position) ? '' : ', cần chọn bộ phận'}; để trống thì chỉ tạo hồ sơ.
+          </FieldDescription>
+        </Field>
+      )}
       <Button type="submit" disabled={busy || failure?.status === 412}>
-        {busy ? 'Đang lưu…' : 'Lưu hồ sơ'}
+        {busy ? 'Đang lưu…' : username ? 'Lưu hồ sơ và tạo tài khoản' : 'Lưu hồ sơ'}
       </Button>
     </form>
   )
