@@ -288,16 +288,17 @@ export function withCompanions(types, currentType, previousNewType, nextNewType)
   return [...kept, ...after.filter((t) => !kept.includes(t))]
 }
 
-// Loại dịch vụ thêm được qua loại thay đổi Dịch vụ (FR-043k, Q-426, R21), theo thứ tự hiện trên form
+// Loại dịch vụ thêm được qua loại thay đổi Dịch vụ (FR-043k, Q-426, R21; Q-464 bỏ tiêm, thêm phụ phí chăm sóc), theo thứ
+// tự hiện trên form
 export const REGISTRABLE_SERVICE_GROUPS = [
+  ['CARE_SUPPLEMENT', 'Phụ phí chăm sóc'],
   ['REHABILITATION', 'Phục hồi chức năng'],
   ['ACTIVITY', 'Hoạt động'],
   ['MEDICAL_ESCORT', 'Đưa đi khám'],
-  ['INJECTION', 'Tiêm'],
 ]
 
 export const SERVICE_CHOICE_HINT =
-  'Chỉ đăng ký phục hồi chức năng, hoạt động dài hạn, đưa đi khám, tiêm. Mức chăm sóc đổi ở loại Mức chăm sóc; phí lưu trú đổi ở loại Giường; tã, bỉm, thuốc, suất ăn không đăng ký ở đây.'
+  'Chỉ đăng ký phụ phí chăm sóc, phục hồi chức năng, hoạt động dài hạn, đưa đi khám. Mức chăm sóc đổi ở loại Mức chăm sóc; phí lưu trú đổi ở loại Giường; tã, bỉm, thuốc, suất ăn không đăng ký ở đây.'
 
 // Dịch vụ trên form: dòng đang có trong hợp đồng (mọi loại) để bớt; dịch vụ Hiệu lực chưa có, thuộc 4 loại, để thêm,
 // nhóm theo loại. Dòng hợp đồng không còn trong danh mục thì hiện mã.

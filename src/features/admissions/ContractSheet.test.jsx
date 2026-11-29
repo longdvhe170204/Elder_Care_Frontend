@@ -92,6 +92,28 @@ describe('ContractSheet', () => {
     })
   })
 
+  // Q-464: phí chăm sóc ghi rõ phần đã gồm; phụ phí chăm sóc chọn được cùng dịch vụ đi kèm; tiêm (dữ liệu cũ) không chọn được
+  it('phiChamSocDaGom_phuPhiChonDuoc_khongCoTiem', async () => {
+    api.on(
+      'GET',
+      '/services',
+      json(200, [
+        { id: 31, type: 'CARE', name: 'Chăm sóc cơ bản', careLevelCode: 'BASIC', status: 'ACTIVE' },
+        { id: 91, type: 'CARE_SUPPLEMENT', name: 'Nuôi ăn qua sonde', billingPeriod: 'MONTH', status: 'ACTIVE' },
+        { id: 92, type: 'INJECTION', name: 'Tiêm theo y lệnh', billingPeriod: 'OCCURRENCE', status: 'ACTIVE' },
+      ]),
+    )
+    api.on('GET', '/room-types', json(200, ROOM_TYPES))
+    const dialog = await openNew()
+
+    pick(dialog, 'Nội trú dài hạn')
+    pick(dialog, 'Cơ bản')
+    expect(within(dialog).getByText(/Phí chăm sóc đã gồm: hỗ trợ vệ sinh cá nhân/)).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm, phụ phí chăm sóc' }))
+    expect(within(dialog).getByRole('button', { name: 'Chọn Nuôi ăn qua sonde' })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Chọn Tiêm theo y lệnh' })).toBeNull()
+  })
+
   // Q-300, 6.4, Q-426: dịch vụ chăm sóc theo mức và phí lưu trú theo loại phòng là tác động kèm lựa chọn mức, loại phòng;
   // không tick tay; dịch vụ đi kèm chỉ bốn loại (phục hồi, hoạt động, đưa đi khám, tiêm), gập sẵn, luôn ngoài gói
   it('dichVuChamSocVaPhiPhong_datTheoMucVaLoaiPhong_dichVuDiKemChiBonLoai', async () => {
@@ -124,7 +146,7 @@ describe('ContractSheet', () => {
     expect(within(fixed).getByText('Phí lưu trú phòng đôi')).toBeInTheDocument()
     expect(within(fixed).queryByText('Chăm sóc cơ bản')).toBeNull()
 
-    const extras = within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm' })
+    const extras = within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm, phụ phí chăm sóc' })
     expect(extras).toHaveAttribute('aria-expanded', 'false')
     expect(within(dialog).queryByRole('button', { name: 'Chọn Phục hồi chức năng' })).toBeNull()
     fireEvent.click(extras)
@@ -133,7 +155,7 @@ describe('ContractSheet', () => {
     expect(within(dialog).queryByRole('button', { name: 'Chọn Tã người lớn' })).toBeNull()
     expect(within(dialog).queryByText(/Thuộc gói/)).toBeNull()
     pick(dialog, 'Chọn Phục hồi chức năng')
-    expect(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm (1)' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm, phụ phí chăm sóc (1)' })).toBeInTheDocument()
 
     pick(dialog, 'Không yêu cầu đặt cọc')
     save(dialog)
@@ -368,7 +390,7 @@ describe('ContractSheet', () => {
     // Q-462: phí lưu trú theo loại phòng và kỳ tính của hợp đồng
     pick(dialog, 'Theo tháng')
     await pickRoom(dialog, 'Phòng đôi')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm, phụ phí chăm sóc' }))
     pick(dialog, 'Chọn Phục hồi chức năng')
 
     const summary = within(dialog).getByRole('region', { name: 'Tóm tắt chi phí' })
