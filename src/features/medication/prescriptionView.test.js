@@ -47,7 +47,7 @@ describe('prescriptionView', () => {
     expect(v.drug).toBe('Thuốc #1')
     expect(v.dose).toBe('1')
     expect(v.status).toBe('Tạm dừng')
-    expect(v.prescriberText).toBe('Bác sĩ của viện')
+    expect(v.prescriberText).toBe('Bác sĩ của viện (đơn cũ)')
   })
 
   it('FR_005_tanSuatMoiNGioVaNgayTrongTuan', () => {
@@ -76,9 +76,9 @@ describe('issueText', () => {
 })
 
 describe('newPrescriptionBody', () => {
-  const base = { medicationId: 1, dosage: '1.5', route: 'Uống', prescriptionType: 'PERIODIC', frequencyType: 'TIMED_SLOTS', timedSlots: '08:00', medicationSource: 'FACILITY', prescriberType: 'INTERNAL', instructionNote: ' ', confirmations: {} }
+  const base = { medicationId: 1, dosage: '1.5', route: 'Uống', prescriptionType: 'PERIODIC', frequencyType: 'TIMED_SLOTS', timedSlots: '08:00', medicationSource: 'FAMILY_SENT', prescriberType: 'EXTERNAL', facilityName: 'BV X', prescriberName: 'BS. Y', prescribedAt: '2026-11-07', instructionNote: ' ', confirmations: {} }
 
-  it('FR_004_donDinhKyNoiBo', () => {
+  it('FR_004_donDinhKyTheoToaBenNgoai', () => {
     const body = newPrescriptionBody(base, NOW)
     expect(body).toEqual({
       medicationId: 1,
@@ -87,9 +87,19 @@ describe('newPrescriptionBody', () => {
       prescriptionType: 'PERIODIC',
       frequency: { type: 'TIMED_SLOTS', timedSlots: ['08:00'] },
       startedAt: '2026-11-08T10:00:00+07:00',
-      medicationSource: 'FACILITY',
-      prescriber: { type: 'INTERNAL' },
+      medicationSource: 'FAMILY_SENT',
+      prescriber: { type: 'EXTERNAL', facilityName: 'BV X', prescriberName: 'BS. Y', prescribedAt: '2026-11-07' },
     })
+  })
+
+  it('Q461_huongDanGiaDinh_thuocKhiCan_khongCoCoSoKe', () => {
+    const body = newPrescriptionBody(
+      { ...base, prescriptionType: 'PRN', minIntervalMinutes: '360', maxDosesPer24h: '3', prescriberType: 'FAMILY', prescriberName: ' Chị Lan ', prescribedAt: '2026-11-28', indication: 'Sốt' },
+      NOW,
+    )
+    expect(body.prescriber).toEqual({ type: 'FAMILY', prescriberName: 'Chị Lan', prescribedAt: '2026-11-28' })
+    expect(body.medicationSource).toBe('FAMILY_SENT')
+    expect(body).toMatchObject({ prescriptionType: 'PRN', indication: 'Sốt' })
   })
 
   it('FR_006_donBenNgoai_vaXacNhanVanDe', () => {
