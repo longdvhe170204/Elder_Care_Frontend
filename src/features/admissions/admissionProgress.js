@@ -3,10 +3,13 @@
 // lệnh được phép của hồ sơ và khóa quyền. Không tự làm bước nào thay người (Q-306, Q-307).
 //
 // state: done (Xong), todo (bước là điều kiện, Chưa xong), optional (không bắt buộc, Chưa làm), after (sau tiếp nhận),
-// closed (lượt đã đóng, không còn kiểm).
+// closed (lượt đã đóng, không còn kiểm; lượt Đã tiếp nhận thì bước là điều kiện ghi Xong). fromWarnings: bước xét theo
+// cảnh báo của lệnh Hoàn tất tiếp nhận; lượt đã đóng không tải cảnh báo, nên lượt Đã tiếp nhận đọc từ hồ sơ (recorded,
+// undefined khi không đọc được), lượt Đã hủy ghi "Không còn kiểm".
 // mine(ctx): vai trò đang đăng nhập làm được bước này; who: ai làm, ghi "Chờ <who>" ở dòng bước.
 // view (danh sách bước một cột, chủ dự án duyệt 2026-11-26, DESIGN.md 5.3): done, mine (bước chưa xong của vai trò đang
-// đăng nhập), wait (bước chưa xong của vai trò khác), after, closed. required: bước là điều kiện Hoàn tất tiếp nhận (dấu *).
+// đăng nhập), wait (bước chưa xong của vai trò khác), missing (lượt đã đóng, bước chưa ghi mà vai trò không làm được: không
+// còn ai chờ), after, closed. required: bước là điều kiện Hoàn tất tiếp nhận (dấu *).
 // doLabel: tên nút nói rõ việc của bước.
 
 const DONE_CONDITION = ['MET', 'MET_BY_EXCEPTION', 'AUTOMATIC', 'NOT_APPLICABLE']
@@ -48,6 +51,8 @@ export const PHASES = [
         label: 'Bản đồng ý chia sẻ dữ liệu',
         action: 'resident',
         part: 'consent',
+        fromWarnings: true,
+        recorded: (r) => r.consent,
         done: (ctx) => !hasWarning(ctx, 'MISSING_CONSENT'),
         doLabel: 'Ghi bản đồng ý',
         mine: (ctx) => hasCommand(ctx, 'RECORD_CONSENT'),
@@ -64,6 +69,8 @@ export const PHASES = [
         label: 'Hồ sơ sức khỏe ban đầu',
         action: 'resident',
         part: 'health',
+        fromWarnings: true,
+        recorded: (r) => r.healthConfirmed,
         done: (ctx) => !hasWarning(ctx, 'UNCONFIRMED_HEALTH_RECORD'),
         doLabel: 'Ghi sức khỏe ban đầu',
         // Đã có bản Nháp thì bước chỉ còn chờ Bác sĩ xác nhận (chủ dự án duyệt 2026-11-26)
@@ -78,6 +85,8 @@ export const PHASES = [
         label: 'Nguyện vọng cuối đời, nguyện vọng khi điều trị',
         action: 'resident',
         part: 'wishes',
+        fromWarnings: true,
+        recorded: (r) => (r.endOfLifeWish === undefined || r.treatmentWish === undefined ? undefined : r.endOfLifeWish && r.treatmentWish),
         doLabel: 'Ghi nguyện vọng',
         done: (ctx) =>
           !hasWarning(
@@ -188,9 +197,14 @@ export function admissionProgress({
   can,
   canComplete,
   closed,
+  // Lượt Đã tiếp nhận: Hoàn tất tiếp nhận chỉ làm được khi mọi điều kiện đạt
+  admitted = false,
   healthDraft = false,
   // Mã điều kiện web biết đã đạt dù backend chưa tính (ADM_C_DEPOSIT khi hợp đồng còn Chờ ký mà đã thu đủ cọc)
   metConditions = [],
+  // Lượt Đã tiếp nhận: bản đồng ý, sức khỏe ban đầu, nguyện vọng đọc từ hồ sơ (consent, healthConfirmed, endOfLifeWish,
+  // treatmentWish; undefined khi không đọc được)
+  records = {},
 }) {
   const lines = conditions?.conditions ?? []
   const conditionOf = conditionFinder(lines)
@@ -199,12 +213,16 @@ export function admissionProgress({
   function stateOf(step) {
     if (step.after) return 'after'
     if (step.condition) {
-      if (closed) return 'closed'
+      if (closed) return admitted ? 'done' : 'closed'
       const line = conditionOf(step.condition)
       const extra = step.extra && conditionOf(step.extra)
       const met = (code, l) => metConditions.includes(code) || (l && DONE_CONDITION.includes(l.status))
       const done = met(step.condition, line) && (!step.extra || met(step.extra, extra))
       return done ? 'done' : 'todo'
+    }
+    if (closed && step.fromWarnings) {
+      const recorded = admitted ? step.recorded(records) : undefined
+      return recorded === undefined ? 'closed' : recorded ? 'done' : 'optional'
     }
     if (step.done(ctx)) return 'done'
     return closed ? 'closed' : 'optional'
@@ -228,7 +246,7 @@ export function admissionProgress({
       const state = stateOf(step)
       const isMine = !!step.mine?.(ctx)
       const pending = state === 'todo' || state === 'optional'
-      const view = pending ? (isMine ? 'mine' : 'wait') : state
+      const view = pending ? (isMine ? 'mine' : closed ? 'missing' : 'wait') : state
       const who = typeof step.who === 'function' ? step.who(ctx) : step.who
       const row = { ...step, note: noteOf(step, state), who, state, isMine, view, required: !!step.condition }
       steps[step.key] = row
@@ -262,5 +280,8 @@ export function admissionProgress({
   }
   const requiredSteps = ordered.filter((s) => s.required)
 
-  return { steps, phases, next, waiting, counts, requiredSteps, done: open('done').length, conditionOf }
+  // total: số bước của thanh tiến độ đầu màn, như tổng giai đoạn (bỏ bước "Không còn kiểm")
+  const total = phases.reduce((sum, p) => sum + p.total, 0)
+
+  return { steps, phases, next, waiting, counts, requiredSteps, done: open('done').length, total, conditionOf }
 }

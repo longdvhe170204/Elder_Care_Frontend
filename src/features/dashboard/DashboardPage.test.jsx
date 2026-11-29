@@ -353,9 +353,9 @@ describe('DashboardPage', () => {
   })
 })
 
-// Demo 2026-11-25 (góp ý nhóm): việc người khác gửi tới mình (thông báo chưa xem) hiện ở Cần chú ý, mỗi dòng có nút Xử lý
+// Demo 2026-11-25 (góp ý nhóm): thông báo chưa xem, mỗi dòng có nút Xử lý; từ 2026-11-29 (000 T118) nằm trong thẻ Việc của tôi
 describe('DashboardPage: việc gửi tới bạn', () => {
-  it('thongBaoChuaXem_hienOCanChuY_nutXuLyMoThangMan', async () => {
+  it('thongBaoChuaXem_hienOViecCuaToi_nutXuLyMoThangMan', async () => {
     api.on('GET', '/dashboard', dashboard([]))
     api.on(
       'GET',
@@ -382,8 +382,8 @@ describe('DashboardPage: việc gửi tới bạn', () => {
     )
     const onNavigate = vi.fn()
     render(<DashboardPage role="OFFICE_STAFF" onNavigate={onNavigate} />)
-    const card = await screen.findByRole('region', { name: /Cần chú ý/ })
-    expect(await within(card).findByText('Việc gửi tới bạn (2)')).toBeInTheDocument()
+    const card = await screen.findByRole('region', { name: /Việc của tôi/ })
+    expect(await within(card).findByText('Thông báo chưa xem (2)')).toBeInTheDocument()
     expect(within(card).getByText('Hợp đồng của Nguyễn Văn A hết hạn ngày 20/12/2026.')).toBeInTheDocument()
     const rows = within(card).getAllByRole('button', { name: /Xử lý/ })
     fireEvent.click(rows[0])

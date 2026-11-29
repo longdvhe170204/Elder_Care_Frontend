@@ -1,0 +1,179 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { json, mockRoutes, problem } from '@/test/fetchRoutes'
+import { MyWork } from './MyWork'
+
+// Việc của tôi (000 FR-073 → FR-076, T118; chủ dự án duyệt 2026-11-29): thẻ đầu Tổng quan, thay "Cần chú ý". Trên là việc
+// đang chờ bạn do backend tính (GET /me/work-items), nhóm theo luồng; dưới là thông báo chưa xem. Bấm Mở để xử lý ngay:
+// lượt tiếp nhận mở màn Hồ sơ tiếp nhận, người cao tuổi (Bác sĩ, Điều dưỡng) mở khung Việc tiếp nhận tại chỗ.
+
+let api
+
+const ITEMS = {
+  total: 2,
+  items: [
+    {
+      flow: 'ADMISSION',
+      subject: { type: 'ADMISSION_APPLICATION', id: 5 },
+      residentId: 9109,
+      title: 'Đặng Văn Long · NCT-2026-009109',
+      steps: ['CONTRACT', 'DEPOSIT'],
+      since: '2026-11-27T02:00:00Z',
+    },
+    {
+      flow: 'ADMISSION',
+      subject: { type: 'RESIDENT', id: 9111 },
+      residentId: 9111,
+      title: 'Trần Văn Thử Nghiệm · NCT-2026-009111',
+      steps: ['ASSESSMENT'],
+      since: '2026-11-29T02:00:00Z',
+    },
+  ],
+}
+
+beforeEach(() => {
+  api = mockRoutes()
+})
+
+describe('MyWork', () => {
+  it('viecChoBan_nhomTheoLuong_tenBuoc_moManXuLy', async () => {
+    api.on('GET', '/me/work-items', json(200, ITEMS))
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    const card = await screen.findByRole('region', { name: 'Việc của tôi (2)' })
+    const admission = within(card).getByRole('group', { name: 'Tiếp nhận (2)' })
+    expect(within(admission).getByText('Đặng Văn Long · NCT-2026-009109')).toBeInTheDocument()
+    expect(
+      within(admission).getByText('Lập hoặc sửa hợp đồng, Ghi thu tiền cọc · chờ từ 27/11/2026'),
+    ).toBeInTheDocument()
+    expect(within(admission).getByText('Đánh giá đầu vào · chờ từ 29/11/2026')).toBeInTheDocument()
+
+    fireEvent.click(within(admission).getByRole('button', { name: 'Mở Đặng Văn Long · NCT-2026-009109' }))
+    expect(onNavigate).toHaveBeenCalledWith('admission-workspace', { id: 5 })
+  })
+
+  it('doiTuongNguoiCaoTuoi_moKhungViecTiepNhanTaiCho', async () => {
+    api.on('GET', '/me/work-items', json(200, ITEMS))
+    render(<MyWork inbox={null} onNavigate={vi.fn()} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Mở Trần Văn Thử Nghiệm · NCT-2026-009111' }))
+
+    await vi.waitFor(() => expect(api.calls('GET', '/residents/9111').length).toBeGreaterThan(0))
+  })
+
+  // Trưởng tầng, người không xem được lượt đăng ký: Mở theo bước của việc (giường mở khung phân bổ giường tại chỗ,
+  // người thân mở màn Người thân và quyền), không mở khung Việc tiếp nhận của Bác sĩ
+  it('doiTuongNguoiCaoTuoi_moTheoBuoc_giuongVaNguoiThan', async () => {
+    const resident = (steps) => ({
+      flow: 'ADMISSION',
+      subject: { type: 'RESIDENT', id: 9111 },
+      residentId: 9111,
+      title: 'Trần Văn Thử Nghiệm · NCT-2026-009111',
+      steps,
+      since: '2026-11-29T02:00:00Z',
+    })
+    api.on('GET', '/me/work-items', json(200, { total: 1, items: [resident(['CONTACTS'])] }))
+    const onNavigate = vi.fn()
+    const { unmount } = render(<MyWork inbox={null} onNavigate={onNavigate} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Mở Trần Văn Thử Nghiệm · NCT-2026-009111' }))
+    expect(onNavigate).toHaveBeenCalledWith('family-members', { residentId: 9111, openAdd: true })
+    unmount()
+
+    api.on('GET', '/me/work-items', json(200, { total: 1, items: [resident(['BED'])] }))
+    render(<MyWork inbox={null} onNavigate={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Mở Trần Văn Thử Nghiệm · NCT-2026-009111' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(api.calls('GET', '/residents/9111')).toHaveLength(0)
+  })
+
+  // FR-075a: yêu cầu phê duyệt chờ bạn duyệt, Mở tới đúng yêu cầu ở màn Yêu cầu phê duyệt
+  it('yeuCauChoDuyet_moManYeuCauPheDuyet', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 1,
+        items: [
+          {
+            flow: 'APPROVAL',
+            subject: { type: 'APPROVAL_REQUEST', id: 77 },
+            residentId: 9109,
+            title: 'YC-2026-000077',
+            steps: ['APPROVE'],
+            since: '2026-11-28T02:00:00Z',
+          },
+        ],
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    const group = await screen.findByRole('group', { name: 'Yêu cầu chờ duyệt (1)' })
+    expect(within(group).getByText('Duyệt · chờ từ 28/11/2026')).toBeInTheDocument()
+    fireEvent.click(within(group).getByRole('button', { name: 'Mở YC-2026-000077' }))
+    expect(onNavigate).toHaveBeenCalledWith('approval-requests', { requestId: 77 })
+  })
+
+  // 000 FR-075b: luồng khác mở đúng màn của luồng, kèm mã khi màn nhận được
+  it('luongKhac_nhanVaManMo', async () => {
+    const item = (flow, type, id, steps) => ({
+      flow,
+      subject: { type, id },
+      residentId: null,
+      title: `${type} ${id}`,
+      steps,
+      since: '2026-11-28T02:00:00Z',
+    })
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 4,
+        items: [
+          item('PROCUREMENT', 'PROCUREMENT_REQUEST', 12, ['RECONCILE_PURCHASE']),
+          item('RESIDENCY_ENDING', 'RESIDENCY_ENDING', 4, ['ENDING_COSTS', 'ENDING_BELONGINGS']),
+          item('INVENTORY_CHECK', 'INVENTORY_CHECK', 3, ['COUNT_INVENTORY']),
+          item('SHIFT_SWAP', 'SHIFT_SWAP', 8, ['ACCEPT_SWAP']),
+        ],
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    const ending = await screen.findByRole('group', { name: 'Kết thúc lưu trú (1)' })
+    expect(within(ending).getByText('Gửi chốt chi phí kỳ cuối, Trả đồ gửi · chờ từ 28/11/2026')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Mở PROCUREMENT_REQUEST 12' }))
+    expect(onNavigate).toHaveBeenLastCalledWith('procurement', { requestId: 12 })
+    fireEvent.click(screen.getByRole('button', { name: 'Mở RESIDENCY_ENDING 4' }))
+    expect(onNavigate).toHaveBeenLastCalledWith('residency-endings', { endingId: 4 })
+    fireEvent.click(screen.getByRole('button', { name: 'Mở INVENTORY_CHECK 3' }))
+    expect(onNavigate).toHaveBeenLastCalledWith('belongings', { tab: 'inventory', checkId: 3 })
+    fireEvent.click(screen.getByRole('button', { name: 'Mở SHIFT_SWAP 8' }))
+    expect(onNavigate).toHaveBeenLastCalledWith('shift-swaps', undefined)
+    expect(screen.getByRole('group', { name: 'Đổi ca (1)' })).toBeInTheDocument()
+  })
+
+  it('khongCoViec_khongCoThongBao_motDong', async () => {
+    api.on('GET', '/me/work-items', json(200, { total: 0, items: [] }))
+    render(<MyWork inbox={{ unreadCount: 0, items: [] }} onNavigate={vi.fn()} />)
+
+    const card = await screen.findByRole('region', { name: 'Việc của tôi' })
+    expect(await within(card).findByText('Không có việc chờ bạn.')).toBeInTheDocument()
+  })
+
+  it('thongBaoChuaXem_duoiViecChoBan', async () => {
+    api.on('GET', '/me/work-items', problem(403, 'PERMISSION_DENIED'))
+    const inbox = {
+      unreadCount: 1,
+      items: [{ id: 41, title: 'Nhắc việc', content: [{ content: 'Hợp đồng sắp hết hạn' }], sourceRecord: null }],
+    }
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={inbox} onNavigate={onNavigate} />)
+
+    const card = await screen.findByRole('region', { name: 'Việc của tôi' })
+    expect(within(card).getByText('Thông báo chưa xem (1)')).toBeInTheDocument()
+    fireEvent.click(within(card).getByRole('button', { name: /Xử lý/ }))
+    expect(onNavigate).toHaveBeenCalledWith('notifications', { notificationId: 41 })
+  })
+})

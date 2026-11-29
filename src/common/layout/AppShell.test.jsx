@@ -80,6 +80,20 @@ function shell(props = {}) {
 }
 
 describe('AppShell', () => {
+  // 000 T120 (FR-073): mục Tổng quan có số việc đang chờ bạn (total của GET /me/work-items); bản mẫu không gọi API
+  it('dangNhapThat_mucTongQuanCoSoViecChoBan', async () => {
+    const api = mockRoutes()
+    api.on('GET', '/me/notifications', json(200, { unreadCount: 0, unacknowledgedUrgentCount: 0, items: [] }))
+    api.on('GET', '/me/work-items', json(200, { total: 2, items: [] }))
+    shell({ role: 'NURSING_HOME_MANAGER', session: { accountId: 1, fullName: 'Nguyễn Minh Quân' } })
+    expect((await screen.findAllByRole('button', { name: 'Tổng quan, 2 việc chờ bạn' })).length).toBeGreaterThan(0)
+    cleanup()
+
+    const demo = mockRoutes()
+    shell({ role: 'NURSING_HOME_MANAGER' })
+    expect(demo.calls('GET', '/me/work-items')).toHaveLength(0)
+  })
+
   it('đăng nhập thật thì mục Thông báo có số chưa xem; bản mẫu không gọi API', async () => {
     const api = mockRoutes()
     api.on('GET', '/me/notifications', json(200, { unreadCount: 3, unacknowledgedUrgentCount: 0, items: [] }))
