@@ -117,6 +117,18 @@ describe('admissionProgress', () => {
       [0, 2],
     ])
   })
+
+  // Hoàn tất tiếp nhận chỉ làm được khi mọi điều kiện đạt, nên lượt Đã tiếp nhận ghi các bước bắt buộc là Xong
+  it('BF_01_luotDaTiepNhan_buocBatBuocGhiXong', () => {
+    const { phases, requiredSteps } = admissionProgress(input({ closed: true, admitted: true, conditions: null }))
+    expect(requiredSteps.map((s) => s.state)).toEqual(Array(5).fill('done'))
+    expect(phases.map((p) => [p.done, p.total])).toEqual([
+      [4, 4],
+      [3, 3],
+      [3, 3],
+      [0, 2],
+    ])
+  })
 })
 
 describe('visibleWarnings', () => {

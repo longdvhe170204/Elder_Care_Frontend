@@ -183,6 +183,7 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     can,
     canComplete,
     closed,
+    admitted: application.status === 'ADMITTED',
   })
   const { conditionOf, counts } = progress
   // Mặc định "Việc của bạn"; lượt đã đóng hoặc không có việc của bạn thì xem tất cả

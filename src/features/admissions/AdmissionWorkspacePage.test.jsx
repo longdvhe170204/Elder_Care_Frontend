@@ -306,7 +306,7 @@ describe('AdmissionWorkspacePage', () => {
     expect(onNavigate).toHaveBeenCalledWith('family-members', { residentId: 5, openAdd: true })
   })
 
-  it('F10_F11_luotDaDong_ghiTrangThaiLuot_yKienTuLuotDangKy_dieuKienKhongConKiem', async () => {
+  it('F10_F11_luotDaTiepNhan_ghiTrangThaiLuot_yKienTuLuotDangKy_dieuKienGhiXong', async () => {
     api.on(
       'GET',
       '/me/permissions',
@@ -328,7 +328,7 @@ describe('AdmissionWorkspacePage', () => {
     expect(filterButton(/^Tất cả/)).toHaveAttribute('aria-pressed', 'true')
     const steps = screen.getByRole('list', { name: 'Các bước tiếp nhận' })
     expect(within(step(steps, 'Ý kiến của người cao tuổi về việc vào ở')).getByText('Xong')).toBeInTheDocument()
-    expect(within(step(steps, 'Hợp đồng')).getByText('Không còn kiểm')).toBeInTheDocument()
+    expect(within(step(steps, 'Hợp đồng')).getByText('Xong')).toBeInTheDocument()
     // Ý kiến chỉ ghi được khi lượt đang mở (api-004 admission-opinion); lượt đóng không cập nhật đăng ký
     expect(screen.queryByRole('button', { name: 'Ghi ý kiến' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Cập nhật đăng ký' })).toBeNull()

@@ -3,7 +3,7 @@
 // lệnh được phép của hồ sơ và khóa quyền. Không tự làm bước nào thay người (Q-306, Q-307).
 //
 // state: done (Xong), todo (bước là điều kiện, Chưa xong), optional (không bắt buộc, Chưa làm), after (sau tiếp nhận),
-// closed (lượt đã đóng, không còn kiểm).
+// closed (lượt đã đóng, không còn kiểm; lượt Đã tiếp nhận thì bước là điều kiện ghi Xong).
 // mine(ctx): vai trò đang đăng nhập làm được bước này; who: ai làm, ghi "Chờ <who>" ở dòng bước.
 // view (danh sách bước một cột, chủ dự án duyệt 2026-11-26, DESIGN.md 5.3): done, mine (bước chưa xong của vai trò đang
 // đăng nhập), wait (bước chưa xong của vai trò khác), after, closed. required: bước là điều kiện Hoàn tất tiếp nhận (dấu *).
@@ -188,6 +188,8 @@ export function admissionProgress({
   can,
   canComplete,
   closed,
+  // Lượt Đã tiếp nhận: Hoàn tất tiếp nhận chỉ làm được khi mọi điều kiện đạt
+  admitted = false,
   healthDraft = false,
   // Mã điều kiện web biết đã đạt dù backend chưa tính (ADM_C_DEPOSIT khi hợp đồng còn Chờ ký mà đã thu đủ cọc)
   metConditions = [],
@@ -199,7 +201,7 @@ export function admissionProgress({
   function stateOf(step) {
     if (step.after) return 'after'
     if (step.condition) {
-      if (closed) return 'closed'
+      if (closed) return admitted ? 'done' : 'closed'
       const line = conditionOf(step.condition)
       const extra = step.extra && conditionOf(step.extra)
       const met = (code, l) => metConditions.includes(code) || (l && DONE_CONDITION.includes(l.status))
