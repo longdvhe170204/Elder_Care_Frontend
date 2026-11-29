@@ -3,7 +3,8 @@
 // lệnh được phép của hồ sơ và khóa quyền. Không tự làm bước nào thay người (Q-306, Q-307).
 //
 // state: done (Xong), todo (bước là điều kiện, Chưa xong), optional (không bắt buộc, Chưa làm), after (sau tiếp nhận),
-// closed (lượt đã đóng, không còn kiểm; lượt Đã tiếp nhận thì bước là điều kiện ghi Xong).
+// closed (lượt đã đóng, không còn kiểm; lượt Đã tiếp nhận thì bước là điều kiện ghi Xong). fromWarnings: bước xét theo
+// cảnh báo của lệnh Hoàn tất tiếp nhận; lượt đã đóng không tải cảnh báo nên bước này luôn "Không còn kiểm".
 // mine(ctx): vai trò đang đăng nhập làm được bước này; who: ai làm, ghi "Chờ <who>" ở dòng bước.
 // view (danh sách bước một cột, chủ dự án duyệt 2026-11-26, DESIGN.md 5.3): done, mine (bước chưa xong của vai trò đang
 // đăng nhập), wait (bước chưa xong của vai trò khác), after, closed. required: bước là điều kiện Hoàn tất tiếp nhận (dấu *).
@@ -48,6 +49,7 @@ export const PHASES = [
         label: 'Bản đồng ý chia sẻ dữ liệu',
         action: 'resident',
         part: 'consent',
+        fromWarnings: true,
         done: (ctx) => !hasWarning(ctx, 'MISSING_CONSENT'),
         doLabel: 'Ghi bản đồng ý',
         mine: (ctx) => hasCommand(ctx, 'RECORD_CONSENT'),
@@ -64,6 +66,7 @@ export const PHASES = [
         label: 'Hồ sơ sức khỏe ban đầu',
         action: 'resident',
         part: 'health',
+        fromWarnings: true,
         done: (ctx) => !hasWarning(ctx, 'UNCONFIRMED_HEALTH_RECORD'),
         doLabel: 'Ghi sức khỏe ban đầu',
         // Đã có bản Nháp thì bước chỉ còn chờ Bác sĩ xác nhận (chủ dự án duyệt 2026-11-26)
@@ -78,6 +81,7 @@ export const PHASES = [
         label: 'Nguyện vọng cuối đời, nguyện vọng khi điều trị',
         action: 'resident',
         part: 'wishes',
+        fromWarnings: true,
         doLabel: 'Ghi nguyện vọng',
         done: (ctx) =>
           !hasWarning(
@@ -208,6 +212,7 @@ export function admissionProgress({
       const done = met(step.condition, line) && (!step.extra || met(step.extra, extra))
       return done ? 'done' : 'todo'
     }
+    if (closed && step.fromWarnings) return 'closed'
     if (step.done(ctx)) return 'done'
     return closed ? 'closed' : 'optional'
   }

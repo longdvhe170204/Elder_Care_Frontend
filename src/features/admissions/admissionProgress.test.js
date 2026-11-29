@@ -111,8 +111,8 @@ describe('admissionProgress', () => {
   it('BF_01_luotDaDong_buocKhongConKiem_khongTinhVaoTong', () => {
     const { phases } = admissionProgress(input({ closed: true, conditions: null }))
     expect(phases.map((p) => [p.done, p.total])).toEqual([
-      [3, 3],
       [2, 2],
+      [0, 0],
       [0, 0],
       [0, 2],
     ])
@@ -123,11 +123,23 @@ describe('admissionProgress', () => {
     const { phases, requiredSteps } = admissionProgress(input({ closed: true, admitted: true, conditions: null }))
     expect(requiredSteps.map((s) => s.state)).toEqual(Array(5).fill('done'))
     expect(phases.map((p) => [p.done, p.total])).toEqual([
-      [4, 4],
       [3, 3],
+      [1, 1],
       [3, 3],
       [0, 2],
     ])
+  })
+
+  // Lượt đã đóng không tải cảnh báo, nên bản đồng ý, sức khỏe ban đầu, nguyện vọng không biết đã ghi hay chưa: ghi
+  // "Không còn kiểm", không ghi Xong. Ý kiến vào ở tải riêng nên giữ theo dữ liệu.
+  it('BF_01_luotDaDong_buocTheoCanhBao_khongConKiem', () => {
+    for (const admitted of [false, true]) {
+      const { steps } = admissionProgress(input({ closed: true, admitted, conditions: null }))
+      expect([steps.consent.state, steps.health.state, steps.wishes.state]).toEqual(Array(3).fill('closed'))
+      expect(steps.opinion.state).toBe('done')
+    }
+    const noOpinion = admissionProgress(input({ closed: true, conditions: null, opinion: null }))
+    expect(noOpinion.steps.opinion.state).toBe('closed')
   })
 })
 
