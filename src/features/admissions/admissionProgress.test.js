@@ -141,6 +141,13 @@ describe('admissionProgress', () => {
     const noOpinion = admissionProgress(input({ closed: true, conditions: null, opinion: null }))
     expect(noOpinion.steps.opinion.state).toBe('closed')
   })
+
+  // Thanh tiến độ đầu màn đếm như tổng giai đoạn: bỏ bước "Không còn kiểm"; bộ lọc Tất cả vẫn đếm mọi bước
+  it('BF_01_thanhTienDo_boBuocKhongConKiem', () => {
+    const admitted = admissionProgress(input({ closed: true, admitted: true, conditions: null }))
+    expect([admitted.done, admitted.total, admitted.counts.all]).toEqual([7, 9, 12])
+    expect(admissionProgress(input()).total).toBe(12)
+  })
 })
 
 describe('visibleWarnings', () => {

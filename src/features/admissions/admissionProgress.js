@@ -269,5 +269,8 @@ export function admissionProgress({
   }
   const requiredSteps = ordered.filter((s) => s.required)
 
-  return { steps, phases, next, waiting, counts, requiredSteps, done: open('done').length, conditionOf }
+  // total: số bước của thanh tiến độ đầu màn, như tổng giai đoạn (bỏ bước "Không còn kiểm")
+  const total = phases.reduce((sum, p) => sum + p.total, 0)
+
+  return { steps, phases, next, waiting, counts, requiredSteps, done: open('done').length, total, conditionOf }
 }

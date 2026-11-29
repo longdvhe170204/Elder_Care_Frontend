@@ -317,11 +317,11 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
             <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
               <span
                 className="block h-full rounded-full bg-primary"
-                style={{ width: `${(progress.done / counts.all) * 100}%` }}
+                style={{ width: `${(progress.done / progress.total) * 100}%` }}
               />
             </span>
             <span className="col-start-2 type-body-sm text-muted-foreground sm:col-start-3 sm:text-right">
-              {`trên ${counts.all} bước xong`}
+              {`trên ${progress.total} bước xong`}
             </span>
           </div>
           <div className="flex flex-col gap-2.5 px-4 sm:px-6">
