@@ -44,6 +44,22 @@ describe('admissionProgress', () => {
     expect(steps.wishes.state).toBe('optional')
   })
 
+  // Bước Hợp đồng chưa xong hiện đúng lý do backend trả (ví dụ chưa tới ngày bắt đầu hợp đồng), không phải câu cố định
+  it('buocHopDong_ghiLyDoChuaDatCuaBackend', () => {
+    const lines = input().conditions.conditions.map((c) =>
+      c.code === 'ADM_B_CONTRACT'
+        ? { ...c, name: 'Thời điểm tiếp nhận sớm hơn ngày bắt đầu hợp đồng 30/11/2026' }
+        : c.code === 'ADM_E_CONTRACT_LEVEL'
+          ? { ...c, status: 'MET' }
+          : c,
+    )
+    const { steps } = admissionProgress(input({ conditions: { conditions: lines, warnings: [] } }))
+    expect(steps.contract.note).toBe('Thời điểm tiếp nhận sớm hơn ngày bắt đầu hợp đồng 30/11/2026')
+
+    // Không có tên điều kiện thì giữ câu hướng dẫn chung
+    expect(admissionProgress(input()).steps.contract.note).toBe('Cần hợp đồng Hiệu lực, ghi đúng mức đã đánh giá')
+  })
+
   it('viecTiepTheo_buocDieuKienDauTienCuaVaiTro_truocBuocKhongBatBuoc', () => {
     // Hành chính: Đánh giá (Bác sĩ lập; Hành chính chỉ ghi Gia đình khai, không tính là làm bước này) rồi tới Giường
     expect(admissionProgress(input()).next.key).toBe('bed')
