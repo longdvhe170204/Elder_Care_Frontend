@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 import { postAuthPasswordResetConfirm, postAuthPasswordResetRequest, postAuthPasswordResetVerify } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -11,6 +12,33 @@ import { isPhoneNumber } from './phoneNumber'
 // 2026-11-29, chủ dự án yêu cầu): nhập số điện thoại đã đăng ký → nhập mã 6 chữ số, máy chủ kiểm ngay (/verify) → nhập
 // mật khẩu mới (/confirm kiểm lại mã). Máy chủ trả như nhau dù số có khớp tài khoản hay không, nên màn không nói mã đã
 // được gửi hay chưa. Chỉ hiện khi kênh tin nhắn đã cấu hình (availability).
+
+// Ô mật khẩu mới có nút ẩn hiện như màn đăng nhập; vùng bấm 44 × 44 (DESIGN.md mục 9).
+function PasswordInput({ id, value, onChange, invalid }) {
+  const [shown, setShown] = useState(false)
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        type={shown ? 'text' : 'password'}
+        autoComplete="new-password"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={invalid || undefined}
+        className="h-11 pr-12"
+      />
+      <button
+        type="button"
+        onClick={() => setShown((v) => !v)}
+        aria-label={shown ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+        aria-pressed={shown}
+        className="absolute top-1/2 right-0.5 flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        {shown ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
+      </button>
+    </div>
+  )
+}
 
 export function ForgotPassword({ onDone, onCancel }) {
   const [step, setStep] = useState('request')
@@ -145,15 +173,7 @@ export function ForgotPassword({ onDone, onCancel }) {
       <FieldGroup>
         <Field data-invalid={!!errors.next || undefined}>
           <FieldLabel htmlFor="reset-new">Mật khẩu mới</FieldLabel>
-          <Input
-            id="reset-new"
-            type="password"
-            autoComplete="new-password"
-            value={next}
-            onChange={(e) => setNext(e.target.value)}
-            aria-invalid={!!errors.next || undefined}
-            className="h-11"
-          />
+          <PasswordInput id="reset-new" value={next} onChange={setNext} invalid={!!errors.next} />
           {errors.next ? (
             <FieldError>{errors.next}</FieldError>
           ) : (
@@ -162,15 +182,7 @@ export function ForgotPassword({ onDone, onCancel }) {
         </Field>
         <Field data-invalid={!!errors.again || undefined}>
           <FieldLabel htmlFor="reset-again">Nhập lại mật khẩu mới</FieldLabel>
-          <Input
-            id="reset-again"
-            type="password"
-            autoComplete="new-password"
-            value={again}
-            onChange={(e) => setAgain(e.target.value)}
-            aria-invalid={!!errors.again || undefined}
-            className="h-11"
-          />
+          <PasswordInput id="reset-again" value={again} onChange={setAgain} invalid={!!errors.again} />
           {errors.again && <FieldError>{errors.again}</FieldError>}
         </Field>
       </FieldGroup>

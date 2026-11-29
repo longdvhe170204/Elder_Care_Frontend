@@ -102,4 +102,26 @@ describe('ForgotPassword', () => {
     for (const bad of ['11', '091234567', '912345678', '0912abc678', '091234567890'])
       expect(isPhoneNumber(bad), bad).toBe(false)
   })
+
+  it('FR_052a_matKhauMoi_nutConMat_hienAnTungO', async () => {
+    api.on('GET', '/auth/password-reset/availability', json(200, { available: true }))
+    api.on('POST', '/auth/password-reset/request', empty(202))
+    api.on('POST', '/auth/password-reset/verify', empty(204))
+    render(<LoginPage onNavigate={vi.fn()} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Quên mật khẩu?' }))
+    fireEvent.change(screen.getByLabelText('Số điện thoại'), { target: { value: '0912000111' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi mã' }))
+    fireEvent.change(await screen.findByLabelText('Mã trong tin nhắn'), { target: { value: '123456' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận mã' }))
+
+    const next = await screen.findByLabelText('Mật khẩu mới')
+    const again = screen.getByLabelText('Nhập lại mật khẩu mới')
+    expect(next).toHaveAttribute('type', 'password')
+    const [showNext] = screen.getAllByRole('button', { name: 'Hiện mật khẩu' })
+    fireEvent.click(showNext)
+    expect(next).toHaveAttribute('type', 'text')
+    expect(again).toHaveAttribute('type', 'password')
+    expect(screen.getByRole('button', { name: 'Ẩn mật khẩu' })).toHaveAttribute('aria-pressed', 'true')
+  })
 })
