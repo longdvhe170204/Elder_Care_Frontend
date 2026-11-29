@@ -413,6 +413,26 @@ describe('AdmissionWorkspacePage', () => {
     expect(within(dialog).getByRole('heading', { name: 'Ghi thu tiền cọc' })).toBeInTheDocument()
   })
 
+  // Đầu popup ghi thu cọc là "tên · mã hồ sơ" như các popup khác; mã nộp tiền chỉ hiện kèm nhãn khi chọn chuyển khoản
+  it('datCoc_popupHienMaHoSo_khongHienMaNopTien', async () => {
+    api.on('GET', '/me/permissions', permissions(['ADMISSION_CONTRACT_DEPOSIT', 'VIEW'], ['BALANCE_LEDGER', 'CREATE']))
+    api.on(
+      'GET',
+      '/contracts',
+      json(200, [{ id: 3, residentId: 5, status: 'PENDING_SIGNATURE', depositAmount: 5_000_000 }]),
+    )
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED' }))
+    api.on('GET', '/residents/5/balance', json(200, { paymentCode: 'NCTQG0BHWP', depositBalance: 0, balance: 0 }))
+    renderPage()
+    await heading()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi thu tiền cọc' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Lê Thị Cúc · NCT-2026-009003')).toBeInTheDocument()
+    await waitFor(() => expect(api.calls('GET', '/residents/5/balance').length).toBeGreaterThan(0))
+    expect(within(dialog).queryByText(/NCTQG0BHWP/)).toBeNull()
+  })
+
   // Hợp đồng còn Chờ ký mà đã thu đủ cọc (GET /contracts/{id}/deposit SATISFIED) thì bước Đặt cọc ghi Xong
   it('datCoc_daDapUng_buocXong', async () => {
     api.on(
