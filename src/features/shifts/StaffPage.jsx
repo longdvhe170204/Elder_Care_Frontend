@@ -10,7 +10,6 @@ import {
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { PageHeader } from '@/common/PageHeader'
@@ -209,20 +208,8 @@ function StaffWorkspace() {
           )}
         </section>
       )}
-      {/* Q-474: thêm nhân viên mở trong hộp thoại giữa màn (lệch mẫu, DESIGN.md mục 0, chờ chủ dự án duyệt) */}
-      <Dialog open={mode === 'new'} onOpenChange={(open) => !open && done()}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="type-title">Thêm nhân viên</DialogTitle>
-            <DialogDescription>
-              Tạo hồ sơ nhân viên. Chức danh dùng hệ thống thì tạo được luôn tài khoản.
-            </DialogDescription>
-          </DialogHeader>
-          {mode === 'new' && <StaffProfileForm key="new" departments={departments} onDone={done} />}
-        </DialogContent>
-      </Dialog>
       <Sheet
-        open={Boolean(selected)}
+        open={Boolean(selected) || mode === 'new'}
         onOpenChange={(open) => {
           if (!open) {
             setSelected(null)
@@ -232,13 +219,17 @@ function StaffWorkspace() {
       >
         <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
           <SheetHeader>
-            <SheetTitle>{selected?.fullName}</SheetTitle>
-            <SheetDescription>Thông tin được hiển thị theo quyền hiện hành.</SheetDescription>
+            <SheetTitle>{selected?.fullName ?? 'Thêm nhân viên'}</SheetTitle>
+            <SheetDescription>
+              {selected
+                ? 'Thông tin được hiển thị theo quyền hiện hành.'
+                : 'Tạo hồ sơ nhân viên. Chức danh dùng hệ thống thì tạo được luôn tài khoản.'}
+            </SheetDescription>
           </SheetHeader>
           <div className="flex min-w-0 flex-col gap-5 p-4">
-            {mode === 'edit' ? (
+            {mode === 'new' || mode === 'edit' ? (
               <StaffProfileForm
-                key={`${selected?.id}-${mode}`}
+                key={`${selected?.id ?? 'new'}-${mode}`}
                 person={selected}
                 etag={etag}
                 departments={departments}

@@ -83,17 +83,6 @@ describe('ApprovalInbox', () => {
     expect(within(panel).queryByText(/amount|transactionId|REFUND/)).toBeNull()
   })
 
-  // Góp ý demo BF-10 (người dùng chốt 2026-11-30: chỉ hai màn phê duyệt, thông báo): màn rộng cũng mở chi tiết bằng popup giữa màn
-  it('chiTiet_manRong_laPopupGiuaMan', async () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
-    api.on('GET', isList('AWAITING_MY_APPROVAL'), json(200, PAGE))
-    api.on('GET', '/approval-requests/7', json(200, request(), { ETag: '"1"' }))
-    render(<ApprovalInbox requestId={7} />)
-    expect(await screen.findByRole('dialog')).toBeInTheDocument()
-    expect(screen.queryByRole('complementary')).toBeNull()
-    vi.unstubAllGlobals()
-  })
-
   // Demo 2026-11-26: mở từ thông báo (Xử lý) thì hiện ngay chi tiết yêu cầu đó
   it('moTuThongBao_hienNgayChiTietYeuCau', async () => {
     api.on('GET', isList('AWAITING_MY_APPROVAL'), json(200, PAGE))

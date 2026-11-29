@@ -174,9 +174,7 @@ export function ChargesPage({
     )
 
   return (
-    // Góp ý demo BF-10 (2026-11-29, E; lệch mẫu chờ chủ dự án duyệt, DESIGN.md mục 0): chi tiết bảng mở bằng popup giữa màn
     <DetailLayout
-      popup
       open={opened !== null}
       detailKey={opened}
       onClose={() => setOpened(null)}

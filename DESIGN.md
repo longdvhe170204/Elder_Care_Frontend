@@ -1,9 +1,9 @@
 ---
 name: Elder_Care
-version: 6.47.0
+version: 6.46.0
 status: Đã duyệt (chủ dự án, 2026-10-16; mục 2.2 duyệt 2026-10-18; mục 15 duyệt 2026-10-18; mục 15.6 duyệt 2026-10-19; 6.0.0 hướng "Dòng thời gian ca" duyệt 2026-10-28)
 platforms: { web: frontend/, mobile: mobile/ }
-updated: 2026-11-30
+updated: 2026-11-29
 direction: Dòng thời gian ca (hướng 3): nền trơn, menu xanh đêm đậm, trạng thái là chữ màu
 colors:
   light:
@@ -165,7 +165,6 @@ Các màn web giống nhau nhờ dùng chung một số kiểu bố cục đã d
 - Không mẫu nào hợp, hoặc muốn lai hai mẫu: đề xuất phương án (trang so sánh, mục 13 điều 2) → chủ dự án duyệt → thêm dòng vào bảng này, tăng phiên bản → mới sửa mã. Bố cục chỉ một màn dùng thì ghi là bố cục riêng của màn đó, chưa thành mẫu; khi màn thứ hai cần thì mới thêm vào bảng và tách component ra `src/common`.
 - Bố cục riêng đã duyệt, chưa là mẫu: hồ sơ xử lý cả trang của Sự cố và form ghi theo bước của Sự cố, Cảnh báo (mục 5.4; đề xuất 6.23.0 của Đức Anh, chủ dự án duyệt 2026-11-28, Q-463); Tổng quan "Cột chú ý" (`dashboard/DashboardPage.jsx`, mục 5.1, 7.2 `dashboard-attention`); cổng người thân (mục 2.1, 2.3); Đăng nhập `/login` (`auth/LoginPage.jsx`, thiết kế Figma "Đăng nhập · Web · Minh họa cắt giấy" của chủ dự án 2026-11-26): hai cột, trái nền `--sidebar-primary` có hình minh họa nét trắng đặt giữa theo chiều dọc, mép dưới mờ dần (giữ nền xanh ở chế độ tối), phải form rộng tối đa 356px, phải form không viền thẻ với chữ "Elder_Care", tiêu đề lớn, nút hiện mật khẩu 44 × 44, liên kết "Quên mật khẩu?" căn phải trên nút chính (chỉ khi kênh tin nhắn đã cấu hình, Q-06); dưới 1024px ẩn cột minh họa; Kế hoạch chăm sóc (`care-tasks/CarePlanPage.jsx`, Q-456, thiết kế Figma của chủ dự án 2026-11-26): ô tìm người cao tuổi có gợi ý; chưa chọn người thì hiện bảng hàng chờ "Cần lập hoặc sửa kế hoạch" (`CarePlanQueue.jsx`, Q-457: người cao tuổi, lý do, thời gian đã chờ, nút "Mở kế hoạch"); đã chọn người thì dải "Cần xem xét kế hoạch" cùng kiểu dải bản nháp, có nút phụ "Không cần thay đổi" (`CarePlanReviewNotice.jsx`), bảng kế hoạch hiện hành, bản sửa mở trong `Dialog` giữa màn rộng tối đa 960px, cao tối đa 90% màn hình, cuộn bên trong (đầu hộp thoại có tab, thân nền trang, thanh lệnh cố định cuối hộp thoại) thay cho khung phải 420px của `DetailLayout`; Figma vẽ panel trượt phải, chủ dự án đổi sang hộp thoại giữa màn 2026-11-26. Màn này không có phần thỏa thuận lựa chọn có rủi ro (chủ dự án bỏ 2026-11-26); dữ liệu cũ vẫn hiện ở checklist và màn quyết định mức chăm sóc.
 - Bố cục riêng đã duyệt, chưa là mẫu (6.45.0, chủ dự án 2026-11-29): Điều chỉnh hợp đồng (`admissions/ChangeRequestsPage.jsx`): bấm dòng mở chi tiết yêu cầu trong `Dialog` giữa màn rộng tối đa 768px; Lập, Sửa yêu cầu 672px; Ghi xác nhận, Ký phụ lục, Gửi duyệt, Trả về nháp, Hủy 512px; mọi hộp cao tối đa 90% màn hình, cuộn bên trong, đầu và chân cố định. Mở Lập, Sửa, Ghi xác nhận thì hộp chi tiết tạm ẩn, đóng form thì trở lại chi tiết.
-- Lệch mẫu chờ chủ dự án duyệt (6.47.0, E 2026-11-30, góp ý demo BF-10 và Q-473, Q-474): chi tiết bảng chi phí (`charges/ChargesPage.jsx`), chi tiết Yêu cầu phê duyệt (`approval-requests/ApprovalInbox.jsx`) và chi tiết Thông báo (`notifications/NotificationsPage.jsx`) mở bằng hộp thoại giữa màn ở mọi khổ (`DetailLayout` tuỳ chọn `popup`: `Dialog` `sm:max-w-3xl`, cao tối đa 90%) thay khung phải; form Thêm nhân viên (`shifts/StaffPage.jsx`) mở bằng hộp thoại giữa màn. Các màn khác giữ mặc định của mẫu. Không duyệt thì bỏ `popup` ở ba màn.
 - Chưa có màn tham chiếu: Phòng, giường dạng thẻ phòng (`room-card`, mục 14 "Chưa thiết kế"). Màn chưa áp 6.x (mục 14) không lấy làm mẫu để chép.
 - Skill `/ui-redesign` (mục 12) đi theo mục này khi dùng AI sửa bố cục.
 
@@ -860,7 +859,6 @@ Cho tài khoản người cao tuổi (AC-16; nghiep-vu.md 14.6a, spec 012 mục 
 
 | Phiên bản | Ngày | Nội dung |
 | --- | --- | --- |
-| 6.47.0 | 2026-11-30 | E (góp ý demo BF-10, Q-473, Q-474; chờ chủ dự án duyệt): chi tiết bảng chi phí, Yêu cầu phê duyệt, Thông báo và form Thêm nhân viên mở bằng hộp thoại giữa màn (mục 0; `DetailLayout` thêm tuỳ chọn `popup`); form Trả đồ gửi mở bằng popup giữa màn (6.32.0); ô chọn gốc của trình duyệt theo token lớp nổi ở theme tối. Gộp các bản 6.36.0 → 6.38.1 của nhánh (trùng số với develop) |
 | 6.46.0 | 2026-11-29 | Màn Yêu cầu mua sắm (019 BF-18, Q-464, Q-465): mục 7.2 thêm `urgent-items-sheet` (bảng Hàng được phép mua gấp do Quản lý viện quản lý, danh sách chọn khi lập dòng) và `procurement-money` (mua gấp theo bảng, ghi đã đưa tiền, tự ứng, thanh toán cho người mua, trạng thái Chờ thanh toán cho người mua). Không thêm màu |
 | 6.45.0 | 2026-11-29 | Chủ dự án yêu cầu màn Điều chỉnh hợp đồng (004) mở mọi form ở giữa màn: mục 0 thêm bố cục riêng của màn (chi tiết yêu cầu trong `Dialog` rộng tối đa 768px, form lập, sửa yêu cầu 672px, form lệnh ngắn 512px, cao tối đa 90% màn hình, cuộn bên trong) thay cho khung phải `DetailLayout` và `Sheet`. Không thêm màu, không thêm mẫu |
 | 6.44.0 | 2026-11-29 | Màn Dịch vụ, đơn giá (004): chủ dự án chọn phương án A trên trang so sánh. Mục 7.2 thêm `service-catalog`: bảng `data-table` nhóm theo loại, ô tìm, lọc loại, tab trạng thái, cột Đơn giá hiện hành (api-004 `GET /services` thêm `currentUnitPrice`, `currentPriceFrom`), khung chi tiết có khối đơn giá hiện hành và thanh lệnh dính chân khung. Không thêm màu |

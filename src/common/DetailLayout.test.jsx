@@ -59,17 +59,3 @@ describe('DetailLayout', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 })
-
-// Góp ý demo BF-10 (người dùng chốt 2026-11-30: chỉ hai màn phê duyệt, thông báo): popup mở chi tiết bằng hộp thoại giữa màn, kể cả màn rộng
-it('WCAG_2_1_2_popup_moHopThoaiGiuaMan_dongBangNutTiengViet', () => {
-  const onClose = vi.fn()
-  render(
-    <DetailLayout popup open detailKey={1} onClose={onClose} label="Chi tiết" renderDetail={({ Title }) => <Title>Yêu cầu 1</Title>}>
-      <p>Danh sách</p>
-    </DetailLayout>,
-  )
-  expect(screen.getByRole('dialog', { name: 'Yêu cầu 1' })).toBeInTheDocument()
-  expect(screen.queryByRole('complementary')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Đóng chi tiết' }))
-  expect(onClose).toHaveBeenCalled()
-})

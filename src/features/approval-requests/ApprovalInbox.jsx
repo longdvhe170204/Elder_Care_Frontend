@@ -76,9 +76,7 @@ export function ApprovalInbox({ requestId = null } = {}) {
   }, [])
 
   return (
-    // Góp ý demo BF-10 (người dùng chốt 2026-11-30: chỉ hai màn phê duyệt, thông báo): chi tiết mở bằng popup giữa màn
     <DetailLayout
-      popup
       open={opened !== null}
       detailKey={opened}
       onClose={() => setOpened(null)}

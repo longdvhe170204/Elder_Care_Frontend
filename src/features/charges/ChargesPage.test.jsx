@@ -437,22 +437,3 @@ it('chiTietBang_coKhoiTongHopVaThanhLenhChanKhung', async () => {
   const foot = screen.getByRole('group', { name: 'Lệnh của bảng' })
   expect(within(foot).getByRole('button', { name: 'Kiểm tra các khoản đã chọn' })).toBeInTheDocument()
 })
-
-// Góp ý demo BF-10 (2026-11-29, E; lệch mẫu chờ chủ dự án duyệt): chi tiết bảng mở bằng popup giữa màn kể cả màn rộng,
-// giữ bộ lọc của bảng
-it('chiTietBang_moPopupGiuaMan_giuBoLoc', async () => {
-  const matchMedia = window.matchMedia
-  window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
-  try {
-    await openStatement()
-    const dialog = screen.getByRole('dialog')
-    expect(screen.queryByRole('complementary', { name: 'Chi tiết bảng chi phí' })).toBeNull()
-    fireEvent.click(within(dialog).getByRole('button', { name: /Lọc khoản/ }))
-    for (const label of ['Loại khoản', 'Cách lập khoản', 'Cần lưu ý'])
-      expect(await within(dialog).findByLabelText(label)).toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng chi tiết' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  } finally {
-    window.matchMedia = matchMedia
-  }
-})
