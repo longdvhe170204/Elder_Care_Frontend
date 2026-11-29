@@ -100,6 +100,7 @@ beforeEach(() => {
       { id: 3, name: 'Bếp', active: true },
     ]),
   )
+  api.on('GET', '/procurement-urgent-items', json(200, []))
   api.on(
     'GET',
     '/residents/5',
@@ -172,7 +173,7 @@ describe('Yêu cầu mua sắm', () => {
     expect(await screen.findByText('Đã duyệt yêu cầu #41')).toBeInTheDocument()
   })
 
-  it('FR_008a_ghiDaMua_batBuocChungTu_taiTepRoiGui', async () => {
+  it('FR_008a_ghiDaMua_batBuocChungTu_vuotSoDuocDuyet_batLyDo', async () => {
     permissions(LEAD)
     const table = await renderPage('KITCHEN_STAFF')
     api.on('POST', '/files', json(201, { fileId: 701 }))
@@ -300,97 +301,7 @@ describe('Yêu cầu mua sắm', () => {
     expect(JSON.parse(init.body)).toEqual({ discrepancyAmount: 50000, reason: 'Hóa đơn ghi 1.800.000' })
   })
 
-  it('FR_008d_dieuDuongLapYeuCauThuoc_gaDonNguonVien', async () => {
-    permissions([
-      ['PURCHASE_REQUEST', 'VIEW'],
-      ['PURCHASE_REQUEST', 'CREATE'],
-      ['PURCHASE_REQUEST', 'UPDATE'],
-    ])
-    api.on('GET', '/procurement-requests', json(200, []))
-    api.on(
-      'GET',
-      '/residents',
-      json(200, {
-        items: [
-          { id: 5, profileCode: 'NCT-0005', personalInfo: { fullName: 'Nguyễn Thị Lan' }, status: 'IN_RESIDENCE' },
-        ],
-        nextCursor: null,
-      }),
-    )
-    api.on(
-      'GET',
-      '/residents/5/prescriptions',
-      json(200, [
-        { id: 91, residentId: 5, status: 'ACTIVE', medicationSource: 'FACILITY', startedAt: '2026-10-01T01:00:00Z' },
-        { id: 92, residentId: 5, status: 'ACTIVE', medicationSource: 'FAMILY_SENT', startedAt: '2026-10-01T01:00:00Z' },
-        {
-          id: 93,
-          residentId: 5,
-          status: 'DISCONTINUED',
-          medicationSource: 'FACILITY',
-          startedAt: '2026-09-01T01:00:00Z',
-        },
-      ]),
-    )
-    api.on('POST', '/procurement-requests', () => new Response(null, { status: 201 }))
-    render(
-      <PermissionsProvider>
-        <ProcurementRequestsPage role="NURSING_STAFF" />
-      </PermissionsProvider>,
-    )
-    await screen.findByText('Chưa có yêu cầu nào trong nhóm này.')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Lập yêu cầu' }))
-    const sheet = await screen.findByRole('dialog', { name: 'Lập yêu cầu mua sắm' })
-    fireEvent.change(within(sheet).getByLabelText('Bộ phận'), { target: { value: '2' } })
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Thuốc' }))
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Gấp' }))
-    fireEvent.change(within(sheet).getByLabelText('Thời điểm cần thuốc'), { target: { value: '2026-11-12T08:00' } })
-    fireEvent.change(within(sheet).getByLabelText('Lý do'), { target: { value: 'Amlodipin sắp hết' } })
-
-    const line = within(sheet).getByRole('group', { name: 'Dòng 1' })
-    await within(line).findByRole('option', { name: /Nguyễn Thị Lan/ })
-    fireEvent.change(within(line).getByLabelText('Người cao tuổi'), { target: { value: '5' } })
-    const prescription = within(line).getByLabelText('Đơn thuốc nguồn viện')
-    await waitFor(() => expect(within(prescription).getAllByRole('option')).toHaveLength(2))
-    expect(within(prescription).queryByRole('option', { name: /Đơn #92/ })).not.toBeInTheDocument()
-    fireEvent.change(prescription, { target: { value: '91' } })
-    fireEvent.change(within(line).getByLabelText('Tên thuốc'), { target: { value: 'Amlodipin' } })
-    fireEvent.change(within(line).getByLabelText('Hoạt chất'), { target: { value: 'Amlodipin' } })
-    fireEvent.change(within(line).getByLabelText('Hàm lượng'), { target: { value: '5 mg' } })
-    fireEvent.change(within(line).getByLabelText('Dạng'), { target: { value: 'Viên nén' } })
-    fireEvent.change(within(line).getByLabelText('Số lượng'), { target: { value: '30' } })
-    fireEvent.change(within(line).getByLabelText('Đơn vị'), { target: { value: 'viên' } })
-    fireEvent.change(within(line).getByLabelText('Đơn giá dự kiến (đồng)'), { target: { value: '2000' } })
-    expect(within(sheet).getByText('60.000 đ')).toBeInTheDocument()
-
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu nháp' }))
-    await waitFor(() => expect(api.calls('POST', '/procurement-requests')).toHaveLength(1))
-    const [, init] = api.calls('POST', '/procurement-requests')[0]
-    expect(JSON.parse(init.body)).toEqual({
-      departmentId: 2,
-      type: 'MEDICATION',
-      priority: 'URGENT',
-      neededBy: '2026-11-12T08:00:00+07:00',
-      reason: 'Amlodipin sắp hết',
-      lines: [
-        {
-          name: 'Amlodipin',
-          quantity: 30,
-          estimatedUnitPrice: 2000,
-          residentId: 5,
-          prescriptionId: 91,
-          activeIngredient: 'Amlodipin',
-          strength: '5 mg',
-          dosageForm: 'Viên nén',
-          unit: 'viên',
-        },
-      ],
-    })
-    expect(await screen.findByRole('status')).toHaveTextContent('Đã lập yêu cầu ở Nháp; gửi duyệt khi đủ thông tin')
-  })
-
-  it('FR_008d_thieuTruongCuaDongThuoc_baoTaiO', async () => {
+  it('Q461_khongCoLoaiThuoc_vienKhongCapThuoc', async () => {
     permissions(LEAD)
     api.on('GET', '/procurement-requests', json(200, []))
     api.on('GET', '/residents', json(200, { items: [], nextCursor: null }))
@@ -402,14 +313,8 @@ describe('Yêu cầu mua sắm', () => {
     await screen.findByText('Chưa có yêu cầu nào trong nhóm này.')
     fireEvent.click(screen.getByRole('button', { name: 'Lập yêu cầu' }))
     const sheet = await screen.findByRole('dialog', { name: 'Lập yêu cầu mua sắm' })
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Thuốc' }))
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu nháp' }))
-    expect(await within(sheet).findByText('Chọn bộ phận')).toBeInTheDocument()
-    expect(within(sheet).getByText('Chọn mức ưu tiên')).toBeInTheDocument()
-    expect(within(sheet).getByText('Chọn thời điểm cần thuốc')).toBeInTheDocument()
-    expect(within(sheet).getByText('Chọn người cao tuổi')).toBeInTheDocument()
-    expect(within(sheet).getByText('Chọn đơn thuốc')).toBeInTheDocument()
-    expect(api.calls('POST', '/procurement-requests')).toHaveLength(0)
+    expect(within(sheet).getByRole('button', { name: 'Nguyên liệu' })).toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: 'Thuốc' })).not.toBeInTheDocument()
   })
 
   it('FR_008_khongCoQuyenXem_hien403', async () => {
@@ -425,7 +330,13 @@ describe('Yêu cầu mua sắm', () => {
 
   it('FR_008_suaNhap_guiIfMatchTheoPhienBan_nutTheoAllowedCommands', async () => {
     permissions(LEAD)
-    const draft = { ...INGREDIENT, id: 45, status: 'DRAFT', version: 3, allowedCommands: ['update', 'submit', 'cancel'] }
+    const draft = {
+      ...INGREDIENT,
+      id: 45,
+      status: 'DRAFT',
+      version: 3,
+      allowedCommands: ['update', 'submit', 'cancel'],
+    }
     const other = { ...INGREDIENT, id: 46, status: 'DRAFT', version: 1, allowedCommands: [] }
     api.on('GET', '/procurement-requests', json(200, [draft, other]))
     api.on('PUT', '/procurement-requests/45', json(200, {}))
@@ -463,4 +374,281 @@ it('016_Q12_moTheoIdTuDuongDan', async () => {
     </PermissionsProvider>,
   )
   expect(await screen.findByRole('dialog')).toBeInTheDocument()
+})
+
+// Q-464, Q-465 (chủ dự án 2026-11-29): mua gấp theo bảng Hàng được phép mua gấp, hai đường chi tiền
+describe('Mua gấp theo bảng và chi tiền', () => {
+  const GAS = {
+    id: 11,
+    departmentId: 3,
+    name: 'Gas bếp',
+    type: 'INGREDIENT',
+    maxAmount: 500000,
+    status: 'ACTIVE',
+    version: 0,
+    allowedCommands: [],
+  }
+  const TABLE = [
+    GAS,
+    { ...GAS, id: 12, name: 'Thông tắc cống', type: 'SERVICE', maxAmount: 800000 },
+    { ...GAS, id: 13, name: 'Muối cũ', status: 'INACTIVE' },
+    { ...GAS, id: 14, name: 'Ống nước', departmentId: 2 },
+  ]
+  const URGENT_DRAFT = {
+    ...INGREDIENT,
+    id: 48,
+    status: 'DRAFT',
+    lines: [{ id: 48000001, name: 'Gas bếp', quantity: 1, estimatedUnitPrice: 450000, urgentItemId: 11 }],
+    estimatedTotal: 450000,
+    allowedCommands: ['update', 'submit', 'cancel', 'record-urgent-purchase'],
+  }
+  const ADVANCEABLE = {
+    ...INGREDIENT,
+    id: 49,
+    status: 'APPROVED',
+    approvedAmount: 1800000,
+    allowedCommands: ['record-advance'],
+  }
+  const AWAITING = {
+    ...INGREDIENT,
+    id: 50,
+    status: 'AWAITING_REIMBURSEMENT',
+    approvedAmount: 1800000,
+    actualAmount: 1850000,
+    selfAdvanced: true,
+    allowedCommands: ['confirm-reimbursement'],
+  }
+
+  async function pickLeadLine() {
+    permissions(LEAD)
+    api.on('GET', '/procurement-requests', json(200, []))
+    api.on('GET', '/procurement-urgent-items', json(200, TABLE))
+    render(
+      <PermissionsProvider>
+        <ProcurementRequestsPage role="KITCHEN_STAFF" />
+      </PermissionsProvider>,
+    )
+    await screen.findByText('Chưa có yêu cầu nào trong nhóm này.')
+    fireEvent.click(screen.getByRole('button', { name: 'Lập yêu cầu' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Lập yêu cầu mua sắm' })
+    fireEvent.change(within(sheet).getByLabelText('Bộ phận'), { target: { value: '3' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Nguyên liệu' }))
+    return sheet
+  }
+
+  it('Q464_lapDong_hienDanhSachMucCuaBoPhanDungLoai_khongChonSan', async () => {
+    const sheet = await pickLeadLine()
+    const pick = await within(sheet).findByLabelText('Chọn từ bảng mua gấp')
+    expect(pick).toHaveValue('')
+    const options = within(pick)
+      .getAllByRole('option')
+      .map((o) => o.textContent)
+    expect(options).toEqual(['Không chọn, nhập tay', 'Gas bếp, tối đa 500.000 đ'])
+    // Mục khác loại, đã ngừng hiệu lực, hoặc của bộ phận khác không hiện
+    expect(options.join('|')).not.toMatch(/Thông tắc|Muối cũ|Ống nước/)
+  })
+
+  it('Q464_chonMuc_dienTenVaHienHanMuc_guiUrgentItemId', async () => {
+    api.on('POST', '/procurement-requests', json(201, {}, { Location: '/api/v1/procurement-requests/60' }))
+    const sheet = await pickLeadLine()
+    fireEvent.change(await within(sheet).findByLabelText('Chọn từ bảng mua gấp'), { target: { value: '11' } })
+    expect(within(sheet).getByLabelText('Tên hàng hoặc dịch vụ')).toHaveValue('Gas bếp')
+    expect(within(sheet).getByText('Hạn mức mỗi lần: 500.000 đ')).toBeInTheDocument()
+    fireEvent.change(within(sheet).getByLabelText('Số lượng'), { target: { value: '1' } })
+    fireEvent.change(within(sheet).getByLabelText('Đơn giá dự kiến (đồng)'), { target: { value: '450000' } })
+    fireEvent.change(within(sheet).getByLabelText('Lý do'), { target: { value: 'Hết gas' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu nháp' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests')).toHaveLength(1))
+    const body = JSON.parse(api.calls('POST', '/procurement-requests')[0][1].body)
+    expect(body.lines).toEqual([{ name: 'Gas bếp', quantity: 1, estimatedUnitPrice: 450000, urgentItemId: 11 }])
+  })
+
+  it('Q464_suaTayTenSauKhiChon_boLienKetVoiBang', async () => {
+    api.on('POST', '/procurement-requests', json(201, {}, { Location: '/api/v1/procurement-requests/61' }))
+    const sheet = await pickLeadLine()
+    fireEvent.change(await within(sheet).findByLabelText('Chọn từ bảng mua gấp'), { target: { value: '11' } })
+    fireEvent.change(within(sheet).getByLabelText('Tên hàng hoặc dịch vụ'), { target: { value: 'Bếp từ' } })
+    expect(within(sheet).queryByText(/Hạn mức mỗi lần/)).not.toBeInTheDocument()
+    expect(within(sheet).getByLabelText('Chọn từ bảng mua gấp')).toHaveValue('')
+    fireEvent.change(within(sheet).getByLabelText('Số lượng'), { target: { value: '1' } })
+    fireEvent.change(within(sheet).getByLabelText('Đơn giá dự kiến (đồng)'), { target: { value: '450000' } })
+    fireEvent.change(within(sheet).getByLabelText('Lý do'), { target: { value: 'Hỏng bếp' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu nháp' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests')).toHaveLength(1))
+    const body = JSON.parse(api.calls('POST', '/procurement-requests')[0][1].body)
+    expect(body.lines[0]).not.toHaveProperty('urgentItemId')
+  })
+
+  it('Q464_muaGapTheoBang_batLyDoVaChungTu_guiLenhRecordUrgentPurchase', async () => {
+    permissions(LEAD)
+    api.on('GET', '/procurement-requests', json(200, [URGENT_DRAFT]))
+    api.on('GET', '/procurement-urgent-items', json(200, TABLE))
+    api.on('POST', '/files', json(201, { fileId: 701 }))
+    api.on('POST', '/procurement-requests/48/record-urgent-purchase', json(200, {}))
+    const table = await renderPage('KITCHEN_STAFF')
+    const panel = await openRequest(table, 'Yêu cầu #48')
+    expect(await within(panel).findByText('Gas bếp (mục mua gấp)')).toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Mua gấp theo bảng…' }))
+    expect(within(panel).getByText(/mặc nhiên được duyệt theo bảng/)).toBeInTheDocument()
+    fireEvent.change(within(panel).getByLabelText('Số tiền thực tế'), { target: { value: '460000' } })
+    fireEvent.change(within(panel).getByLabelText('Ngày mua'), { target: { value: '2026-11-29' } })
+    fireEvent.change(within(panel).getByLabelText('Nhà cung cấp'), { target: { value: 'Đại lý gas' } })
+    const file = new File(['%PDF'], 'hoa-don.pdf', { type: 'application/pdf' })
+    fireEvent.change(within(panel).getByLabelText('Chứng từ'), { target: { files: [file] } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu mua gấp' }))
+    expect(await within(panel).findByText('Nhập lý do không chờ duyệt được')).toBeInTheDocument()
+    expect(api.calls('POST', '/procurement-requests/48/record-urgent-purchase')).toHaveLength(0)
+
+    fireEvent.change(within(panel).getByLabelText('Lý do không chờ duyệt được'), {
+      target: { value: 'Hết gas giữa bữa' },
+    })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu mua gấp' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests/48/record-urgent-purchase')).toHaveLength(1))
+    const [, init] = api.calls('POST', '/procurement-requests/48/record-urgent-purchase')[0]
+    expect(JSON.parse(init.body)).toEqual({
+      actualAmount: 460000,
+      purchasedOn: '2026-11-29',
+      supplier: 'Đại lý gas',
+      receiptFileIds: [701],
+      reason: 'Hết gas giữa bữa',
+    })
+  })
+
+  it('Q464_yeuCauThuong_khongCoNutMuaGap', async () => {
+    permissions(LEAD)
+    const plain = { ...INGREDIENT, id: 51, status: 'DRAFT', allowedCommands: ['update', 'submit', 'cancel'] }
+    api.on('GET', '/procurement-requests', json(200, [plain]))
+    const table = await renderPage('KITCHEN_STAFF')
+    const panel = await openRequest(table, 'Yêu cầu #51')
+    expect(within(panel).queryByRole('button', { name: 'Mua gấp theo bảng…' })).not.toBeInTheDocument()
+  })
+
+  it('Q465_keToanGhiDaDuaTien_batNgayVaHinhThuc_guiLenhRecordAdvance', async () => {
+    permissions(LEAD)
+    api.on('GET', '/procurement-requests', json(200, [ADVANCEABLE]))
+    api.on('POST', '/procurement-requests/49/record-advance', json(200, {}))
+    const table = await renderPage('ACCOUNTANT')
+    const panel = await openRequest(table, 'Yêu cầu #49')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Ghi đã đưa tiền…' }))
+    expect(within(panel).getByLabelText('Số tiền đã đưa')).toHaveValue('1.800.000')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đã đưa tiền' }))
+    expect(await within(panel).findByText('Chọn ngày đưa tiền')).toBeInTheDocument()
+    expect(within(panel).getByText('Chọn hình thức')).toBeInTheDocument()
+    expect(api.calls('POST', '/procurement-requests/49/record-advance')).toHaveLength(0)
+    fireEvent.change(within(panel).getByLabelText('Ngày đưa tiền'), { target: { value: '2026-11-29' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Tiền mặt' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đã đưa tiền' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests/49/record-advance')).toHaveLength(1))
+    const [, init] = api.calls('POST', '/procurement-requests/49/record-advance')[0]
+    expect(JSON.parse(init.body)).toEqual({ advanceAmount: 1800000, advancedOn: '2026-11-29', method: 'CASH' })
+  })
+
+  it('Q465_hienChoKeToanDaDuaTienSauKhiGhi_khongConNutGhi', async () => {
+    permissions(LEAD)
+    const handed = {
+      ...ADVANCEABLE,
+      id: 52,
+      allowedCommands: [],
+      advance: { amount: 1800000, date: '2026-11-29', method: 'BANK_TRANSFER', recipientStaffId: 9 },
+    }
+    api.on('GET', '/procurement-requests', json(200, [handed]))
+    const table = await renderPage('ACCOUNTANT')
+    const panel = await openRequest(table, 'Yêu cầu #52')
+    expect(within(panel).getByText('Đã đưa tiền')).toBeInTheDocument()
+    expect(within(panel).getByText('1.800.000 đ, 29/11/2026, chuyển khoản')).toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: 'Ghi đã đưa tiền…' })).not.toBeInTheDocument()
+  })
+
+  it('Q465_ghiDaMua_tuUngTienTui_guiSelfAdvanced_chiKhiChuaDuaTien', async () => {
+    permissions(LEAD)
+    api.on('POST', '/files', json(201, { fileId: 702 }))
+    api.on('POST', '/procurement-requests/42/record-purchased', json(200, {}))
+    const table = await renderPage('KITCHEN_STAFF')
+    const panel = await openRequest(table, 'Yêu cầu #42')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Ghi đã mua…' }))
+    fireEvent.change(within(panel).getByLabelText('Số tiền thực tế'), { target: { value: '1700000' } })
+    fireEvent.change(within(panel).getByLabelText('Ngày mua'), { target: { value: '2026-11-05' } })
+    fireEvent.change(within(panel).getByLabelText('Nhà cung cấp'), { target: { value: 'Chợ Bến Thành' } })
+    const file = new File(['%PDF'], 'hoa-don.pdf', { type: 'application/pdf' })
+    fireEvent.change(within(panel).getByLabelText('Chứng từ'), { target: { files: [file] } })
+    fireEvent.click(within(panel).getByLabelText('Tôi tự ứng tiền túi để mua; viện thanh toán lại sau khi đối chiếu'))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đã mua' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests/42/record-purchased')).toHaveLength(1))
+    const [, init] = api.calls('POST', '/procurement-requests/42/record-purchased')[0]
+    expect(JSON.parse(init.body)).toMatchObject({ actualAmount: 1700000, selfAdvanced: true })
+  })
+
+  it('Q465_daCoGhiDaDuaTien_khongHienONhuTuUng', async () => {
+    permissions(LEAD)
+    const handed = {
+      ...APPROVED,
+      id: 53,
+      advance: { amount: 1800000, date: '2026-11-29', method: 'CASH', recipientStaffId: 9 },
+    }
+    api.on('GET', '/procurement-requests', json(200, [handed]))
+    const table = await renderPage('KITCHEN_STAFF')
+    const panel = await openRequest(table, 'Yêu cầu #53')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Ghi đã mua…' }))
+    expect(within(panel).queryByLabelText(/Tôi tự ứng tiền túi/)).not.toBeInTheDocument()
+  })
+
+  it('Q465_choThanhToan_nhanDanDauDong_keToanXacNhanDaThanhToan', async () => {
+    permissions(LEAD)
+    api.on('GET', '/procurement-requests', json(200, [AWAITING]))
+    api.on('POST', '/procurement-requests/50/confirm-reimbursement', json(200, {}))
+    const table = await renderPage('ACCOUNTANT')
+    expect(screen.getByRole('button', { name: 'Chờ thanh toán 1' })).toBeInTheDocument()
+    expect(within(table).getByRole('row', { name: /Yêu cầu #50/ })).toHaveTextContent('Chờ thanh toán cho người mua')
+    const panel = await openRequest(table, 'Yêu cầu #50')
+    expect(within(panel).getByText('Cách chi tiền')).toBeInTheDocument()
+    expect(
+      within(panel).getByText('Người mua tự ứng tiền túi; Kế toán thanh toán lại sau khi đối chiếu'),
+    ).toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận đã thanh toán cho người mua…' }))
+    expect(within(panel).getByLabelText('Số tiền thanh toán')).toHaveValue('1.850.000')
+    fireEvent.change(within(panel).getByLabelText('Ngày thanh toán'), { target: { value: '2026-11-29' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Chuyển khoản' }))
+    fireEvent.change(within(panel).getByLabelText('Số tiền thanh toán'), { target: { value: '1700000' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đã thanh toán' }))
+    expect(await within(panel).findByText('Nhập lý do thanh toán ít hơn số đã ghi mua')).toBeInTheDocument()
+    expect(api.calls('POST', '/procurement-requests/50/confirm-reimbursement')).toHaveLength(0)
+    fireEvent.change(within(panel).getByLabelText('Lý do thanh toán ít hơn số đã ghi mua'), {
+      target: { value: 'Hóa đơn thực tế thấp hơn' },
+    })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đã thanh toán' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests/50/confirm-reimbursement')).toHaveLength(1))
+    const [, init] = api.calls('POST', '/procurement-requests/50/confirm-reimbursement')[0]
+    expect(JSON.parse(init.body)).toEqual({
+      reimbursedAmount: 1700000,
+      reimbursedOn: '2026-11-29',
+      method: 'BANK_TRANSFER',
+      reason: 'Hóa đơn thực tế thấp hơn',
+    })
+  })
+
+  it('Q464_yeuCauMuaGapTheoBang_hienCanCuDuyetVaLyDo', async () => {
+    permissions(LEAD)
+    const done = {
+      ...URGENT_DRAFT,
+      id: 54,
+      status: 'PENDING_RECONCILIATION',
+      approvalBasis: 'URGENT_LIST',
+      urgentReason: 'Hết gas giữa bữa',
+      selfAdvanced: true,
+      approvedAmount: 450000,
+      actualAmount: 460000,
+      allowedCommands: [],
+    }
+    api.on('GET', '/procurement-requests', json(200, [done]))
+    api.on('GET', '/procurement-urgent-items', json(200, TABLE))
+    const table = await renderPage('NURSING_HOME_MANAGER')
+    const panel = await openRequest(table, 'Yêu cầu #54')
+    expect(within(panel).getByText('Mua gấp theo bảng')).toBeInTheDocument()
+    expect(
+      within(panel).getByText('Mặc nhiên được duyệt theo bảng Hàng được phép mua gấp. Lý do: Hết gas giữa bữa'),
+    ).toBeInTheDocument()
+    expect(
+      within(panel).getByText('Người mua tự ứng tiền túi; Kế toán thanh toán lại sau khi đối chiếu'),
+    ).toBeInTheDocument()
+  })
 })

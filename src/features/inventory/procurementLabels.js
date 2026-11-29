@@ -6,6 +6,7 @@ export const PROCUREMENT_STATUS_LABELS = {
   APPROVED: 'Đã duyệt',
   PENDING_RECONCILIATION: 'Chờ đối chiếu',
   DISCREPANCY: 'Lệch',
+  AWAITING_REIMBURSEMENT: 'Chờ thanh toán cho người mua',
   RECONCILED: 'Đã đối chiếu',
   REJECTED: 'Từ chối',
   CANCELLED: 'Đã hủy',
@@ -37,8 +38,22 @@ export const PROCUREMENT_FILTERS = [
   ['APPROVED', 'Đã duyệt', ['APPROVED']],
   ['PENDING_RECONCILIATION', 'Chờ đối chiếu', ['PENDING_RECONCILIATION']],
   ['DISCREPANCY', 'Lệch', ['DISCREPANCY']],
+  ['AWAITING_REIMBURSEMENT', 'Chờ thanh toán', ['AWAITING_REIMBURSEMENT']],
   ['DONE', 'Đã xong', ['RECONCILED', 'REJECTED', 'CANCELLED']],
 ]
+
+// Hình thức đưa tiền, thanh toán cho người mua (Q-465)
+export const METHODS = [
+  ['CASH', 'Tiền mặt'],
+  ['BANK_TRANSFER', 'Chuyển khoản'],
+]
+
+export function methodLabel(code) {
+  return METHODS.find(([c]) => c === code)?.[1] ?? code
+}
+
+// Loại của mục trong bảng Hàng được phép mua gấp: không có tài sản mua mới (Q-464)
+export const URGENT_ITEM_TYPES = PROCUREMENT_TYPES.filter(([code]) => ['INGREDIENT', 'SERVICE', 'OTHER'].includes(code))
 
 export function typeLabel(code) {
   return PROCUREMENT_TYPES.find(([c]) => c === code)?.[1] ?? code
