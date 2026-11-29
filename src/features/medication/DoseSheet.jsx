@@ -405,6 +405,14 @@ function SheetBody({ group, now, onSave, onReceive, onReturn }) {
   const decided = open.filter((d) => entries[d.id].result)
   const noneDecided = decided.length === 0
   const r = group.resident
+  // Q-463: cho uống sau khi nhận, giờ dùng điền sẵn lấy lúc nhận thay cho lúc mở khung
+  const receive = (doses) => {
+    setEntries((all) => ({
+      ...all,
+      ...Object.fromEntries(doses.filter((d) => all[d.id]).map((d) => [d.id, { ...all[d.id], time: now }])),
+    }))
+    onReceive?.(doses)
+  }
   const notReceived = open.filter((d) => !d.received)
 
   function submit(event) {
@@ -433,7 +441,7 @@ function SheetBody({ group, now, onSave, onReceive, onReturn }) {
         </div>
         <AllergyNote allergies={r.allergies} />
         {notReceived.length > 1 && (
-          <Button type="button" variant="outline" className="h-11" onClick={() => onReceive?.(notReceived)}>
+          <Button type="button" variant="outline" className="h-11" onClick={() => receive(notReceived)}>
             Nhận tất cả thuốc giờ này
           </Button>
         )}
@@ -446,7 +454,7 @@ function SheetBody({ group, now, onSave, onReceive, onReturn }) {
             entry={entries[d.id]}
             errors={submitted ? errors[d.id] : {}}
             onChange={(patch) => setEntries({ ...entries, [d.id]: { ...entries[d.id], ...patch } })}
-            onReceive={onReceive}
+            onReceive={receive}
             onReturn={onReturn}
           />
         ))}

@@ -91,6 +91,16 @@ describe('DoseSheet BF-07', () => {
     expect(onReceive).toHaveBeenCalledWith([NOT_RECEIVED, second])
   })
 
+  it('Q_463_nhanThuoc_doiGioDungThanhGioNhan', () => {
+    const props = { onOpenChange: () => { }, onSave: () => { }, onReceive: () => { } }
+    const { rerender } = render(<DoseSheet group={group(NOT_RECEIVED)} now="08:10" {...props} />)
+    rerender(<DoseSheet group={group(NOT_RECEIVED)} now="08:12" {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nhận thuốc' }))
+    rerender(<DoseSheet group={group({ ...DOSE, measurements: [] })} now="08:12" {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Đã dùng' }))
+    expect(screen.getByLabelText('Thời điểm dùng').value).toBe('08:12')
+  })
+
   it('Q_463_nguoiKhacNhan_hienTenVaKhongChoGhi', () => {
     const other = { ...DOSE, receivedByMe: false, locked: true, receiverLabel: 'Đã nhận: Trần Thu Hà · 07:52' }
     render(<DoseSheet group={group(other)} now="08:10" onOpenChange={() => { }} onSave={() => { }} onReceive={() => { }} />)
