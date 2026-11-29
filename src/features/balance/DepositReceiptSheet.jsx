@@ -81,7 +81,7 @@ function Folded({ id, label, open, onToggle, children }) {
   )
 }
 
-export function DepositReceiptSheet({ residentId, residentName, required, onClose, onDone }) {
+export function DepositReceiptSheet({ residentId, residentName, residentCode, required, onClose, onDone }) {
   const [balance, setBalance] = useState(undefined)
   const [loadFailure, setLoadFailure] = useState(null)
   const [method, setMethod] = useState('')
@@ -235,7 +235,8 @@ export function DepositReceiptSheet({ residentId, residentName, required, onClos
         <div className="flex h-full min-h-0 flex-col">
           <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-6 pb-4 pr-12">
             <SheetTitle className="type-title">Ghi thu tiền cọc</SheetTitle>
-            <SheetDescription>{[residentName, balance?.paymentCode].filter(Boolean).join(' · ')}</SheetDescription>
+            {/* "tên · mã hồ sơ" như các popup khác; mã nộp tiền hiện kèm nhãn ở phần chuyển khoản */}
+            <SheetDescription>{[residentName, residentCode].filter(Boolean).join(' · ')}</SheetDescription>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
             {balance === undefined && (

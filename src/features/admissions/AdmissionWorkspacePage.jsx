@@ -606,6 +606,7 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
         <DepositReceiptSheet
           residentId={resident.id}
           residentName={name}
+          residentCode={resident.profileCode}
           required={contract?.noDepositRequired ? 0 : contract?.depositAmount}
           onClose={() => changed()}
           onDone={(message) => changed(message)}

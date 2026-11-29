@@ -210,6 +210,18 @@ export function admissionProgress({
     return closed ? 'closed' : 'optional'
   }
 
+  // Bước có câu hướng dẫn chung (Hợp đồng) mà điều kiện chưa đạt có tên do backend trả thì hiện đúng lý do đó (ví dụ chưa tới
+  // ngày bắt đầu hợp đồng, Q-22), để người dùng biết vì sao bước chưa xong
+  function noteOf(step, state) {
+    if (!step.note || state !== 'todo') return step.note
+    const reasons = [step.condition, step.extra]
+      .filter(Boolean)
+      .map((code) => conditionOf(code))
+      .filter((l) => l && l.status === 'NOT_MET' && l.name)
+      .map((l) => l.name)
+    return reasons.length > 0 ? reasons.join('; ') : step.note
+  }
+
   const steps = {}
   const phases = PHASES.map((phase) => {
     const rows = phase.steps.map((step) => {
@@ -218,7 +230,7 @@ export function admissionProgress({
       const pending = state === 'todo' || state === 'optional'
       const view = pending ? (isMine ? 'mine' : 'wait') : state
       const who = typeof step.who === 'function' ? step.who(ctx) : step.who
-      const row = { ...step, who, state, isMine, view, required: !!step.condition }
+      const row = { ...step, note: noteOf(step, state), who, state, isMine, view, required: !!step.condition }
       steps[step.key] = row
       return row
     })
