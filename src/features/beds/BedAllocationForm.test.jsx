@@ -50,6 +50,22 @@ async function fillStart() {
   return screen.findByRole('radio', { name: LABEL })
 }
 
+// Chủ dự án 2026-11-29: ô Giờ tự chèn ":" và thêm số 0 như ô ngày, có nút chọn giờ của trình duyệt
+it('BF_01_oGio_tuDinhDang_coNutChonGio', async () => {
+  open()
+  fireEvent.change(dateInput(), { target: { value: '21/11/2026' } })
+  fireEvent.change(timeInput(), { target: { value: '800' } })
+  expect(timeInput()).toHaveValue('08:00')
+  expect(screen.getByRole('button', { name: 'Chọn giờ' })).toBeInTheDocument()
+  await waitFor(() =>
+    expect(
+      api
+        .calls('GET', '/bed-allocations/suitable-beds')
+        .some(([url]) => new URL(url, 'http://localhost').searchParams.get('startAt') === START_AT),
+    ).toBe(true),
+  )
+})
+
 it('FR_022_suitableBedsAreNeverPreselected_submitWithoutBedReportsAtField', async () => {
   open()
   const bed = await screen.findByRole('radio', { name: LABEL })

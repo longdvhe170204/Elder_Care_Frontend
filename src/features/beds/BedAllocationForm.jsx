@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { getBedAllocationsSuitableBeds, getContracts, getRoomTypes, getRooms, postBedAllocations } from '@/api'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { ChoiceTray } from '@/common/ChoiceTray'
 import { DateField } from '@/common/DateField'
+import { TimeField } from '@/common/TimeField'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { BED_ALLOCATION_REASONS } from '@/common/quickChoices'
 import { problemOf } from '@/common/problem'
@@ -240,18 +240,13 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
             aria-required="true"
             onChange={changeWhen(setDateText)}
           />
-          <Input
+          <TimeField
             id="bed-allocation-time"
-            inputMode="numeric"
-            placeholder="HH:MM"
-            maxLength={5}
-            autoComplete="off"
-            className="h-11 tabular-nums"
             value={timeText}
             disabled={busy}
+            invalid={!!timeError}
             aria-required="true"
-            aria-invalid={!!timeError || undefined}
-            onChange={(event) => changeWhen(setTimeText)(event.target.value)}
+            onChange={changeWhen(setTimeText)}
           />
           {(dateError || timeError) && (
             <p className="type-body-sm col-span-2 text-destructive" role="alert">
