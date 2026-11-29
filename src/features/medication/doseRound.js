@@ -35,11 +35,12 @@ async function currentShift(now) {
   }
 }
 
-// Mã tài khoản đang đăng nhập để biết liều nào chính mình đã Nhận thuốc (Q-463); không đọc được thì coi như chưa biết
+// Mã tài khoản đang đăng nhập (api-002 UserInfo.accountId) để biết liều nào chính mình đã Nhận thuốc (Q-463); không đọc
+// được thì coi như chưa biết
 async function myAccountId() {
   try {
     const { data } = await getMe()
-    return data?.user?.accountId ?? null
+    return data?.accountId ?? null
   } catch {
     return null
   }

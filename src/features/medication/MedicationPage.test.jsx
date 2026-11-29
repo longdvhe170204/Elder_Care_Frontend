@@ -39,7 +39,7 @@ beforeEach(() => {
   api.on('GET', '/residents/9', json(200, { id: 9, personalInfo: { fullName: 'Trần Thị Mai' }, activeHealthItems: [] }))
   api.on('GET', '/residents/9/location', json(200, { location: { room: 'P201', label: 'Khu A – Tầng 2 – P201 – G1' } }))
   api.on('GET', '/me/shifts', json(200, []))
-  api.on('GET', '/me', json(200, { user: { accountId: 42 } }))
+  api.on('GET', '/me', json(200, { accountId: 42, staffId: 9005 }))
 })
 
 afterEach(() => vi.unstubAllGlobals())
@@ -50,6 +50,13 @@ describe('MedicationPage', () => {
     expect(await screen.findByText('Metformin 500mg')).toBeTruthy()
     expect(screen.getAllByText('Trần Thị Mai').length).toBeGreaterThan(0)
     expect(screen.getByText('P201')).toBeTruthy()
+  })
+
+  it('Q_463_lieuChinhMinhNhan_hienBan_vaChoGhiDaDung', async () => {
+    render(<MedicationPage role="NURSING_STAFF" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Phát thuốc' }))
+    expect(await screen.findByText('Đã nhận: Bạn · 08:52')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Đã dùng' })).toBeTruthy()
   })
 
   it('API_008_caHienTaiGuiToLaNgaySauFrom', async () => {

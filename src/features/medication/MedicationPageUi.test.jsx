@@ -38,7 +38,7 @@ beforeEach(() => {
   api.on('GET', '/residents/9', json(200, { id: 9, personalInfo: { fullName: 'Trần Thị Mai' }, activeHealthItems: [] }))
   api.on('GET', '/residents/9/location', json(200, { location: { room: 'P201', label: 'Khu A – Tầng 2 – P201 – G1' } }))
   api.on('GET', '/me/shifts', json(200, []))
-  api.on('GET', '/me', json(200, { user: { accountId: 42 } }))
+  api.on('GET', '/me', json(200, { accountId: 42, staffId: 9005 }))
 })
 
 afterEach(() => vi.unstubAllGlobals())
