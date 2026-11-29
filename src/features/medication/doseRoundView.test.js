@@ -99,4 +99,22 @@ describe('doseRoundView', () => {
     })
     expect(doses[0].status).toBe('Đã dùng')
   })
+
+  // Q-463: Nhận thuốc bắt buộc trước khi cho uống; người nhận, giờ nhận theo giờ Việt Nam
+  it("Q_463_lieuDaNhanBoiToi_hienBan_vaMoKhoa", () => {
+    const received = { ...DOSE, receivedBy: 42, receivedByName: "Trần Thu Hà", receivedAt: "2026-11-08T00:52:00Z" }
+    const { doses } = doseRoundView({ doses: [received], profiles: {}, locations: {}, me: 42 })
+    expect(doses[0]).toMatchObject({ received: true, receivedByMe: true, locked: false, receiverLabel: "Đã nhận: Bạn · 07:52" })
+  })
+
+  it("Q_463_lieuNguoiKhacNhan_hienTen_vaKhoa", () => {
+    const received = { ...DOSE, receivedBy: 7, receivedByName: "Trần Thu Hà", receivedAt: "2026-11-08T00:52:00Z" }
+    const { doses } = doseRoundView({ doses: [received], profiles: {}, locations: {}, me: 42 })
+    expect(doses[0]).toMatchObject({ received: true, receivedByMe: false, locked: true, receiverLabel: "Đã nhận: Trần Thu Hà · 07:52" })
+  })
+
+  it("Q_463_lieuChuaNhan_khongCoNhanNguoiNhan", () => {
+    const { doses } = doseRoundView({ doses: [DOSE], profiles: {}, locations: {}, me: 42 })
+    expect(doses[0]).toMatchObject({ received: false, receivedByMe: false, locked: false, receiverLabel: null })
+  })
 })

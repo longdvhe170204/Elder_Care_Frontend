@@ -5,7 +5,7 @@ import { DoseSheet } from './DoseSheet'
 import { FamilyMedicationPanel } from './FamilyMedicationPanel'
 import { LateDoseSheet } from './LateDoseSheet'
 import { PrnPanel } from './PrnPanel'
-import { recordDoses } from './doseRound'
+import { receiveDoses, recordDoses, returnDose } from './doseRound'
 import { newPrescriptionBody } from './prescriptionView'
 
 // Sửa BF-07 (Q-427 → Q-437): Hoãn, Nhận liều, chỉ số đo trước khi dùng, đã dùng muộn bằng đính chính, thuốc gia đình gửi,
@@ -31,7 +31,9 @@ const DOSE = {
   lots: [],
   critical: true,
   postponed: false,
-  claimedBy: null,
+  received: true,
+  receivedByMe: true,
+  receiverLabel: "Đã nhận: Bạn · 07:52",
   measurements: ['BLOOD_GLUCOSE'],
 }
 const group = (dose = DOSE) => ({ key: 'g', time: '08:00', resident: RESIDENT, doses: [dose] })
@@ -66,10 +68,71 @@ describe('DoseSheet BF-07', () => {
     expect(onSave.mock.calls[0][0][0].measure).toEqual({ BLOOD_GLUCOSE: '6,4' })
   })
 
-  it('M07_boChucNangNhanLieu_khongHienNutNhanLieu', () => {
-    render(<DoseSheet group={group()} now="08:10" onOpenChange={() => { }} onSave={() => { }} />)
-    expect(screen.queryByRole('button', { name: 'Nhận liều' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Bỏ nhận' })).toBeNull()
+  // Q-463: Nhận thuốc bắt buộc trước khi cho uống
+  const NOT_RECEIVED = { ...DOSE, received: false, receivedByMe: false, receiverLabel: null, measurements: [] }
+
+  it('Q_463_chuaNhan_chiChoHoanTamGiuKhongThucHien_vaCoNutNhanThuoc', () => {
+    const onReceive = vi.fn()
+    render(<DoseSheet group={group(NOT_RECEIVED)} now="08:10" onOpenChange={() => { }} onSave={() => { }} onReceive={onReceive} />)
+    expect(screen.queryByRole('button', { name: 'Đã dùng' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Từ chối' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Không thực hiện' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Hoãn có chủ đích' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Nhận thuốc' }))
+    expect(onReceive).toHaveBeenCalledWith([NOT_RECEIVED])
+  })
+
+  it('Q_463_nhanTatCaThuocGioNay_nhanMoiLieuChuaNhan', () => {
+    const onReceive = vi.fn()
+    const second = { ...NOT_RECEIVED, id: '11-202611050800', drug: 'Metformin' }
+    const g = { key: 'g', time: '08:00', resident: RESIDENT, doses: [NOT_RECEIVED, second, DOSE] }
+    render(<DoseSheet group={g} now="08:10" onOpenChange={() => { }} onSave={() => { }} onReceive={onReceive} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nhận tất cả thuốc giờ này' }))
+    expect(onReceive).toHaveBeenCalledWith([NOT_RECEIVED, second])
+  })
+
+  it('Q_463_nhanThuoc_doiGioDungThanhGioNhan', () => {
+    const props = { onOpenChange: () => { }, onSave: () => { }, onReceive: () => { } }
+    const { rerender } = render(<DoseSheet group={group(NOT_RECEIVED)} now="08:10" {...props} />)
+    rerender(<DoseSheet group={group(NOT_RECEIVED)} now="08:12" {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nhận thuốc' }))
+    rerender(<DoseSheet group={group({ ...DOSE, measurements: [] })} now="08:12" {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Đã dùng' }))
+    expect(screen.getByLabelText('Thời điểm dùng').value).toBe('08:12')
+  })
+
+  it('Q_463_nguoiKhacNhan_hienTenVaKhongChoGhi', () => {
+    const other = { ...DOSE, receivedByMe: false, locked: true, receiverLabel: 'Đã nhận: Trần Thu Hà · 07:52' }
+    render(<DoseSheet group={group(other)} now="08:10" onOpenChange={() => { }} onSave={() => { }} onReceive={() => { }} />)
+    expect(screen.getByText('Đã nhận: Trần Thu Hà · 07:52')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Đã dùng' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Nhận thuốc' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Trả lại' })).toBeNull()
+  })
+
+  it('Q_463_traLai_canLyDo_roiGoiOnReturn', () => {
+    const onReturn = vi.fn()
+    render(<DoseSheet group={group()} now="08:10" onOpenChange={() => { }} onSave={() => { }} onReturn={onReturn} />)
+    expect(screen.getByText('Đã nhận: Bạn · 07:52')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Trả lại' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận trả lại' }))
+    expect(screen.getByText('Nhập lý do trả lại')).toBeTruthy()
+    expect(onReturn).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Lý do trả lại'), { target: { value: 'Cầm nhầm' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận trả lại' }))
+    expect(onReturn).toHaveBeenCalledWith(DOSE, 'Cầm nhầm')
+  })
+
+  it('Q_463_receiveDoses_goiReceiveTungLieu_returnDose_guiLyDo', async () => {
+    api.on('POST', '/medication-doses/10-202611050800/receive', json(200, {}))
+    api.on('POST', '/medication-doses/11-202611050800/receive', json(200, {}))
+    api.on('POST', '/medication-doses/10-202611050800/return', json(200, {}))
+    await receiveDoses([{ id: '10-202611050800' }, { id: '11-202611050800' }])
+    await returnDose({ id: '10-202611050800' }, '  Cầm nhầm ')
+    expect(api.calls('POST', '/medication-doses/10-202611050800/receive')).toHaveLength(1)
+    expect(api.calls('POST', '/medication-doses/11-202611050800/receive')).toHaveLength(1)
+    const [, ret] = api.calls('POST', '/medication-doses/10-202611050800/return')[0]
+    expect(JSON.parse(ret.body)).toEqual({ reason: 'Cầm nhầm' })
   })
 
   it('M07_11_tamGiu1Lieu_batBuocLyDo_vaGuiHold', async () => {

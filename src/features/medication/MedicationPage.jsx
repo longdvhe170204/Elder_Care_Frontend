@@ -16,7 +16,7 @@ import { getResidentsById } from '@/api/api001'
 import { cn } from '@/lib/utils'
 import { DoseSheet } from './DoseSheet'
 import { DoseTags } from './DoseTags'
-import { loadDoseRound, recordDoses } from './doseRound'
+import { loadDoseRound, receiveDoses, recordDoses, returnDose } from './doseRound'
 import { hhmm } from './doseRoundView'
 import { windowOf } from './medicationTime'
 import { FamilyMedicationPanel } from './FamilyMedicationPanel'
@@ -452,6 +452,29 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   const lateGroups = groups.filter((g) => g.status === 'Trễ')
   const current = times.find((t) => windowOf(t).from <= shift.now && shift.now <= windowOf(t).to)
 
+  // Nhận thuốc, Trả lại thuốc (Q-463): ghi xong tải lại vòng thuốc, khung liều giữ mở theo nhóm vừa tải
+  async function receive(doses) {
+    try {
+      await receiveDoses(doses)
+      setAnnouncement(`Đã nhận thuốc ${doses.length} liều của ${opening.resident.name}.`)
+      setProblem(null)
+    } catch (error) {
+      setProblem(problemOf(error))
+    }
+    await reload()
+  }
+
+  async function giveBack(dose, reason) {
+    try {
+      await returnDose(dose, reason)
+      setAnnouncement(`Đã trả lại thuốc ${dose.drug} của ${opening.resident.name}.`)
+      setProblem(null)
+    } catch (error) {
+      setProblem(problemOf(error))
+    }
+    await reload()
+  }
+
   async function save(results) {
     try {
       await recordDoses(results)
@@ -863,7 +886,14 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
           await reload()
         }}
       />
-      <DoseSheet group={opening} now={shift.now} onOpenChange={(open) => !open && setOpening(null)} onSave={save} />
+      <DoseSheet
+        group={opening && (groups.find((g) => g.key === opening.key) ?? opening)}
+        now={shift.now}
+        onOpenChange={(open) => !open && setOpening(null)}
+        onSave={save}
+        onReceive={receive}
+        onReturn={giveBack}
+      />
     </div>
   )
 }

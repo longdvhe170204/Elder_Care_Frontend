@@ -105,14 +105,48 @@ export function LoginForm({ onLoggedIn, submitLabel = 'Đăng nhập', large = f
       <ProblemAlert problem={failure} title={failure?.status === 401 ? 'Chưa đăng nhập được' : undefined}>
         {failure?.unlocksAt && <p className="tabular-nums">Mở lại lúc {formatDateTime(failure.unlocksAt)}.</p>}
       </ProblemAlert>
-      <Button
-        type="submit"
-        className={large ? 'h-12 rounded-lg text-base font-semibold' : 'h-11'}
-        disabled={saving}
-      >
+      <Button type="submit" className={large ? 'h-12 rounded-lg text-base font-semibold' : 'h-11'} disabled={saving}>
         {submitLabel}
       </Button>
     </form>
+  )
+}
+
+// Khung hai cột của màn đăng nhập, dùng chung cho màn hết phiên (SessionGuard) để hai màn trông như nhau.
+// `className` cho phần tử ngoài cùng (màn hết phiên đặt fixed phủ kín); `titleId` để hộp thoại gắn tên.
+export function LoginShell({ title, titleId, description = null, className, children }) {
+  return (
+    <div className={cn('grid min-h-screen bg-card lg:grid-cols-[11fr_9fr]', className)}>
+      {/* Cột minh họa: nền xanh giữ nguyên ở chế độ tối để hình nét trắng luôn đủ tương phản */}
+      {/* Hình đặt giữa cột theo chiều dọc; mép dưới hình là nét cắt nên làm mờ dần cho khỏi thành đường thẳng */}
+      <div
+        className="hidden items-center justify-center overflow-hidden bg-sidebar-primary px-12 py-10 lg:flex"
+        aria-hidden
+      >
+        <img
+          src={illustration}
+          alt=""
+          className="h-auto max-h-[78vh] w-full max-w-[640px] object-contain"
+          style={{
+            maskImage: 'linear-gradient(to bottom, #000 82%, transparent)',
+            WebkitMaskImage: 'linear-gradient(to bottom, #000 82%, transparent)',
+          }}
+        />
+      </div>
+
+      <main className="flex items-center justify-center px-4 py-10 sm:px-10">
+        <div className="flex w-full max-w-[356px] flex-col gap-6">
+          <div className="flex flex-col items-center gap-3 text-center lg:gap-5">
+            <span className="text-2xl leading-tight font-semibold text-primary lg:text-[27px]">Elder_Care</span>
+            <h1 id={titleId} className="text-3xl leading-tight font-semibold text-foreground lg:text-[39px]">
+              {title}
+            </h1>
+            {description}
+          </div>
+          {children}
+        </div>
+      </main>
+    </div>
   )
 }
 
@@ -149,62 +183,35 @@ export function LoginPage({ onNavigate = goTo }) {
   ) : null
 
   return (
-    <div className="grid min-h-screen bg-card lg:grid-cols-[11fr_9fr]">
-      {/* Cột minh họa: nền xanh giữ nguyên ở chế độ tối để hình nét trắng luôn đủ tương phản */}
-      {/* Hình đặt giữa cột theo chiều dọc; mép dưới hình là nét cắt nên làm mờ dần cho khỏi thành đường thẳng */}
-      <div className="hidden items-center justify-center overflow-hidden bg-sidebar-primary px-12 py-10 lg:flex" aria-hidden>
-        <img
-          src={illustration}
-          alt=""
-          className="h-auto max-h-[78vh] w-full max-w-[640px] object-contain"
-          style={{
-            maskImage: 'linear-gradient(to bottom, #000 82%, transparent)',
-            WebkitMaskImage: 'linear-gradient(to bottom, #000 82%, transparent)',
+    <LoginShell title={mode === 'forgot' ? 'Quên mật khẩu' : 'Đăng nhập'}>
+      {mode === 'forgot' ? (
+        <ForgotPassword
+          onDone={() => {
+            setResetDone(true)
+            setMode('login')
           }}
+          onCancel={() => setMode('login')}
         />
-      </div>
-
-      <main className="flex items-center justify-center px-4 py-10 sm:px-10">
-        <div className="flex w-full max-w-[356px] flex-col gap-6">
-          <div className="flex flex-col items-center gap-3 text-center lg:gap-5">
-            <span className="text-2xl leading-tight font-semibold text-primary lg:text-[27px]">
-              Elder_Care
-            </span>
-            <h1 className="text-3xl leading-tight font-semibold text-foreground lg:text-[39px]">
-              {mode === 'forgot' ? 'Quên mật khẩu' : 'Đăng nhập'}
-            </h1>
-          </div>
-
-          {mode === 'forgot' ? (
-            <ForgotPassword
-              onDone={() => {
-                setResetDone(true)
-                setMode('login')
-              }}
-              onCancel={() => setMode('login')}
-            />
-          ) : (
-            <>
-              {resetDone && <p role="status">Đã đặt mật khẩu mới. Đăng nhập bằng mật khẩu mới.</p>}
-              <LoginForm
-                large
-                beforeSubmit={forgotLink}
-                onLoggedIn={(data) => {
-                  const home = homeOf({ ...data.user, mustChangePassword: data.mustChangePassword })
-                  // Màn đích (#…) mang theo từ đường dẫn đã mở trước khi đăng nhập
-                  onNavigate(home === '/' ? `/${window.location.hash}` : home)
-                }}
-              />
-              {!resetAvailable && (
-                <p className="text-center text-xs text-muted-foreground">
-                  Quên mật khẩu? Nhân viên liên hệ Quản lý viện; người thân liên hệ Hành chính của viện để được cấp lại
-                  sau khi xác minh danh tính.
-                </p>
-              )}
-            </>
+      ) : (
+        <>
+          {resetDone && <p role="status">Đã đặt mật khẩu mới. Đăng nhập bằng mật khẩu mới.</p>}
+          <LoginForm
+            large
+            beforeSubmit={forgotLink}
+            onLoggedIn={(data) => {
+              const home = homeOf({ ...data.user, mustChangePassword: data.mustChangePassword })
+              // Màn đích (#…) mang theo từ đường dẫn đã mở trước khi đăng nhập
+              onNavigate(home === '/' ? `/${window.location.hash}` : home)
+            }}
+          />
+          {!resetAvailable && (
+            <p className="text-center text-xs text-muted-foreground">
+              Quên mật khẩu? Nhân viên liên hệ Quản lý viện; người thân liên hệ Hành chính của viện để được cấp lại sau
+              khi xác minh danh tính.
+            </p>
           )}
-        </div>
-      </main>
-    </div>
+        </>
+      )}
+    </LoginShell>
   )
 }

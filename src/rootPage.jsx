@@ -1,5 +1,6 @@
 import App from './App.jsx'
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage'
+import { ChoosePortalPage } from '@/features/auth/ChoosePortalPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { PortalBelongings } from '@/features/belongings/PortalBelongings'
 import { FamilyPortal } from '@/features/family-portal/FamilyPortal'
@@ -10,6 +11,7 @@ import { FamilyPortal } from '@/features/family-portal/FamilyPortal'
 export function rootPage(path) {
   if (path.startsWith('/login')) return <LoginPage />
   if (path.startsWith('/change-password')) return <ChangePasswordPage />
+  if (path.startsWith('/choose-portal')) return <ChoosePortalPage />
   if (path.startsWith('/family')) return <FamilyPortal belongings={PortalBelongings} />
   return <App />
 }
