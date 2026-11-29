@@ -296,7 +296,7 @@ export function NotificationInbox({ openedKey, onOpen, onClose, onNavigate }) {
             <ToggleGroupItem value="unread" className="h-10 px-4">
               Chưa xem
             </ToggleGroupItem>
-            {/* Q-462: việc nguồn đã báo xử lý xong thì không còn ở lọc này */}
+            {/* Q-471: việc nguồn đã báo xử lý xong thì không còn ở lọc này */}
             <ToggleGroupItem value="open" className="h-10 px-4">
               Cần xử lý
             </ToggleGroupItem>

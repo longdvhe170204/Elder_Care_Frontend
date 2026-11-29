@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getAuthPasswordResetAvailability } from '@/api'
 
-// Chức danh ứng với vai trò ở 2.3 (Q-465, 008 FR-001d): cùng danh sách `StaffPositions` của backend. Chỉ để hiện ô
+// Chức danh ứng với vai trò ở 2.3 (Q-473, 008 FR-001d): cùng danh sách `StaffPositions` của backend. Chỉ để hiện ô
 // Tên đăng nhập; backend kiểm lại và từ chối POSITION_NOT_SYSTEM_USER khi không khớp.
 export const SYSTEM_POSITIONS = [
   'Quản lý viện',
@@ -24,7 +24,7 @@ export const positionOption = (position) =>
   [...SYSTEM_POSITIONS, ...OTHER_POSITIONS].find((p) => normalize(p) === normalize(position)) ??
   (normalize(position) ? OTHER : '')
 
-/** Kênh tin nhắn đã cấu hình (Q-06): ô "Gửi tài khoản qua tin nhắn" (Q-466) chỉ hiện khi true; lỗi thì coi là chưa. */
+/** Kênh tin nhắn đã cấu hình (Q-06): ô "Gửi tài khoản qua tin nhắn" (Q-474) chỉ hiện khi true; lỗi thì coi là chưa. */
 export function useSmsChannel() {
   const [available, setAvailable] = useState(false)
   useEffect(() => {

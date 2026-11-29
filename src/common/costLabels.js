@@ -9,5 +9,5 @@ export const COST_TYPE = {
   FAMILY_OVERNIGHT_STAY: 'Người thân ở lại',
   FAMILY_MEAL: 'Suất ăn người thân',
   PURCHASE_ASSISTANCE: 'Mua hộ',
-  OTHER: 'Khoản khác',
+  OTHER: 'Chi phí khác',
 }

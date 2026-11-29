@@ -84,7 +84,7 @@ it('FR_001b_xacNhan409HienLaiBangLoi_vaKhongBaoThanhCong', async () => {
   expect((await screen.findAllByText(/vừa được sử dụng/))[0]).toBeVisible()
   expect(screen.getByRole('button', { name: 'Xác nhận nhập' })).toBeDisabled()
 })
-it('Q_465_xemTruocHienTenDangNhapVaBoPhan', async () => {
+it('Q_473_xemTruocHienTenDangNhapVaBoPhan', async () => {
   api.on(
     'POST',
     '/staff/import/preview',
@@ -101,7 +101,7 @@ it('Q_465_xemTruocHienTenDangNhapVaBoPhan', async () => {
   expect(screen.getAllByText('0901234567', { selector: 'td span' })).toHaveLength(2)
   expect(screen.getByText('Y tế')).toBeVisible()
 })
-it('Q_465_xacNhanHienMatKhauTamMotLan_vaTaiDanhSach', async () => {
+it('Q_473_xacNhanHienMatKhauTamMotLan_vaTaiDanhSach', async () => {
   api.on('POST', '/staff/import/preview', json(200, PREVIEW))
   api.on(
     'POST',
@@ -138,7 +138,7 @@ it('Q_465_xacNhanHienMatKhauTamMotLan_vaTaiDanhSach', async () => {
   fireEvent.change(screen.getByLabelText('File Excel'), { target: { files: [new File(['new'], 'new.xlsx')] } })
   expect(screen.queryByText('Tam12345abcd')).not.toBeInTheDocument()
 })
-it('Q_466_guiTinChoCaLo_vaBangGhiKetQuaGui', async () => {
+it('Q_474_guiTinChoCaLo_vaBangGhiKetQuaGui', async () => {
   api.on('GET', '/auth/password-reset/availability', json(200, { available: true }))
   api.on('POST', '/staff/import/preview', json(200, PREVIEW))
   api.on(
@@ -179,7 +179,7 @@ it('Q_466_guiTinChoCaLo_vaBangGhiKetQuaGui', async () => {
   expect(within(table).getByText('Đã gửi')).toBeVisible()
   expect(within(table).getByText('Chưa gửi được')).toBeVisible()
 })
-it('Q_466_boChonGuiTin_khongGuiVaKhongCoCotTinNhan', async () => {
+it('Q_474_boChonGuiTin_khongGuiVaKhongCoCotTinNhan', async () => {
   api.on('GET', '/auth/password-reset/availability', json(200, { available: true }))
   api.on('POST', '/staff/import/preview', json(200, PREVIEW))
   api.on(

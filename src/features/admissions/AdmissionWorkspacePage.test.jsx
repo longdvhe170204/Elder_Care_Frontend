@@ -71,6 +71,9 @@ beforeEach(() => {
   api.on('GET', '/residents/5', json(200, RESIDENT))
   api.on('GET', '/residents/5/initial-health-record', problem(404, 'NOT_FOUND'))
   api.on('GET', '/contracts', json(200, []))
+  // Bước theo module khác (đối chiếu thuốc, khai báo cư trú, kế hoạch chăm sóc): mặc định không có quyền xem
+  for (const path of ['medication-reconciliations', 'residence-registrations', 'care-plans'])
+    api.on('GET', `/residents/5/${path}`, problem(403, 'PERMISSION_DENIED'))
 })
 
 function renderPage(onNavigate = vi.fn()) {
@@ -132,6 +135,18 @@ describe('AdmissionWorkspacePage', () => {
     expect(within(required).getByRole('listitem', { name: 'Hợp đồng' })).toBeInTheDocument()
     expect(within(required).getByRole('listitem', { name: 'Đặt cọc' })).toBeInTheDocument()
     expect(within(required).queryByRole('listitem', { name: 'Phân bổ giường' })).toBeNull()
+  })
+
+  // Chủ dự án chọn 2026-11-29 (phương án B): tờ rộng hết khung, từ 1280px các giai đoạn xếp lưới hai cột; bộ lọc chỉ còn
+  // một giai đoạn thì giữ một cột
+  it('BF_01_giaiDoanHaiCotTuManRong', async () => {
+    renderPage()
+    const all = await showSteps()
+    expect(all.className).toMatch(/xl:grid-cols-2/)
+    expect(document.querySelector('.max-w-4xl')).toBeNull()
+
+    fireEvent.click(filterButton(/^Việc của bạn/))
+    expect(screen.getByRole('list', { name: 'Các bước tiếp nhận' }).className).not.toMatch(/xl:grid-cols-2/)
   })
 
   it('tatCa_cacBuocChiaTheoGiaiDoan_moiBuocMangTrangThaiCuaDieuKien', async () => {
@@ -306,7 +321,7 @@ describe('AdmissionWorkspacePage', () => {
     expect(onNavigate).toHaveBeenCalledWith('family-members', { residentId: 5, openAdd: true })
   })
 
-  it('F10_F11_luotDaDong_ghiTrangThaiLuot_yKienTuLuotDangKy_dieuKienKhongConKiem', async () => {
+  it('F10_F11_luotDaTiepNhan_ghiTrangThaiLuot_yKienTuLuotDangKy_dieuKienGhiXong', async () => {
     api.on(
       'GET',
       '/me/permissions',
@@ -328,11 +343,44 @@ describe('AdmissionWorkspacePage', () => {
     expect(filterButton(/^Tất cả/)).toHaveAttribute('aria-pressed', 'true')
     const steps = screen.getByRole('list', { name: 'Các bước tiếp nhận' })
     expect(within(step(steps, 'Ý kiến của người cao tuổi về việc vào ở')).getByText('Xong')).toBeInTheDocument()
-    expect(within(step(steps, 'Hợp đồng')).getByText('Không còn kiểm')).toBeInTheDocument()
+    expect(within(step(steps, 'Hợp đồng')).getByText('Xong')).toBeInTheDocument()
     // Ý kiến chỉ ghi được khi lượt đang mở (api-004 admission-opinion); lượt đóng không cập nhật đăng ký
     expect(screen.queryByRole('button', { name: 'Ghi ý kiến' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Cập nhật đăng ký' })).toBeNull()
     expect(api.calls('GET', '/admission-applications/7/admission-conditions')).toHaveLength(0)
+  })
+
+  // BF-01 bước 12, 15a, 16 sau Hoàn tất tiếp nhận: đối chiếu thuốc, khai báo cư trú, kế hoạch chăm sóc theo bản ghi thật
+  it('BF_01_luotDaTiepNhan_doiChieuThuoc_khaiBao_keHoach_theoBanGhi', async () => {
+    api.on(
+      'GET',
+      '/me/permissions',
+      permissions(['MEDICATION_RECONCILIATION', 'VIEW'], ['MEDICATION_RECONCILIATION', 'CREATE']),
+    )
+    api.on('GET', '/admission-applications/7', json(200, { ...APPLICATION, status: 'ADMITTED' }, { ETag: '"3"' }))
+    api.on(
+      'GET',
+      '/residents/5/medication-reconciliations',
+      json(200, [{ id: 3, reason: 'ADMISSION', status: 'OPEN', items: [], deadlineAt: '2026-01-01T03:00:00Z', overdue: true }]),
+    )
+    api.on(
+      'GET',
+      '/residents/5/residence-registrations',
+      json(200, [{ id: 8, status: 'CONFIRMED', dueAt: '2026-01-01T03:00:00Z' }]),
+    )
+    api.on('GET', '/residents/5/care-plans', json(200, [{ id: 4, status: 'PENDING_APPROVAL' }]))
+    const onNavigate = renderPage()
+    await heading()
+
+    const steps = screen.getByRole('list', { name: 'Các bước tiếp nhận' })
+    const reconciliation = step(steps, 'Đối chiếu thuốc')
+    expect(within(reconciliation).getByText('Đang lập · hạn 01/01/2026 10:00')).toHaveClass('text-destructive')
+    expect(within(step(steps, 'Khai báo cư trú')).getByText('Xong')).toBeInTheDocument()
+    expect(within(step(steps, 'Kế hoạch chăm sóc')).getByText('Chờ duyệt')).toBeInTheDocument()
+    expect(within(step(steps, 'Kế hoạch chăm sóc')).getByText('Chưa làm')).toBeInTheDocument()
+
+    fireEvent.click(within(reconciliation).getByRole('button', { name: 'Mở đối chiếu thuốc' }))
+    expect(onNavigate).toHaveBeenCalledWith('medication', { residentId: 5, mode: 'reconciliation' })
   })
 
   // Bước Phân bổ giường chỉ có nút khi điều kiện Chưa đạt; đã có giường thì ghi giường; bỏ link Danh sách chờ ở dòng bước
@@ -411,6 +459,26 @@ describe('AdmissionWorkspacePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi thu tiền cọc' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByRole('heading', { name: 'Ghi thu tiền cọc' })).toBeInTheDocument()
+  })
+
+  // Đầu popup ghi thu cọc là "tên · mã hồ sơ" như các popup khác; mã nộp tiền chỉ hiện kèm nhãn khi chọn chuyển khoản
+  it('datCoc_popupHienMaHoSo_khongHienMaNopTien', async () => {
+    api.on('GET', '/me/permissions', permissions(['ADMISSION_CONTRACT_DEPOSIT', 'VIEW'], ['BALANCE_LEDGER', 'CREATE']))
+    api.on(
+      'GET',
+      '/contracts',
+      json(200, [{ id: 3, residentId: 5, status: 'PENDING_SIGNATURE', depositAmount: 5_000_000 }]),
+    )
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED' }))
+    api.on('GET', '/residents/5/balance', json(200, { paymentCode: 'NCTQG0BHWP', depositBalance: 0, balance: 0 }))
+    renderPage()
+    await heading()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi thu tiền cọc' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Lê Thị Cúc · NCT-2026-009003')).toBeInTheDocument()
+    await waitFor(() => expect(api.calls('GET', '/residents/5/balance').length).toBeGreaterThan(0))
+    expect(within(dialog).queryByText(/NCTQG0BHWP/)).toBeNull()
   })
 
   // Hợp đồng còn Chờ ký mà đã thu đủ cọc (GET /contracts/{id}/deposit SATISFIED) thì bước Đặt cọc ghi Xong

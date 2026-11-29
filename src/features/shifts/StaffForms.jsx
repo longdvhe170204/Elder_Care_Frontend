@@ -31,12 +31,12 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
     [failure, setFailure] = useState(null),
     [busy, setBusy] = useState(false),
     [account, setAccount] = useState(null),
-    // Q-466: ô chọn chức danh; "Khác" mở ô gõ tay cho chức danh ngoài danh sách
+    // Q-474: ô chọn chức danh; "Khác" mở ô gõ tay cho chức danh ngoài danh sách
     [option, setOption] = useState(positionOption(person?.position)),
     [sendSms, setSendSms] = useState(true)
   const change = (key, next) => setValue((v) => ({ ...v, [key]: next }))
   const smsAvailable = useSmsChannel()
-  // Q-465: thêm mới với chức danh dùng hệ thống thì nhập được tên đăng nhập để tạo luôn tài khoản
+  // Q-473: thêm mới với chức danh dùng hệ thống thì nhập được tên đăng nhập để tạo luôn tài khoản
   const withAccount = !person && usesSystem(value.position)
   const username = withAccount ? (value.username ?? '').trim() : ''
   const smsRequested = Boolean(username) && smsAvailable && sendSms

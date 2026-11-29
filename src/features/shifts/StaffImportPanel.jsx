@@ -21,7 +21,7 @@ const COLUMNS = [
   ['username', 'Tên đăng nhập'],
   ['department', 'Bộ phận'],
 ]
-// Q-465: danh sách mật khẩu tạm tạo ở trình duyệt từ phản hồi xác nhận; hệ thống không lưu (BOM để Excel đọc đúng tiếng Việt)
+// Q-473: danh sách mật khẩu tạm tạo ở trình duyệt từ phản hồi xác nhận; hệ thống không lưu (BOM để Excel đọc đúng tiếng Việt)
 function passwordFile(accounts, withSms) {
   const cell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v))
   const lines = [
@@ -45,7 +45,7 @@ export function StaffImportPanel({ onDone }) {
     [notice, setNotice] = useState(''),
     [accounts, setAccounts] = useState([]),
     [busy, setBusy] = useState(false),
-    // Q-466: gửi tài khoản qua tin nhắn cho cả lô (bật sẵn) khi kênh tin nhắn đã cấu hình
+    // Q-474: gửi tài khoản qua tin nhắn cho cả lô (bật sẵn) khi kênh tin nhắn đã cấu hình
     [sendSms, setSendSms] = useState(true),
     [smsRequested, setSmsRequested] = useState(false)
   const smsAvailable = useSmsChannel()

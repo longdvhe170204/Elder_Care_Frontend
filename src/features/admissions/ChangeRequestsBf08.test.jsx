@@ -59,7 +59,7 @@ afterEach(() => {
 })
 
 beforeEach(() => {
-  // Từ 1280px khung chi tiết là khung cố định bên phải (DESIGN.md mục 5); dưới đó là Sheet
+  // Chi tiết yêu cầu mở trong Dialog giữa màn ở mọi độ rộng (DESIGN.md 6.45.0, bố cục riêng của màn)
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
   api = mockRoutes()
   permissions([
@@ -115,7 +115,7 @@ describe('BF-08 sửa đổi', () => {
     )
     renderPage({ id: 12 })
 
-    const panel = await screen.findByRole('complementary', { name: 'Chi tiết yêu cầu điều chỉnh hợp đồng' })
+    const panel = await screen.findByRole('dialog')
     expect(await within(panel).findByText('Phòng 2 giường')).toBeInTheDocument()
     expect(await within(panel).findByText('Khu A – Tầng 2 – Phòng 202 – G2')).toBeInTheDocument()
     expect(within(panel).queryByText(/Giường mã/)).not.toBeInTheDocument()
@@ -124,12 +124,14 @@ describe('BF-08 sửa đổi', () => {
   it('A_phuLucChoKy_nhanHoPhachTrongDanhSach_vaKhoiAlertTrongKhung', async () => {
     api.on('GET', '/residency-change-requests', json(200, [PENDING_SIGNATURE]))
     api.on('GET', '/residency-change-requests/12', json(200, PENDING_SIGNATURE, { ETag: '"5"' }))
-    renderPage({ id: 12 })
+    renderPage()
     fireEvent.click(await screen.findByRole('button', { name: /Chờ ký \(1\)/ }))
     // nhãn trạng thái trong bảng là chữ hổ phách (tông chú ý), không phải trung tính
     expect((await screen.findByText('Đã duyệt, chờ ký')).className).toMatch(/text-warning-foreground/)
+    // chi tiết mở trong hộp thoại giữa màn (che trang), nên mở sau khi đã xem bảng
+    fireEvent.click(screen.getByRole('button', { name: 'Xem yêu cầu mã 12' }))
 
-    const panel = await screen.findByRole('complementary', { name: 'Chi tiết yêu cầu điều chỉnh hợp đồng' })
+    const panel = await screen.findByRole('dialog')
     expect(within(panel).getByText('Bước 4 trên 5: Ký phụ lục')).toBeInTheDocument()
     const alert = within(panel).getByRole('alert')
     expect(alert.className).toMatch(/bg-warning/)
@@ -149,7 +151,7 @@ describe('BF-08 sửa đổi', () => {
     api.on('GET', '/residency-change-requests', json(200, [draft]))
     api.on('GET', '/residency-change-requests/12', json(200, draft, { ETag: '"2"' }))
     renderPage({ id: 12 })
-    const panel = await screen.findByRole('complementary', { name: 'Chi tiết yêu cầu điều chỉnh hợp đồng' })
+    const panel = await screen.findByRole('dialog')
     const alert = within(panel).getByRole('alert')
     expect(alert.className).toMatch(/bg-warning/)
     expect(within(alert).getByText(/Chưa ghi ý kiến người cao tuổi/)).toBeInTheDocument()
@@ -174,7 +176,7 @@ describe('BF-08 sửa đổi', () => {
       ]),
     )
     renderPage({ id: 12 })
-    const panel = await screen.findByRole('complementary', { name: 'Chi tiết yêu cầu điều chỉnh hợp đồng' })
+    const panel = await screen.findByRole('dialog')
     expect(await within(panel).findByText('Theo lời người cao tuổi')).toBeInTheDocument()
     expect(within(panel).getByText('Nhân viên quan sát')).toBeInTheDocument()
     expect(within(panel).getByText('Ghi bởi Lê Hành Chính, 18/11/2026')).toBeInTheDocument()

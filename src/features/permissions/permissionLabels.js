@@ -55,6 +55,7 @@ export const FUNCTION_LABELS = {
   FAMILY_FOOD_CHECK: 'Đối chiếu đồ ăn gia đình',
   STAFF_PROFILE: 'Hồ sơ nhân viên, chứng chỉ',
   SHIFT_SCHEDULE: 'Lịch ca, phân công',
+  FLOOR_MANAGER_ASSIGNMENT: 'Giao Trưởng tầng',
   SHIFT_HANDOVER: 'Bàn giao ca',
   SHIFT_SWAP_REQUEST: 'Yêu cầu đổi ca',
   FAMILY_MEMBER_PERMISSION: 'Người thân và quyền',

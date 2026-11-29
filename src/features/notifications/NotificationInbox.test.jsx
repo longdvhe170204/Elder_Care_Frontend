@@ -156,8 +156,8 @@ describe('NotificationInbox', () => {
     expect(inboxCalls().at(-1).searchParams.get('unread')).toBe('true')
   })
 
-  // Góp ý demo BF-10 (2026-11-27, Q-462): việc đã xử lý mang nhãn Đã xử lý; lọc Cần xử lý gửi open=true
-  it('Q_462_daXuLy_nhan_vaLocCanXuLy', async () => {
+  // Góp ý demo BF-10 (2026-11-27, Q-471): việc đã xử lý mang nhãn Đã xử lý; lọc Cần xử lý gửi open=true
+  it('Q_471_daXuLy_nhan_vaLocCanXuLy', async () => {
     const handled = notification({ id: 14, title: 'Yêu cầu kết thúc lưu trú', handledAt: '2026-12-02T02:19:00Z' })
     api.on('GET', '/me/notifications', json(200, { ...PAGE, items: [handled] }))
     render(<DetailHost>{(host) => <NotificationInbox {...host} />}</DetailHost>)

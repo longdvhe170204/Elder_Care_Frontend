@@ -25,6 +25,16 @@ export function residentLabel(residents, id) {
   return r.profileCode ? `${name} (${r.profileCode})` : name
 }
 
+// Họ tên để lấy chữ cái ảnh đại diện; không có trong danh sách thì ""
+export function residentFullName(residents, id) {
+  return (residents ?? []).find((x) => x.id === Number(id))?.personalInfo?.fullName ?? ''
+}
+
+// Mã hồ sơ (dòng phụ dưới tên); không có trong danh sách thì ""
+export function residentCode(residents, id) {
+  return (residents ?? []).find((x) => x.id === Number(id))?.profileCode ?? ''
+}
+
 // So khớp không phân biệt hoa thường, bỏ dấu tiếng Việt, theo họ tên hoặc mã hồ sơ
 const fold = (text) =>
   String(text ?? '')

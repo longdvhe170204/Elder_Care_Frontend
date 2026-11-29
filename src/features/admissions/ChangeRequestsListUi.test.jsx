@@ -172,7 +172,7 @@ describe('ChangeRequestView: form xem chi tiết', () => {
     renderPage()
     await openDoneTab()
     fireEvent.click(await screen.findByRole('button', { name: 'Xem yêu cầu mã 11' }))
-    return screen.findByRole('complementary', { name: 'Chi tiết yêu cầu điều chỉnh hợp đồng' })
+    return screen.findByRole('dialog')
   }
 
   it('dauKhung_hienHopDong_trangThai_ngayHieuLuc', async () => {

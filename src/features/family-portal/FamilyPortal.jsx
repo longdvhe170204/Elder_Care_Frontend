@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getFamilyPortalResidents, getMe, postAuthLogout } from '@/api'
-import { Bell, CalendarCheck, House, LogOut, Menu, UserRound } from 'lucide-react'
+import { ArrowLeftRight, Bell, CalendarCheck, House, LogOut, Menu, UserRound } from 'lucide-react'
 import { SessionGuard } from '@/common/SessionGuard'
+import { hasBothPortals, homeOf } from '@/common/session'
 import { LeafMark } from '@/common/layout/AppShell'
 import { DEMO_PORTAL_CONFIRMATIONS, DEMO_PORTAL_NOTIFICATIONS, DEMO_PORTAL_VIEWER, DEMO_RESIDENTS } from '@/common/demoData'
 import { cn } from '@/lib/utils'
@@ -130,7 +131,7 @@ function Badge({ count }) {
   )
 }
 
-function Header({ viewer, page, badge, onNavigate, onLogout }) {
+function Header({ viewer, page, badge, onNavigate, onLogout, canSwitchPortal }) {
   return (
     <header className="sticky top-0 z-10 border-b border-foreground/10 bg-landing-sky px-4 sm:px-8">
       <div className="mx-auto flex h-16 max-w-[1120px] items-center gap-4">
@@ -171,6 +172,18 @@ function Header({ viewer, page, badge, onNavigate, onLogout }) {
             <Badge count={badge} />
           </button>
           <span className="hidden type-caption sm:inline">{viewer.name}</span>
+          {/* Tài khoản vừa là người thân vừa là nhân viên đổi sang cổng nhân viên (Q-462) */}
+          {canSwitchPortal && (
+            <button
+              type="button"
+              onClick={() => window.location.assign('/choose-portal')}
+              aria-label="Đổi cổng"
+              title="Đổi cổng: nhân viên của viện hoặc người thân"
+              className="flex size-11 items-center justify-center rounded-full hover:bg-card/40"
+            >
+              <ArrowLeftRight className="size-5" aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onLogout}
@@ -203,6 +216,12 @@ export function FamilyPortal({ onExit, belongings }) {
     getMe()
       .then(({ data }) => {
         if (cancelled) return
+        // Phiên ở cổng nhân viên hoặc chưa chọn cổng thì không vào cổng người thân (Q-462)
+        const home = homeOf(data)
+        if (home !== '/family') {
+          window.location.assign(home)
+          return
+        }
         setSession(data)
         setChecking(false)
         getFamilyPortalResidents()
@@ -243,7 +262,14 @@ export function FamilyPortal({ onExit, belongings }) {
       >
         Bỏ qua menu
       </a>
-      <Header viewer={viewer} page={page} badge={badge} onNavigate={navigate} onLogout={logout} />
+      <Header
+        viewer={viewer}
+        page={page}
+        badge={badge}
+        onNavigate={navigate}
+        onLogout={logout}
+        canSwitchPortal={hasBothPortals(session)}
+      />
 
       <div id="main-content" tabIndex={-1} className="outline-none">
         {page === 'home' ? (

@@ -51,8 +51,22 @@ export function residentView(id, profile, location) {
   }
 }
 
-export function doseView(dose, now = new Date()) {
+// Nhận thuốc (Q-463): người nhận, giờ nhận; me là mã tài khoản đang đăng nhập (UserInfo.user.accountId)
+function receiptOf(dose, me) {
+  const received = dose.receivedBy != null
+  const receivedByMe = received && me != null && dose.receivedBy === me
+  const who = receivedByMe ? 'Bạn' : (dose.receivedByName ?? `tài khoản mã ${dose.receivedBy}`)
   return {
+    received,
+    receivedByMe,
+    locked: received && !receivedByMe,
+    receiverLabel: received ? `Đã nhận: ${who}${dose.receivedAt ? ` · ${hhmm(dose.receivedAt)}` : ''}` : null,
+  }
+}
+
+export function doseView(dose, now = new Date(), me = null) {
+  return {
+    ...receiptOf(dose, me),
     id: dose.doseKey,
     time: hhmm(dose.scheduledTime),
     from: hhmm(dose.windowFrom),
@@ -85,10 +99,10 @@ export function doseView(dose, now = new Date()) {
 }
 
 // doses: mảng Dose của GET /medication-doses/rounds; profiles, locations: theo mã người cao tuổi
-export function doseRoundView({ doses, profiles, locations, now }) {
+export function doseRoundView({ doses, profiles, locations, now, me = null }) {
   const ids = [...new Set(doses.map((d) => d.residentId))]
   return {
-    doses: doses.map((d) => doseView(d, now)),
+    doses: doses.map((d) => doseView(d, now, me)),
     residents: ids.map((id) => residentView(id, profiles[id], locations[id])),
   }
 }

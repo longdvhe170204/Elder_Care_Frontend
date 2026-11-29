@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { json, mockRoutes } from '@/test/fetchRoutes'
 import { StaffProfileForm } from './StaffForms'
-// Q-465 (008 FR-001d): thêm nhân viên có thể tạo luôn tài khoản; mật khẩu tạm chỉ hiện một lần.
+// Q-473 (008 FR-001d): thêm nhân viên có thể tạo luôn tài khoản; mật khẩu tạm chỉ hiện một lần.
 let api
 const DEPARTMENTS = [{ id: 2, name: 'Y tế', active: true }]
 beforeEach(() => {
@@ -12,14 +12,14 @@ function fill(position) {
   fireEvent.change(screen.getByLabelText('Họ tên'), { target: { value: 'Trần Thu Hà' } })
   fireEvent.change(screen.getByLabelText('Chức danh'), { target: { value: position } })
 }
-it('Q_465_chucDanhKhongDungHeThong_khongCoOTenDangNhap', () => {
+it('Q_473_chucDanhKhongDungHeThong_khongCoOTenDangNhap', () => {
   render(<StaffProfileForm departments={DEPARTMENTS} onDone={vi.fn()} />)
   fill('Bảo vệ')
   expect(screen.queryByLabelText('Tên đăng nhập')).not.toBeInTheDocument()
   fill('Điều dưỡng')
   expect(screen.getByLabelText('Tên đăng nhập')).toBeVisible()
 })
-it('Q_465_coTenDangNhap_taoKemTaiKhoan_hienMatKhauTam', async () => {
+it('Q_473_coTenDangNhap_taoKemTaiKhoan_hienMatKhauTam', async () => {
   api.on(
     'POST',
     '/staff',
@@ -38,7 +38,7 @@ it('Q_465_coTenDangNhap_taoKemTaiKhoan_hienMatKhauTam', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Xong' }))
   expect(done).toHaveBeenCalled()
 })
-it('Q_465_khongNhapTenDangNhap_chiTaoHoSo', async () => {
+it('Q_473_khongNhapTenDangNhap_chiTaoHoSo', async () => {
   api.on('POST', '/staff', json(201, { id: 9, account: null }))
   const done = vi.fn()
   render(<StaffProfileForm departments={DEPARTMENTS} onDone={done} />)
@@ -47,7 +47,7 @@ it('Q_465_khongNhapTenDangNhap_chiTaoHoSo', async () => {
   await waitFor(() => expect(done).toHaveBeenCalled())
   expect(JSON.parse(api.calls('POST', '/staff')[0][1].body).username).toBeUndefined()
 })
-it('Q_466_chucDanhLaOChon_coMucKhacDeNhapTay', () => {
+it('Q_474_chucDanhLaOChon_coMucKhacDeNhapTay', () => {
   render(<StaffProfileForm departments={DEPARTMENTS} onDone={vi.fn()} />)
   const select = screen.getByLabelText('Chức danh')
   expect(select.tagName).toBe('SELECT')
@@ -57,7 +57,7 @@ it('Q_466_chucDanhLaOChon_coMucKhacDeNhapTay', () => {
   fireEvent.change(screen.getByLabelText('Chức danh khác'), { target: { value: 'Thủ kho' } })
   expect(screen.queryByLabelText('Tên đăng nhập')).not.toBeInTheDocument()
 })
-it('Q_466_kenhDaCauHinh_oGuiTinBatSan_vaBaoDaGui', async () => {
+it('Q_474_kenhDaCauHinh_oGuiTinBatSan_vaBaoDaGui', async () => {
   api.on('GET', '/auth/password-reset/availability', json(200, { available: true }))
   api.on(
     'POST',
@@ -78,7 +78,7 @@ it('Q_466_kenhDaCauHinh_oGuiTinBatSan_vaBaoDaGui', async () => {
   expect(await screen.findByText(/Đã gửi tên đăng nhập và mật khẩu tạm qua tin nhắn tới 0900000502/)).toBeVisible()
   expect(JSON.parse(api.calls('POST', '/staff')[0][1].body).sendSms).toBe(true)
 })
-it('Q_466_guiKhongDuoc_baoGiaoTrucTiep', async () => {
+it('Q_474_guiKhongDuoc_baoGiaoTrucTiep', async () => {
   api.on('GET', '/auth/password-reset/availability', json(200, { available: true }))
   api.on(
     'POST',
@@ -96,7 +96,7 @@ it('Q_466_guiKhongDuoc_baoGiaoTrucTiep', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ và tạo tài khoản' }))
   expect(await screen.findByText(/Chưa gửi được tin nhắn/)).toBeVisible()
 })
-it('Q_466_kenhChuaCauHinh_khongCoOGuiTin', async () => {
+it('Q_474_kenhChuaCauHinh_khongCoOGuiTin', async () => {
   api.on('GET', '/auth/password-reset/availability', json(200, { available: false }))
   api.on(
     'POST',

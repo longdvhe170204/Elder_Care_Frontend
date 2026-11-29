@@ -21,6 +21,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
+import { CARE_INCLUDES } from '@/common/careIncludes'
 import { formatDate } from '@/common/dateTime'
 import { uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
@@ -31,6 +32,7 @@ import {
   CHANGE_TYPES,
   changeValueText,
   CONTRACT_STATUS,
+  PERIODS_OF_RESIDENCE,
   RESIDENCE_TYPES,
   SELECT,
   labelOf,
@@ -227,7 +229,7 @@ const STATUS_DOT = {
 
 // Chi tiết hợp đồng (audit BF-01 2026-11-27, chủ dự án duyệt bản phác): đầu khung số hợp đồng và chấm trạng thái; phần lệnh
 // (Ghi nhận đã ký, Gửi ký, lý do của Trả về nháp, Hủy, Gửi duyệt điều khoản) mở ngay dưới đầu khung; thông tin hai cột;
-// Chi phí có đơn giá và "Mỗi tháng"; Đặt cọc "Cần … · đã thu …"; chân khung: "Hủy hợp đồng…" chữ đỏ bên trái, lệnh khác bên
+// Chi phí có đơn giá và tổng phí cố định theo kỳ ("Mỗi tháng", "Mỗi ngày", "Mỗi buổi"); Đặt cọc "Cần … · đã thu …"; chân khung: "Hủy hợp đồng…" chữ đỏ bên trái, lệnh khác bên
 // phải, nút chính Ghi nhận đã ký hoặc Gửi ký. Gửi ký hỏi lại và hiện cảnh báo backend trả (FR-025). framed: trong popup thì
 // đầu, chân cố định, giữa cuộn; ở màn Hợp đồng (khung chi tiết) thì xếp liền.
 export function ContractDetail({
@@ -267,10 +269,20 @@ export function ContractDetail({
   const services = shown.services ?? []
   const prices = usePriceVersions(services.map((s) => s.serviceId))
   const priceOf = (id) => (prices[id] ? priceOn(prices[id], shown.startDate ?? vietnamToday()) : undefined)
-  const monthly = services.filter((s) => catalog[s.serviceId]?.billingPeriod === 'MONTH')
-  const monthlyTotal = monthly.every((s) => priceOf(s.serviceId) !== undefined)
-    ? monthly.reduce((sum, s) => sum + priceOf(s.serviceId), 0)
-    : null
+  const lines = services.map((s) => ({
+    type: catalog[s.serviceId]?.type,
+    billingPeriod: catalog[s.serviceId]?.billingPeriod,
+    price: priceOf(s.serviceId),
+  }))
+  const totals = feeTotals(lines)
+  // Chi phí ban đầu = khoản cần đặt cọc + ứng trước tháng đầu (chủ dự án chọn 2026-11-29, như form lập; chỉ là số hiển thị)
+  const advance = advanceOf(lines)
+  const depositRequired = !deposit
+    ? null
+    : deposit.notRequired || deposit.status === 'NOT_REQUIRED'
+      ? 0
+      : (deposit.requiredAmount ?? null)
+  const initialCost = advance != null && depositRequired != null ? advance + depositRequired : null
 
   // Loại phòng, dịch vụ đăng ký ghi bằng tên (4b, chủ dự án duyệt 2026-11-21); không đọc được danh mục thì ghi "mã …"
   useEffect(() => {
@@ -441,11 +453,27 @@ export function ContractDetail({
               </li>
             ))}
           </ul>
-          {monthly.length > 0 && monthlyTotal !== null && (
-            <p className="flex justify-between gap-4 border-t pt-2 type-body-sm font-medium">
-              <span>Mỗi tháng</span>
-              <span className="tabular-nums">{money(monthlyTotal)}</span>
-            </p>
+          {totals.length > 0 && (
+            <div className="flex flex-col border-t pt-2">
+              {totals.map((t) => (
+                <p key={t.period} className="flex justify-between gap-4 type-body-sm font-medium">
+                  <span>{t.label}</span>
+                  <span className="tabular-nums">{money(t.total)}</span>
+                </p>
+              ))}
+            </div>
+          )}
+          {initialCost != null && (
+            <div className="flex flex-col border-t pt-2">
+              <p className="flex justify-between gap-4 type-body-sm">
+                <span>Ứng trước tháng đầu</span>
+                <span className="tabular-nums">{money(advance)}</span>
+              </p>
+              <p className="flex justify-between gap-4 type-body-sm font-medium">
+                <span>Chi phí ban đầu</span>
+                <span className="tabular-nums">{money(initialCost)}</span>
+              </p>
+            </div>
           )}
         </section>
       )}
@@ -598,14 +626,16 @@ const DAYS = [
 // đi theo luồng riêng nên không có trong form. Đặt cọc: chọn "Có đặt cọc" hoặc "Không yêu cầu đặt cọc" (spec 004 US4). Khoản
 // cọc theo chính sách của web (chủ dự án chọn 2026-11-27, không ghi vào nghiệp vụ): DEPOSIT_MONTHS tháng phí cố định (chăm sóc
 // theo mức + phí lưu trú theo loại phòng, đơn giá tại ngày bắt đầu), như thực tế các viện thu 1–2 tháng tiền phòng; tự điền và
-// tính lại khi đổi mức, loại phòng tới khi Hành chính sửa tay. Bán trú không có phí tháng nên nhập tay.
+// tính lại khi đổi mức, loại phòng tới khi Hành chính sửa tay. Bán trú giá tháng tính cả dòng buổi bán trú kỳ tháng (Q-462).
+// Phụ phí chăm sóc không vào cọc (tính vào bảng chi phí cuối tháng). Tóm tắt hiện "Ứng trước tháng đầu" (một tháng phí cố
+// định giá tháng như trên) và "Chi phí ban đầu" = cọc + ứng trước; chỉ là số hiển thị, không chặn tiếp nhận (chủ dự án chọn
+// 2026-11-29). Dòng giá ngày, giá buổi không quy ra tháng.
 // defaults (lập mới từ Hồ sơ tiếp nhận; chủ dự án duyệt 2026-11-27, chép lại thông tin Hành chính đã ghi, không phải gợi ý
 // Q-307): residenceType, startDate (yyyy-MM-dd) từ lượt đăng ký; careLevel là mức hiện hành, chưa có thì mức dự kiến; roomTypeId
 // của giường đã phân bổ. Sửa được trước khi lưu. Kỳ tính phí, dịch vụ đi kèm, đặt cọc không điền sẵn.
 const FORM_ID = 'contract-form'
-const PERIODS_OF = { DAY_CARE: ['SESSION'] }
-const RESIDENTIAL_PERIODS = ['MONTH', 'DAY']
-const REGISTRABLE_TYPES = ['REHABILITATION', 'ACTIVITY', 'MEDICAL_ESCORT', 'INJECTION']
+// Q-464: phụ phí chăm sóc (sonde, thay băng, khí quản, oxy) đăng ký như dịch vụ đi kèm; bỏ tiêm (viện không khám chữa bệnh)
+const REGISTRABLE_TYPES = ['CARE_SUPPLEMENT', 'REHABILITATION', 'ACTIVITY', 'MEDICAL_ESCORT']
 const UNIT_OF = { MONTH: 'tháng', DAY: 'ngày', SESSION: 'buổi', OCCURRENCE: 'lần', UNIT: 'đơn vị' }
 const DEPOSIT_MONTHS = 1
 const DEPOSIT_CHOICES = [
@@ -638,9 +668,34 @@ function usePriceVersions(ids) {
 const priceText = (price, period) =>
   price === undefined ? 'Chưa xem được đơn giá' : `${money(price)}/${UNIT_OF[period] ?? 'lần'}`
 
-function ContractCostSummary({ lines, deposit }) {
-  const monthly = lines.filter((l) => l.billingPeriod === 'MONTH')
-  const total = monthly.every((l) => l.price !== undefined) ? monthly.reduce((sum, l) => sum + l.price, 0) : null
+// Phí cố định của hợp đồng (Q-462, Q-464 (8)) cộng theo kỳ tính của dòng; dịch vụ đi kèm chỉ thu khi dùng nên không cộng
+// (chủ dự án duyệt 2026-11-29). Kỳ có dòng chưa xem được đơn giá thì không hiện tổng của kỳ đó.
+const FEE_TYPES = ['CARE', 'RESIDENCY_FEE', 'DAY_CARE_SESSION', 'CARE_SUPPLEMENT']
+const PERIOD_TOTALS = [
+  ['MONTH', 'Mỗi tháng'],
+  ['DAY', 'Mỗi ngày'],
+  ['SESSION', 'Mỗi buổi'],
+]
+// Ứng trước tháng đầu: một tháng phí cố định giá tháng (chăm sóc theo mức, phí lưu trú hoặc buổi bán trú), không gồm phụ
+// phí chăm sóc (tính vào bảng chi phí cuối tháng); null khi không có dòng hoặc chưa xem được đơn giá
+const ADVANCE_TYPES = ['CARE', 'RESIDENCY_FEE', 'DAY_CARE_SESSION']
+function advanceOf(lines) {
+  const monthly = lines.filter((l) => ADVANCE_TYPES.includes(l.type) && l.billingPeriod === 'MONTH')
+  return monthly.length > 0 && monthly.every((l) => l.price !== undefined)
+    ? monthly.reduce((sum, l) => sum + l.price, 0)
+    : null
+}
+
+function feeTotals(lines) {
+  return PERIOD_TOTALS.flatMap(([period, label]) => {
+    const group = lines.filter((l) => FEE_TYPES.includes(l.type) && l.billingPeriod === period)
+    if (group.length === 0 || group.some((l) => l.price === undefined)) return []
+    return [{ period, label, total: group.reduce((sum, l) => sum + l.price, 0) }]
+  })
+}
+
+function ContractCostSummary({ lines, deposit, advance, initialCost }) {
+  const totals = feeTotals(lines)
   return (
     <section
       aria-labelledby="contract-cost"
@@ -663,16 +718,32 @@ function ContractCostSummary({ lines, deposit }) {
           ))}
         </ul>
       )}
-      {monthly.length > 0 && total !== null && (
-        <p className="flex items-baseline justify-between gap-2 border-t pt-3">
-          <span className="type-label">Mỗi tháng</span>
-          <span className="type-card-title tabular-nums whitespace-nowrap">{money(total)}</span>
-        </p>
+      {totals.length > 0 && (
+        <div className="flex flex-col gap-1 border-t pt-3">
+          {totals.map((t) => (
+            <p key={t.period} className="flex items-baseline justify-between gap-2">
+              <span className="type-label">{t.label}</span>
+              <span className="type-card-title tabular-nums whitespace-nowrap">{money(t.total)}</span>
+            </p>
+          ))}
+        </div>
       )}
       {deposit && (
         <p className="flex items-baseline justify-between gap-2 border-t pt-3">
           <span className="type-label">Đặt cọc</span>
           <span className="type-body-sm tabular-nums whitespace-nowrap">{deposit}</span>
+        </p>
+      )}
+      {advance != null && (
+        <p className="flex items-baseline justify-between gap-2">
+          <span className="type-label">Ứng trước tháng đầu</span>
+          <span className="type-body-sm tabular-nums whitespace-nowrap">{money(advance)}</span>
+        </p>
+      )}
+      {initialCost != null && (
+        <p className="flex items-baseline justify-between gap-2 border-t pt-3">
+          <span className="type-label">Chi phí ban đầu</span>
+          <span className="type-card-title tabular-nums whitespace-nowrap">{money(initialCost)}</span>
         </p>
       )}
     </section>
@@ -784,7 +855,7 @@ export function ContractSheet({
     .filter((t) => (type === 'SHORT_TERM_RESIDENTIAL' ? t.servesShortTerm : t.servesLongTerm))
     .sort((a, b) => (a.standardBeds ?? 99) - (b.standardBeds ?? 99))
     .map((t) => [String(t.id), t.name])
-  const periodOptions = BILLING_PERIODS.filter(([value]) => (PERIODS_OF[type] ?? RESIDENTIAL_PERIODS).includes(value))
+  const periodOptions = BILLING_PERIODS.filter(([value]) => (PERIODS_OF_RESIDENCE[type] ?? []).includes(value))
   const errors = {
     resident: !residentId && 'Chọn người cao tuổi',
     type: !type && 'Chọn loại lưu trú',
@@ -804,17 +875,20 @@ export function ContractSheet({
   function changeType(next) {
     setType(next)
     // Kỳ đã chọn không hợp loại lưu trú mới thì bỏ, người dùng chọn lại (không tự chọn thay)
-    if (period && !(PERIODS_OF[next] ?? RESIDENTIAL_PERIODS).includes(period)) setPeriod('')
+    if (period && !(PERIODS_OF_RESIDENCE[next] ?? []).includes(period)) setPeriod('')
     if (next === 'DAY_CARE') setRoomTypeId('')
   }
 
   // Q-300, 6.4, Q-426: dịch vụ theo lựa chọn mức, loại phòng, loại lưu trú; dòng cũ của mức, loại phòng khác bị thay khi lưu
   const services = catalog ?? []
   const careService = services.find((s) => s.type === 'CARE' && s.careLevelCode === level)
+  // Q-462: phí lưu trú, buổi bán trú lấy dòng có kỳ tính trùng kỳ của hợp đồng (giá tháng, giá ngày hoặc giá buổi)
   const feeService = residential
-    ? services.find((s) => s.type === 'RESIDENCY_FEE' && s.roomTypeId === Number(roomTypeId))
+    ? services.find(
+        (s) => s.type === 'RESIDENCY_FEE' && s.roomTypeId === Number(roomTypeId) && s.billingPeriod === period,
+      )
     : type === 'DAY_CARE'
-      ? services.find((s) => s.type === 'DAY_CARE_SESSION')
+      ? services.find((s) => s.type === 'DAY_CARE_SESSION' && s.billingPeriod === period)
       : undefined
   const fixedServices = [careService, feeService].filter(Boolean)
   const fixedTypes = ['CARE', 'RESIDENCY_FEE', 'DAY_CARE_SESSION']
@@ -828,14 +902,17 @@ export function ContractSheet({
   const summaryLines = [...fixedServices, ...extraServices.filter((s) => picked.has(s.id))].map((s) => ({
     id: s.id,
     name: s.name,
+    type: s.type,
     billingPeriod: s.billingPeriod,
     price: priceOf(s),
   }))
   const monthlyFixed = fixedServices.filter((s) => s.billingPeriod === 'MONTH')
-  const standardDeposit =
+  // Một tháng phí cố định giá tháng (chăm sóc theo mức, phí lưu trú hoặc buổi bán trú); phụ phí chăm sóc không gồm
+  const monthlyFixedTotal =
     monthlyFixed.length > 0 && monthlyFixed.every((s) => priceOf(s) !== undefined)
-      ? DEPOSIT_MONTHS * monthlyFixed.reduce((sum, s) => sum + priceOf(s), 0)
+      ? monthlyFixed.reduce((sum, s) => sum + priceOf(s), 0)
       : null
+  const standardDeposit = monthlyFixedTotal != null ? DEPOSIT_MONTHS * monthlyFixedTotal : null
   const deposit = depositInput ?? (standardDeposit != null ? String(standardDeposit) : '')
   errors.depositAmount = depositChoice === 'yes' && !(Number(deposit) > 0) && 'Nhập khoản đặt cọc'
   const depositSummary =
@@ -844,6 +921,9 @@ export function ContractSheet({
       : depositChoice === 'yes' && Number(deposit) > 0
         ? money(Number(deposit))
         : null
+  const depositAmount =
+    depositChoice === 'no' ? 0 : depositChoice === 'yes' && Number(deposit) > 0 ? Number(deposit) : null
+  const initialCost = monthlyFixedTotal != null && depositAmount != null ? depositAmount + monthlyFixedTotal : null
 
   const snapshot = JSON.stringify([
     residentId,
@@ -1102,6 +1182,9 @@ export function ContractSheet({
                         ))}
                       </ul>
                     )}
+                    {careService && (
+                      <p className="type-caption text-muted-foreground">{`Phí chăm sóc đã gồm: ${CARE_INCLUDES.join('; ').toLowerCase()}.`}</p>
+                    )}
                     {extraServices.length > 0 && (
                       <div className="flex flex-col gap-2">
                         <Button
@@ -1112,7 +1195,7 @@ export function ContractSheet({
                           aria-controls="contract-extras"
                           onClick={() => setExtrasOpen((v) => !v)}
                         >
-                          {`Dịch vụ đi kèm${pickedExtras ? ` (${pickedExtras})` : ''}`}
+                          {`Dịch vụ đi kèm, phụ phí chăm sóc${pickedExtras ? ` (${pickedExtras})` : ''}`}
                           <ChevronDown
                             aria-hidden="true"
                             className={cn('size-4 transition-transform', showExtras && 'rotate-180')}
@@ -1178,7 +1261,12 @@ export function ContractSheet({
                   </Section>
                 </FieldGroup>
               </form>
-              <ContractCostSummary lines={summaryLines} deposit={depositSummary} />
+              <ContractCostSummary
+                lines={summaryLines}
+                deposit={depositSummary}
+                advance={monthlyFixedTotal}
+                initialCost={initialCost}
+              />
             </div>
             {failure && (
               <div className="mt-4">

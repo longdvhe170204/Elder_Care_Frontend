@@ -27,6 +27,10 @@ const DOSE = {
   requiresOnline: false,
   medicationSource: 'FACILITY',
   usableBatches: [],
+  // Q-463: liều đã được chính tài khoản đang đăng nhập Nhận thuốc
+  receivedBy: 42,
+  receivedByName: 'Trần Thu Hà',
+  receivedAt: '2026-11-08T01:52:00Z',
 }
 
 beforeEach(() => {
@@ -35,20 +39,32 @@ beforeEach(() => {
   api.on('GET', '/residents/9', json(200, { id: 9, personalInfo: { fullName: 'Trần Thị Mai' }, activeHealthItems: [] }))
   api.on('GET', '/residents/9/location', json(200, { location: { room: 'P201', label: 'Khu A – Tầng 2 – P201 – G1' } }))
   api.on('GET', '/me/shifts', json(200, []))
+  api.on('GET', '/me', json(200, { accountId: 42, staffId: 9005 }))
+  // Bác sĩ, Điều dưỡng xem được phiếu đối chiếu (Phụ lục 27 dòng "Đối chiếu thuốc")
+  api.on('GET', '/me/permissions', json(200, [{ function: 'MEDICATION_RECONCILIATION', operation: 'VIEW' }]))
 })
+
+const renderPage = (ui) => render(<PermissionsProvider>{ui}</PermissionsProvider>)
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('MedicationPage', () => {
   it('FR_026_vongPhatThuoc_hienTenNguoiVaThuocTuApi', async () => {
-    render(<MedicationPage role="NURSING_STAFF" />)
+    renderPage(<MedicationPage role="NURSING_STAFF" />)
     expect(await screen.findByText('Metformin 500mg')).toBeTruthy()
     expect(screen.getAllByText('Trần Thị Mai').length).toBeGreaterThan(0)
     expect(screen.getByText('P201')).toBeTruthy()
   })
 
-  it('API_008_caHienTaiGuiToLaNgaySauFrom', async () => {
+  it('Q_463_lieuChinhMinhNhan_hienBan_vaChoGhiDaDung', async () => {
     render(<MedicationPage role="NURSING_STAFF" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Phát thuốc' }))
+    expect(await screen.findByText('Đã nhận: Bạn · 08:52')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Đã dùng' })).toBeTruthy()
+  })
+
+  it('API_008_caHienTaiGuiToLaNgaySauFrom', async () => {
+    renderPage(<MedicationPage role="NURSING_STAFF" />)
     await waitFor(() => expect(api.calls('GET', '/me/shifts').length).toBeGreaterThan(0))
     const url = new URL(api.calls('GET', '/me/shifts')[0][0], 'http://x')
     const from = new Date(url.searchParams.get('from') + 'T00:00:00Z')
@@ -56,20 +72,20 @@ describe('MedicationPage', () => {
   })
 
   it('DESIGN_6_7_lieuTre_hienOReDaiCanLamNgay_theKhongCoVienDo', async () => {
-    const { container } = render(<MedicationPage role="NURSING_STAFF" />)
+    const { container } = renderPage(<MedicationPage role="NURSING_STAFF" />)
     expect(await screen.findByRole('region', { name: 'Cần làm ngay' })).toBeTruthy()
     expect(container.querySelector('[class*="ring-[1.5px]"]')).toBeNull()
   })
 
   it('FR_026_403_hienLoiThayVangTai', async () => {
     api.on('GET', '/medication-doses/rounds', problem(403, 'FORBIDDEN'))
-    render(<MedicationPage role="NURSING_STAFF" />)
+    renderPage(<MedicationPage role="NURSING_STAFF" />)
     expect(await screen.findByText('Không có quyền thực hiện')).toBeTruthy()
   })
 
   it('FR_026_xacNhanDaDung_guiIdempotencyKeyVaThanLenh', async () => {
     api.on('POST', '/medication-doses/7-202611080900/administer', json(200, { ...DOSE, status: 'ADMINISTERED' }))
-    render(<MedicationPage role="NURSING_STAFF" />)
+    renderPage(<MedicationPage role="NURSING_STAFF" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Phát thuốc' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Đã dùng' }))
     fireEvent.click(screen.getByRole('button', { name: 'Lưu xác nhận' }))
@@ -83,7 +99,7 @@ describe('MedicationPage', () => {
 
   it('FR_026_tuChoi_guiLyDo', async () => {
     api.on('POST', '/medication-doses/7-202611080900/refuse', json(200, {}))
-    render(<MedicationPage role="NURSING_STAFF" />)
+    renderPage(<MedicationPage role="NURSING_STAFF" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Phát thuốc' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Từ chối' }))
     fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Người cao tuổi không muốn uống' } })
@@ -104,7 +120,7 @@ describe('MedicationPage', () => {
     api.on('GET', '/medications', json(200, []))
     api.on('GET', '/residents/9/initial-health-record', json(200, {}))
     api.on('GET', '/residents/9/medication-reconciliations', json(200, []))
-    render(<MedicationPage role="NURSING_STAFF" />)
+    renderPage(<MedicationPage role="NURSING_STAFF" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Đối chiếu thuốc' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
     expect(await screen.findByText('Trần Thị Mai chưa có phiếu đối chiếu thuốc.')).toBeTruthy()
@@ -122,12 +138,15 @@ describe('MedicationPage', () => {
     )
     api.on('GET', '/residents/9/initial-health-record', json(200, {}))
     api.on('GET', '/residents/9/medication-reconciliations', json(200, []))
-    api.on('GET', '/me/permissions', json(200, [{ function: 'MEDICATION_RECONCILIATION', operation: 'CREATE' }]))
-    render(
-      <PermissionsProvider>
-        <MedicationPage role="DOCTOR" />
-      </PermissionsProvider>,
+    api.on(
+      'GET',
+      '/me/permissions',
+      json(200, [
+        { function: 'MEDICATION_RECONCILIATION', operation: 'VIEW' },
+        { function: 'MEDICATION_RECONCILIATION', operation: 'CREATE' },
+      ]),
     )
+    renderPage(<MedicationPage role="DOCTOR" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Đối chiếu thuốc' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Bác sĩ trực tiếp lập phiếu đối chiếu' }))
@@ -163,7 +182,7 @@ describe('MedicationPage', () => {
     api.on('GET', '/medications', json(200, []))
     api.on('GET', '/residents/9/initial-health-record', json(200, {}))
     api.on('GET', '/residents/9/medication-reconciliations', json(200, []))
-    render(<MedicationPage role="NURSING_STAFF" />)
+    renderPage(<MedicationPage role="NURSING_STAFF" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Đơn thuốc' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Mở đối chiếu thuốc của Trần Thị Mai' }))
@@ -198,7 +217,7 @@ describe('MedicationPage', () => {
     api.on('GET', '/medications', json(200, []))
     api.on('GET', '/residents/9/initial-health-record', json(200, {}))
     api.on('GET', '/residents/9/medication-reconciliations', json(200, []))
-    render(<MedicationPage role="NURSING_STAFF" />)
+    renderPage(<MedicationPage role="NURSING_STAFF" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Đối chiếu thuốc' }))
     const strip = await screen.findByRole('region', { name: 'Cần đối chiếu' })
     const names = within(strip)
@@ -209,6 +228,16 @@ describe('MedicationPage', () => {
     expect(await screen.findByText('Trần Thị Mai chưa có phiếu đối chiếu thuốc.')).toBeTruthy()
   })
 
+  // Test luồng BF-01 2026-11-29: Trưởng tầng vào được Phát thuốc nhưng không xem được phiếu đối chiếu (Phụ lục 27 "—"),
+  // backend trả 403; tab Đối chiếu thuốc ẩn, mở từ liên kết có chế độ đối chiếu thì về vòng phát thuốc
+  it('BF_01_khongCoQuyenXemDoiChieu_anTabDoiChieu', async () => {
+    api.on('GET', '/me/permissions', json(200, [{ function: 'MEDICATION_ADMINISTRATION', operation: 'VIEW' }]))
+    renderPage(<MedicationPage role="FLOOR_MANAGER" mode="reconciliation" residentId="9" />)
+    expect(await screen.findByText('Metformin 500mg')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Đối chiếu thuốc' })).toBeNull()
+    expect(api.calls('GET', '/residents/9/medication-reconciliations')).toHaveLength(0)
+  })
+
   it('006_T078_moTuCanhBao_vaoThangCheDoDoiChieuDungNguoi', async () => {
     api.on('GET', '/residents', json(200, { items: [] }))
     api.on('GET', '/medication-reconciliation-worklist', json(200, []))
@@ -217,7 +246,7 @@ describe('MedicationPage', () => {
     api.on('GET', '/residents/9/initial-health-record', json(200, {}))
     api.on('GET', '/residents/9/medication-reconciliations', json(200, []))
     // residentId từ URL là chuỗi; họ tên đọc từ api-001
-    render(<MedicationPage role="NURSING_STAFF" mode="reconciliation" residentId="9" />)
+    renderPage(<MedicationPage role="NURSING_STAFF" mode="reconciliation" residentId="9" />)
     expect(await screen.findByText('Trần Thị Mai chưa có phiếu đối chiếu thuốc.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Đối chiếu thuốc' })).toHaveAttribute('aria-pressed', 'true')
   })

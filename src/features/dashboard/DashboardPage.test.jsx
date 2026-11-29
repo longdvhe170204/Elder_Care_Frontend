@@ -108,22 +108,6 @@ describe('DashboardPage', () => {
     expect(onNavigate).toHaveBeenCalledWith('alerts', undefined)
   })
 
-  // Góp ý demo BF-10 (2026-11-29): yêu cầu chờ mình duyệt hiện ở Cần chú ý kể cả khi thông báo của nó đã xem
-  it('canChuY_yeuCauChoBanDuyet_moManYeuCauPheDuyet', async () => {
-    api.on('GET', '/dashboard', dashboard([{ group: 'CARE_TASKS', status: 'COMPLETE', values: [value('TASK.OVERDUE', 0)] }]))
-    api.on('GET', '/alerts', json(200, []))
-    api.on(
-      'GET',
-      (u) => u.pathname === '/api/v1/approval-requests' && u.searchParams.get('inbox') === 'AWAITING_MY_APPROVAL',
-      json(200, { items: [{ id: 1 }], nextCursor: null }),
-    )
-    const onNavigate = vi.fn()
-    render(<DashboardPage role="NURSING_HOME_MANAGER" onNavigate={onNavigate} />)
-    const card = await screen.findByRole('region', { name: /Cần chú ý/ })
-    fireEvent.click(await within(card).findByRole('button', { name: /^1.*Yêu cầu chờ bạn duyệt/ }))
-    expect(onNavigate).toHaveBeenCalledWith('approval-requests', undefined)
-  })
-
   it('canChuY_khongCoViecTon_motDong', async () => {
     api.on(
       'GET',
@@ -369,9 +353,9 @@ describe('DashboardPage', () => {
   })
 })
 
-// Demo 2026-11-25 (góp ý nhóm): việc người khác gửi tới mình (thông báo chưa xem) hiện ở Cần chú ý, mỗi dòng có nút Xử lý
+// Demo 2026-11-25 (góp ý nhóm): thông báo chưa xem, mỗi dòng có nút Xử lý; từ 2026-11-29 (000 T118) nằm trong thẻ Việc của tôi
 describe('DashboardPage: việc gửi tới bạn', () => {
-  it('thongBaoChuaXem_hienOCanChuY_nutXuLyMoThangMan', async () => {
+  it('thongBaoChuaXem_hienOViecCuaToi_nutXuLyMoThangMan', async () => {
     api.on('GET', '/dashboard', dashboard([]))
     api.on(
       'GET',
@@ -398,8 +382,8 @@ describe('DashboardPage: việc gửi tới bạn', () => {
     )
     const onNavigate = vi.fn()
     render(<DashboardPage role="OFFICE_STAFF" onNavigate={onNavigate} />)
-    const card = await screen.findByRole('region', { name: /Cần chú ý/ })
-    expect(await within(card).findByText('Việc gửi tới bạn (2)')).toBeInTheDocument()
+    const card = await screen.findByRole('region', { name: /Việc của tôi/ })
+    expect(await within(card).findByText('Thông báo chưa xem (2)')).toBeInTheDocument()
     expect(within(card).getByText('Hợp đồng của Nguyễn Văn A hết hạn ngày 20/12/2026.')).toBeInTheDocument()
     const rows = within(card).getAllByRole('button', { name: /Xử lý/ })
     fireEvent.click(rows[0])

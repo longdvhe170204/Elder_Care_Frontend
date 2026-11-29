@@ -45,6 +45,12 @@ export const getCostsStatementsById = (params) => request('GET', '/costs/stateme
 /** Gửi chốt (Hành chính); trả cảnh báo biến động nếu có (không chặn) (FR-030, FR-032, BR-M11-06, BR-M11-07) */
 export const postCostsStatementsByIdSubmitForFinalization = (params) => request('POST', '/costs/statements/{id}/submit-for-finalization', params)
 
+/** Gửi chốt nhiều bảng một lệnh (Hành chính); bảng không đủ điều kiện bị bỏ qua kèm lý do, không chặn bảng khác (Q-469) (FR-030, BR-M11-06) */
+export const postCostsStatementsBatchSubmitForFinalization = (params) => request('POST', '/costs/statements/batch-submit-for-finalization', params)
+
+/** Chốt nhiều bảng một lệnh (Quản lý viện); tổng bảng khác lúc xem thì bỏ qua STATEMENT_CHANGED (Q-469) (FR-030, BR-M11-06) */
+export const postCostsStatementsBatchFinalize = (params) => request('POST', '/costs/statements/batch-finalize', params)
+
 /** Trả lại bảng Chờ chốt (Quản lý viện; lý do; chọn khoản về Nháp) (FR-015) */
 export const postCostsStatementsByIdReturn = (params) => request('POST', '/costs/statements/{id}/return', params)
 

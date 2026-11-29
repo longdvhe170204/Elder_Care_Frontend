@@ -3,7 +3,7 @@ import { getResidentsById } from '@/api'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { PageHeader } from '@/common/PageHeader'
-import { PermissionDeniedState } from '@/common/PageState'
+import { EmptyState, PermissionDeniedState } from '@/common/PageState'
 import { usePermissions } from '@/common/permissions/permissions'
 import { BalanceExports } from './BalanceExports'
 import { BalanceStatuses } from './BalanceStatuses'
@@ -11,7 +11,7 @@ import { PaymentNotices } from './PaymentNotices'
 import { PaymentRecording } from './PaymentRecording'
 import { PendingTransactions } from './PendingTransactions'
 import { ResidentBalance } from './ResidentBalance'
-import { ResidentPicker } from './ResidentPicker'
+import { ResidentList } from './ResidentList'
 
 // Màn Số dư, thu chi (017 T015, T022 của A; T027, T033, T036, T039; Phụ lục 27 dòng "Số dư, thu chi", "Phiếu báo phí", "Bảng quyết toán",
 // "Sao kê, báo cáo thu chi": Kế toán thực hiện, Quản lý viện duyệt và xem, Hành chính xem số dư). Các phần chuyển bằng nút
@@ -78,10 +78,22 @@ export function BalancePage({ residentId = null, focus = null, role = null } = {
       {current === 'pending' && <PendingTransactions />}
       {current === 'exports' && <BalanceExports />}
       {current === 'resident' && (
-        <div className="flex flex-col gap-5">
-          {!focused && <ResidentPicker onPick={setResident} />}
-          {resident && (
-            <ResidentBalance key={resident.residentId} residentId={resident.residentId} fullName={resident.fullName} />
+        <div className={focused ? 'flex flex-col gap-5' : 'grid items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]'}>
+          {!focused && <ResidentList selectedId={resident?.residentId} onPick={setResident} />}
+          {resident ? (
+            <ResidentBalance
+              key={resident.residentId}
+              residentId={resident.residentId}
+              fullName={resident.fullName}
+              profileCode={resident.profileCode}
+            />
+          ) : (
+            !focused && (
+              <EmptyState
+                title="Chọn một người cao tuổi"
+                description="Chọn ở danh sách bên trái để xem số dư, giao dịch, quyết toán và phiếu báo phí."
+              />
+            )
           )}
         </div>
       )}

@@ -10,8 +10,8 @@ import { useWide } from './useWide'
 // khi đã chọn một mục; mở thì focus vào khung, có nút Đóng và Esc, đóng thì focus trở về mục đã mở (WCAG 2.1.2).
 // Hẹp hơn: Sheet mở đè (Sheet tự trả focus). renderDetail nhận { Title, Description } để khung và Sheet có đúng
 // tiêu đề cho trình đọc màn hình; detailKey đổi khi chọn mục khác. sheetOnly: danh sách nằm trong hộp thoại (không có
-// chỗ cho khung cố định) thì chi tiết luôn mở bằng Sheet. popup (người dùng chốt riêng hai màn phê duyệt, thông báo
-// ngày 2026-11-30, DESIGN.md mục 0): chi tiết mở bằng hộp thoại giữa màn ở mọi khổ (Dialog tự trả focus, đóng bằng Esc).
+// chỗ cho khung cố định) thì chi tiết luôn mở bằng Sheet. popup (góp ý demo BF-10, E; lệch mẫu chờ
+// chủ dự án duyệt, DESIGN.md mục 0): chi tiết mở bằng hộp thoại giữa màn ở mọi khổ (Dialog tự trả focus, đóng bằng Esc).
 export function DetailLayout({
   open,
   detailKey,

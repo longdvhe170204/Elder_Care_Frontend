@@ -209,7 +209,7 @@ function StaffWorkspace() {
           )}
         </section>
       )}
-      {/* Q-466: thêm nhân viên mở trong hộp thoại giữa màn (lệch mẫu, DESIGN.md mục 0, chờ chủ dự án duyệt) */}
+      {/* Q-474: thêm nhân viên mở trong hộp thoại giữa màn (lệch mẫu, DESIGN.md mục 0, chờ chủ dự án duyệt) */}
       <Dialog open={mode === 'new'} onOpenChange={(open) => !open && done()}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>

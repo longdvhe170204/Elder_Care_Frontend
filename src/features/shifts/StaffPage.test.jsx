@@ -107,7 +107,7 @@ it('FR_005_quanLyVienThemLoaiDaoTao_vaCoBatBuocVaiTro', async () => {
     requiredForRoles: ['NURSING_STAFF'],
   })
 })
-it('Q_466_themNhanVienMoTrongHopThoaiGiuaMan', async () => {
+it('Q_474_themNhanVienMoTrongHopThoaiGiuaMan', async () => {
   render(<StaffPage />)
   fireEvent.click(await screen.findByRole('button', { name: 'Thêm nhân viên' }, { timeout: 4000 }))
   const dialog = await screen.findByRole('dialog', { name: 'Thêm nhân viên' })

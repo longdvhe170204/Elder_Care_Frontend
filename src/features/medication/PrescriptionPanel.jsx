@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Calendar, CalendarPlus, Clock, FileText, Pause, Play, Plus, RefreshCw, ShieldAlert, XCircle } from 'lucide-react'
+import { getCatalogsByType } from '@/api/api001'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
@@ -12,18 +13,21 @@ import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { ChangeDosageSheet } from './ChangeDosageSheet'
 import { CommandSheet } from './CommandSheet'
+import { hhmm } from './doseRoundView'
 import { PrescriptionSheet } from './PrescriptionSheet'
+import { PrnActionSheets, PrnStatusSection } from './PrnActions'
 import { measurementLabel } from './measurements'
 import { loadPrescriptionBoard } from './prescriptions'
-import { STATUS_FILTERS } from './prescriptionView'
+import { recordEffectiveness, recordPrn } from './prnApi'
+import { STATUS_FILTERS, ingredientText } from './prescriptionView'
 import { ResidentPicker } from './ResidentPicker'
 
 // Màn Đơn thuốc (spec 006 User Story 1; FR-004 → FR-017): bố cục Master-Detail 2 cột:
 // - Cột trái: Tìm kiếm, phân trang tối đa 8 người và danh sách người cao tuổi.
 // - Cột phải: Banner lâm sàng, thanh lọc trạng thái dạng pill, nút kê đơn nổi bật,
 //   và lưới thẻ đơn thuốc với huy hiệu trạng thái và nút bấm thao tác trực quan.
-// Bác sĩ có thẩm quyền kê đơn nội bộ, đổi liều, tạm dừng, ngừng;
-// Điều dưỡng chỉ nhập đơn bên ngoài (BR-M07-05, BR-M07-07). Thẻ không viền đỏ (DESIGN.md 6.7).
+// Viện không kê đơn nội bộ và không cấp thuốc (Q-461): Điều dưỡng nhập đơn dùng khi cần theo hướng dẫn gia đình, đơn
+// theo toa ngoài đi qua phiếu đối chiếu; Bác sĩ đổi liều, tạm dừng, ngừng (BR-M07-05, BR-M07-07, BR-M07-33). Thẻ không viền đỏ (DESIGN.md 6.7).
 
 const COMMAND_CONFIG = {
   SUSPEND: {
@@ -99,7 +103,7 @@ function PrescriptionStatusBadge({ status }) {
 }
 
 // onReconcile(resident): mở chế độ Đối chiếu thuốc cho người đang chọn khi có đơn chờ đối chiếu (006 T074)
-export function PrescriptionPanel({ role, onSaved, onReconcile }) {
+export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', now, onSaved, onReconcile }) {
   const isDoctor = role === 'DOCTOR'
   const canPrescribe = isDoctor || role === 'NURSING_STAFF'
 
@@ -112,13 +116,30 @@ export function PrescriptionPanel({ role, onSaved, onReconcile }) {
   const [creating, setCreating] = useState(false)
   const [changing, setChanging] = useState(null)
   const [commanding, setCommanding] = useState(null)
+  const [recordingPrn, setRecordingPrn] = useState(null)
+  const [effectingPrn, setEffectingPrn] = useState(null)
+  const [allergenMap, setAllergenMap] = useState(() => new Map())
+
+  useEffect(() => {
+    let cancelled = false
+    getCatalogsByType({ path: { type: 'allergens' } })
+      .then(({ data }) => {
+        if (!cancelled && Array.isArray(data)) {
+          setAllergenMap(new Map(data.map((a) => [a.id, a.name])))
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const load = useCallback(async (id) => {
     try {
       setBoard(await loadPrescriptionBoard(id))
       setProblem(null)
     } catch (error) {
-      setBoard({ prescriptions: [], medications: [], resident: null })
+      setBoard({ prescriptions: [], medications: [], resident: null, prnOrders: {} })
       setProblem(problemOf(error))
     }
   }, [])
@@ -134,6 +155,18 @@ export function PrescriptionPanel({ role, onSaved, onReconcile }) {
   async function saved(message) {
     onSaved?.(message)
     await load(resident.id)
+  }
+
+  async function savePrn(order, entry) {
+    await recordPrn(order, entry)
+    setRecordingPrn(null)
+    await saved(`Đã lưu lần dùng ${order.drug} lúc ${entry.time}.`)
+  }
+
+  async function savePrnEffect(order, use, text, key) {
+    await recordEffectiveness(order, use.id, text, key)
+    setEffectingPrn(null)
+    await saved(`Đã ghi hiệu quả lần dùng ${order.drug} lúc ${use.time}.`)
   }
 
   const awaiting = (board?.prescriptions ?? []).filter((p) => p.awaitingReconciliation).length
@@ -255,22 +288,22 @@ export function PrescriptionPanel({ role, onSaved, onReconcile }) {
                   <option value="PRN">Loại: Khi cần (PRN)</option>
                 </select>
               )}
-              {canPrescribe && board && isDoctor && (
+              {canPrescribe && board && !isDoctor && (
                 <Button
                   onClick={() => setCreating(true)}
                   className="h-9.5 gap-2 rounded-xl bg-[#24496f] hover:bg-[#193552] text-white px-4 text-xs font-bold shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5"
                 >
                   <Plus className="size-4" aria-hidden="true" />
-                  Nhập đơn thuốc mới
+                  Thêm thuốc dùng khi cần
                 </Button>
               )}
-              {!isDoctor && board && onReconcile && (
+              {board && onReconcile && (
                 <Button
                   variant="outline"
                   onClick={() => onReconcile(resident)}
                   className="h-9.5 gap-2 rounded-xl border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100 px-4 text-xs font-bold shadow-xs"
                 >
-                  Lập phiếu đối chiếu thuốc (đơn ngoài)
+                  Đối chiếu toa ngoài
                 </Button>
               )}
             </div>
@@ -348,6 +381,9 @@ export function PrescriptionPanel({ role, onSaved, onReconcile }) {
               (b) => p.allowedCommands.includes(b.command) && (isDoctor || b.command === 'RESUME_TEMPORARILY'),
             )
             const canChange = isDoctor && p.allowedCommands.includes('CHANGE_DOSE')
+            const prnOrder = board?.prnOrders?.[p.id]
+            const med = (board?.medications ?? []).find((m) => m.id === p.raw?.medicationId)
+            const ingredients = ingredientText(med?.allergenIds, allergenMap)
             return (
               <Card
                 key={p.id}
@@ -358,6 +394,11 @@ export function PrescriptionPanel({ role, onSaved, onReconcile }) {
                     <span className="truncate text-base font-bold text-slate-900 dark:text-slate-100">
                       {p.drug}
                     </span>
+                    {ingredients && (
+                      <span className="text-[11px] font-medium text-sky-700 dark:text-sky-400">
+                        Hoạt chất: {ingredients}
+                      </span>
+                    )}
                     <span className="text-xs text-slate-500 tabular-nums font-medium">
                       Đơn #{p.id} · {p.typeLabel}
                     </span>
@@ -469,6 +510,16 @@ export function PrescriptionPanel({ role, onSaved, onReconcile }) {
                     </span>
                   </div>
 
+                  {prnOrder && (
+                    <PrnStatusSection
+                      compact
+                      order={prnOrder}
+                      canRecord={canRecord}
+                      onRecord={setRecordingPrn}
+                      onRecordEffect={(order, use) => setEffectingPrn({ order, use })}
+                    />
+                  )}
+
                   {p.confirmedIssues.length > 0 && (
                     <div className="flex flex-col gap-1 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
                       <span className="flex items-center gap-1.5 font-bold">
@@ -545,6 +596,9 @@ export function PrescriptionPanel({ role, onSaved, onReconcile }) {
                         (b) => p.allowedCommands.includes(b.command) && (isDoctor || b.command === 'RESUME_TEMPORARILY'),
                       )
                       const canChange = isDoctor && p.allowedCommands.includes('CHANGE_DOSE')
+                      const prnOrder = board?.prnOrders?.[p.id]
+                      const med = (board?.medications ?? []).find((m) => m.id === p.raw?.medicationId)
+                      const ingredients = ingredientText(med?.allergenIds, allergenMap)
                       return (
                         <div key={p.id} className="flex flex-col gap-2.5 px-5 py-4">
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -567,6 +621,11 @@ export function PrescriptionPanel({ role, onSaved, onReconcile }) {
                             <span>
                               Tần suất: <strong className="text-slate-800 dark:text-slate-200">{p.frequencyText}</strong>
                             </span>
+                            {ingredients && (
+                              <span>
+                                Hoạt chất: <strong className="text-slate-800 dark:text-slate-200">{ingredients}</strong>
+                              </span>
+                            )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
@@ -600,6 +659,16 @@ export function PrescriptionPanel({ role, onSaved, onReconcile }) {
 
                           {p.instructionNote && (
                             <p className="text-xs italic text-slate-500">{p.instructionNote}</p>
+                          )}
+
+                          {prnOrder && (
+                            <PrnStatusSection
+                              compact
+                              order={prnOrder}
+                              canRecord={canRecord}
+                              onRecord={setRecordingPrn}
+                              onRecordEffect={(order, use) => setEffectingPrn({ order, use })}
+                            />
                           )}
 
                           {(buttons.length > 0 || canChange) && (
@@ -691,7 +760,9 @@ export function PrescriptionPanel({ role, onSaved, onReconcile }) {
           residentId={resident.id}
           resident={board.resident ?? { name: resident.personalInfo.fullName, allergies: [] }}
           medications={board.medications}
+          allergenMap={allergenMap}
           isDoctor={isDoctor}
+          prefill={{ prescriberType: 'FAMILY' }}
           onSaved={saved}
         />
       )}
@@ -710,6 +781,15 @@ export function PrescriptionPanel({ role, onSaved, onReconcile }) {
           setCommanding(null)
           await saved(`Đã ${{ SUSPEND: 'tạm dừng', RESUME: 'tiếp tục', RESUME_TEMPORARILY: 'tiếp tục tạm', DISCONTINUE: 'ngừng', EXTEND: 'gia hạn' }[command]} đơn #${p.id} (${p.drug}).`)
         }}
+      />
+      <PrnActionSheets
+        recording={recordingPrn}
+        effecting={effectingPrn}
+        now={now ?? hhmm(new Date())}
+        onCloseRecord={() => setRecordingPrn(null)}
+        onCloseEffect={() => setEffectingPrn(null)}
+        onSaveRecord={savePrn}
+        onSaveEffect={savePrnEffect}
       />
     </div>
   )

@@ -44,7 +44,7 @@ export function ManualCostForm({ today = todayIso(), onCreated = () => {} }) {
   const [done, setDone] = useState(false)
   const busy = useRef(false)
   const nonce = useRef(null)
-  // Q-463, FR-021b: phạt vi phạm hợp đồng theo % tiền cọc đang giữ (chỉ khi đang kết thúc lưu trú, backend kiểm)
+  // Q-472, FR-021b: phạt vi phạm hợp đồng theo % tiền cọc đang giữ (chỉ khi đang kết thúc lưu trú, backend kiểm)
   const [penalty, setPenalty] = useState(false)
   const [depositOf, setDepositOf] = useState(null)
   useEffect(() => {

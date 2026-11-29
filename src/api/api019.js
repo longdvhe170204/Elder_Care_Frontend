@@ -18,6 +18,18 @@ export const putProcurementRequestsById = (params) => request('PUT', '/procureme
 /** Lệnh trên yêu cầu mua sắm theo bảng FR-008 (FR-008, FR-008a, FR-008b, BR-M11-17, BR-M11-18, BR-M11-19) */
 export const postProcurementRequestsByIdByCommand = (params) => request('POST', '/procurement-requests/{id}/{command}', params)
 
+/** Bảng Hàng được phép mua gấp (Phụ trách bộ phận: bộ phận mình; Quản lý viện, Kế toán: mọi bộ phận) (FR-008e, BR-M11-24) */
+export const getProcurementUrgentItems = (params) => request('GET', '/procurement-urgent-items', params)
+
+/** Thêm mục vào bảng Hàng được phép mua gấp (Quản lý viện) (FR-008e, BR-M11-24) */
+export const postProcurementUrgentItems = (params) => request('POST', '/procurement-urgent-items', params)
+
+/** Sửa mục (tên, loại, hạn mức, ghi chú; không đổi bộ phận) (Quản lý viện) (FR-008e) */
+export const putProcurementUrgentItemsById = (params) => request('PUT', '/procurement-urgent-items/{id}', params)
+
+/** Ngừng hiệu lực hoặc bật lại mục (Quản lý viện) (FR-008e) */
+export const postProcurementUrgentItemsByIdByCommand = (params) => request('POST', '/procurement-urgent-items/{id}/{command}', params)
+
 /** Tài sản theo bộ phận, loại, trạng thái, dấu quá hạn (FR-011, FR-014) */
 export const getAssets = (params) => request('GET', '/assets', params)
 

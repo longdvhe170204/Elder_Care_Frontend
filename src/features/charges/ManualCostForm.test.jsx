@@ -97,7 +97,7 @@ it('chonNguoiCaoTuoiTheoTen_guiDungMa', async () => {
 })
 
 
-// Q-463, FR-021b: phạt vi phạm hợp đồng theo % tiền cọc đang giữ
+// Q-472, FR-021b: phạt vi phạm hợp đồng theo % tiền cọc đang giữ
 it('FR_021b_depositPercent_sentInsteadOfUnitPrice_showsComputedAmount', async () => {
   getResidentsByResidentIdBalance.mockResolvedValue({ data: { depositBalance: 10000000 } })
   postCostsItemsManual.mockResolvedValue({ status: 201 })
