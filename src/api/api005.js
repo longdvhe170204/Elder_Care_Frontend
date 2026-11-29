@@ -6,7 +6,7 @@ import { request } from './client.js'
 /** Lịch sử phiên bản kế hoạch của một người cao tuổi (FR-007, FR-008, FR-009) */
 export const getResidentsByResidentIdCarePlans = (params) => request('GET', '/residents/{residentId}/care-plans', params)
 
-/** Lập phiên bản Nháp (Điều dưỡng) (FR-001, FR-003, FR-004) */
+/** Lập phiên bản Nháp (Bác sĩ; V002_96, BF-01 bước 16, sửa 2026-11-29) (FR-001, FR-003, FR-004) */
 export const postResidentsByResidentIdCarePlans = (params) => request('POST', '/residents/{residentId}/care-plans', params)
 
 /** Xem phiên bản kèm mục (FR-001, FR-002, FR-007) */

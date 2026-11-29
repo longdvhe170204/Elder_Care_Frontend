@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { admissionProgress, visibleWarnings } from './admissionProgress'
+import {
+  admissionProgress,
+  pickAdmissionReconciliation,
+  pickCarePlan,
+  pickRegistration,
+  visibleWarnings,
+} from './admissionProgress'
 
 // Hồ sơ tiếp nhận phương án B "Việc tiếp theo" (chủ dự án chọn 2026-11-21): trạng thái mỗi bước một bộ nhãn, tiến độ theo
 // giai đoạn, việc tiếp theo là bước đầu tiên chưa xong mà vai trò đang đăng nhập làm được (bước là điều kiện trước, bước
@@ -126,7 +132,7 @@ describe('admissionProgress', () => {
       [3, 3],
       [1, 1],
       [3, 3],
-      [0, 2],
+      [0, 0],
     ])
   })
 
@@ -169,10 +175,92 @@ describe('admissionProgress', () => {
     expect([cancelled.consent.state, cancelled.health.state, cancelled.wishes.state]).toEqual(Array(3).fill('closed'))
   })
 
+  // BF-01 bước 12 (Q-411, Q-461): người có thuốc và người không mang thuốc đều cần phiếu đối chiếu "tiếp nhận" được xác
+  // nhận; phiếu không có dòng là không dùng thuốc. Không đọc được phiếu (Phụ lục 27: Hành chính "—") thì "Không có quyền xem"
+  it('BF_01_doiChieuThuoc_theoPhieuTiepNhan', () => {
+    const doctor = (fn, op) => fn === 'MEDICATION_RECONCILIATION' && ['CREATE', 'CONFIRM'].includes(op)
+    const at = (reconciliation, extra = {}) =>
+      admissionProgress(input({ reconciliation, ...extra })).steps.reconciliation
+
+    const twoDrugs = at({ status: 'CONFIRMED', items: [{}, {}] })
+    expect([twoDrugs.state, twoDrugs.detail]).toEqual(['done', '2 thuốc'])
+    expect(at({ status: 'CONFIRMED', items: [] }).detail).toBe('Không dùng thuốc')
+
+    const pending = at({ status: 'PENDING_CONFIRMATION', items: [] }, { can: doctor })
+    expect([pending.state, pending.view, pending.who, pending.detail]).toEqual([
+      'optional',
+      'mine',
+      'Bác sĩ',
+      'Chờ xác nhận',
+    ])
+    const overdue = at({ status: 'OPEN', items: [], deadlineAt: '2026-11-30T03:00:00Z', overdue: true })
+    expect([overdue.view, overdue.who, overdue.detail, overdue.urgent]).toEqual([
+      'wait',
+      'Bác sĩ, Điều dưỡng',
+      'Đang lập · hạn 30/11/2026 10:00',
+      true,
+    ])
+    expect(at(null).state).toBe('optional')
+    expect(at(null).required).toBe(false)
+
+    const hidden = at(undefined)
+    expect([hidden.state, hidden.closedLabel]).toEqual(['closed', 'Không có quyền xem'])
+    expect(at({ status: 'OPEN', items: [] }, { closed: true, conditions: null }).state).toBe('closed')
+  })
+
+  // BF-01 bước 15a, 16 sau Hoàn tất tiếp nhận: khai báo cư trú (chỉ nội trú) và kế hoạch chăm sóc theo bản ghi thật; lượt
+  // còn mở giữ "Sau tiếp nhận"
+  it('BF_01_sauTiepNhan_khaiBaoVaKeHoachTheoBanGhi', () => {
+    const now = new Date('2026-11-30T12:00:00Z')
+    const admitted = (extra) =>
+      admissionProgress(input({ closed: true, admitted: true, conditions: null, now, ...extra })).steps
+
+    expect(admissionProgress(input()).steps.registration.state).toBe('after')
+    expect(admitted({ registration: { status: 'CONFIRMED' } }).registration.state).toBe('done')
+    const late = admitted({ registration: { status: 'TO_SUBMIT', dueAt: '2026-11-30T03:00:00Z' } }).registration
+    expect([late.state, late.detail, late.urgent]).toEqual(['optional', 'Cần khai báo · hạn 30/11/2026 10:00', true])
+    expect(admitted({ registration: null }).registration.state).toBe('optional')
+    expect(admitted({ registration: undefined }).registration.closedLabel).toBe('Không có quyền xem')
+    expect(admitted({ registration: null, residenceType: 'DAY_CARE' }).registration).toBeUndefined()
+
+    expect(admitted({ carePlan: { status: 'EFFECTIVE' } })['care-plan'].state).toBe('done')
+    const draft = admitted({ carePlan: { status: 'PENDING_APPROVAL' }, careNeeds: ['Hỗ trợ đi lại'] })['care-plan']
+    expect([draft.state, draft.detail, draft.who]).toEqual(['optional', 'Chờ duyệt', 'Bác sĩ'])
+    const noNeeds = admitted({ carePlan: null, careNeeds: [] })['care-plan']
+    expect([noNeeds.state, noNeeds.closedLabel]).toEqual(['closed', 'Không cần kế hoạch riêng'])
+    expect(admitted({ carePlan: null, careNeeds: ['Hỗ trợ đi lại'] })['care-plan'].state).toBe('optional')
+    expect(admitted({ carePlan: undefined })['care-plan'].closedLabel).toBe('Không có quyền xem')
+  })
+
+  it('BF_01_chonBanGhi_phieuTiepNhan_khaiBaoHienHanh_keHoachMoiNhat', () => {
+    expect(
+      pickAdmissionReconciliation([
+        { id: 1, reason: 'ADMISSION', status: 'CANCELLED' },
+        { id: 3, reason: 'HOSPITAL_RETURN', status: 'OPEN' },
+        { id: 2, reason: 'ADMISSION', status: 'CONFIRMED' },
+      ]).id,
+    ).toBe(2)
+    expect(pickAdmissionReconciliation([])).toBeNull()
+    expect(pickAdmissionReconciliation(undefined)).toBeUndefined()
+    expect(
+      pickRegistration([
+        { id: 1, status: 'SUPERSEDED' },
+        { id: 2, status: 'TO_SUBMIT' },
+      ]).id,
+    ).toBe(2)
+    expect(
+      pickCarePlan([
+        { id: 1, status: 'EFFECTIVE' },
+        { id: 2, status: 'DRAFT' },
+      ]).id,
+    ).toBe(1)
+    expect(pickCarePlan([{ id: 4, status: 'CANCELLED' }])).toBeNull()
+  })
+
   // Thanh tiến độ đầu màn đếm như tổng giai đoạn: bỏ bước "Không còn kiểm"; bộ lọc Tất cả vẫn đếm mọi bước
   it('BF_01_thanhTienDo_boBuocKhongConKiem', () => {
     const admitted = admissionProgress(input({ closed: true, admitted: true, conditions: null }))
-    expect([admitted.done, admitted.total, admitted.counts.all]).toEqual([7, 9, 12])
+    expect([admitted.done, admitted.total, admitted.counts.all]).toEqual([7, 7, 13])
     expect(admissionProgress(input()).total).toBe(12)
   })
 })

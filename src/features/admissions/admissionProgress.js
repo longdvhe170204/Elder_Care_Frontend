@@ -1,3 +1,5 @@
+import { formatDateTime } from '@/common/dateTime'
+
 // Tiến độ của màn Hồ sơ tiếp nhận (chủ dự án chọn phương án B "Việc tiếp theo", 2026-11-21; DESIGN.md 5.3). Chỉ tính từ
 // dữ liệu màn đã tải: danh sách điều kiện, cảnh báo của lệnh Hoàn tất tiếp nhận (api-004 FR-004, FR-004a), ý kiến vào ở,
 // lệnh được phép của hồ sơ và khóa quyền. Không tự làm bước nào thay người (Q-306, Q-307).
@@ -11,8 +13,34 @@
 // đăng nhập), wait (bước chưa xong của vai trò khác), missing (lượt đã đóng, bước chưa ghi mà vai trò không làm được: không
 // còn ai chờ), after, closed. required: bước là điều kiện Hoàn tất tiếp nhận (dấu *).
 // doLabel: tên nút nói rõ việc của bước.
+// track(ctx, lot): bước theo bản ghi của module khác (đối chiếu thuốc, khai báo cư trú, kế hoạch chăm sóc); undefined trong
+// ctx là không đọc được (403, lỗi), null là chưa có bản ghi. Trả { state: done | pending | closed, detail, urgent,
+// closedLabel }, { hidden } để ẩn bước, hoặc null để xét như bước thường. detail: dòng phụ dưới tên bước; urgent: quá hạn
+// (chữ đỏ, DESIGN.md mục 1 điều 4).
 
 const DONE_CONDITION = ['MET', 'MET_BY_EXCEPTION', 'AUTOMATIC', 'NOT_APPLICABLE']
+const UNREADABLE = { state: 'closed', closedLabel: 'Không có quyền xem' }
+const latest = (list) => [...list].sort((a, b) => b.id - a.id)[0] ?? null
+const dueText = (iso) => (iso ? ` · hạn ${formatDateTime(iso)}` : '')
+
+// Phiếu đối chiếu "tiếp nhận" (BF-01 bước 12) mới nhất chưa hủy; undefined khi không đọc được
+export function pickAdmissionReconciliation(list) {
+  if (list === undefined) return undefined
+  return latest(list.filter((r) => r.reason === 'ADMISSION' && r.status !== 'CANCELLED'))
+}
+
+// Khai báo hiện hành (bỏ bản Được thay thế, Đã hủy, Đã khai báo xóa)
+export function pickRegistration(list) {
+  if (list === undefined) return undefined
+  return latest(list.filter((r) => !['SUPERSEDED', 'CANCELLED', 'DEREGISTERED'].includes(r.status)))
+}
+
+// Kế hoạch đang dùng (Hiệu lực, Chờ hiệu lực) trước; không có thì bản đang soạn mới nhất
+export function pickCarePlan(list) {
+  if (list === undefined) return undefined
+  const live = list.filter((p) => ['EFFECTIVE', 'PENDING_EFFECT'].includes(p.status))
+  return latest(live.length ? live : list.filter((p) => ['DRAFT', 'PENDING_APPROVAL'].includes(p.status)))
+}
 const hasCommand = (ctx, ...commands) => commands.some((c) => ctx.residentCommands.includes(c))
 const hasWarning = (ctx, ...codes) => codes.some((code) => ctx.warnings.some((w) => w.code === code))
 // Mỗi phiếu nguyện vọng đã có phiếu hoặc có bản Nháp chờ kiểm chứng
@@ -79,6 +107,30 @@ export const PHASES = [
             ? hasCommand(ctx, 'CONFIRM_INITIAL_HEALTH_RECORD')
             : hasCommand(ctx, 'WRITE_INITIAL_HEALTH_RECORD', 'CONFIRM_INITIAL_HEALTH_RECORD', 'RECORD_HEALTH_ITEM'),
         who: (ctx) => (ctx.healthDraft ? 'Bác sĩ' : 'Hành chính, Bác sĩ'),
+      },
+      {
+        // BF-01 bước 12 (Q-411, Q-461): người có thuốc và người không mang thuốc đều cần phiếu "tiếp nhận" được xác nhận;
+        // không chặn Hoàn tất tiếp nhận, chưa xác nhận thì hạn đối chiếu tính từ lúc hoàn tất (Q-57, BR-M07-09)
+        key: 'reconciliation',
+        label: 'Đối chiếu thuốc',
+        page: ['medication', 'Mở đối chiếu thuốc', 'resident'],
+        params: { mode: 'reconciliation' },
+        track: (ctx, lot) => {
+          const r = ctx.reconciliation
+          if (lot.closed && !lot.admitted) return { state: 'closed' }
+          if (r === undefined) return UNREADABLE
+          if (!r) return { state: 'pending' }
+          if (r.status === 'CONFIRMED')
+            return { state: 'done', detail: r.items?.length ? `${r.items.length} thuốc` : 'Không dùng thuốc' }
+          const base = r.status === 'PENDING_CONFIRMATION' ? 'Chờ xác nhận' : 'Đang lập'
+          return { state: 'pending', detail: base + dueText(r.deadlineAt), urgent: !!r.overdue }
+        },
+        mine: (ctx) =>
+          !!ctx.can?.(
+            'MEDICATION_RECONCILIATION',
+            ctx.reconciliation?.status === 'PENDING_CONFIRMATION' ? 'CONFIRM' : 'CREATE',
+          ),
+        who: (ctx) => (ctx.reconciliation?.status === 'PENDING_CONFIRMATION' ? 'Bác sĩ' : 'Bác sĩ, Điều dưỡng'),
       },
       {
         key: 'wishes',
@@ -162,12 +214,45 @@ export const PHASES = [
     short: 'Sau tiếp nhận',
     steps: [
       {
+        // BF-01 bước 15a: chỉ nội trú; Hành chính khai báo trong hạn CFG-M02-12
         key: 'registration',
         label: 'Khai báo cư trú',
         after: true,
         page: ['residence-registrations', 'Mở Khai báo cư trú'],
+        track: (ctx, lot) => {
+          if (!lot.admitted) return null
+          if (ctx.residenceType === 'DAY_CARE') return { hidden: true }
+          const r = ctx.registration
+          if (r === undefined) return UNREADABLE
+          if (!r) return { state: 'pending' }
+          if (r.status === 'CONFIRMED') return { state: 'done' }
+          return {
+            state: 'pending',
+            detail: 'Cần khai báo' + dueText(r.dueAt),
+            urgent: !!r.dueAt && new Date(r.dueAt) < ctx.now,
+          }
+        },
+        mine: (ctx) => !!ctx.can?.('RESIDENCE_REGISTRATION', 'CREATE'),
+        who: 'Hành chính',
       },
-      { key: 'care-plan', label: 'Kế hoạch chăm sóc', after: true, page: ['care-plans', 'Mở Kế hoạch chăm sóc'] },
+      {
+        // BF-01 bước 16: Bác sĩ lập rồi gửi duyệt (V002_96); không có nhu cầu chăm sóc thì theo lịch chung (Q-457)
+        key: 'care-plan',
+        label: 'Kế hoạch chăm sóc',
+        after: true,
+        page: ['care-plans', 'Mở Kế hoạch chăm sóc', 'resident'],
+        track: (ctx, lot) => {
+          if (!lot.admitted) return null
+          const plan = ctx.carePlan
+          if (plan === undefined) return UNREADABLE
+          if (plan && ['EFFECTIVE', 'PENDING_EFFECT'].includes(plan.status)) return { state: 'done' }
+          if (!plan && ctx.careNeeds?.length === 0) return { state: 'closed', closedLabel: 'Không cần kế hoạch riêng' }
+          if (!plan) return { state: 'pending' }
+          return { state: 'pending', detail: plan.status === 'PENDING_APPROVAL' ? 'Chờ duyệt' : 'Nháp' }
+        },
+        mine: (ctx) => !!ctx.can?.('CARE_PLAN', ctx.carePlan?.status === 'PENDING_APPROVAL' ? 'APPROVE' : 'CREATE'),
+        who: 'Bác sĩ',
+      },
     ],
   },
 ]
@@ -205,12 +290,36 @@ export function admissionProgress({
   // Lượt Đã tiếp nhận: bản đồng ý, sức khỏe ban đầu, nguyện vọng đọc từ hồ sơ (consent, healthConfirmed, endOfLifeWish,
   // treatmentWish; undefined khi không đọc được)
   records = {},
+  // Bản ghi của bước theo module khác (track): undefined là không đọc được, null là chưa có
+  reconciliation,
+  registration,
+  carePlan,
+  careNeeds,
+  residenceType,
+  now = new Date(),
 }) {
   const lines = conditions?.conditions ?? []
   const conditionOf = conditionFinder(lines)
-  const ctx = { opinion, residentCommands, hasContract, can, healthDraft, warnings: conditions?.warnings ?? [] }
+  const ctx = {
+    opinion,
+    residentCommands,
+    hasContract,
+    can,
+    healthDraft,
+    warnings: conditions?.warnings ?? [],
+    reconciliation,
+    registration,
+    carePlan,
+    careNeeds,
+    residenceType,
+    now,
+  }
+  const tracked = {}
+  for (const step of PHASES.flatMap((p) => p.steps)) if (step.track) tracked[step.key] = step.track(ctx, { closed, admitted })
 
   function stateOf(step) {
+    const track = tracked[step.key]
+    if (track) return track.state === 'pending' ? (closed && !admitted ? 'closed' : 'optional') : track.state
     if (step.after) return 'after'
     if (step.condition) {
       if (closed) return admitted ? 'done' : 'closed'
@@ -242,16 +351,21 @@ export function admissionProgress({
 
   const steps = {}
   const phases = PHASES.map((phase) => {
-    const rows = phase.steps.map((step) => {
-      const state = stateOf(step)
-      const isMine = !!step.mine?.(ctx)
-      const pending = state === 'todo' || state === 'optional'
-      const view = pending ? (isMine ? 'mine' : closed ? 'missing' : 'wait') : state
-      const who = typeof step.who === 'function' ? step.who(ctx) : step.who
-      const row = { ...step, note: noteOf(step, state), who, state, isMine, view, required: !!step.condition }
-      steps[step.key] = row
-      return row
-    })
+    const rows = phase.steps
+      .filter((step) => !tracked[step.key]?.hidden)
+      .map((step) => {
+        const state = stateOf(step)
+        const isMine = !!step.mine?.(ctx)
+        const pending = state === 'todo' || state === 'optional'
+        const view = pending ? (isMine ? 'mine' : closed ? 'missing' : 'wait') : state
+        const who = typeof step.who === 'function' ? step.who(ctx) : step.who
+        const { detail, urgent, closedLabel } = tracked[step.key] ?? {}
+        const required = !!step.condition
+        const row = { ...step, note: noteOf(step, state), who, state, isMine, view, required, detail, closedLabel }
+        row.urgent = !!urgent
+        steps[step.key] = row
+        return row
+      })
     return {
       title: phase.title,
       short: phase.short,
