@@ -1,21 +1,32 @@
 import * as React from "react"
 import { cn } from "cn"
 
+// DESIGN.md 7.2 data-table (6.32.0): variant="grid" là bảng có viền ngoài bo góc, tiêu đề cột nền xanh đậm của menu
+// (--sidebar) chữ trắng, kẻ ngang giữa các dòng; mặc định "plain" giữ kiểu cũ cho các màn chưa đổi.
+const TableVariant = React.createContext("plain")
+
 function Table({
   className,
+  variant = "plain",
   ...props
 }) {
   return (
-    <div
-      data-slot="table-container"
-      className="relative w-full overflow-x-auto"
-    >
-      <table
-        data-slot="table"
-        className={cn("w-full caption-bottom text-sm", className)}
-        {...props}
-      />
-    </div>
+    <TableVariant.Provider value={variant}>
+      <div
+        data-slot="table-container"
+        data-variant={variant}
+        className={cn(
+          "relative w-full overflow-x-auto",
+          variant === "grid" && "rounded-lg border bg-card"
+        )}
+      >
+        <table
+          data-slot="table"
+          className={cn("w-full caption-bottom text-sm", className)}
+          {...props}
+        />
+      </div>
+    </TableVariant.Provider>
   )
 }
 
@@ -81,11 +92,15 @@ function TableHead({
   className,
   ...props
 }) {
+  const grid = React.useContext(TableVariant) === "grid"
   return (
     <th
       data-slot="table-head"
       className={cn(
-        "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0",
+        "text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        grid
+          ? "h-11 bg-sidebar px-4 font-semibold text-sidebar-primary-foreground"
+          : "h-10 px-2 text-foreground",
         className
       )}
       {...props}
@@ -97,11 +112,13 @@ function TableCell({
   className,
   ...props
 }) {
+  const grid = React.useContext(TableVariant) === "grid"
   return (
     <td
       data-slot="table-cell"
       className={cn(
-        "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        grid ? "px-4 py-2.5" : "p-2",
         className
       )}
       {...props}
