@@ -12,6 +12,7 @@ import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { todayVN } from './doseRound'
+import { PrescriptionSheet } from './PrescriptionSheet'
 import {
   CHECKS,
   DISPOSE_KIND,
@@ -20,6 +21,7 @@ import {
   confirmUse,
   disposeBatch,
   holdOnly,
+  loadFamilyMedicationExtras,
   loadFamilyMedications,
   markDepleted,
   notifyRunningLow,
@@ -45,6 +47,7 @@ const ACTIONS = {
   HOLD_ONLY: ['USE', 'RETURN', 'DISPOSE'],
   IN_USE: ['LOW', 'DEPLETED', 'STOP'],
 }
+const CLINICAL_ACTIONS = new Set(['USE', 'HOLD', 'STOP'])
 const LABEL = {
   USE: 'Xác nhận sử dụng',
   HOLD: 'Chỉ giữ hộ',
@@ -55,11 +58,13 @@ const LABEL = {
   STOP: 'Ngừng sử dụng',
 }
 
-const nameOf = (b) => b.customName ?? `Thuốc #${b.medicationId}`
+// Lô chọn từ danh mục không có tên tự nhập: lấy tên thuốc trong danh mục, thiếu thì hiện mã
+const nameOf = (b, medications = []) => b.customName ?? medications.find((m) => m.id === b.medicationId)?.name ?? `Thuốc #${b.medicationId}`
 const failed = (b) => b.intakeChecks && Object.values(b.intakeChecks).some((ok) => ok === false)
 
-function ReceiveForm({ residentId, resident, onDone, onClose }) {
+function ReceiveForm({ residentId, resident, medications = [], onDone, onClose }) {
   const [form, setForm] = useState({
+    medicationId: '',
     customName: '',
     concentration: '',
     quantity: '',
@@ -96,6 +101,7 @@ function ReceiveForm({ residentId, resident, onDone, onClose }) {
       await receiveBatch(
         residentId,
         {
+          ...(form.medicationId && { medicationId: Number(form.medicationId) }),
           customName: form.customName.trim(),
           concentration: form.concentration.trim(),
           quantity: Number(form.quantity),
@@ -156,6 +162,40 @@ function ReceiveForm({ residentId, resident, onDone, onClose }) {
             <option key={r} value={r} />
           ))}
         </datalist>
+        {medications.length > 0 && (
+          <Field>
+            <FieldLabel htmlFor="fm-catalog-med">Chọn từ danh mục thuốc (nếu có)</FieldLabel>
+            <select
+              id="fm-catalog-med"
+              value={form.medicationId}
+              onChange={(e) => {
+                const val = e.target.value
+                const med = medications.find((m) => String(m.id) === val)
+                if (med) {
+                  set({
+                    medicationId: val,
+                    customName: med.name ?? '',
+                    concentration: med.concentration ?? '',
+                    unit: med.usageUnit ?? 'viên',
+                  })
+                } else {
+                  set({ medicationId: '' })
+                }
+              }}
+              className={select}
+            >
+              <option value="">Nhập tên thuốc tự do (ngoài danh mục)</option>
+              {medications
+                .filter((m) => m.active !== false)
+                .map((m) => (
+                  <option key={m.id} value={String(m.id)}>
+                    {m.name}
+                    {m.concentration ? ` (${m.concentration})` : ''}
+                  </option>
+                ))}
+            </select>
+          </Field>
+        )}
         {text('fm-name', 'Tên thuốc', 'customName')}
         <div className="grid grid-cols-2 gap-3">
           {text('fm-conc', 'Hàm lượng', 'concentration', { placeholder: '500 mg', list: 'fm-conc-list' })}
@@ -196,7 +236,7 @@ function ReceiveForm({ residentId, resident, onDone, onClose }) {
   )
 }
 
-function ActionForm({ action, batch, prescriptions, onDone, onClose }) {
+function ActionForm({ action, batch, prescriptions, medications, onDone, onClose }) {
   const [selected, setSelected] = useState([])
   const [packagingRecognizable, setPackaging] = useState(true)
   const [form, setForm] = useState({
@@ -245,7 +285,7 @@ function ActionForm({ action, batch, prescriptions, onDone, onClose }) {
       else if (action === 'DISPOSE') await disposeBatch(batch.id, form, k)
       else if (action === 'LOW') await notifyRunningLow(batch.id, form.note, k)
       else await markDepleted(batch.id, k)
-      await onDone(`${LABEL[action]}: ${nameOf(batch)}.`)
+      await onDone(`${LABEL[action]}: ${nameOf(batch, medications)}.`)
     } catch (error) {
       setProblem(problemOf(error))
       setSaving(false)
@@ -264,7 +304,7 @@ function ActionForm({ action, batch, prescriptions, onDone, onClose }) {
       <SheetHeader>
         <SheetTitle className="type-title">{LABEL[action]}</SheetTitle>
         <SheetDescription>
-          {nameOf(batch)}, lô #{batch.id}
+          {nameOf(batch, medications)}, lô #{batch.id}
         </SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-3 overflow-y-auto px-4">
@@ -354,11 +394,15 @@ function ActionForm({ action, batch, prescriptions, onDone, onClose }) {
   )
 }
 
-export function FamilyMedicationPanel({ canRecord, onSaved }) {
+export function FamilyMedicationPanel({ role, canRecord, onSaved }) {
+  const isDoctor = role === 'DOCTOR'
+  const canDecide = canRecord || isDoctor
   const [resident, setResident] = useState(null)
   const [data, setData] = useState(null)
   const [problem, setProblem] = useState(null)
   const [sheet, setSheet] = useState(null)
+  const [prescribing, setPrescribing] = useState(null)
+  const [extras, setExtras] = useState({ medications: [], resident: null })
 
   const load = useCallback(async (id) => {
     try {
@@ -372,8 +416,15 @@ export function FamilyMedicationPanel({ canRecord, onSaved }) {
 
   useEffect(() => {
     if (!resident) return
+    let cancelled = false
     // eslint-disable-next-line react-hooks/set-state-in-effect -- tải lô khi chọn người cao tuổi
     load(resident.id)
+    const pending = loadFamilyMedicationExtras(resident.id)
+    pending.medications.then((medications) => !cancelled && setExtras((e) => ({ ...e, medications })))
+    pending.resident.then((profile) => !cancelled && setExtras((e) => ({ ...e, resident: profile })))
+    return () => {
+      cancelled = true
+    }
   }, [resident, load])
 
   const name = resident?.personalInfo?.fullName ?? `người cao tuổi #${resident?.id}`
@@ -485,7 +536,7 @@ export function FamilyMedicationPanel({ canRecord, onSaved }) {
                 <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-slate-100 p-0 pb-3 dark:border-slate-800">
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="truncate text-base font-bold text-slate-900 dark:text-slate-100">
-                      {nameOf(b)}
+                      {nameOf(b, extras.medications)}
                     </span>
                     <span className="text-xs text-slate-500">
                       {b.concentration} • lúc nhận: <strong className="tabular-nums font-semibold text-slate-700 dark:text-slate-300">{b.quantity} {b.unit}</strong>
@@ -538,6 +589,15 @@ export function FamilyMedicationPanel({ canRecord, onSaved }) {
                     )}
                   </div>
 
+                  {b.boundPrescriptionIds?.length > 0 && (
+                    <div className="text-xs text-slate-600 dark:text-slate-300">
+                      Đang gắn đơn:{' '}
+                      <strong className="tabular-nums">
+                        {b.boundPrescriptionIds.map((pid) => `#${pid}`).join(', ')}
+                      </strong>
+                    </div>
+                  )}
+
                   {b.witness && (
                     <div className="text-xs text-slate-500">
                       Người chứng kiến: <strong className="text-slate-700 dark:text-slate-300">{b.witness}</strong>
@@ -550,40 +610,61 @@ export function FamilyMedicationPanel({ canRecord, onSaved }) {
                     </div>
                   )}
 
-                  {/* Nút hành động */}
-                  {canRecord && (ACTIONS[b.status] ?? []).length > 0 && (
-                    <div className="mt-auto flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                      {ACTIONS[b.status].map((a) => {
-                        const isUse = a === 'USE'
-                        const isDestructive = a === 'RETURN' || a === 'DISPOSE' || a === 'STOP'
-                        const isHold = a === 'HOLD'
-                        const isDisabled = isUse && hasFailed
-
-                        return (
+                  {/* Nút hành động: quyết định chuyên môn (USE, HOLD, STOP) mở cho cả Bác sĩ và Điều dưỡng (11.4); thao tác vật lý chỉ Điều dưỡng */}
+                  {(() => {
+                    const cardActions = (ACTIONS[b.status] ?? []).filter((a) =>
+                      CLINICAL_ACTIONS.has(a) ? canDecide : canRecord,
+                    )
+                    const canPrescribeForBatch =
+                      canRecord &&
+                      (b.status === 'PENDING_RECONCILIATION' || b.status === 'HOLD_ONLY') &&
+                      !hasFailed
+                    if (cardActions.length === 0 && !canPrescribeForBatch) return null
+                    return (
+                      <div className="mt-auto flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                        {canPrescribeForBatch && (
                           <Button
-                            key={a}
-                            variant={isUse ? 'default' : 'outline'}
+                            variant="outline"
                             size="sm"
-                            disabled={isDisabled}
-                            onClick={() => setSheet({ type: a, batch: b })}
-                            className={cn(
-                              'h-8.5 rounded-xl px-3 text-xs font-bold shadow-xs transition-all',
-                              isUse &&
-                              'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs',
-                              isHold &&
-                              'border-sky-300 text-sky-900 bg-sky-50/50 hover:bg-sky-100 dark:border-sky-800 dark:text-sky-200 dark:bg-sky-950/30',
-                              isDestructive &&
-                              'border-red-200 text-red-700 bg-red-50/50 hover:bg-red-100 dark:border-red-900 dark:text-red-300 dark:bg-red-950/30',
-                              !isUse && !isHold && !isDestructive &&
-                              'border-slate-200 text-slate-700 bg-white hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:bg-slate-800'
-                            )}
+                            onClick={() => setPrescribing(b)}
+                            className="h-8.5 rounded-xl border-sky-300 bg-sky-50/70 px-3 text-xs font-bold text-sky-900 shadow-xs hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-200"
                           >
-                            {LABEL[a]}
+                            Tạo đơn cho lô này
                           </Button>
-                        )
-                      })}
-                    </div>
-                  )}
+                        )}
+                        {cardActions.map((a) => {
+                          const isUse = a === 'USE'
+                          const isDestructive = a === 'RETURN' || a === 'DISPOSE' || a === 'STOP'
+                          const isHold = a === 'HOLD'
+                          const isDisabled = isUse && hasFailed
+
+                          return (
+                            <Button
+                              key={a}
+                              variant={isUse ? 'default' : 'outline'}
+                              size="sm"
+                              disabled={isDisabled}
+                              onClick={() => setSheet({ type: a, batch: b })}
+                              className={cn(
+                                'h-8.5 rounded-xl px-3 text-xs font-bold shadow-xs transition-all',
+                                isUse && 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs',
+                                isHold &&
+                                  'border-sky-300 text-sky-900 bg-sky-50/50 hover:bg-sky-100 dark:border-sky-800 dark:text-sky-200 dark:bg-sky-950/30',
+                                isDestructive &&
+                                  'border-red-200 text-red-700 bg-red-50/50 hover:bg-red-100 dark:border-red-900 dark:text-red-300 dark:bg-red-950/30',
+                                !isUse &&
+                                  !isHold &&
+                                  !isDestructive &&
+                                  'border-slate-200 text-slate-700 bg-white hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:bg-slate-800',
+                              )}
+                            >
+                              {LABEL[a]}
+                            </Button>
+                          )
+                        })}
+                      </div>
+                    )
+                  })()}
                 </CardContent>
               </Card>
             )
@@ -592,12 +673,51 @@ export function FamilyMedicationPanel({ canRecord, onSaved }) {
 
         <Sheet open={!!sheet} onOpenChange={(open) => !open && setSheet(null)}>
           <SheetContent>
-            {sheet?.type === 'RECEIVE' && <ReceiveForm residentId={resident.id} resident={name} onDone={done} onClose={() => setSheet(null)} />}
+            {sheet?.type === 'RECEIVE' && (
+              <ReceiveForm
+                residentId={resident.id}
+                resident={name}
+                medications={extras.medications}
+                onDone={done}
+                onClose={() => setSheet(null)}
+              />
+            )}
             {sheet && sheet.type !== 'RECEIVE' && (
-              <ActionForm key={`${sheet.type}-${sheet.batch.id}`} action={sheet.type} batch={sheet.batch} prescriptions={data?.prescriptions ?? []} onDone={done} onClose={() => setSheet(null)} />
+              <ActionForm
+                key={`${sheet.type}-${sheet.batch.id}`}
+                action={sheet.type}
+                batch={sheet.batch}
+                prescriptions={data?.prescriptions ?? []}
+                medications={extras.medications}
+                onDone={done}
+                onClose={() => setSheet(null)}
+              />
             )}
           </SheetContent>
         </Sheet>
+        {resident && (
+          <PrescriptionSheet
+            open={!!prescribing}
+            onOpenChange={(open) => !open && setPrescribing(null)}
+            residentId={resident.id}
+            resident={extras.resident ?? { name, allergies: [] }}
+            medications={extras.medications}
+            isDoctor={isDoctor}
+            prefill={
+              prescribing
+                ? {
+                    medicationId: prescribing.medicationId,
+                    medicationName: prescribing.customName,
+                    prescriberType: 'FAMILY',
+                  }
+                : undefined
+            }
+            onSaved={async (message) => {
+              setPrescribing(null)
+              await done(message)
+            }}
+          />
+        )}
       </div>
     </div>
   )

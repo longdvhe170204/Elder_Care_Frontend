@@ -1,4 +1,6 @@
+import { getResidentsById } from '@/api/api001'
 import {
+  getMedications,
   getResidentsByResidentIdFamilyMedications,
   getResidentsByResidentIdPrescriptions,
   postFamilyMedicationsByIdConfirmUse,
@@ -10,6 +12,7 @@ import {
   postFamilyMedicationsByIdStopUse,
   postResidentsByResidentIdFamilyMedications,
 } from '@/api/api006'
+import { residentView } from './doseRoundView'
 
 // Thuốc gia đình gửi (spec 006 US5; FR-040 → FR-046, BR-M07-10, 11, 19, 30): tiếp nhận kèm kiểm tra, xác nhận sử dụng
 // gắn đơn nguồn gia đình gửi, giữ hộ, hoàn trả, hủy kèm người chứng kiến. Không theo dõi số lượng còn (Q-393).
@@ -44,6 +47,20 @@ export async function loadFamilyMedications(residentId) {
   return {
     batches: batches.data ?? [],
     prescriptions: (prescriptions.data ?? []).filter((p) => p.medicationSource === 'FAMILY_SENT'),
+  }
+}
+
+// Tải bổ sung danh mục thuốc và hồ sơ (không chặn danh sách lô thuốc nếu chưa tải xong)
+export function loadFamilyMedicationExtras(residentId) {
+  return {
+    medications: getMedications({}).then(
+      ({ data }) => data ?? [],
+      () => [],
+    ),
+    resident: getResidentsById({ path: { id: residentId } }).then(
+      ({ data }) => residentView(residentId, data, undefined),
+      () => residentView(residentId, undefined, undefined),
+    ),
   }
 }
 
