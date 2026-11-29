@@ -32,6 +32,7 @@ const KT = 'ACCOUNTANT'
 const NT = 'FAMILY_MEMBER'
 
 export const NAV_GROUPS = [
+  // Khối đầu cố định (chủ dự án 2026-11-29): chỉ Tổng quan, Báo cáo, Thông báo; mọi mục khác ở đúng nhóm nghiệp vụ
   {
     id: 'general',
     label: null,
@@ -52,19 +53,10 @@ export const NAV_GROUPS = [
         functions: ['DASHBOARD_REPORT'],
         roles: [QL, TT, BS, DD, HC, KT],
       },
-      // Yêu cầu phê duyệt (000 US5): mọi vai trò nhân viên lập hoặc duyệt được tùy loại yêu cầu; danh sách do backend lọc theo phạm vi
-      {
-        key: 'approval-requests',
-        label: 'Yêu cầu phê duyệt',
-        icon: 'ClipboardCheck',
-        roles: [QL, TT, BS, DD, CS, BEP, HC, KT],
-      },
       // Thông báo (009 T035, T028): mọi vai trò nhân viên có hộp thông báo; tab khác theo bảng quyền FR-039 của spec 009
       // vì Phụ lục 27 không có dòng thông báo
       { key: 'notifications', label: 'Thông báo', icon: 'Inbox', roles: [QL, TT, BS, DD, CS, BEP, HC, KT] },
-      // Bản ghi chờ xem lại (002 T059, FR-041c): người quyết định do backend tính (Trưởng tầng, Người phụ trách ca, Quản lý
-      // viện), Phụ lục 27 không có dòng riêng; người khác thấy danh sách trống
-      { key: 'pending-review-records', label: 'Chờ xem lại', icon: 'CloudOff', roles: [QL, TT, BS, DD, CS] },
+      // Bỏ "Chờ xem lại" (002 T059, FR-041c) trên web theo chủ dự án 2026-11-29
     ],
   },
   {
@@ -454,6 +446,13 @@ export const NAV_GROUPS = [
     id: 'admin',
     label: 'Quản trị',
     items: [
+      // Yêu cầu phê duyệt (000 US5): mọi vai trò nhân viên lập hoặc duyệt được tùy loại yêu cầu; danh sách do backend lọc theo phạm vi
+      {
+        key: 'approval-requests',
+        label: 'Yêu cầu phê duyệt',
+        icon: 'ClipboardCheck',
+        roles: [QL, TT, BS, DD, CS, BEP, HC, KT],
+      },
       // Dòng "Tài khoản, phân quyền, tham số"
       {
         key: 'admin',
@@ -486,36 +485,15 @@ export function canSee(item, role, hasFunction = null, built = null) {
   return item.functions ? item.functions.some(hasFunction) : role !== 'FAMILY_MEMBER'
 }
 
-// Nhóm "Việc chính" ghim đầu menu (chủ dự án duyệt 2026-11-17; DESIGN.md 5 "Nhóm menu"): mục làm hằng ngày của vai trò
-// chính theo luồng BF, đúng thứ tự dưới. Chỉ sắp lại vị trí: mục vẫn lọc theo quyền như mọi mục khác, và được bỏ khỏi
-// nhóm gốc để không hiện hai lần.
-export const PRIMARY_BY_ROLE = {
-  NURSING_HOME_MANAGER: ['dashboard', 'approval-requests', 'reports', 'alerts', 'shifts'],
-  FLOOR_MANAGER: ['care-task-planning', 'overdue-care-tasks', 'handovers', 'alerts', 'beds'],
-  DOCTOR: ['residents', 'alerts', 'incidents', 'care-plans', 'resident-diets'],
-  NURSING_STAFF: ['care-tasks', 'medication', 'alerts', 'handovers'],
-  CAREGIVER: ['care-tasks', 'incidents', 'handovers', 'shifts'],
-  KITCHEN_STAFF: ['meals', 'shifts', 'procurement'],
-  OFFICE_STAFF: ['admission-applications', 'residents', 'contracts', 'waiting-list', 'beds', 'family-members'],
-  ACCOUNTANT: ['balance', 'charges', 'contracts', 'procurement'],
-}
-
 export function navForRole(role, hasFunction = null, built = null) {
   const groups = NAV_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => canSee(item, role, hasFunction, built)),
   }))
-  const visible = new Map(groups.flatMap((g) => g.items).map((item) => [item.key, item]))
-  const primary = (PRIMARY_BY_ROLE[role] ?? []).filter((key) => visible.has(key))
-  const pinned = new Set(primary)
-  const rest = groups
-    .map((group) => ({ ...group, items: group.items.filter((item) => !pinned.has(item.key)) }))
-    .filter((group) => group.items.length > 0)
-  if (primary.length === 0) return rest
-  return [{ id: 'primary', label: 'Việc chính', pinned: true, items: primary.map((key) => visible.get(key)) }, ...rest]
+  // Mỗi mục ở đúng nhóm nghiệp vụ của nó (bỏ nhóm ghim "Việc chính" theo chủ dự án 2026-11-29)
+  return groups.filter((group) => group.items.length > 0)
 }
 
-export function groupOfPage(page, role = null) {
-  if (role && PRIMARY_BY_ROLE[role]?.includes(page)) return 'primary'
+export function groupOfPage(page) {
   return NAV_GROUPS.find((group) => group.items.some((item) => item.key === page))?.id
 }
