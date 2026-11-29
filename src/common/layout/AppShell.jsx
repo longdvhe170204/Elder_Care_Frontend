@@ -3,7 +3,7 @@ import { ChevronDown, HandHelping, LogOut, Menu, Moon, Sun, UserRound, X } from 
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
-import { getMeNotifications } from '@/api'
+import { getMeNotifications, getMeWorkItems } from '@/api'
 import { usePermissions } from '@/common/permissions/permissions'
 import { applyTheme, readTheme } from '@/common/theme'
 import { AssistDialog } from '@/features/alerts/AssistRequest'
@@ -198,6 +198,31 @@ function useUnreadCount(enabled, page) {
   return enabled ? count : 0
 }
 
+// Số việc đang chờ bạn cạnh mục "Tổng quan" (000 FR-073, T120; total của GET /me/work-items). Như số thông báo: chỉ khi
+// đăng nhập thật, tải lại mỗi phút, khi quay lại cửa sổ và khi đổi màn (vừa làm xong một việc).
+function useWorkCount(enabled, page) {
+  const [count, setCount] = useState(0)
+  useEffect(() => {
+    if (!enabled) return undefined
+    let live = true
+    const load = () =>
+      getMeWorkItems()
+        .then(({ data }) => live && setCount(data?.total ?? 0))
+        .catch(() => {})
+    load()
+    const timer = setInterval(load, UNREAD_REFRESH_MS)
+    window.addEventListener('focus', load)
+    return () => {
+      live = false
+      clearInterval(timer)
+      window.removeEventListener('focus', load)
+    }
+  }, [enabled, page])
+  return enabled ? count : 0
+}
+
+const BADGE_TEXT = { dashboard: 'việc chờ bạn' }
+
 function NavItem({ item, page, onSelect, badges }) {
   const Icon = ICONS[item.icon]
   const active = item.key === page
@@ -223,7 +248,7 @@ function NavItem({ item, page, onSelect, badges }) {
           >
             {badge > 99 ? '99+' : badge}
           </span>
-          <span className="sr-only">{`, ${badge} chưa xem`}</span>
+          <span className="sr-only">{`, ${badge} ${BADGE_TEXT[item.key] ?? 'chưa xem'}`}</span>
         </>
       )}
     </button>
@@ -317,7 +342,7 @@ export function AppShell({ role, hasFunction, built, onRoleChange, session, onLo
   const groups = navForRole(role, hasFunction, built)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [openGroups, setGroupOpen] = useOpenGroups(page, role)
-  const badges = { notifications: useUnreadCount(!!session, page) }
+  const badges = { notifications: useUnreadCount(!!session, page), dashboard: useWorkCount(!!session, page) }
   const { can } = usePermissions()
   const assist = !!session && can('EMERGENCY_ASSIST_BUTTON', 'CREATE') && !PAGES_WITH_OWN_ASSIST.includes(page)
   const openAlert = (alertId) => onPageChange('alerts', { alertId })

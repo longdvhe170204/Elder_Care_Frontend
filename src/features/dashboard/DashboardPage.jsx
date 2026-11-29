@@ -11,11 +11,11 @@ import { usePermissions } from '@/common/permissions/permissions'
 import { BreakdownChart } from '@/common/charts/BreakdownChart'
 import { chartKind } from '@/common/charts/chartRules'
 import { ProblemAlert } from '@/common/ProblemAlert'
-import { sourceNavigation } from '@/common/notifications/sourceTargets'
 import { problemOf } from '@/common/problem'
 import { MetricCatalogNotice } from '@/features/reports/MetricCatalogNotice'
 import { MetricDetailSheet } from '@/features/reports/MetricDetailSheet'
 import { METRIC_GROUP_LABELS, breakdownLabel, formatValue, labelNotes } from '@/features/reports/reportLabels'
+import { MyWork } from './MyWork'
 
 // Tổng quan là dashboard của 016 (T010; FR-020, FR-021). Bố cục phương án B "Cột chú ý" (DESIGN.md 6.17.0, chủ dự án
 // chọn 2026-11-19): hàng trên "Cần chú ý" (`dashboard-attention`) và "Tình hình"; dưới là các nhóm chỉ tiêu backend trả
@@ -140,80 +140,41 @@ function MetricRow({ value, metric, floors, onOpen }) {
   )
 }
 
-const ASSIGNED_LIMIT = 5
-
-// Việc người khác gửi tới mình (demo 2026-11-25, góp ý nhóm): thông báo chưa xem của chính người dùng, mỗi dòng có nút Xử
-// lý mở thẳng màn của nguồn (SOURCE_PAGES) hoặc mở chi tiết thông báo (có nút tới bản ghi nguồn).
-function AssignedWork({ inbox, onNavigate }) {
-  if (!inbox || inbox.items.length === 0) return null
-  const open = (n) => {
-    const target = sourceNavigation(n.sourceRecord)
-    if (target) onNavigate?.(...target)
-    else onNavigate?.('notifications', { notificationId: n.id })
-  }
+// Cần chú ý (DESIGN.md 7.2 `dashboard-attention`): chỉ tiêu > 0 theo tông, cảnh báo leo thang tối đa đứng đầu. Từ
+// 2026-11-29 (000 T118) là mục đầu thẻ Tình hình; thẻ đầu Tổng quan là Việc của tôi (MyWork).
+function AttentionSection({ rows, checked, asOf, onOpen, onNavigate }) {
   return (
-    <div className="mt-3 flex flex-col border-t pt-3">
-      <h3 className="type-label">{`Việc gửi tới bạn (${inbox.unreadCount ?? inbox.items.length})`}</h3>
-      {inbox.items.slice(0, ASSIGNED_LIMIT).map((n) => (
-        <div key={n.id} className="flex items-center gap-3 border-t px-2 py-2.5 first-of-type:border-t-0">
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="type-body">{n.content?.find((c) => c.content)?.content ?? n.title}</span>
-            <span className="type-caption text-muted-foreground">{n.title}</span>
-          </span>
-          <Button variant="outline" size="sm" className="shrink-0" onClick={() => open(n)}>
-            Xử lý →
-          </Button>
+    <section aria-labelledby="dashboard-attention" className="flex flex-col">
+      <h3 id="dashboard-attention" className="type-label">
+        {rows.length > 0 ? `Cần chú ý (${rows.length})` : 'Cần chú ý'}
+      </h3>
+      {rows.length === 0 ? (
+        <div className="flex flex-col gap-1 pt-1">
+          <p className="type-body text-success-foreground">Không có việc tồn trong phạm vi của bạn.</p>
+          {checked > 0 && (
+            <p className="type-caption text-muted-foreground">
+              Đã xét {checked} chỉ tiêu lúc {asOf}.
+            </p>
+          )}
         </div>
-      ))}
-      {(inbox.unreadCount ?? 0) > ASSIGNED_LIMIT && (
-        <Button variant="link" className="self-start" onClick={() => onNavigate?.('notifications')}>
-          Xem tất cả thông báo
-        </Button>
-      )}
-    </div>
-  )
-}
-
-function AttentionCard({ rows, checked, asOf, onOpen, onNavigate, inbox }) {
-  return (
-    <Card role="region" aria-labelledby="dashboard-attention">
-      <CardHeader>
-        <CardTitle id="dashboard-attention" className="type-card-title">
-          {rows.length > 0 ? `Cần chú ý (${rows.length})` : 'Cần chú ý'}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col">
-        {rows.length === 0 && inbox?.items.length > 0 ? null : rows.length === 0 ? (
-          <div className="flex flex-col gap-1">
-            <p className="type-body text-success-foreground">Không có việc tồn trong phạm vi của bạn.</p>
-            {checked > 0 && (
-              <p className="type-caption text-muted-foreground">
-                Đã xét {checked} chỉ tiêu lúc {asOf}.
-              </p>
-            )}
-          </div>
-        ) : (
-          rows.map((r) => (
-            <button
-              key={r.key}
-              type="button"
-              onClick={() =>
-                r.page ? onNavigate?.(r.page, undefined) : onOpen({ metric: r.metric, valueText: r.text })
-              }
-              className="flex items-baseline gap-3 border-t px-2 py-2.5 text-left first:border-t-0 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      ) : (
+        rows.map((r) => (
+          <button
+            key={r.key}
+            type="button"
+            onClick={() => (r.page ? onNavigate?.(r.page, undefined) : onOpen({ metric: r.metric, valueText: r.text }))}
+            className="flex items-baseline gap-3 border-t px-2 py-2.5 text-left first-of-type:border-t-0 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <span
+              className={`type-card-title min-w-8 tabular-nums ${r.urgent ? 'text-destructive' : 'text-warning-foreground'}`}
             >
-              <span
-                className={`type-card-title min-w-8 tabular-nums ${r.urgent ? 'text-destructive' : 'text-warning-foreground'}`}
-              >
-                {r.text}
-              </span>
-              <span className="type-body">{r.label}</span>
-            </button>
-          ))
-        )}
-        <AssignedWork inbox={inbox} onNavigate={onNavigate} />
-      </CardContent>
-    </Card>
+              {r.text}
+            </span>
+            <span className="type-body">{r.label}</span>
+          </button>
+        ))
+      )}
+    </section>
   )
 }
 
@@ -422,8 +383,8 @@ export function DashboardPage({ role, onNavigate }) {
           </ProblemAlert>
         </section>
       )}
-      {state.status === 'ready' && dashboard.blocks.length === 0 && inbox?.items.length > 0 && (
-        <AttentionCard rows={[]} checked={0} asOf="" onOpen={setOpened} onNavigate={onNavigate} inbox={inbox} />
+      {state.status === 'ready' && dashboard.blocks.length === 0 && (
+        <MyWork inbox={inbox} onNavigate={onNavigate} reloadKey={asOfKey} />
       )}
       {state.status === 'ready' && dashboard.blocks.length === 0 && (
         <section className="rounded-2xl border bg-card p-4 md:p-5">
@@ -438,47 +399,47 @@ export function DashboardPage({ role, onNavigate }) {
       {state.status === 'ready' && dashboard.blocks.length > 0 && (
         <>
           {catalogFailed && <MetricCatalogNotice onRetry={loadMetricCatalog} />}
-          <div
-            className={`grid items-start gap-5 ${hasSituation ? 'lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]' : ''}`}
-          >
-            <AttentionCard
-              rows={attentionRows}
-              checked={checked}
-              asOf={TIME.format(new Date(dashboard.asOf))}
-              onOpen={setOpened}
-              onNavigate={onNavigate}
-              inbox={inbox}
-            />
-            {hasSituation && (
-              <Card role="region" aria-labelledby="dashboard-situation">
-                <CardHeader>
-                  <CardTitle id="dashboard-situation" className="type-card-title">
-                    Tình hình
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-2">
-                  {values[SITUATION_MAIN] && (
-                    <MainMetric
-                      value={values[SITUATION_MAIN]}
-                      metric={metricOf(SITUATION_MAIN)}
-                      floors={floors}
-                      onOpen={setOpened}
-                    />
-                  )}
-                  <div className="flex flex-col">
-                    {situationRows.map((code) => (
-                      <MetricRow
-                        key={code}
-                        value={values[code]}
-                        metric={metricOf(code)}
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+            <MyWork inbox={inbox} onNavigate={onNavigate} reloadKey={asOfKey} />
+            <Card role="region" aria-labelledby="dashboard-situation">
+              <CardHeader>
+                <CardTitle id="dashboard-situation" className="type-card-title">
+                  Tình hình
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">
+                <AttentionSection
+                  rows={attentionRows}
+                  checked={checked}
+                  asOf={TIME.format(new Date(dashboard.asOf))}
+                  onOpen={setOpened}
+                  onNavigate={onNavigate}
+                />
+                {hasSituation && (
+                  <div className="flex flex-col gap-2 border-t pt-3">
+                    {values[SITUATION_MAIN] && (
+                      <MainMetric
+                        value={values[SITUATION_MAIN]}
+                        metric={metricOf(SITUATION_MAIN)}
                         floors={floors}
                         onOpen={setOpened}
                       />
-                    ))}
+                    )}
+                    <div className="flex flex-col">
+                      {situationRows.map((code) => (
+                        <MetricRow
+                          key={code}
+                          value={values[code]}
+                          metric={metricOf(code)}
+                          floors={floors}
+                          onOpen={setOpened}
+                        />
+                      ))}
+                    </div>
                   </div>
-                </CardContent>
-              </Card>
-            )}
+                )}
+              </CardContent>
+            </Card>
           </div>
           <Card role="region" aria-labelledby="dashboard-groups">
             <CardHeader>

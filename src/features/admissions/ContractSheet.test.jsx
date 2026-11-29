@@ -396,7 +396,9 @@ describe('ContractSheet', () => {
     const summary = within(dialog).getByRole('region', { name: 'Tóm tắt chi phí' })
     expect(await within(summary).findByText('8.000.000 đ/tháng')).toBeInTheDocument()
     expect(await within(summary).findByText('150.000 đ/buổi')).toBeInTheDocument()
-    expect(await within(summary).findByText('14.000.000 đ')).toBeInTheDocument()
+    await vi.waitFor(() =>
+      expect(within(summary).getByText('Mỗi tháng').parentElement).toHaveTextContent('14.000.000 đ'),
+    )
 
     pick(dialog, 'Có đặt cọc')
     expect(depositInput(dialog)).toHaveValue('14.000.000')
@@ -406,6 +408,116 @@ describe('ContractSheet', () => {
     pick(dialog, 'Thường xuyên')
     expect(depositInput(dialog)).toHaveValue('3.000.000')
     expect(within(summary).getByText('3.000.000 đ')).toBeInTheDocument()
+  })
+
+  // Tóm tắt cộng phí cố định (lưu trú, chăm sóc theo mức, phụ phí chăm sóc, buổi bán trú) theo kỳ của dòng: "Mỗi tháng",
+  // "Mỗi ngày"; dịch vụ đi kèm tính theo lần chỉ hiện đơn giá, không cộng (chủ dự án duyệt 2026-11-29)
+  it('tomTat_congPhiCoDinhTheoKy_khongCongDichVuDiKem', async () => {
+    api.on(
+      'GET',
+      '/services',
+      json(200, [
+        {
+          id: 31,
+          type: 'CARE',
+          name: 'Chăm sóc cơ bản',
+          careLevelCode: 'BASIC',
+          billingPeriod: 'MONTH',
+          status: 'ACTIVE',
+        },
+        {
+          id: 43,
+          type: 'RESIDENCY_FEE',
+          name: 'Phòng đôi theo ngày',
+          roomTypeId: 1,
+          billingPeriod: 'DAY',
+          status: 'ACTIVE',
+        },
+        { id: 91, type: 'CARE_SUPPLEMENT', name: 'Nuôi ăn qua sonde', billingPeriod: 'MONTH', status: 'ACTIVE' },
+        { id: 93, type: 'MEDICAL_ESCORT', name: 'Đưa đi khám', billingPeriod: 'OCCURRENCE', status: 'ACTIVE' },
+        { id: 94, type: 'REHABILITATION', name: 'Phục hồi theo ngày', billingPeriod: 'DAY', status: 'ACTIVE' },
+      ]),
+    )
+    api.on('GET', '/room-types', json(200, ROOM_TYPES))
+    const price = (unitPrice) => json(200, [{ id: 1, unitPrice, effectiveFrom: '2026-01-01' }])
+    api.on('GET', '/services/31/price-versions', price(5_000_000))
+    api.on('GET', '/services/43/price-versions', price(180_000))
+    api.on('GET', '/services/91/price-versions', price(1_500_000))
+    api.on('GET', '/services/93/price-versions', price(200_000))
+    api.on('GET', '/services/94/price-versions', price(70_000))
+    const dialog = await openNew()
+
+    pick(dialog, 'Nội trú ngắn ngày')
+    setStart(dialog, '20/11/2026')
+    pick(dialog, 'Cơ bản')
+    pick(dialog, 'Theo ngày')
+    await pickRoom(dialog, 'Phòng đôi')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm, phụ phí chăm sóc' }))
+    pick(dialog, 'Chọn Nuôi ăn qua sonde')
+    pick(dialog, 'Chọn Đưa đi khám')
+    pick(dialog, 'Chọn Phục hồi theo ngày')
+
+    const summary = within(dialog).getByRole('region', { name: 'Tóm tắt chi phí' })
+    expect(await within(summary).findByText('200.000 đ/lần')).toBeInTheDocument()
+    expect(await within(summary).findByText('70.000 đ/ngày')).toBeInTheDocument()
+    const row = (label) => within(summary).getByText(label).parentElement
+    await vi.waitFor(() => expect(row('Mỗi tháng')).toHaveTextContent('6.500.000 đ'))
+    expect(row('Mỗi ngày')).toHaveTextContent('180.000 đ')
+    expect(within(summary).queryByText('Mỗi lần')).toBeNull()
+  })
+
+  // Chi phí ban đầu = tiền cọc + ứng trước tháng đầu (chủ dự án chọn 2026-11-29, chỉ là số hiển thị): ứng trước là phí cố
+  // định giá tháng (chăm sóc theo mức, phí lưu trú); phụ phí chăm sóc tính vào bảng chi phí cuối tháng nên không vào cọc,
+  // không vào ứng trước
+  it('chiPhiBanDau_cocCongUngTruoc_khongGomPhuPhi', async () => {
+    api.on(
+      'GET',
+      '/services',
+      json(200, [
+        {
+          id: 32,
+          type: 'CARE',
+          name: 'Chăm sóc thường xuyên',
+          careLevelCode: 'REGULAR',
+          billingPeriod: 'MONTH',
+          status: 'ACTIVE',
+        },
+        {
+          id: 41,
+          type: 'RESIDENCY_FEE',
+          name: 'Phí phòng đôi',
+          roomTypeId: 1,
+          billingPeriod: 'MONTH',
+          status: 'ACTIVE',
+        },
+        { id: 91, type: 'CARE_SUPPLEMENT', name: 'Nuôi ăn qua sonde', billingPeriod: 'MONTH', status: 'ACTIVE' },
+      ]),
+    )
+    api.on('GET', '/room-types', json(200, ROOM_TYPES))
+    const price = (unitPrice) => json(200, [{ id: 1, unitPrice, effectiveFrom: '2026-01-01' }])
+    api.on('GET', '/services/32/price-versions', price(8_000_000))
+    api.on('GET', '/services/41/price-versions', price(6_000_000))
+    api.on('GET', '/services/91/price-versions', price(1_500_000))
+    const dialog = await openNew()
+
+    pick(dialog, 'Nội trú dài hạn')
+    setStart(dialog, '20/11/2026')
+    pick(dialog, 'Thường xuyên')
+    pick(dialog, 'Theo tháng')
+    await pickRoom(dialog, 'Phòng đôi')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm, phụ phí chăm sóc' }))
+    pick(dialog, 'Chọn Nuôi ăn qua sonde')
+    pick(dialog, 'Có đặt cọc')
+
+    const summary = within(dialog).getByRole('region', { name: 'Tóm tắt chi phí' })
+    const row = (label) => within(summary).getByText(label).parentElement
+    await vi.waitFor(() => expect(row('Mỗi tháng')).toHaveTextContent('15.500.000 đ'))
+    expect(depositInput(dialog)).toHaveValue('14.000.000')
+    expect(row('Ứng trước tháng đầu')).toHaveTextContent('14.000.000 đ')
+    expect(row('Chi phí ban đầu')).toHaveTextContent('28.000.000 đ')
+
+    pick(dialog, 'Không yêu cầu đặt cọc')
+    expect(row('Chi phí ban đầu')).toHaveTextContent('14.000.000 đ')
   })
 
   // 004 FR-021: hợp đồng nội trú không bắt đầu sớm hơn giường đã phân bổ; báo ngay dưới ô ngày bắt đầu
@@ -611,5 +723,79 @@ describe('ContractDetail', () => {
     expect(await within(costs).findByText('150.000 đ/buổi')).toBeInTheDocument()
     expect(await within(costs).findByText('9.000.000 đ')).toBeInTheDocument()
     expect(within(costs).getByText('Mỗi tháng')).toBeInTheDocument()
+  })
+
+  // Chi phí ban đầu ở khung chi tiết (chủ dự án chọn 2026-11-29, như form lập): ứng trước tháng đầu là phí cố định giá
+  // tháng không gồm phụ phí chăm sóc; chi phí ban đầu = khoản cần đặt cọc + ứng trước
+  it('chiTiet_chiPhiBanDau_cocCongUngTruoc', async () => {
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED', requiredAmount: 9_000_000 }))
+    api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
+    api.on('GET', '/room-types', json(200, [{ id: 101, name: 'Phòng 2 giường', status: 'ACTIVE' }]))
+    api.on(
+      'GET',
+      '/services',
+      json(200, [
+        { id: 7, type: 'CARE', name: 'Chăm sóc cơ bản', billingPeriod: 'MONTH' },
+        { id: 8, type: 'RESIDENCY_FEE', name: 'Phí phòng 2 giường', roomTypeId: 101, billingPeriod: 'MONTH' },
+        { id: 91, type: 'CARE_SUPPLEMENT', name: 'Nuôi ăn qua sonde', billingPeriod: 'MONTH' },
+      ]),
+    )
+    const price = (unitPrice) => json(200, [{ id: 1, unitPrice, effectiveFrom: '2026-01-01' }])
+    api.on('GET', '/services/7/price-versions', price(5_000_000))
+    api.on('GET', '/services/8/price-versions', price(4_000_000))
+    api.on('GET', '/services/91/price-versions', price(1_000_000))
+    renderDetail({
+      status: 'PENDING_SIGNATURE',
+      residenceType: 'LONG_TERM_RESIDENTIAL',
+      startDate: '2026-11-20',
+      roomTypeId: 101,
+      services: [
+        { serviceId: 7, inPackage: false },
+        { serviceId: 8, inPackage: false },
+        { serviceId: 91, inPackage: false },
+      ],
+    })
+
+    const costs = await screen.findByRole('region', { name: 'Chi phí' })
+    const row = (label) => within(costs).getByText(label).parentElement
+    await vi.waitFor(() => expect(row('Chi phí ban đầu')).toHaveTextContent('18.000.000 đ'))
+    expect(row('Ứng trước tháng đầu')).toHaveTextContent('9.000.000 đ')
+    expect(row('Mỗi tháng')).toHaveTextContent('10.000.000 đ')
+  })
+
+  // Bán trú giá buổi: "Mỗi buổi" chỉ cộng buổi bán trú, không cộng phục hồi tính theo buổi (dịch vụ đi kèm); chăm sóc theo
+  // mức vẫn ở "Mỗi tháng" (chủ dự án duyệt 2026-11-29)
+  it('banTruGiaBuoi_moiBuoiChiCongBuoiBanTru', async () => {
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
+    api.on(
+      'GET',
+      '/services',
+      json(200, [
+        { id: 7, type: 'CARE', name: 'Chăm sóc cơ bản', billingPeriod: 'MONTH' },
+        { id: 61, type: 'DAY_CARE_SESSION', name: 'Bán trú theo buổi', billingPeriod: 'SESSION' },
+        { id: 9, type: 'REHABILITATION', name: 'Phục hồi chức năng', billingPeriod: 'SESSION' },
+      ]),
+    )
+    const price = (unitPrice) => json(200, [{ id: 1, unitPrice, effectiveFrom: '2026-01-01' }])
+    api.on('GET', '/services/7/price-versions', price(3_000_000))
+    api.on('GET', '/services/61/price-versions', price(250_000))
+    api.on('GET', '/services/9/price-versions', price(150_000))
+    renderDetail({
+      status: 'DRAFT',
+      residenceType: 'DAY_CARE',
+      startDate: '2026-11-20',
+      services: [
+        { serviceId: 7, inPackage: false },
+        { serviceId: 61, inPackage: false },
+        { serviceId: 9, inPackage: false },
+      ],
+    })
+
+    const costs = await screen.findByRole('region', { name: 'Chi phí' })
+    expect(await within(costs).findByText('150.000 đ/buổi')).toBeInTheDocument()
+    const row = (label) => within(costs).getByText(label).parentElement
+    await vi.waitFor(() => expect(row('Mỗi buổi')).toHaveTextContent('250.000 đ'))
+    expect(row('Mỗi tháng')).toHaveTextContent('3.000.000 đ')
   })
 })

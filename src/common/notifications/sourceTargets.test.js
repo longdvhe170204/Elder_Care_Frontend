@@ -20,6 +20,8 @@ describe('sourceNavigation', () => {
       { endingId: 14 },
     ])
     expect(sourceNavigation({ type: 'M02.ENDING_REQUEST', id: '7' })).toEqual(['residency-endings', { requestId: 7 }])
+    // Q-466: thông báo tới lượt của BF-01 mở Hồ sơ tiếp nhận
+    expect(sourceNavigation({ type: 'M02.ADMISSION_APPLICATION', id: '5' })).toEqual(['admission-workspace', { id: 5 }])
     expect(sourceNavigation({ type: 'M09.DEPARTMENT', id: '3' })).toBeNull()
     expect(sourceNavigation(null)).toBeNull()
   })

@@ -54,6 +54,9 @@ export const getAuditLogs = (params) => request('GET', '/audit-logs', params)
 /** Lịch sử thay đổi của một đối tượng (Quản lý viện; nhân viên trong phạm vi, có che trường) (FR-049, BR-M15-01, BR-M15-11) */
 export const getAuditLogsEntitiesByEntityTypeByEntityId = (params) => request('GET', '/audit-logs/entities/{entityType}/{entityId}', params)
 
+/** Việc đang chờ người dùng (Việc của tôi), tính tại thời điểm xem (FR-073, FR-074, FR-075, FR-075a, FR-076) */
+export const getMeWorkItems = (params) => request('GET', '/me/work-items', params)
+
 /** Đọc đồng hồ hệ thống (chỉ profile test/demo) */
 export const getTestingClock = (params) => request('GET', '/testing/clock', params)
 
