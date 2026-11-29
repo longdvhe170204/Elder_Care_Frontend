@@ -133,8 +133,11 @@ describe('newPrescriptionBody BF-07', () => {
     prescriptionType: 'PRN',
     minIntervalMinutes: '240',
     maxDosesPer24h: '3',
-    medicationSource: 'FACILITY',
-    prescriberType: 'INTERNAL',
+    medicationSource: 'FAMILY_SENT',
+    prescriberType: 'EXTERNAL',
+    facilityName: 'BV X',
+    prescriberName: 'BS. Y',
+    prescribedAt: '2026-11-07',
     instructionNote: '',
     timeCriticality: 'CRITICAL',
     requiredMeasurements: ['BLOOD_GLUCOSE'],
@@ -199,6 +202,68 @@ describe('FamilyMedicationPanel', () => {
     await waitFor(() => expect(api.calls('POST', '/family-medications/32/return')).toHaveLength(1))
     const [, init] = api.calls('POST', '/family-medications/32/return')[0]
     expect(JSON.parse(init.body)).toMatchObject({ witness: 'Điều dưỡng Mai', quantity: 10, recipient: { fullName: 'Con gái' } })
+  })
+
+  it('M07_11_4_bacSiDuocXacNhanSuDungHoacGiuHo_khongCoNutTiepNhanVaHoanTra', async () => {
+    api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
+    api.on('GET', '/medications', json(200, [{ id: 10, name: 'Vitamin C', concentration: '1 g', usageUnit: 'viên', defaultRoute: 'Uống' }]))
+    api.on('GET', '/residents/5/family-medications', json(200, [
+      { id: 33, medicationId: 10, customName: 'Vitamin C', concentration: '1 g', quantity: 10, unit: 'viên', expiryDate: '2030-01-01', status: 'PENDING_RECONCILIATION', intakeChecks: CHECKED, boundPrescriptionIds: [] },
+    ]))
+    api.on('GET', '/residents/5/prescriptions', json(200, [
+      { id: 70, residentId: 5, medicationId: 10, dosage: 1, medicationSource: 'FAMILY_SENT', status: 'ACTIVE' },
+    ]))
+    api.on('POST', '/family-medications/33/confirm-use', json(200, {}))
+
+    render(<FamilyMedicationPanel role="DOCTOR" canRecord={false} onSaved={() => { }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    await screen.findByText('Vitamin C')
+
+    expect(screen.queryByRole('button', { name: /Tiếp nhận lô thuốc mới/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Hoàn trả' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Hủy' })).toBeNull()
+
+    expect(screen.getByRole('button', { name: 'Chỉ giữ hộ' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận sử dụng' }))
+    fireEvent.click(await screen.findByLabelText(/Đơn #70/))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xác nhận sử dụng' }).at(-1))
+
+    await waitFor(() => expect(api.calls('POST', '/family-medications/33/confirm-use')).toHaveLength(1))
+    expect(JSON.parse(api.calls('POST', '/family-medications/33/confirm-use')[0][1].body)).toMatchObject({
+      prescriptionIds: [70],
+      packagingRecognizable: true,
+    })
+  })
+
+  it('Q461_loChonTuDanhMuc_hienTenThuocThayVoiMa', async () => {
+    api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
+    api.on('GET', '/medications', json(200, [{ id: 10, name: 'Vitamin C', concentration: '1 g', usageUnit: 'viên', defaultRoute: 'Uống' }]))
+    api.on('GET', '/residents/5/family-medications', json(200, [
+      { id: 35, medicationId: 10, customName: null, concentration: '1 g', quantity: 10, unit: 'viên', expiryDate: '2030-01-01', status: 'PENDING_RECONCILIATION', intakeChecks: CHECKED, boundPrescriptionIds: [], history: [] },
+    ]))
+    api.on('GET', '/residents/5/prescriptions', json(200, []))
+    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    expect(await screen.findByText('Vitamin C')).toBeTruthy()
+    expect(screen.queryByText(/Thuốc #10/)).toBeNull()
+  })
+
+  it('Q461_dieuDuongNhapDonDungKhiCanChoLoGiaDinhGui_moSanHuongDanGiaDinh', async () => {
+    api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
+    api.on('GET', '/medications', json(200, [{ id: 10, name: 'Vitamin C', concentration: '1 g', usageUnit: 'viên', defaultRoute: 'Uống' }]))
+    api.on('GET', '/residents/5/family-medications', json(200, [
+      { id: 34, medicationId: null, customName: 'Vitamin C', concentration: '1 g', quantity: 10, unit: 'viên', expiryDate: '2030-01-01', status: 'PENDING_RECONCILIATION', intakeChecks: CHECKED, boundPrescriptionIds: [] },
+    ]))
+    api.on('GET', '/residents/5/prescriptions', json(200, []))
+
+    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    await screen.findByText('Vitamin C')
+
+    fireEvent.click(screen.getByRole('button', { name: /Tạo đơn cho lô này/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.querySelector('input[name="prescriberType"][value="FAMILY"]').checked).toBe(true)
+    expect(dialog.querySelector('#medSource')).toBeNull()
   })
 })
 
