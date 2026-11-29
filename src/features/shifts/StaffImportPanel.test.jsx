@@ -138,6 +138,77 @@ it('Q_465_xacNhanHienMatKhauTamMotLan_vaTaiDanhSach', async () => {
   fireEvent.change(screen.getByLabelText('File Excel'), { target: { files: [new File(['new'], 'new.xlsx')] } })
   expect(screen.queryByText('Tam12345abcd')).not.toBeInTheDocument()
 })
+it('Q_466_guiTinChoCaLo_vaBangGhiKetQuaGui', async () => {
+  api.on('GET', '/auth/password-reset/availability', json(200, { available: true }))
+  api.on('POST', '/staff/import/preview', json(200, PREVIEW))
+  api.on(
+    'POST',
+    '/staff/import/confirm',
+    json(201, {
+      createdProfileCount: 2,
+      importBatchId: 3,
+      staffIds: [9, 10],
+      accounts: [
+        {
+          rowNumber: 2,
+          staffId: 9,
+          fullName: 'Trần Thu Hà',
+          username: 'dd.ha',
+          temporaryPassword: 'Tam1',
+          smsSent: true,
+        },
+        {
+          rowNumber: 3,
+          staffId: 10,
+          fullName: 'Lê Văn An',
+          username: 'bs.an',
+          temporaryPassword: 'Tam2',
+          smsSent: false,
+        },
+      ],
+    }),
+  )
+  render(<StaffImportPanel onDone={vi.fn()} />)
+  await preview()
+  const sms = await screen.findByRole('checkbox', { name: 'Gửi tài khoản qua tin nhắn' })
+  expect(sms).toBeChecked()
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận nhập' }))
+  const table = await screen.findByRole('table', { name: 'Mật khẩu tạm của tài khoản vừa tạo' })
+  expect(api.calls('POST', '/staff/import/confirm')[0][1].body.get('sendSms')).toBe('true')
+  expect(within(table).getByRole('columnheader', { name: 'Tin nhắn' })).toBeVisible()
+  expect(within(table).getByText('Đã gửi')).toBeVisible()
+  expect(within(table).getByText('Chưa gửi được')).toBeVisible()
+})
+it('Q_466_boChonGuiTin_khongGuiVaKhongCoCotTinNhan', async () => {
+  api.on('GET', '/auth/password-reset/availability', json(200, { available: true }))
+  api.on('POST', '/staff/import/preview', json(200, PREVIEW))
+  api.on(
+    'POST',
+    '/staff/import/confirm',
+    json(201, {
+      createdProfileCount: 1,
+      importBatchId: 3,
+      staffIds: [9],
+      accounts: [
+        {
+          rowNumber: 2,
+          staffId: 9,
+          fullName: 'Trần Thu Hà',
+          username: 'dd.ha',
+          temporaryPassword: 'Tam1',
+          smsSent: false,
+        },
+      ],
+    }),
+  )
+  render(<StaffImportPanel onDone={vi.fn()} />)
+  await preview()
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Gửi tài khoản qua tin nhắn' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận nhập' }))
+  const table = await screen.findByRole('table', { name: 'Mật khẩu tạm của tài khoản vừa tạo' })
+  expect(api.calls('POST', '/staff/import/confirm')[0][1].body.get('sendSms')).toBe('false')
+  expect(within(table).queryByRole('columnheader', { name: 'Tin nhắn' })).not.toBeInTheDocument()
+})
 it('FR_001b_doiFilePhaiXemTruocLai', async () => {
   api.on('POST', '/staff/import/preview', json(200, PREVIEW))
   render(<StaffImportPanel />)

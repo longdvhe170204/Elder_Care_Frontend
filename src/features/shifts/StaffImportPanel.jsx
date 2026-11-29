@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ApiError, getStaffImportTemplate, postStaffImportPreview, postStaffImportConfirm } from '@/api'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -9,6 +10,7 @@ import { formatDate } from '@/common/dateTime'
 import { FileInput } from '@/common/FileInput'
 import { KeyRound } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { useSmsChannel } from './staffPositions'
 const COLUMNS = [
   ['fullName', 'Họ tên'],
   ['position', 'Chức danh'],
@@ -20,11 +22,17 @@ const COLUMNS = [
   ['department', 'Bộ phận'],
 ]
 // Q-465: danh sách mật khẩu tạm tạo ở trình duyệt từ phản hồi xác nhận; hệ thống không lưu (BOM để Excel đọc đúng tiếng Việt)
-function passwordFile(accounts) {
+function passwordFile(accounts, withSms) {
   const cell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v))
   const lines = [
-    ['Dòng', 'Họ tên', 'Tên đăng nhập', 'Mật khẩu tạm'],
-    ...accounts.map((a) => [a.rowNumber, a.fullName, a.username, a.temporaryPassword]),
+    ['Dòng', 'Họ tên', 'Tên đăng nhập', 'Mật khẩu tạm', ...(withSms ? ['Tin nhắn'] : [])],
+    ...accounts.map((a) => [
+      a.rowNumber,
+      a.fullName,
+      a.username,
+      a.temporaryPassword,
+      ...(withSms ? [a.smsSent ? 'Đã gửi' : 'Chưa gửi được'] : []),
+    ]),
   ]
   return new Blob(['﻿' + lines.map((l) => l.map(cell).join(',')).join('\r\n')], {
     type: 'text/csv;charset=utf-8',
@@ -36,9 +44,13 @@ export function StaffImportPanel({ onDone }) {
     [failure, setFailure] = useState(null),
     [notice, setNotice] = useState(''),
     [accounts, setAccounts] = useState([]),
-    [busy, setBusy] = useState(false)
+    [busy, setBusy] = useState(false),
+    // Q-466: gửi tài khoản qua tin nhắn cho cả lô (bật sẵn) khi kênh tin nhắn đã cấu hình
+    [sendSms, setSendSms] = useState(true),
+    [smsRequested, setSmsRequested] = useState(false)
+  const smsAvailable = useSmsChannel()
   function savePasswords() {
-    const url = URL.createObjectURL(passwordFile(accounts))
+    const url = URL.createObjectURL(passwordFile(accounts, smsRequested))
     const link = document.createElement('a')
     link.href = url
     link.download = 'mat-khau-tam.csv'
@@ -69,6 +81,8 @@ export function StaffImportPanel({ onDone }) {
     setAccounts([])
     const form = new FormData()
     form.append('file', file)
+    const requested = confirm && smsAvailable && sendSms
+    if (confirm) form.append('sendSms', String(requested))
     try {
       const { data } = await (confirm ? postStaffImportConfirm : postStaffImportPreview)({
         body: form,
@@ -78,6 +92,7 @@ export function StaffImportPanel({ onDone }) {
         setPreview(null)
         const created = data.accounts ?? []
         setAccounts(created)
+        setSmsRequested(requested)
         setNotice(
           `Đã tạo ${data.createdProfileCount} hồ sơ nhân viên${created.length ? `, ${created.length} tài khoản` : ''}.`,
         )
@@ -127,8 +142,11 @@ export function StaffImportPanel({ onDone }) {
             <KeyRound aria-hidden="true" />
             <AlertTitle>Mật khẩu tạm của {accounts.length} tài khoản vừa tạo</AlertTitle>
             <AlertDescription>
-              Chỉ hiện một lần: tải danh sách hoặc ghi lại trước khi rời màn hay chọn file khác. Giao trực tiếp cho từng
-              người; người dùng phải đổi mật khẩu khi đăng nhập.
+              Chỉ hiện một lần: tải danh sách hoặc ghi lại trước khi rời màn hay chọn file khác.{' '}
+              {smsRequested
+                ? 'Tài khoản đã gửi tin nhắn ghi ở cột Tin nhắn; tài khoản chưa gửi được thì giao trực tiếp.'
+                : 'Giao trực tiếp cho từng người.'}{' '}
+              Người dùng phải đổi mật khẩu khi đăng nhập.
             </AlertDescription>
           </Alert>
           <div>
@@ -143,6 +161,7 @@ export function StaffImportPanel({ onDone }) {
                 <TableHead>Họ tên</TableHead>
                 <TableHead>Tên đăng nhập</TableHead>
                 <TableHead>Mật khẩu tạm</TableHead>
+                {smsRequested && <TableHead>Tin nhắn</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -152,11 +171,26 @@ export function StaffImportPanel({ onDone }) {
                   <TableCell>{a.fullName}</TableCell>
                   <TableCell>{a.username}</TableCell>
                   <TableCell className="tabular-nums select-all">{a.temporaryPassword}</TableCell>
+                  {smsRequested && (
+                    <TableCell className={a.smsSent ? '' : 'text-attention'}>
+                      {a.smsSent ? 'Đã gửi' : 'Chưa gửi được'}
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </div>
+      )}
+      {smsAvailable && preview?.canConfirm && (
+        <Field orientation="horizontal">
+          <Checkbox
+            id="staff-import-sms"
+            checked={sendSms}
+            onCheckedChange={(checked) => setSendSms(checked === true)}
+          />
+          <FieldLabel htmlFor="staff-import-sms">Gửi tài khoản qua tin nhắn</FieldLabel>
+        </Field>
       )}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={!file || busy} onClick={() => send(false)}>
