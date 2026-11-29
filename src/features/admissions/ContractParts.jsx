@@ -21,6 +21,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
+import { CARE_INCLUDES } from '@/common/careIncludes'
 import { formatDate } from '@/common/dateTime'
 import { uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
@@ -604,7 +605,8 @@ const DAYS = [
 // Q-307): residenceType, startDate (yyyy-MM-dd) từ lượt đăng ký; careLevel là mức hiện hành, chưa có thì mức dự kiến; roomTypeId
 // của giường đã phân bổ. Sửa được trước khi lưu. Kỳ tính phí, dịch vụ đi kèm, đặt cọc không điền sẵn.
 const FORM_ID = 'contract-form'
-const REGISTRABLE_TYPES = ['REHABILITATION', 'ACTIVITY', 'MEDICAL_ESCORT', 'INJECTION']
+// Q-464: phụ phí chăm sóc (sonde, thay băng, khí quản, oxy) đăng ký như dịch vụ đi kèm; bỏ tiêm (viện không khám chữa bệnh)
+const REGISTRABLE_TYPES = ['CARE_SUPPLEMENT', 'REHABILITATION', 'ACTIVITY', 'MEDICAL_ESCORT']
 const UNIT_OF = { MONTH: 'tháng', DAY: 'ngày', SESSION: 'buổi', OCCURRENCE: 'lần', UNIT: 'đơn vị' }
 const DEPOSIT_MONTHS = 1
 const DEPOSIT_CHOICES = [
@@ -1104,6 +1106,9 @@ export function ContractSheet({
                         ))}
                       </ul>
                     )}
+                    {careService && (
+                      <p className="type-caption text-muted-foreground">{`Phí chăm sóc đã gồm: ${CARE_INCLUDES.join('; ').toLowerCase()}.`}</p>
+                    )}
                     {extraServices.length > 0 && (
                       <div className="flex flex-col gap-2">
                         <Button
@@ -1114,7 +1119,7 @@ export function ContractSheet({
                           aria-controls="contract-extras"
                           onClick={() => setExtrasOpen((v) => !v)}
                         >
-                          {`Dịch vụ đi kèm${pickedExtras ? ` (${pickedExtras})` : ''}`}
+                          {`Dịch vụ đi kèm, phụ phí chăm sóc${pickedExtras ? ` (${pickedExtras})` : ''}`}
                           <ChevronDown
                             aria-hidden="true"
                             className={cn('size-4 transition-transform', showExtras && 'rotate-180')}

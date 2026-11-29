@@ -9,6 +9,7 @@ import { PageHeader } from '@/common/PageHeader'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { StatusBadge } from '@/common/StatusBadge'
+import { CARE_INCLUDES } from '@/common/careIncludes'
 import { formatDate, formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { HealthLock, InfoList, PortalCard } from '../PortalParts'
@@ -248,6 +249,15 @@ export function LiveContractPage({ viewer }) {
           />
         </PortalCard>
       ))}
+      {data?.contracts.length > 0 && (
+        <PortalCard title="Phí chăm sóc đã gồm">
+          <ul className="flex list-disc flex-col gap-1 pl-5">
+            {CARE_INCLUDES.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        </PortalCard>
+      )}
     </>
   )
 }

@@ -84,12 +84,13 @@ export const PROGRESS_STEPS = {
 
 export const SERVICE_TYPES = [
   ['CARE', 'Chăm sóc'],
+  ['CARE_SUPPLEMENT', 'Phụ phí chăm sóc'],
   ['RESIDENCY_FEE', 'Phí lưu trú'],
   ['DAY_CARE_SESSION', 'Buổi bán trú'],
   ['REHABILITATION', 'Phục hồi chức năng'],
   ['ACTIVITY', 'Hoạt động'],
   ['MEDICAL_ESCORT', 'Đưa đi khám'],
-  ['INJECTION', 'Tiêm'],
+  ['INJECTION', 'Tiêm (không dùng)'],
   ['FAMILY_STAY', 'Người thân ở lại'],
   ['MEAL', 'Bữa ăn'],
   ['FACILITY_SUPPLIED_MEDICATION', 'Thuốc viện cấp'],
@@ -97,6 +98,9 @@ export const SERVICE_TYPES = [
   ['MEDICAL_SUPPLY', 'Vật tư y tế'],
   ['OTHER', 'Khác'],
 ]
+
+// Q-464: viện không khám chữa bệnh; loại tiêm chỉ còn ở dữ liệu cũ, không tạo mới (backend trả 422)
+export const RETIRED_SERVICE_TYPES = ['INJECTION']
 
 export const SERVICE_BILLING_PERIODS = [
   ['MONTH', 'Tháng'],
