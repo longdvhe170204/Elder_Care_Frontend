@@ -21,16 +21,18 @@ import { useCommand, useLoad } from '../useNutrition'
 
 const SAMPLE_STATUS = { RECORDED: 'Đang lưu', DISCARDED: 'Đã hủy mẫu' }
 
+const DEFAULT_ENTRY = { retained: true, reason: '' }
+
 function SampleForm({ dailyMealId, view, kitchen, onChanged }) {
   const pending = view.dishes.filter((d) => !d.recorded)
-  const [entries, setEntries] = useState(() =>
-    Object.fromEntries(pending.map((d) => [d.dishId, { retained: true, reason: '' }])),
-  )
+  // Món chưa đụng tới mặc định đã lưu mẫu: form có thể gắn trước khi danh sách món của bữa mới về (đổi bữa)
+  const [entries, setEntries] = useState({})
+  const entry = (id) => entries[id] ?? DEFAULT_ENTRY
   const [location, setLocation] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const { busy, failure, run } = useCommand()
-  const missingReason = (id) => !entries[id]?.retained && !entries[id]?.reason.trim()
-  const set = (id, patch) => setEntries((e) => ({ ...e, [id]: { ...e[id], ...patch } }))
+  const missingReason = (id) => !entry(id).retained && !entry(id).reason.trim()
+  const set = (id, patch) => setEntries((e) => ({ ...e, [id]: { ...(e[id] ?? DEFAULT_ENTRY), ...patch } }))
 
   if (!kitchen || pending.length === 0 || view.sample?.status === 'DISCARDED') return null
   return (
@@ -48,18 +50,18 @@ function SampleForm({ dailyMealId, view, kitchen, onChanged }) {
             <Field orientation="horizontal">
               <Checkbox
                 id={`sample-dish-${d.dishId}`}
-                checked={entries[d.dishId]?.retained}
+                checked={entry(d.dishId).retained}
                 onCheckedChange={(c) => set(d.dishId, { retained: c === true })}
               />
               <FieldLabel htmlFor={`sample-dish-${d.dishId}`}>{`Đã lưu mẫu ${d.dishName}`}</FieldLabel>
             </Field>
-            {!entries[d.dishId]?.retained && (
+            {!entry(d.dishId).retained && (
               <Field data-invalid={(submitted && missingReason(d.dishId)) || undefined}>
                 <FieldLabel htmlFor={`sample-reason-${d.dishId}`}>Lý do không lưu</FieldLabel>
                 <Input
                   id={`sample-reason-${d.dishId}`}
                   className="h-11"
-                  value={entries[d.dishId]?.reason}
+                  value={entry(d.dishId).reason}
                   onChange={(e) => set(d.dishId, { reason: e.target.value })}
                 />
                 {submitted && missingReason(d.dishId) && <FieldError>Nhập lý do không lưu mẫu</FieldError>}
@@ -80,8 +82,8 @@ function SampleForm({ dailyMealId, view, kitchen, onChanged }) {
               ...(location.trim() && { storageLocation: location.trim() }),
               dishes: pending.map((d) => ({
                 dishId: d.dishId,
-                retained: entries[d.dishId].retained,
-                ...(!entries[d.dishId].retained && { notRetainedReason: entries[d.dishId].reason.trim() }),
+                retained: entry(d.dishId).retained,
+                ...(!entry(d.dishId).retained && { notRetainedReason: entry(d.dishId).reason.trim() }),
               })),
             }
             if (await run(postDailyMealsByIdRetainedSamples, { path: { id: dailyMealId }, body }))

@@ -2,13 +2,16 @@ import { postCorrectionsByRecordTypeByOriginalRecordId } from '@/api/api000'
 import { getMeShifts } from '@/api/api008'
 import { addDays } from '@/features/activities/sessionView'
 import { getResidentsById } from '@/api/api001'
+import { getMe } from '@/api/api002'
 import { getResidentsByResidentIdLocation } from '@/api/api003'
 import {
   getMedicationDosesRounds,
   postMedicationDosesByDoseKeyAdminister,
   postMedicationDosesByDoseKeyHold,
   postMedicationDosesByDoseKeyPostpone,
+  postMedicationDosesByDoseKeyReceive,
   postMedicationDosesByDoseKeyRefuse,
+  postMedicationDosesByDoseKeyReturn,
   postMedicationDosesByDoseKeySkip,
 } from '@/api/api006'
 import { doseRoundView, hhmm, POSTPONE } from './doseRoundView'
@@ -27,6 +30,17 @@ async function currentShift(now) {
     const { data } = await getMeShifts({ query: { from: day, to: addDays(day, 1) } })
     const shift = (data ?? []).find((s) => new Date(s.startsAt) <= now && now <= new Date(s.endsAt))
     return shift ? { start: hhmm(shift.startsAt), end: hhmm(shift.endsAt) } : null
+  } catch {
+    return null
+  }
+}
+
+// Mã tài khoản đang đăng nhập (api-002 UserInfo.accountId) để biết liều nào chính mình đã Nhận thuốc (Q-463); không đọc
+// được thì coi như chưa biết
+async function myAccountId() {
+  try {
+    const { data } = await getMe()
+    return data?.accountId ?? null
   } catch {
     return null
   }
@@ -55,7 +69,8 @@ export async function loadDoseRound(arg = new Date()) {
       if (location.status === 'fulfilled') locations[id] = location.value.data
     }),
   )
-  return { ...doseRoundView({ doses, profiles, locations, now }), shift: await currentShift(now) }
+  const me = await myAccountId()
+  return { ...doseRoundView({ doses, profiles, locations, now, me }), shift: await currentShift(now) }
 }
 
 // Chỉ số đo trước khi dùng của một khung: [{ code, value }] từ entry.measure { MÃ: 'giá trị' } (BR-M07-26)
@@ -109,4 +124,23 @@ export async function recordDoses(results, now = new Date()) {
       await postMedicationDosesByDoseKeySkip({ path, headers, body: { reason: entry.reason.trim() } })
     }
   }
+}
+
+// Nhận thuốc (Q-463): mỗi liều một lệnh, tuần tự để dừng ở lỗi đầu tiên (liều đã nhận giữ nguyên)
+export async function receiveDoses(doses) {
+  for (const dose of doses) {
+    await postMedicationDosesByDoseKeyReceive({
+      path: { doseKey: dose.id },
+      headers: { 'Idempotency-Key': crypto.randomUUID() },
+    })
+  }
+}
+
+// Trả lại thuốc đã nhận (Q-463): bắt buộc lý do
+export async function returnDose(dose, reason) {
+  await postMedicationDosesByDoseKeyReturn({
+    path: { doseKey: dose.id },
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    body: { reason: reason.trim() },
+  })
 }

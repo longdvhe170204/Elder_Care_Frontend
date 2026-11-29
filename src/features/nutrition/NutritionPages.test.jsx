@@ -131,3 +131,58 @@ it('Suất ăn: người không có quyền xem bữa nhận trạng thái khôn
   )
   expect(await screen.findByText(/không có quyền/i)).toBeTruthy()
 })
+
+it('Lưu mẫu: đổi sang bữa có món rồi bỏ tick một món, mọi món vẫn gửi kèm đã lưu hay không', async () => {
+  permissions([
+    ['MEAL_PREPARATION', 'VIEW'],
+    ['MEAL_PREPARATION', 'CREATE'],
+  ])
+  api.on(
+    'GET',
+    '/daily-meals',
+    json(200, [
+      { dailyMealId: 9, mealId: 1, mealName: 'Bữa trưa', date: '2026-11-08', closed: true },
+      { dailyMealId: 10, mealId: 2, mealName: 'Bữa tối', date: '2026-11-08', closed: true },
+    ]),
+  )
+  api.on('GET', '/daily-meals/9/retained-samples', json(200, { sample: null, dishes: [] }))
+  let answerDinner
+  api.on(
+    'GET',
+    '/daily-meals/10/retained-samples',
+    () =>
+      new Promise((resolve) => {
+        answerDinner = () =>
+          resolve(
+            json(200, {
+              sample: null,
+              dishes: [
+                { dishId: 1, dishName: 'Cá kho', recorded: false },
+                { dishId: 2, dishName: 'Rau luộc', recorded: false },
+              ],
+            }),
+          )
+      }),
+  )
+  api.on('POST', '/daily-meals/10/retained-samples', json(201, {}))
+  render(
+    <PermissionsProvider>
+      <MealsPage initialDate="2026-11-08" />
+    </PermissionsProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Lưu mẫu' }))
+  expect(await screen.findByText('Bữa này chưa ghi lưu mẫu.')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Bữa'), { target: { value: '10' } })
+  await waitFor(() => expect(answerDinner).toBeTypeOf('function'))
+  answerDinner()
+  const fish = await screen.findByRole('checkbox', { name: 'Đã lưu mẫu Cá kho' })
+  expect(fish.getAttribute('aria-checked')).toBe('true')
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Đã lưu mẫu Rau luộc' }))
+  fireEvent.change(await screen.findByLabelText('Lý do không lưu'), { target: { value: 'Hết hộp' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Ghi lưu mẫu' }))
+  await waitFor(() => expect(api.calls('POST', '/daily-meals/10/retained-samples')).toHaveLength(1))
+  expect(JSON.parse(api.calls('POST', '/daily-meals/10/retained-samples')[0][1].body).dishes).toEqual([
+    { dishId: 1, retained: true },
+    { dishId: 2, retained: false, notRetainedReason: 'Hết hộp' },
+  ])
+})

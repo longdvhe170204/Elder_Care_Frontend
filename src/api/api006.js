@@ -81,6 +81,12 @@ export const postMedicationDosesByDoseKeyPostpone = (params) => request('POST', 
 /** Tạm giữ 1 liều do chỉ số đo bất thường (chỉ tạm giữ liều này, không ngừng toàn đơn) */
 export const postMedicationDosesByDoseKeyHold = (params) => request('POST', '/medication-doses/{doseKey}/hold', params)
 
+/** Nhận thuốc của liều trước khi cho uống (BR-M07-26, Q-463) */
+export const postMedicationDosesByDoseKeyReceive = (params) => request('POST', '/medication-doses/{doseKey}/receive', params)
+
+/** Trả lại thuốc đã nhận (Q-463) */
+export const postMedicationDosesByDoseKeyReturn = (params) => request('POST', '/medication-doses/{doseKey}/return', params)
+
 /** Điều dưỡng đang được chỉ định phụ trách tạm của tầng (còn hiệu lực) (BR-M07-31) */
 export const getFloorsByFloorAreaIdTemporaryNurses = (params) => request('GET', '/floors/{floorAreaId}/temporary-nurses', params)
 
