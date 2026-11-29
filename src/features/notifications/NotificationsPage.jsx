@@ -71,7 +71,9 @@ export function NotificationsPage({ role, onNavigate, notificationId = null }) {
   const current = tabs.find((t) => t.value === tab) ?? tabs[0]
 
   return (
+    // Góp ý demo BF-10 (người dùng chốt 2026-11-30: chỉ hai màn phê duyệt, thông báo): chi tiết mở bằng popup giữa màn
     <DetailLayout
+      popup
       open={detail !== null}
       detailKey={detail?.key}
       onClose={closeDetail}

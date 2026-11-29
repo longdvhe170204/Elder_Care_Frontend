@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronRight, Pause, Play, RefreshCw } from 'lucide-react'
-import { ApiError, getAlerts, getDashboard, getFloors, getMeNotifications, getMetricCatalog } from '@/api'
+import {
+  ApiError,
+  getAlerts,
+  getApprovalRequests,
+  getDashboard,
+  getFloors,
+  getMeNotifications,
+  getMetricCatalog,
+} from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -256,6 +264,8 @@ export function DashboardPage({ role, onNavigate }) {
   const [metrics, setMetrics] = useState({})
   const [floors, setFloors] = useState([])
   const [escalated, setEscalated] = useState(null)
+  // Góp ý demo BF-10 (2026-11-29): yêu cầu chờ mình duyệt (cùng nguồn với tab "Chờ tôi duyệt"); "n+" khi còn trang sau
+  const [awaiting, setAwaiting] = useState(null)
   const [opened, setOpened] = useState(null)
   const [paused, setPaused] = useState(false)
   const [openGroups, setOpenGroups] = useState(readOpenGroups)
@@ -287,6 +297,12 @@ export function DashboardPage({ role, onNavigate }) {
       })
         .then(({ data }) => setEscalated(data.length))
         .catch(() => setEscalated(null))
+      getApprovalRequests({
+        query: { inbox: 'AWAITING_MY_APPROVAL' },
+        ...(background && { headers: { 'X-Background-Refresh': 'true' } }),
+      })
+        .then(({ data }) => setAwaiting({ count: data?.items?.length ?? 0, more: Boolean(data?.nextCursor) }))
+        .catch(() => setAwaiting(null))
       try {
         const { data, etag: next } = await getDashboard({
           headers: {
@@ -369,6 +385,16 @@ export function DashboardPage({ role, onNavigate }) {
           },
         ]
       : []),
+    ...(awaiting?.count > 0
+      ? [
+          {
+            key: 'AWAITING_MY_APPROVAL',
+            text: `${awaiting.count}${awaiting.more ? '+' : ''}`,
+            label: 'Yêu cầu chờ bạn duyệt',
+            page: 'approval-requests',
+          },
+        ]
+      : []),
     ...[...URGENT, ...ATTENTION].filter(positive).map((code) => ({
       key: code,
       text: formatValue(values[code].value),
@@ -380,7 +406,10 @@ export function DashboardPage({ role, onNavigate }) {
   const situationRows = SITUATION_ROWS.filter((code) => values[code])
   const hasSituation = Boolean(values[SITUATION_MAIN]) || situationRows.length > 0
   // số chỉ tiêu "Cần chú ý" backend trả cho vai trò, cộng dòng cảnh báo leo thang tối đa khi xem được cảnh báo
-  const checked = [...URGENT, ...ATTENTION].filter((code) => values[code]).length + (escalated === null ? 0 : 1)
+  const checked =
+    [...URGENT, ...ATTENTION].filter((code) => values[code]).length +
+    (escalated === null ? 0 : 1) +
+    (awaiting === null ? 0 : 1)
 
   return (
     <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6">

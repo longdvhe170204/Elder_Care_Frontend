@@ -213,8 +213,9 @@ function ResidentBelongings({ resident, catalogs, role, initialBelongingId = nul
           {ending && <EndingCondition residentId={resident.id} catalogs={catalogs} />}
         </CardContent>
       </Card>
+      {/* Góp ý demo BF-10 (2026-11-29): form trả đồ là popup giữa màn (DESIGN.md 6.32.0, form của một bước) */}
       <Sheet open={returning} onOpenChange={setReturning}>
-        <SheetContent className="overflow-y-auto p-6 sm:max-w-lg [&_[data-slot=sheet-title]]:pr-8">
+        <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-2xl [&_[data-slot=sheet-title]]:pr-8">
           <SheetHeader className="p-0">
             <SheetTitle className="type-title">Trả đồ gửi</SheetTitle>
             <SheetDescription>Của {name}</SheetDescription>

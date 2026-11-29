@@ -52,7 +52,9 @@ export function ResidentCombobox({
           disabled={disabled}
           placeholder={loading ? 'Đang tải…' : placeholder}
           value={text}
-          onFocus={() => setOpen(true)}
+          // Demo BF-10 (2026-11-29): đã chọn sẵn thì focus (hộp thoại tự focus) không mở danh sách; bấm vào ô để đổi
+          onFocus={() => !selected && setOpen(true)}
+          onClick={() => setOpen(true)}
           onBlur={() => {
             setOpen(false)
             setQuery(null)

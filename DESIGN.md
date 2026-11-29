@@ -1,9 +1,9 @@
 ---
 name: Elder_Care
-version: 6.37.0
+version: 6.38.1
 status: Đã duyệt (chủ dự án, 2026-10-16; mục 2.2 duyệt 2026-10-18; mục 15 duyệt 2026-10-18; mục 15.6 duyệt 2026-10-19; 6.0.0 hướng "Dòng thời gian ca" duyệt 2026-10-28)
 platforms: { web: frontend/, mobile: mobile/ }
-updated: 2026-11-29
+updated: 2026-11-30
 direction: Dòng thời gian ca (hướng 3): nền trơn, menu xanh đêm đậm, trạng thái là chữ màu
 colors:
   light:
@@ -155,7 +155,7 @@ Các màn web giống nhau nhờ dùng chung một số kiểu bố cục đã d
 
 | Mẫu | Dùng khi | Khung, component | Màn tham chiếu (kho web) | Chi tiết |
 | --- | --- | --- | --- | --- |
-| Danh sách và khung chi tiết | Nhiều đối tượng cần tìm, lọc, so sánh; thao tác trên từng đối tượng | `PageHeader`, `FilterBar`, `Table`, `DetailLayout` (khung phải từ 1280px, `Sheet` khi hẹp) | `approval-requests/`, `admin/AdminPage.jsx` (Tài khoản), `activities/` | Mục 5 "Khung chi tiết", 5.1, 7.2 `detail-panel` |
+| Danh sách và khung chi tiết | Nhiều đối tượng cần tìm, lọc, so sánh; thao tác trên từng đối tượng | `PageHeader`, `FilterBar`, `Table`, `DetailLayout` (khung phải từ 1280px, `Sheet` khi hẹp) | `admin/AdminPage.jsx` (Tài khoản), `activities/` | Mục 5 "Khung chi tiết", 5.1, 7.2 `detail-panel` |
 | Dòng thời gian ca | Việc trong ca xếp theo giờ dự kiến | Nhóm "Quá hạn (n)", `shift-timeline`, `task-block`, `FilterBar`, `DetailLayout` | `care-tasks/ShiftChecklistPage.jsx` | Mục 5.1 dòng Checklist, 7.2 `shift-timeline` |
 | Lưới thẻ theo giờ, dải cần làm ngay | Mỗi thẻ là một người trong một giờ, thao tác nhanh tại chỗ | `NowStrip`, lưới `Card` theo giờ | `medication/MedicationPage.jsx` | Mục 5 "Dải cần làm ngay", 5.1 dòng Phát thuốc |
 | Màn theo luồng | Một hồ sơ đi qua nhiều bước có thứ tự | Một tờ một cột, lưới ba cột cố định (dấu trạng thái, nội dung, thao tác): đầu màn, thanh tiến độ, bốn chip lọc, danh sách bước theo giai đoạn (bước bắt buộc có dấu *), nút Hoàn tất dính chân màn khi đủ bước bắt buộc; mỗi bước mở form trong popup giữa màn (từ 6.32.0; 6.31.0 là `Sheet` bên phải) | `admissions/AdmissionWorkspacePage.jsx` | Mục 5.3 |
@@ -166,6 +166,7 @@ Các màn web giống nhau nhờ dùng chung một số kiểu bố cục đã d
 - Bố cục riêng đề xuất, chờ chủ dự án duyệt (6.23.0, Đức Anh 2026-11-23): hồ sơ xử lý cả trang của Sự cố và form ghi theo bước của Sự cố, Cảnh báo (mục 5.4).
 - Lệch mẫu chờ chủ dự án duyệt (6.36.0, E 2026-11-29, góp ý demo BF-10): màn Chi phí (`charges/ChargesPage.jsx`) theo mẫu "Danh sách và khung chi tiết" nhưng chi tiết bảng chi phí mở bằng hộp thoại giữa màn (`Dialog`, `sm:max-w-3xl`, cao tối đa 90%) thay khung phải, cùng kiểu các form Gom chi phí, Lập khoản nhập tay của màn; giữ bộ lọc Loại khoản, Nguồn khoản, Cờ cảnh báo (spec 010 FR-015). Không duyệt thì trả về `DetailLayout`.
 - Lệch mẫu chờ chủ dự án duyệt (6.37.0, E 2026-11-29, góp ý demo Q-465, Q-466): màn Nhân sự (`shifts/StaffPage.jsx`) theo mẫu "Danh sách và khung chi tiết" nhưng form Thêm nhân viên mở bằng hộp thoại giữa màn (`Dialog`, `sm:max-w-2xl`, cao tối đa 90%) thay khung phải, vì đây là lập mới, chưa có đối tượng đang chọn; xem, sửa nhân viên vẫn ở khung phải. Chức danh là ô chọn gốc: nhóm "Dùng hệ thống, có tài khoản" (8 chức danh ứng vai trò ở 2.3), nhóm "Chỉ có hồ sơ" (Bảo vệ, Lái xe, Nhân viên vệ sinh, "Khác (nhập tay)" mở ô Chức danh khác). Không duyệt thì trả về khung phải.
+- Ngoại lệ đã được người dùng chốt trong phiên 2026-11-30 (6.38.1, tiếp tục góp ý demo BF-10): Yêu cầu phê duyệt (`approval-requests/ApprovalInbox.jsx`, trước đây là màn tham chiếu của mẫu) và Thông báo (`notifications/NotificationsPage.jsx`) mở chi tiết bằng hộp thoại giữa màn ở mọi khổ (`DetailLayout` tuỳ chọn `popup`: `Dialog` `sm:max-w-3xl`, cao tối đa 90%) thay khung phải; các màn khác của mẫu giữ khung phải. Chỉ hai màn này dùng tuỳ chọn `popup`; không đổi mặc định của mẫu toàn hệ thống.
 - Bố cục riêng đã duyệt, chưa là mẫu: Tổng quan "Cột chú ý" (`dashboard/DashboardPage.jsx`, mục 5.1, 7.2 `dashboard-attention`); cổng người thân (mục 2.1, 2.3); Đăng nhập `/login` (`auth/LoginPage.jsx`, thiết kế Figma "Đăng nhập · Web · Minh họa cắt giấy" của chủ dự án 2026-11-26): hai cột, trái nền `--sidebar-primary` có hình minh họa nét trắng đặt giữa theo chiều dọc, mép dưới mờ dần (giữ nền xanh ở chế độ tối), phải form rộng tối đa 356px, phải form không viền thẻ với chữ "Elder_Care", tiêu đề lớn, nút hiện mật khẩu 44 × 44, liên kết "Quên mật khẩu?" căn phải trên nút chính (chỉ khi kênh tin nhắn đã cấu hình, Q-06); dưới 1024px ẩn cột minh họa; Kế hoạch chăm sóc (`care-tasks/CarePlanPage.jsx`, Q-456, thiết kế Figma của chủ dự án 2026-11-26): ô tìm người cao tuổi có gợi ý; chưa chọn người thì hiện bảng hàng chờ "Cần lập hoặc sửa kế hoạch" (`CarePlanQueue.jsx`, Q-457: người cao tuổi, lý do, thời gian đã chờ, nút "Mở kế hoạch"); đã chọn người thì dải "Cần xem xét kế hoạch" cùng kiểu dải bản nháp, có nút phụ "Không cần thay đổi" (`CarePlanReviewNotice.jsx`), bảng kế hoạch hiện hành, bản sửa mở trong `Dialog` giữa màn rộng tối đa 960px, cao tối đa 90% màn hình, cuộn bên trong (đầu hộp thoại có tab, thân nền trang, thanh lệnh cố định cuối hộp thoại) thay cho khung phải 420px của `DetailLayout`; Figma vẽ panel trượt phải, chủ dự án đổi sang hộp thoại giữa màn 2026-11-26. Màn này không có phần thỏa thuận lựa chọn có rủi ro (chủ dự án bỏ 2026-11-26); dữ liệu cũ vẫn hiện ở checklist và màn quyết định mức chăm sóc.
 - Chưa có màn tham chiếu: Phòng, giường dạng thẻ phòng (`room-card`, mục 14 "Chưa thiết kế"). Màn chưa áp 6.x (mục 14) không lấy làm mẫu để chép.
 - Skill `/ui-redesign` (mục 12) đi theo mục này khi dùng AI sửa bố cục.
@@ -852,6 +853,8 @@ Cho tài khoản người cao tuổi (AC-16; nghiep-vu.md 14.6a, spec 012 mục 
 
 | Phiên bản | Ngày | Nội dung |
 | --- | --- | --- |
+| 6.38.1 | 2026-11-30 | Người dùng chốt popup riêng hai màn Yêu cầu phê duyệt và Thông báo; các màn khác giữ mặc định. Nút đóng có nhãn tiếng Việt, tiêu đề chừa khoảng cho nút. |
+| 6.38.0 | 2026-11-29 | E (góp ý demo BF-10, chờ chủ dự án duyệt): Yêu cầu phê duyệt, Thông báo mở chi tiết bằng hộp thoại giữa màn thay khung phải (mục 0, lệch mẫu "Danh sách và khung chi tiết"; `DetailLayout` thêm tuỳ chọn `popup`); form Trả đồ gửi mở bằng popup giữa màn (6.32.0); ô chọn gốc của trình duyệt theo token lớp nổi ở theme tối |
 | 6.37.0 | 2026-11-29 | E (góp ý demo Q-465, Q-466, chờ chủ dự án duyệt): màn Nhân sự mở form Thêm nhân viên bằng hộp thoại giữa màn thay khung phải (mục 0, lệch mẫu "Danh sách và khung chi tiết"); chức danh là ô chọn có mục "Khác"; ô "Gửi tài khoản qua tin nhắn" chỉ hiện khi kênh tin nhắn đã cấu hình |
 | 6.36.0 | 2026-11-29 | E (góp ý demo BF-10, chờ chủ dự án duyệt): màn Chi phí mở chi tiết bảng chi phí bằng hộp thoại giữa màn thay khung phải (mục 0, lệch mẫu "Danh sách và khung chi tiết"); giữ ba bộ lọc của bảng |
 | 6.35.0 | 2026-11-27 | Chủ dự án duyệt audit Hoàn tất tiếp nhận (BF-01, mục 5.3): nút ở chân màn mở thẳng popup lệnh (một lần bấm thay bốn), bỏ khung Trạng thái và nút Hủy tiếp nhận khỏi luồng; ý kiến vào ở, kiểm tra trước khi tiếp nhận, chọn giường Trống khác khi giường đặt trước chưa sẵn sàng, lưu ý không chặn hiện trước khi bấm; bước Khai báo cư trú ghi hạn 1 ngày. Audit chi tiết hợp đồng: popup đầu chân cố định, phần lệnh lên đầu, Gửi ký hỏi lại và báo cảnh báo, form ký `DateField` và chip người đại diện, chi phí có đơn giá và mỗi tháng, đặt cọc ghi đã thu. Không thêm màu |

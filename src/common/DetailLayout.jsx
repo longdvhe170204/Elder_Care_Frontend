@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { useWide } from './useWide'
@@ -9,9 +10,56 @@ import { useWide } from './useWide'
 // khi đã chọn một mục; mở thì focus vào khung, có nút Đóng và Esc, đóng thì focus trở về mục đã mở (WCAG 2.1.2).
 // Hẹp hơn: Sheet mở đè (Sheet tự trả focus). renderDetail nhận { Title, Description } để khung và Sheet có đúng
 // tiêu đề cho trình đọc màn hình; detailKey đổi khi chọn mục khác. sheetOnly: danh sách nằm trong hộp thoại (không có
-// chỗ cho khung cố định) thì chi tiết luôn mở bằng Sheet.
-export function DetailLayout({ open, detailKey, onClose, label, renderDetail, sheetOnly = false, children }) {
-  const wide = useWide() && !sheetOnly
+// chỗ cho khung cố định) thì chi tiết luôn mở bằng Sheet. popup (người dùng chốt riêng hai màn phê duyệt, thông báo
+// ngày 2026-11-30, DESIGN.md mục 0): chi tiết mở bằng hộp thoại giữa màn ở mọi khổ (Dialog tự trả focus, đóng bằng Esc).
+export function DetailLayout({
+  open,
+  detailKey,
+  onClose,
+  label,
+  renderDetail,
+  sheetOnly = false,
+  popup = false,
+  children,
+}) {
+  const wideScreen = useWide()
+  if (popup)
+    return (
+      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
+        {children}
+        <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+          <DialogContent
+            aria-label={label}
+            showCloseButton={false}
+            className="max-h-[90vh] overflow-y-auto sm:max-w-3xl [&_[data-slot=dialog-title]]:pr-10"
+          >
+            {open && renderDetail({ Title: DialogTitle, Description: DialogDescription })}
+            <DialogClose
+              render={
+                <Button variant="ghost" size="icon" className="absolute top-2 right-2" aria-label="Đóng chi tiết" />
+              }
+            >
+              <X aria-hidden="true" />
+            </DialogClose>
+          </DialogContent>
+        </Dialog>
+      </div>
+    )
+  return (
+    <PanelLayout
+      wide={wideScreen && !sheetOnly}
+      open={open}
+      detailKey={detailKey}
+      onClose={onClose}
+      label={label}
+      renderDetail={renderDetail}
+    >
+      {children}
+    </PanelLayout>
+  )
+}
+
+function PanelLayout({ wide, open, detailKey, onClose, label, renderDetail, children }) {
   const panelOpen = wide && open
   const panelRef = useRef(null)
   const triggerRef = useRef(null)

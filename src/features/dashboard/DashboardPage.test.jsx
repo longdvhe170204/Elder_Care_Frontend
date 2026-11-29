@@ -108,6 +108,22 @@ describe('DashboardPage', () => {
     expect(onNavigate).toHaveBeenCalledWith('alerts', undefined)
   })
 
+  // Góp ý demo BF-10 (2026-11-29): yêu cầu chờ mình duyệt hiện ở Cần chú ý kể cả khi thông báo của nó đã xem
+  it('canChuY_yeuCauChoBanDuyet_moManYeuCauPheDuyet', async () => {
+    api.on('GET', '/dashboard', dashboard([{ group: 'CARE_TASKS', status: 'COMPLETE', values: [value('TASK.OVERDUE', 0)] }]))
+    api.on('GET', '/alerts', json(200, []))
+    api.on(
+      'GET',
+      (u) => u.pathname === '/api/v1/approval-requests' && u.searchParams.get('inbox') === 'AWAITING_MY_APPROVAL',
+      json(200, { items: [{ id: 1 }], nextCursor: null }),
+    )
+    const onNavigate = vi.fn()
+    render(<DashboardPage role="NURSING_HOME_MANAGER" onNavigate={onNavigate} />)
+    const card = await screen.findByRole('region', { name: /Cần chú ý/ })
+    fireEvent.click(await within(card).findByRole('button', { name: /^1.*Yêu cầu chờ bạn duyệt/ }))
+    expect(onNavigate).toHaveBeenCalledWith('approval-requests', undefined)
+  })
+
   it('canChuY_khongCoViecTon_motDong', async () => {
     api.on(
       'GET',

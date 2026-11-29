@@ -369,3 +369,20 @@ it('deNghiMuaHo_moTrongHopThoai_chiTietMoChong', async () => {
     window.matchMedia = matchMedia
   }
 })
+
+// Góp ý demo BF-10 (2026-11-29, E; lệch mẫu "Danh sách và khung chi tiết", chờ chủ dự án duyệt): chi tiết bảng mở bằng
+// hộp thoại giữa màn như các form của màn, kể cả màn rộng; giữ bộ lọc Loại khoản, Nguồn khoản, Cờ cảnh báo
+it('chiTietBang_moHopThoaiGiuaMan_giuBoLoc', async () => {
+  const matchMedia = window.matchMedia
+  window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
+  try {
+    await openStatement()
+    const dialog = screen.getByRole('dialog', { name: 'Bảng #31' })
+    expect(screen.queryByRole('complementary', { name: 'Chi tiết bảng chi phí' })).toBeNull()
+    for (const label of ['Loại khoản', 'Nguồn khoản', 'Cờ cảnh báo']) expect(within(dialog).getByLabelText(label)).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Bảng #31' })).toBeNull())
+  } finally {
+    window.matchMedia = matchMedia
+  }
+})

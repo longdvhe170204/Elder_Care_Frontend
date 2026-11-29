@@ -9,7 +9,7 @@ export const getCostsBillingSources = (params) => request('GET', '/costs/billing
 /** Lập khoản theo sự kiện, một hoặc hàng loạt (Hành chính) (FR-002, FR-003, FR-005, FR-006, FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, BR-M11-01, BR-M11-02, BR-M11-03, BR-M11-09) */
 export const postCostsItemsFromEvents = (params) => request('POST', '/costs/items/from-events', params)
 
-/** Lập khoản nhập tay (mục ngoài danh mục; lý do bắt buộc) (FR-021, FR-013, BR-M11-04) */
+/** Lập khoản nhập tay (mục ngoài danh mục; lý do bắt buộc) (FR-021, FR-021b, FR-013, BR-M11-04) */
 export const postCostsItemsManual = (params) => request('POST', '/costs/items/manual', params)
 
 /** Lập khoản điều chỉnh cho khoản gốc (số tiền do Hành chính nhập; tổng gốc + điều chỉnh không âm) (FR-025, FR-026, FR-027, FR-002a, FR-003, BR-M11-05) */

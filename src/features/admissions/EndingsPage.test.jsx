@@ -194,6 +194,31 @@ describe('EndingsPage', () => {
     })
   })
 
+  // Demo BF-10 (2026-11-29): hồ sơ mã 1 lập từ yêu cầu; key của bảng yêu cầu (version 1) trùng key của hồ sơ đang mở (mã 1)
+  // làm React gắn thêm bảng yêu cầu mỗi lần vẽ lại
+  it('lapTuYeuCau_hoSoMa1_bamLoc_chiMotBangYeuCau', async () => {
+    const first = { ...ENDING, id: 1 }
+    api.on('GET', '/residency-ending-requests', json(200, [REQUEST]))
+    api.on('GET', '/residency-ending-requests/7', json(200, { ...REQUEST, status: 'HANDLED' }))
+    api.on('POST', '/residency-endings', json(201, first))
+    api.on('GET', '/residency-endings/1', json(200, first))
+    api.on('GET', '/residency-endings/1/conditions', json(200, CONDITIONS))
+    render(
+      <PermissionsProvider>
+        <EndingsPage role="OFFICE_STAFF" onNavigate={vi.fn()} requestId={7} />
+      </PermissionsProvider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập hồ sơ từ yêu cầu' }))
+    const sheet = await screen.findByRole('dialog')
+    api.on('GET', '/residency-ending-requests', json(200, []))
+    api.on('GET', '/residency-endings', json(200, [first]))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Lập hồ sơ' }))
+    expect(await screen.findByText('Yêu cầu của Nguyễn Thị Lan đã được xử lý.')).toBeInTheDocument()
+    for (const name of [/Đã kết thúc/, /Đã hủy/, /Đang chuẩn bị/]) fireEvent.click(screen.getByRole('button', { name }))
+    await waitFor(() => expect(api.calls('GET', '/residency-endings/1/conditions').length).toBeGreaterThan(0))
+    expect(screen.getAllByRole('heading', { name: 'Yêu cầu của người thân' })).toHaveLength(1)
+  })
+
   it('yeuCauMoTuThongBaoDaHuy_baoTrangThai', async () => {
     api.on('GET', '/residency-ending-requests/7', json(200, { ...REQUEST, status: 'CANCELLED' }))
     render(

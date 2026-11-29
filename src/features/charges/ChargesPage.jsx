@@ -8,7 +8,6 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { DetailLayout } from '@/common/DetailLayout'
 import { PageHeader } from '@/common/PageHeader'
 import { EmptyState } from '@/common/PageState'
 import { FilterBar } from '@/common/FilterBar'
@@ -121,15 +120,23 @@ export function ChargesPage({
     : null
 
   return (
-    <DetailLayout
-      open={opened !== null}
-      detailKey={opened}
-      onClose={() => setOpened(null)}
-      label="Chi tiết bảng chi phí"
-      renderDetail={(titles) => (
-        <StatementDetail key={opened} id={opened} onChanged={changed} onDenied={deny} {...titles} />
-      )}
-    >
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
+      {/* Góp ý demo BF-10 (2026-11-29, E; lệch mẫu "Danh sách và khung chi tiết", chờ chủ dự án duyệt): chi tiết bảng mở
+          bằng hộp thoại giữa màn như các form của màn */}
+      <Dialog open={opened !== null} onOpenChange={(open) => !open && setOpened(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+          {opened !== null && (
+            <StatementDetail
+              key={opened}
+              id={opened}
+              onChanged={changed}
+              onDenied={deny}
+              Title={DialogTitle}
+              Description={DialogDescription}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
       <PageHeader title="Chi phí" subtitle="Kiểm tra từng khoản, duyệt và chốt bảng chi phí theo kỳ." />
       {can('PURCHASE_ON_BEHALF', 'VIEW') && (
         <div className="flex gap-3">
@@ -289,7 +296,7 @@ export function ChargesPage({
           ) : null}
         </DialogContent>
       </Dialog>
-    </DetailLayout>
+    </div>
   )
 }
 

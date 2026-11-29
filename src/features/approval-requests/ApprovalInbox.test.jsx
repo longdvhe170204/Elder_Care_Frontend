@@ -77,6 +77,21 @@ describe('ApprovalInbox', () => {
     const panel = await screen.findByRole('dialog')
     expect(await within(panel).findByRole('heading', { name: 'Hoàn số dư' })).toBeInTheDocument()
     expect(within(panel).getByText(/YC-2026-000007/)).toBeInTheDocument()
+    // Góp ý demo BF-10 (2026-11-29): nội dung bằng tiếng Việt, số tiền dạng đồng, không hiện tên trường kỹ thuật
+    expect(within(panel).getByText('Số tiền')).toBeInTheDocument()
+    expect(within(panel).getByText('7.916.675 đồng')).toBeInTheDocument()
+    expect(within(panel).queryByText(/amount|transactionId|REFUND/)).toBeNull()
+  })
+
+  // Góp ý demo BF-10 (người dùng chốt 2026-11-30: chỉ hai màn phê duyệt, thông báo): màn rộng cũng mở chi tiết bằng popup giữa màn
+  it('chiTiet_manRong_laPopupGiuaMan', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    api.on('GET', isList('AWAITING_MY_APPROVAL'), json(200, PAGE))
+    api.on('GET', '/approval-requests/7', json(200, request(), { ETag: '"1"' }))
+    render(<ApprovalInbox requestId={7} />)
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByRole('complementary')).toBeNull()
+    vi.unstubAllGlobals()
   })
 
   // Demo 2026-11-26: mở từ thông báo (Xử lý) thì hiện ngay chi tiết yêu cầu đó

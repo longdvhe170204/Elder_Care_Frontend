@@ -124,7 +124,13 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
         />
       )}
       {role !== 'DOCTOR' && can('RESIDENCY_END_DEATH', 'CREATE') && (
-        <EndingRequests key={version} requestId={requestId} onCreate={setFromRequest} onRejected={setAnnouncement} />
+        // Key có tiền tố: không trùng key của hồ sơ đang mở (cùng cấp) khi version bằng mã hồ sơ
+        <EndingRequests
+          key={`requests-${version}`}
+          requestId={requestId}
+          onCreate={setFromRequest}
+          onRejected={setAnnouncement}
+        />
       )}
       <ToggleGroup
         variant="filter"
@@ -185,7 +191,7 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
       )}
       {ending && (
         <EndingView
-          key={ending.id}
+          key={`ending-${ending.id}`}
           ending={ending}
           role={role}
           canUpdate={can('RESIDENCY_END_DEATH', 'UPDATE')}
