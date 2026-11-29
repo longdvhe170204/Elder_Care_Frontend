@@ -32,7 +32,7 @@ import {
   useResidentDirectory,
 } from './useResidentDirectory'
 
-// Thanh chia chi phí kỳ theo trạng thái bảng (DESIGN.md mục 5.2, 6.31.0): chỉ cộng tổng các bảng đang hiện của kỳ
+// Thanh chia chi phí kỳ theo trạng thái bảng (DESIGN.md mục 5.2, 6.42.0): chỉ cộng tổng các bảng đang hiện của kỳ
 const SEGMENTS = [
   { status: 'OPEN', tone: 'bg-(--chart-2)' },
   { status: 'AWAITING_FINALIZATION', tone: 'bg-(--warning-foreground)' },

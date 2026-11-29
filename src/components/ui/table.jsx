@@ -1,7 +1,7 @@
 import * as React from "react"
 import { cn } from "cn"
 
-// DESIGN.md 7.2 data-table (6.32.0): variant="grid" là bảng có viền ngoài bo góc, tiêu đề cột nền xanh đậm của menu
+// DESIGN.md 7.2 data-table (6.43.0): variant="grid" là bảng có viền ngoài bo góc, tiêu đề cột nền xanh đậm của menu
 // (--sidebar) chữ trắng, kẻ ngang giữa các dòng; mặc định "plain" giữ kiểu cũ cho các màn chưa đổi.
 const TableVariant = React.createContext("plain")
 
