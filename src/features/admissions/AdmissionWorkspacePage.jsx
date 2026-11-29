@@ -75,8 +75,12 @@ function useWorkspace(id) {
           getResidentsById({ path: { id: application.residentId } }),
           // Không tải được hợp đồng thì báo ở bước Hợp đồng, không coi như chưa có hợp đồng (audit 2026-11-18)
           getContracts({ query: { residentId: application.residentId } }).catch(() => ({ data: [], failed: true })),
-          // Hồ sơ sức khỏe ban đầu đã có bản Nháp chưa (bước Sức khỏe chuyển "Chờ Bác sĩ"); không đọc được thì coi như chưa có
-          getResidentsByIdInitialHealthRecord({ path: { id: application.residentId } }).catch(() => ({ data: null })),
+          // Hồ sơ sức khỏe ban đầu đã có bản Nháp chưa (bước Sức khỏe chuyển "Chờ Bác sĩ"); không đọc được thì coi như chưa có.
+          // 404 là chưa có hồ sơ; lỗi khác đánh dấu failed để lượt Đã tiếp nhận ghi "Không còn kiểm" thay vì Chưa làm
+          getResidentsByIdInitialHealthRecord({ path: { id: application.residentId } }).catch((e) => ({
+            data: null,
+            failed: e?.status !== 404,
+          })),
         ])
         if (cancelled) return
         const openContracts = (contracts.data ?? [])
@@ -90,6 +94,7 @@ function useWorkspace(id) {
           contract: openContracts[0] ?? null,
           contractsFailed: !!contracts.failed,
           healthDraft: !!health.data && !health.data.confirmed,
+          healthConfirmed: health.failed ? undefined : !!health.data?.confirmed,
         })
       } catch (e) {
         if (!cancelled) setState({ loading: false, failure: problemOf(e) })
@@ -184,6 +189,13 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     canComplete,
     closed,
     admitted: application.status === 'ADMITTED',
+    // Lượt Đã tiếp nhận không có cảnh báo: đọc cờ của hồ sơ (cờ bị ẩn theo vai trò thì undefined)
+    records: {
+      consent: resident.hasActiveConsent,
+      healthConfirmed: state.healthConfirmed,
+      endOfLifeWish: resident.hasEndOfLifeWish,
+      treatmentWish: resident.hasTreatmentWish,
+    },
   })
   const { conditionOf, counts } = progress
   // Mặc định "Việc của bạn"; lượt đã đóng hoặc không có việc của bạn thì xem tất cả
@@ -256,6 +268,7 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     if (step.view === 'mine') return actionOf(step, isNext(step))
     if (step.view === 'wait') return <span className="type-body-sm text-muted-foreground">{`Chờ ${step.who}`}</span>
     if (step.view === 'done') return <span className="type-body-sm text-success-foreground">Xong</span>
+    if (step.view === 'missing') return <span className="type-body-sm text-muted-foreground">Chưa làm</span>
     if (step.view === 'closed') return <span className="type-body-sm text-muted-foreground">Không còn kiểm</span>
     // Sau tiếp nhận: lượt đã đóng thì mở được màn sở hữu, lượt còn mở thì chỉ ghi chữ
     if (closed && step.page)
@@ -276,7 +289,8 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
   const isNext = (step) => !(ready && canComplete) && step.key === progress.next?.key
 
   return (
-    <div className="flex w-full max-w-4xl flex-col gap-4">
+    // Tờ rộng hết khung; từ 1280px các giai đoạn xếp lưới hai cột (chủ dự án chọn phương án B 2026-11-29, DESIGN.md 5.3)
+    <div className="flex w-full flex-col gap-4">
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>
@@ -352,12 +366,12 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
               : 'Không có bước nào.'}
           </p>
         )}
-        <ol aria-label="Các bước tiếp nhận" className="flex flex-col">
+        <ol aria-label="Các bước tiếp nhận" className={cn('grid', phases.length > 1 && 'xl:grid-cols-2')}>
           {phases.map((phase) => {
             const isCollapsed = collapsed.includes(phase.title)
             const after = phase.steps.every((s) => s.view === 'after')
             return (
-              <li key={phase.title} className="flex flex-col">
+              <li key={phase.title} className={cn('flex flex-col', phases.length > 1 && 'xl:even:border-l')}>
                 <h2>
                   <button
                     type="button"

@@ -134,6 +134,18 @@ describe('AdmissionWorkspacePage', () => {
     expect(within(required).queryByRole('listitem', { name: 'Phân bổ giường' })).toBeNull()
   })
 
+  // Chủ dự án chọn 2026-11-29 (phương án B): tờ rộng hết khung, từ 1280px các giai đoạn xếp lưới hai cột; bộ lọc chỉ còn
+  // một giai đoạn thì giữ một cột
+  it('BF_01_giaiDoanHaiCotTuManRong', async () => {
+    renderPage()
+    const all = await showSteps()
+    expect(all.className).toMatch(/xl:grid-cols-2/)
+    expect(document.querySelector('.max-w-4xl')).toBeNull()
+
+    fireEvent.click(filterButton(/^Việc của bạn/))
+    expect(screen.getByRole('list', { name: 'Các bước tiếp nhận' }).className).not.toMatch(/xl:grid-cols-2/)
+  })
+
   it('tatCa_cacBuocChiaTheoGiaiDoan_moiBuocMangTrangThaiCuaDieuKien', async () => {
     renderPage()
 

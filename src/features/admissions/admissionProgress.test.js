@@ -142,6 +142,33 @@ describe('admissionProgress', () => {
     expect(noOpinion.steps.opinion.state).toBe('closed')
   })
 
+  // Lượt Đã tiếp nhận: ba bước này đọc từ hồ sơ (cờ bản đồng ý, nguyện vọng; hồ sơ sức khỏe đã xác nhận), không còn
+  // "Không còn kiểm"; không đọc được (cờ bị ẩn, lỗi tải) mới ghi "Không còn kiểm". Lượt Đã hủy giữ "Không còn kiểm".
+  it('BF_01_luotDaTiepNhan_buocTheoCanhBao_docTuHoSo', () => {
+    const records = { consent: true, healthConfirmed: false, endOfLifeWish: true, treatmentWish: true }
+    const admitted = admissionProgress(input({ closed: true, admitted: true, conditions: null, records })).steps
+    expect([admitted.consent.state, admitted.health.state, admitted.wishes.state]).toEqual(['done', 'optional', 'done'])
+
+    const oneWish = { ...records, treatmentWish: false }
+    expect(admissionProgress(input({ closed: true, admitted: true, conditions: null, records: oneWish })).steps.wishes.state).toBe(
+      'optional',
+    )
+
+    const unknown = { consent: true, healthConfirmed: undefined, endOfLifeWish: true, treatmentWish: undefined }
+    const hidden = admissionProgress(input({ closed: true, admitted: true, conditions: null, records: unknown })).steps
+    expect([hidden.consent.state, hidden.health.state, hidden.wishes.state]).toEqual(['done', 'closed', 'closed'])
+
+    // Lượt đã đóng không còn ai chờ: bước chưa ghi mà vai trò không làm được ghi "Chưa làm", không đếm vào Chờ người khác
+    const other = admissionProgress(
+      input({ closed: true, admitted: true, conditions: null, records, residentCommands: [] }),
+    )
+    expect(other.steps.health.view).toBe('missing')
+    expect(other.counts.wait).toBe(0)
+
+    const cancelled = admissionProgress(input({ closed: true, conditions: null, records })).steps
+    expect([cancelled.consent.state, cancelled.health.state, cancelled.wishes.state]).toEqual(Array(3).fill('closed'))
+  })
+
   // Thanh tiến độ đầu màn đếm như tổng giai đoạn: bỏ bước "Không còn kiểm"; bộ lọc Tất cả vẫn đếm mọi bước
   it('BF_01_thanhTienDo_boBuocKhongConKiem', () => {
     const admitted = admissionProgress(input({ closed: true, admitted: true, conditions: null }))
