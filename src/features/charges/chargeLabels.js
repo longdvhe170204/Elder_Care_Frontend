@@ -8,7 +8,7 @@ export const ITEM_STATUS = {
   CANCELLED: 'Đã hủy',
 }
 export const ORIGIN = {
-  EVENT_BASED: 'Theo sự kiện',
+  EVENT_BASED: 'Từ dịch vụ đã dùng',
   MANUAL: 'Nhập tay',
   PURCHASE_ASSISTANCE: 'Mua hộ',
   ADJUSTMENT: 'Điều chỉnh',

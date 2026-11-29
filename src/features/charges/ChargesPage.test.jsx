@@ -97,7 +97,7 @@ it('moTuThongBao_hienNgayBangChiPhi', async () => {
       <ChargesPage statementId={31} />
     </PermissionsProvider>,
   )
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Bảng #31' })).toBeInTheDocument())
+  expect(await screen.findByRole('heading', { name: 'Nguyễn Thị Lan (NCT-0005)' })).toBeInTheDocument()
 })
 
 async function openStatement() {
@@ -108,8 +108,8 @@ async function openStatement() {
   )
   await screen.findByRole('option', { name: /10\/2026/ })
   fireEvent.change(screen.getByLabelText('Kỳ chi phí'), { target: { value: '10' } })
-  fireEvent.click(await screen.findByRole('button', { name: 'Xem bảng #31' }))
-  await screen.findByRole('heading', { name: 'Bảng #31' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Xem bảng của Nguyễn Thị Lan' }))
+  await screen.findByRole('heading', { name: 'Nguyễn Thị Lan (NCT-0005)' })
 }
 
 it('FR_015_khong_chon_san_kiem_tra_lo_va_hien_khoan_bi_bo_qua', async () => {
@@ -213,8 +213,9 @@ it('FR_043_403_khong_giu_du_lieu_tren_man', async () => {
 it('FR_015_kiem_tra_theo_bo_loc_gioi_han_trong_bang_dang_mo', async () => {
   api.on('POST', '/costs/items/check', json(200, { succeededIds: [], skipped: [] }))
   await openStatement()
-  fireEvent.change(screen.getByLabelText('Nguồn khoản'), { target: { value: 'EVENT_BASED' } })
-  fireEvent.change(screen.getByLabelText('Cờ cảnh báo'), { target: { value: 'MISSING_UNIT_PRICE' } })
+  fireEvent.click(screen.getByRole('button', { name: /Lọc khoản/ }))
+  fireEvent.change(screen.getByLabelText('Cách lập khoản'), { target: { value: 'EVENT_BASED' } })
+  fireEvent.change(screen.getByLabelText('Cần lưu ý'), { target: { value: 'MISSING_UNIT_PRICE' } })
   fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra theo bộ lọc' }))
   fireEvent.click(
     within(screen.getByRole('dialog', { name: 'Xác nhận kiểm tra chi phí' })).getByRole('button', {
@@ -261,12 +262,13 @@ it('bangChiPhi_hienTen_timTheoTen', async () => {
   )
   await screen.findByRole('option', { name: /10\/2026/ })
   fireEvent.change(screen.getByLabelText('Kỳ chi phí'), { target: { value: '10' } })
-  expect(await screen.findByText('Nguyễn Thị Lan (NCT-0005)')).toBeInTheDocument()
+  expect(await screen.findByText('Nguyễn Thị Lan')).toBeInTheDocument()
+  expect(screen.getByText('NCT-0005')).toBeInTheDocument()
   expect(screen.queryByText('Người cao tuổi mã 5')).toBeNull()
   fireEvent.change(screen.getByLabelText('Tìm theo tên, mã hồ sơ'), { target: { value: 'thị lan' } })
-  expect(screen.getByRole('button', { name: 'Xem bảng #31' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Xem bảng của Nguyễn Thị Lan' })).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Tìm theo tên, mã hồ sơ'), { target: { value: 'Trần' } })
-  expect(screen.queryByRole('button', { name: 'Xem bảng #31' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Xem bảng của Nguyễn Thị Lan' })).toBeNull()
 })
 
 // Demo 2026-11-25: nút vào màn gom đổi tên theo việc nó làm (gom toàn bộ, không chỉ lập từng khoản)
@@ -323,4 +325,115 @@ it('bangKyCuoi_hanhChinhChotLuon_nhanNutVaHopXacNhan', async () => {
   expect(within(dialog).getByText(/Khoản nhập tay, mua hộ, điều chỉnh/)).toBeInTheDocument()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận chốt bảng kỳ cuối' }))
   await waitFor(() => expect(api.calls('POST', '/costs/statements/31/submit-for-finalization')).toHaveLength(1))
+})
+
+// Góp ý demo 2026-11-29: dòng bảng lấy tên người cao tuổi làm dòng chính, số bảng nhỏ bên dưới; tab hiện tổng tiền
+it('dongBang_tenCuLaDongChinh_soBangNho_tabCoTongTien', async () => {
+  render(
+    <PermissionsProvider>
+      <ChargesPage />
+    </PermissionsProvider>,
+  )
+  await screen.findByRole('option', { name: /10\/2026/ })
+  fireEvent.change(screen.getByLabelText('Kỳ chi phí'), { target: { value: '10' } })
+  const open = await screen.findByRole('button', { name: 'Xem bảng của Nguyễn Thị Lan' })
+  expect(open).toHaveTextContent('Nguyễn Thị Lan')
+  expect(screen.getByText('NCT-0005')).toBeInTheDocument()
+  expect(screen.queryByText(/Bảng #/)).toBeNull()
+  expect(screen.queryByRole('columnheader', { name: 'Loại bảng' })).toBeNull()
+  for (const label of ['Tất cả', 'Đang mở', 'Chờ chốt', 'Đã chốt'])
+    expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
+})
+
+it('bangChiPhi_dungKieuTieuDeXanhDam', async () => {
+  render(
+    <PermissionsProvider>
+      <ChargesPage />
+    </PermissionsProvider>,
+  )
+  await screen.findByRole('option', { name: /10\/2026/ })
+  fireEvent.change(screen.getByLabelText('Kỳ chi phí'), { target: { value: '10' } })
+  const table = await screen.findByRole('table', { name: 'Bảng chi phí' })
+  expect(table.closest('[data-slot="table-container"]')).toHaveAttribute('data-variant', 'grid')
+})
+
+it('bangBoSung_vaKyCuoi_duocGhiNhanNgayDuoiTenCu', async () => {
+  statement = { ...statement, statementType: 'SUPPLEMENTARY', finalPeriod: true }
+  render(
+    <PermissionsProvider>
+      <ChargesPage />
+    </PermissionsProvider>,
+  )
+  await screen.findByRole('option', { name: /10\/2026/ })
+  fireEvent.change(screen.getByLabelText('Kỳ chi phí'), { target: { value: '10' } })
+  await screen.findByRole('button', { name: 'Xem bảng của Nguyễn Thị Lan' })
+  expect(screen.getByText('NCT-0005, bảng bổ sung, kỳ cuối')).toBeInTheDocument()
+})
+
+it('chiTietBang_khoanLayTenLamTieuDe_tongKhongLapLaiKhiMotLoai', async () => {
+  await openStatement()
+  expect(screen.getByRole('button', { name: 'Xem khoản #1' })).toHaveTextContent('Dịch vụ đã thực hiện')
+  expect(screen.getByRole('button', { name: 'Xem khoản #1' })).not.toHaveTextContent('#')
+  expect(screen.queryByText(/·/)).toBeNull()
+  expect(screen.queryByText(/^Dịch vụ: /)).toBeNull()
+  expect(screen.getByRole('button', { name: /Lọc khoản/ })).toBeInTheDocument()
+  expect(screen.queryByLabelText('Cách lập khoản')).toBeNull()
+})
+
+// Phương án C (chủ dự án chọn 2026-11-29): đầu màn có tổng chi phí cả kỳ và thanh chia theo trạng thái
+it('tongQuanKy_hienTongTienVaThanhChiaTheoTrangThai', async () => {
+  render(
+    <PermissionsProvider>
+      <ChargesPage />
+    </PermissionsProvider>,
+  )
+  await screen.findByRole('option', { name: /10\/2026/ })
+  expect(screen.queryByText('Tổng chi phí kỳ này')).toBeNull()
+  fireEvent.change(screen.getByLabelText('Kỳ chi phí'), { target: { value: '10' } })
+  expect(await screen.findByText('Tổng chi phí kỳ này')).toBeInTheDocument()
+  const overview = screen.getByRole('region', { name: 'Tổng quan kỳ chi phí' })
+  expect(within(overview).getByText('800 ₫')).toBeInTheDocument()
+  expect(within(overview).getByRole('img', { name: 'Chi phí kỳ chia theo trạng thái' })).toBeInTheDocument()
+  const legend = within(overview).getByRole('list', { name: 'Chi phí kỳ theo trạng thái' })
+  const [open, waiting, final] = within(legend).getAllByRole('listitem')
+  expect(open).toHaveTextContent('Đang mở 1 bảng, 800')
+  expect(waiting).toHaveTextContent('Chờ chốt 0 bảng')
+  expect(final).toHaveTextContent('Đã chốt 0 bảng')
+})
+
+it('oTim_nam_o_dau_trang_khong_nam_trong_the_ky', async () => {
+  render(
+    <PermissionsProvider>
+      <ChargesPage />
+    </PermissionsProvider>,
+  )
+  const search = await screen.findByLabelText('Tìm theo tên, mã hồ sơ')
+  expect(search.closest('section')).toBe(screen.getByRole('heading', { name: 'Chi phí', level: 1 }).closest('section'))
+})
+
+it('oTim_cungHangVoiNutLenh', async () => {
+  api.on(
+    'GET',
+    '/me/permissions',
+    json(200, [
+      { function: 'COST_ADJUSTMENT', operation: 'VIEW' },
+      { function: 'COST_ADJUSTMENT', operation: 'CREATE' },
+    ]),
+  )
+  render(
+    <PermissionsProvider>
+      <ChargesPage />
+    </PermissionsProvider>,
+  )
+  const search = await screen.findByLabelText('Tìm theo tên, mã hồ sơ')
+  const row = screen.getByRole('button', { name: 'Gom chi phí phát sinh' }).parentElement.parentElement
+  expect(row).toContainElement(search)
+})
+
+it('chiTietBang_coKhoiTongHopVaThanhLenhChanKhung', async () => {
+  await openStatement()
+  expect(screen.getByText('3 khoản, 2 chưa kiểm tra')).toBeInTheDocument()
+  expect(screen.getByText('Các khoản (3)')).toBeInTheDocument()
+  const foot = screen.getByRole('group', { name: 'Lệnh của bảng' })
+  expect(within(foot).getByRole('button', { name: 'Kiểm tra các khoản đã chọn' })).toBeInTheDocument()
 })

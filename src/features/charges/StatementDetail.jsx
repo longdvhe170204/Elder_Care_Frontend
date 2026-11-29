@@ -1,17 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 import * as api from '@/api'
 import { Button } from '@/components/ui/button'
+import { FilterIcon } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProblemAlert } from '@/common/ProblemAlert'
+import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { StatusBadge } from '@/common/StatusBadge'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import { ChargeConfirmation } from './ChargeConfirmation'
 import { CostItemSheet } from './CostItemSheet'
-import { controlClass, COST_TYPE, ORIGIN, FLAGS, ITEM_STATUS, STATEMENT_STATUS, excess, money } from './chargeLabels'
+import {
+  controlClass,
+  COST_TYPE,
+  ORIGIN,
+  FLAGS,
+  ITEM_STATUS,
+  STATEMENT_STATUS,
+  excess,
+  money,
+  periodLabel,
+} from './chargeLabels'
+import { residentFullName, residentLabel } from './useResidentDirectory'
 
-export function StatementDetail({ id, Title, Description, onChanged, onDenied }) {
+export function StatementDetail({ id, residents, Title, Description, onChanged, onDenied }) {
   const { can } = usePermissions()
   const update = can('COST_ADJUSTMENT', 'UPDATE')
   const approve = can('COST_ADJUSTMENT', 'APPROVE')
@@ -133,7 +147,7 @@ export function StatementDetail({ id, Title, Description, onChanged, onDenied })
   if (!statement)
     return (
       <>
-        <Title>Bảng #{id}</Title>
+        <Title>Bảng chi phí</Title>
         <Description>Đang tải bảng chi phí.</Description>
         <ProblemAlert problem={problem} />
         {problem ? (
@@ -144,6 +158,22 @@ export function StatementDetail({ id, Title, Description, onChanged, onDenied })
       </>
     )
   const editable = statement.status !== 'FINALIZED'
+  const activeFilters = Object.values(filter).filter(Boolean).length
+  const liveItems = (statement.items ?? []).filter((item) => item.status !== 'CANCELLED')
+  const draftCount = liveItems.filter((item) => item.status === 'DRAFT').length
+  const summary =
+    statement.status === 'FINALIZED'
+      ? `${liveItems.length} khoản, đã chốt`
+      : draftCount
+        ? `${liveItems.length} khoản, ${draftCount} chưa kiểm tra`
+        : `${liveItems.length} khoản, đã kiểm tra hết`
+  const showCommands =
+    editable &&
+    (update ||
+      approve ||
+      (statement.status === 'OPEN' && can('PERIOD_CLOSING', 'UPDATE')) ||
+      (statement.status === 'AWAITING_FINALIZATION' &&
+        (can('PERIOD_CLOSING', 'FINALIZE') || can('PERIOD_CLOSING', 'APPROVE'))))
   const items = (statement.items ?? []).filter(
     (item) =>
       (!filter.costType || item.costType === filter.costType) &&
@@ -151,18 +181,36 @@ export function StatementDetail({ id, Title, Description, onChanged, onDenied })
       (!filter.flags || item.flags?.includes(filter.flags)),
   )
   return (
-    <div className="flex flex-col gap-4">
-      <Title className="type-title">Bảng #{id}</Title>
-      <Description className="type-body-sm text-muted-foreground">
-        Kỳ {statement.period}, người cao tuổi mã {statement.residentId}.
-      </Description>
-      <StatusBadge status={STATEMENT_STATUS[statement.status]} />
-      <p className="type-card-title tabular-nums">Tổng: {money(statement.total)}</p>
-      {(statement.totalsByType ?? []).map((group) => (
-        <p key={group.type} className="type-body-sm">
-          {COST_TYPE[group.type]}: {money(group.total)}
-        </p>
-      ))}
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex items-center gap-3">
+        <ResidentAvatar
+          name={residentFullName(residents, statement.residentId)}
+          code={String(statement.residentId)}
+          className="size-12 type-title"
+        />
+        <div className="min-w-0">
+          <Title className="type-title">{residentLabel(residents, statement.residentId)}</Title>
+          <Description className="type-caption text-muted-foreground">
+            Bảng chi phí tháng {periodLabel(statement.period)}.
+          </Description>
+        </div>
+      </div>
+      <div className="flex items-end justify-between gap-3 rounded-lg border bg-muted p-3">
+        <div>
+          <p className="type-caption text-muted-foreground">Tổng</p>
+          <p className="type-metric tabular-nums">{money(statement.total)}</p>
+          {(statement.totalsByType ?? []).length > 1 &&
+            statement.totalsByType.map((group) => (
+              <p key={group.type} className="type-body-sm text-muted-foreground">
+                {COST_TYPE[group.type]}: {money(group.total)}
+              </p>
+            ))}
+        </div>
+        <div className="flex flex-col items-end gap-1 text-right">
+          <StatusBadge status={STATEMENT_STATUS[statement.status]} />
+          <p className="type-body-sm text-muted-foreground">{summary}</p>
+        </div>
+      </div>
       <ProblemAlert problem={!intent ? problem : null} />
       {result && (
         <div role="status" className="rounded-md border p-3 type-body-sm">
@@ -185,35 +233,44 @@ export function StatementDetail({ id, Title, Description, onChanged, onDenied })
           ))}
         </div>
       )}
-      <div className="flex flex-col gap-2">
-        {Object.entries({
-          costType: ['Loại khoản', COST_TYPE],
-          origin: ['Nguồn khoản', ORIGIN],
-          flags: ['Cờ cảnh báo', FLAGS],
-        }).map(([key, [label, values]]) => (
-          <label key={key} className="flex flex-col gap-1 type-body-sm">
-            {label}
-            <select
-              className={controlClass}
-              value={filter[key] ?? ''}
-              onChange={(event) => {
-                setSelected([])
-                setFilter((current) => ({
-                  ...current,
-                  [key]: event.target.value || undefined,
-                }))
-              }}
-            >
-              <option value="">Tất cả</option>
-              {Object.entries(values).map(([value, text]) => (
-                <option key={value} value={value}>
-                  {text}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
-      </div>
+      <Collapsible className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="type-card-title">Các khoản ({items.length})</h3>
+          <CollapsibleTrigger render={<Button variant="ghost" className="h-9 gap-1 px-2 text-accent-foreground" />}>
+            <FilterIcon aria-hidden="true" />
+            {activeFilters ? `Lọc khoản (${activeFilters})` : 'Lọc khoản'}
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent className="flex flex-col gap-2">
+          {Object.entries({
+            costType: ['Loại khoản', COST_TYPE],
+            origin: ['Cách lập khoản', ORIGIN],
+            flags: ['Cần lưu ý', FLAGS],
+          }).map(([key, [label, values]]) => (
+            <label key={key} className="flex flex-col gap-1 type-body-sm">
+              {label}
+              <select
+                className={controlClass}
+                value={filter[key] ?? ''}
+                onChange={(event) => {
+                  setSelected([])
+                  setFilter((current) => ({
+                    ...current,
+                    [key]: event.target.value || undefined,
+                  }))
+                }}
+              >
+                <option value="">Tất cả</option>
+                {Object.entries(values).map(([value, text]) => (
+                  <option key={value} value={value}>
+                    {text}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </CollapsibleContent>
+      </Collapsible>
       <ul className="flex flex-col divide-y">
         {items.map((item) => (
           <li key={item.id} className="flex gap-3 py-3">
@@ -230,13 +287,16 @@ export function StatementDetail({ id, Title, Description, onChanged, onDenied })
               />
             )}
             <div className="min-w-0 flex-1">
-              <Button variant="link" aria-label={`Xem khoản #${item.id}`} onClick={() => setItemId(item.id)}>
-                Khoản #{item.id}
+              <Button
+                variant="link"
+                className="type-card-title h-auto p-0 text-left whitespace-normal"
+                aria-label={`Xem khoản #${item.id}`}
+                onClick={() => setItemId(item.id)}
+              >
+                {item.description || 'Khoản chưa có mô tả'}
               </Button>
-              <p className="type-body-sm">{item.description}</p>
-              <p className="type-body-sm tabular-nums">
-                {item.quantity} {item.unit} × {item.unitPrice == null ? 'Chưa có đơn giá' : money(item.unitPrice)} ·{' '}
-                {money(item.amount)}
+              <p className="type-body-sm tabular-nums text-muted-foreground">
+                {item.quantity} {item.unit} × {item.unitPrice == null ? 'Chưa có đơn giá' : money(item.unitPrice)}
               </p>
               <StatusBadge status={ITEM_STATUS[item.status]} />
               {item.flags?.map((flag) => (
@@ -245,12 +305,18 @@ export function StatementDetail({ id, Title, Description, onChanged, onDenied })
                 </p>
               ))}
             </div>
+            <p className="type-card-title shrink-0 tabular-nums">{money(item.amount)}</p>
           </li>
         ))}
       </ul>
       {items.length === 0 && <p className="type-body-sm">Không có khoản khớp bộ lọc.</p>}
-      {editable && (
-        <div className="flex flex-wrap gap-2">
+      {selected.length > 0 && <p className="type-caption text-muted-foreground">Đã chọn {selected.length} khoản.</p>}
+      {showCommands && (
+        <div
+          role="group"
+          aria-label="Lệnh của bảng"
+          className="sticky bottom-0 z-10 -mx-6 mt-auto -mb-6 flex flex-wrap gap-2 border-t bg-card px-6 py-3"
+        >
           {update && (
             <>
               <Button disabled={!selected.length || pending || stale} onClick={() => open('CHECK', selected)}>
