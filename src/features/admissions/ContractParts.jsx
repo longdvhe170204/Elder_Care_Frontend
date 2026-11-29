@@ -18,7 +18,6 @@ import {
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { CARE_INCLUDES } from '@/common/careIncludes'
@@ -54,6 +53,7 @@ import { cn } from 'cn'
 import { useBedChangeNames } from './useBedChangeNames'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
 import { useDepositCollected } from './useDepositCollected'
+import { TimeField } from '@/common/TimeField'
 
 // Hôm nay ở Việt Nam, dạng yyyy-MM-dd (en-CA định dạng đúng kiểu này)
 const vietnamToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
@@ -1086,25 +1086,23 @@ export function ContractSheet({
                                 </option>
                               ))}
                             </select>
-                            <Input
+                            <TimeField
                               aria-label={`Giờ đến dòng ${i + 1}`}
-                              type="time"
-                              className="h-11 w-32"
+                              className="w-32"
                               value={row.arrivalTime ?? ''}
-                              onChange={(e) =>
+                              onChange={(v) =>
                                 setSchedule((s) =>
-                                  s.map((r, j) => (j === i ? { ...r, arrivalTime: e.target.value } : r)),
+                                  s.map((r, j) => (j === i ? { ...r, arrivalTime: v } : r)),
                                 )
                               }
                             />
-                            <Input
+                            <TimeField
                               aria-label={`Giờ về dòng ${i + 1}`}
-                              type="time"
-                              className="h-11 w-32"
+                              className="w-32"
                               value={row.departureTime ?? ''}
-                              onChange={(e) =>
+                              onChange={(v) =>
                                 setSchedule((s) =>
-                                  s.map((r, j) => (j === i ? { ...r, departureTime: e.target.value } : r)),
+                                  s.map((r, j) => (j === i ? { ...r, departureTime: v } : r)),
                                 )
                               }
                             />

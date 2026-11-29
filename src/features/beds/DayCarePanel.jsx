@@ -14,6 +14,7 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { PermissionDeniedState } from '@/common/PageState'
 import { problemOf } from '@/common/problem'
 import { formatDate } from '@/common/dateTime'
+import { TimeField } from '@/common/TimeField'
 
 // T052: cấu hình và đếm lịch thật; quyền lệnh do BedsPage đọc từ backend.
 export function DayCarePanel({ catalogs = {}, canCreate = false }) {
@@ -200,21 +201,18 @@ export function DayCarePanel({ catalogs = {}, canCreate = false }) {
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="flex flex-col gap-2">
                 Giờ bắt đầu
-                <Input
-                  type="time"
+                <TimeField
                   required
                   value={form.startTime}
-                  onChange={(event) => setForm({ ...form, startTime: event.target.value })}
+                  onChange={(v) => setForm({ ...form, startTime: v })}
                 />
               </label>
               <label className="flex flex-col gap-2">
                 Giờ kết thúc
-                <Input
-                  type="time"
+                <TimeField
                   required
                   value={form.endTime}
-                  min={form.startTime}
-                  onChange={(event) => setForm({ ...form, endTime: event.target.value })}
+                  onChange={(v) => setForm({ ...form, endTime: v })}
                 />
               </label>
             </div>

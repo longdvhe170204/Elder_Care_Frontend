@@ -505,8 +505,9 @@ it('FR_023_chonNguonThucTeVaXoaLuaChonKhiDoiGio', async () => {
   const dialog = await openBatch()
   const row = await enterRow(dialog)
   const fields = within(row)
-  expect(fields.getByLabelText('Giờ dự kiến')).toHaveAttribute('min', '07:00')
-  expect(fields.getByLabelText('Giờ dự kiến')).toHaveAttribute('max', '14:59')
+  // Ô giờ dùng chung TimeField (2026-11-29): không còn min, max của ô trình duyệt; vẫn gợi ý các giờ trong ca, giờ ngoài ca
+  // do form báo lỗi ("Nhập giờ từ … đến trước …")
+  expect(fields.getByLabelText('Giờ dự kiến')).toHaveAttribute('list')
   fireEvent.click(fields.getByText('Tùy chọn thời gian nâng cao'))
   expect(fields.getByText('Khung thực hiện: 01/11/2026 07:53 – 01/11/2026 08:11')).toBeInTheDocument()
   expect(fields.queryByLabelText('Phút trước giờ dự kiến')).not.toBeInTheDocument()
