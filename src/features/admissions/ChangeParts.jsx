@@ -19,7 +19,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { FileInput } from '@/common/FileInput'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -747,23 +747,23 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   }
 
   return (
-    <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="flex h-full flex-col p-0 overflow-hidden sm:max-w-lg [&_svg]:stroke-[2.5]">
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl [&_svg]:stroke-[2.5]">
         {/* 1. HEADER (Cố định trên cùng) */}
         <div className="shrink-0 flex flex-col gap-1.5 p-6 pb-4 border-b border-border/60">
           <div className="flex items-center gap-3 pr-10">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md">
               <FilePlus2 aria-hidden className="size-5" />
             </span>
-            <SheetTitle className="type-title text-primary">
+            <DialogTitle className="type-title text-primary">
               {editing ? 'Sửa yêu cầu điều chỉnh hợp đồng' : 'Lập yêu cầu điều chỉnh hợp đồng'}
-            </SheetTitle>
+            </DialogTitle>
           </div>
-          <SheetDescription className="text-xs text-muted-foreground leading-relaxed">
+          <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
             {seesContracts
               ? 'Yêu cầu ở Nháp; giá trị trước và ảnh hưởng chi phí do hệ thống điền khi lưu. Lưu xong, mở yêu cầu để gửi người đại diện xác nhận trên ứng dụng hoặc ghi xác nhận trực tiếp, rồi gửi Quản lý viện duyệt.'
               : 'Yêu cầu ở Nháp và chuyển Hành chính xác nhận với người đại diện trước khi gửi Quản lý viện duyệt.'}
-          </SheetDescription>
+          </DialogDescription>
         </div>
 
         {/* 2. BODY (Khu vực cuộn độc lập) */}
@@ -1224,8 +1224,8 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
           Lưu yêu cầu
         </Button>
       </div>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -1281,13 +1281,13 @@ export function ConfirmationSheet({ request, etag, onClose, onDone }) {
   }
 
   return (
-    <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-lg">
-        <SheetTitle>Ghi xác nhận trực tiếp</SheetTitle>
-        <SheetDescription>
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto p-6 sm:max-w-lg">
+        <DialogTitle>Ghi xác nhận trực tiếp</DialogTitle>
+        <DialogDescription>
           Dùng khi người đại diện đã đồng ý nội dung thay đổi tại viện, qua điện thoại hoặc tin nhắn. Đính kèm bằng
           chứng rồi lưu; sau đó gửi Quản lý viện duyệt.
-        </SheetDescription>
+        </DialogDescription>
         <FieldGroup className="mt-4">
           <RepresentativeSelect
             id="change-confirmer"
@@ -1360,7 +1360,7 @@ export function ConfirmationSheet({ request, etag, onClose, onDone }) {
             Lưu xác nhận
           </Button>
         </div>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }

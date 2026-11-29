@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { FileInput } from '@/common/FileInput'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -145,12 +145,12 @@ export function SignatureSheet({ request, etag, onClose, onDone }) {
   }
 
   return (
-    <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-lg">
-        <SheetTitle>{`Ghi nhận ${addendumNoText(request.addendum?.addendumNo).toLowerCase()} đã ký`}</SheetTitle>
-        <SheetDescription>
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto p-6 sm:max-w-lg">
+        <DialogTitle>{`Ghi nhận ${addendumNoText(request.addendum?.addendumNo).toLowerCase()} đã ký`}</DialogTitle>
+        <DialogDescription>
           Ngày hiệu lực thực tế là ngày muộn nhất trong ngày mong muốn, ngày duyệt và ngày ký; không tính lùi.
-        </SheetDescription>
+        </DialogDescription>
         <FieldGroup className="mt-4">
           <Field data-invalid={!!shown('signedDate') || undefined}>
             <FieldLabel htmlFor="sign-date">Ngày ký</FieldLabel>
@@ -212,8 +212,8 @@ export function SignatureSheet({ request, etag, onClose, onDone }) {
             Lưu ghi nhận
           </Button>
         </div>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -434,10 +434,10 @@ export function ReasonCommandSheet({ command, request, etag, onClose, onDone }) 
   }
 
   return (
-    <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-lg">
-        <SheetTitle>{spec.title}</SheetTitle>
-        <SheetDescription>{spec.description}</SheetDescription>
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto p-6 sm:max-w-lg">
+        <DialogTitle>{spec.title}</DialogTitle>
+        <DialogDescription>{spec.description}</DialogDescription>
         <FieldGroup className="mt-4">
           <ReasonField id={`reason-${command}`} value={reason} onChange={setReason} error={error} />
         </FieldGroup>
@@ -452,8 +452,8 @@ export function ReasonCommandSheet({ command, request, etag, onClose, onDone }) 
             {spec.action}
           </Button>
         </div>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -488,10 +488,10 @@ export function SubmitSheet({ request, etag, onClose, onDone }) {
   }
 
   return (
-    <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-lg">
-        <SheetTitle>Gửi duyệt</SheetTitle>
-        <SheetDescription>Yêu cầu chuyển Chờ duyệt; nội dung bị khóa.</SheetDescription>
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto p-6 sm:max-w-lg">
+        <DialogTitle>Gửi duyệt</DialogTitle>
+        <DialogDescription>Yêu cầu chuyển Chờ duyệt; nội dung bị khóa.</DialogDescription>
         {warnings.length > 0 && (
           <ul className="mt-4 flex flex-col gap-1" aria-label="Cảnh báo">
             {warnings.map((w) => (
@@ -521,7 +521,7 @@ export function SubmitSheet({ request, etag, onClose, onDone }) {
             {warnings.length > 0 ? 'Vẫn gửi duyệt' : 'Gửi duyệt'}
           </Button>
         </div>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }
