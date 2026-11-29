@@ -18,6 +18,9 @@ export const getAuthPasswordResetAvailability = (params) => request('GET', '/aut
 /** Xin mã đặt lại mật khẩu qua tin nhắn (bổ sung 2026-11-03, Q-399) (FR-052a, BR-M15-25) */
 export const postAuthPasswordResetRequest = (params) => request('POST', '/auth/password-reset/request', params)
 
+/** Kiểm mã đặt lại mật khẩu trước khi nhập mật khẩu mới (bổ sung 2026-11-29, chủ dự án yêu cầu) (FR-052a, BR-M15-25) */
+export const postAuthPasswordResetVerify = (params) => request('POST', '/auth/password-reset/verify', params)
+
 /** Đặt mật khẩu mới bằng mã đã nhận (bổ sung 2026-11-03, Q-399) (FR-052a, BR-M15-25) */
 export const postAuthPasswordResetConfirm = (params) => request('POST', '/auth/password-reset/confirm', params)
 
