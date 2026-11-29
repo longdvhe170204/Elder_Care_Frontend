@@ -6,6 +6,9 @@ import {
   getContracts,
   getResidentsById,
   getResidentsByIdInitialHealthRecord,
+  getResidentsByResidentIdCarePlans,
+  getResidentsByResidentIdMedicationReconciliations,
+  getResidentsByResidentIdResidenceRegistrations,
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -25,7 +28,7 @@ import { ContractDetail, ContractSheet } from './ContractParts'
 import { ConsentRecordSheet } from '../consents/ConsentRecordSheet'
 import { InitialHealthSheet } from '../residents/InitialHealthSheet'
 import { WishDraftSheet } from '../wishes/WishDraftSheet'
-import { admissionProgress } from './admissionProgress'
+import { admissionProgress, pickAdmissionReconciliation, pickCarePlan, pickRegistration } from './admissionProgress'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
 import { useContractDepositStatus, useDepositCollected } from './useDepositCollected'
 import { DepositReceiptSheet } from '../balance/DepositReceiptSheet'
@@ -70,7 +73,12 @@ function useWorkspace(id) {
         const { data: application } = await getAdmissionApplicationsById({ path: { id } })
         // Lượt đã đóng (Đã tiếp nhận, Đã hủy) không còn danh sách điều kiện: backend trả 409 APPLICATION_CLOSED (004 FR-004)
         const open = OPEN_STATUSES.includes(application.status)
-        const [conditions, resident, contracts, health] = await Promise.all([
+        // Bước theo module khác: không đọc được (403 theo Phụ lục 27, lỗi) thì undefined, bước ghi "Không có quyền xem".
+        // Khai báo cư trú, kế hoạch chăm sóc chỉ xét sau Hoàn tất tiếp nhận (BF-01 bước 15a, 16)
+        const unreadable = () => ({ data: undefined })
+        const admitted = application.status === 'ADMITTED'
+        const residentId = application.residentId
+        const [conditions, resident, contracts, health, reconciliations, registrations, carePlans] = await Promise.all([
           open ? getAdmissionApplicationsByIdAdmissionConditions({ path: { id } }) : { data: null },
           getResidentsById({ path: { id: application.residentId } }),
           // Không tải được hợp đồng thì báo ở bước Hợp đồng, không coi như chưa có hợp đồng (audit 2026-11-18)
@@ -81,6 +89,11 @@ function useWorkspace(id) {
             data: null,
             failed: e?.status !== 404,
           })),
+          getResidentsByResidentIdMedicationReconciliations({ path: { residentId } }).catch(unreadable),
+          admitted
+            ? getResidentsByResidentIdResidenceRegistrations({ path: { residentId } }).catch(unreadable)
+            : unreadable(),
+          admitted ? getResidentsByResidentIdCarePlans({ path: { residentId } }).catch(unreadable) : unreadable(),
         ])
         if (cancelled) return
         const openContracts = (contracts.data ?? [])
@@ -95,6 +108,9 @@ function useWorkspace(id) {
           contractsFailed: !!contracts.failed,
           healthDraft: !!health.data && !health.data.confirmed,
           healthConfirmed: health.failed ? undefined : !!health.data?.confirmed,
+          reconciliation: pickAdmissionReconciliation(reconciliations.data),
+          registration: pickRegistration(registrations.data),
+          carePlan: pickCarePlan(carePlans.data),
         })
       } catch (e) {
         if (!cancelled) setState({ loading: false, failure: problemOf(e) })
@@ -196,6 +212,11 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
       endOfLifeWish: resident.hasEndOfLifeWish,
       treatmentWish: resident.hasTreatmentWish,
     },
+    reconciliation: state.reconciliation,
+    registration: state.registration,
+    carePlan: state.carePlan,
+    careNeeds: resident.careNeeds,
+    residenceType: contract?.residenceType ?? application.desiredResidenceType,
   })
   const { conditionOf, counts } = progress
   // Mặc định "Việc của bạn"; lượt đã đóng hoặc không có việc của bạn thì xem tất cả
@@ -212,11 +233,12 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
   function openerOf(step) {
     if (step.page) {
       const [page, , withResident, extra] = step.page
-      // Màn nhận người cao tuổi chọn sẵn theo mã (Số dư, Người thân và quyền); extra (mở luôn form) chỉ khi bước chưa xong
+      // Màn nhận người cao tuổi chọn sẵn theo mã (Số dư, Người thân và quyền); extra (mở luôn form) chỉ khi bước chưa xong;
+      // params (chế độ của màn, ví dụ Đối chiếu thuốc) luôn gửi
       return () =>
         withResident
-          ? onNavigate(page, { residentId: resident.id, ...(step.view !== 'done' && extra) })
-          : onNavigate(page)
+          ? onNavigate(page, { residentId: resident.id, ...step.params, ...(step.view !== 'done' && extra) })
+          : onNavigate(page, step.params)
     }
     if (step.action === 'resident')
       return () => setSheet(step.part ? { kind: 'part', part: step.part } : { kind: 'resident' })
@@ -269,7 +291,8 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     if (step.view === 'wait') return <span className="type-body-sm text-muted-foreground">{`Chờ ${step.who}`}</span>
     if (step.view === 'done') return <span className="type-body-sm text-success-foreground">Xong</span>
     if (step.view === 'missing') return <span className="type-body-sm text-muted-foreground">Chưa làm</span>
-    if (step.view === 'closed') return <span className="type-body-sm text-muted-foreground">Không còn kiểm</span>
+    if (step.view === 'closed')
+      return <span className="type-body-sm text-muted-foreground">{step.closedLabel ?? 'Không còn kiểm'}</span>
     // Sau tiếp nhận: lượt đã đóng thì mở được màn sở hữu, lượt còn mở thì chỉ ghi chữ
     if (closed && step.page)
       return (
@@ -440,15 +463,19 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
                               )}
                             </span>
                             {showNote && <span className="type-caption text-muted-foreground">{step.note}</span>}
+                            {step.detail && (
+                              <span
+                                className={cn(
+                                  'type-caption',
+                                  step.urgent ? 'text-destructive' : 'text-muted-foreground',
+                                )}
+                              >
+                                {step.detail}
+                              </span>
+                            )}
                             {step.key === 'bed' && allocated.bed && (
                               <span className="type-caption text-muted-foreground">
                                 {bedText(allocated.bed.location) + (allocatedType ? ` (${allocatedType})` : '')}
-                              </span>
-                            )}
-                            {/* Khai báo tạm trú trong 1 ngày sau Hoàn tất tiếp nhận (CFG-M02-12, BF-01 bước 15a) */}
-                            {step.key === 'registration' && application.status === 'ADMITTED' && (
-                              <span className="type-caption text-muted-foreground">
-                                Hạn: trong 1 ngày sau tiếp nhận
                               </span>
                             )}
                             {step.key === 'contract' && levelMismatch && (

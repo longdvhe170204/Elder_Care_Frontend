@@ -71,6 +71,9 @@ beforeEach(() => {
   api.on('GET', '/residents/5', json(200, RESIDENT))
   api.on('GET', '/residents/5/initial-health-record', problem(404, 'NOT_FOUND'))
   api.on('GET', '/contracts', json(200, []))
+  // Bước theo module khác (đối chiếu thuốc, khai báo cư trú, kế hoạch chăm sóc): mặc định không có quyền xem
+  for (const path of ['medication-reconciliations', 'residence-registrations', 'care-plans'])
+    api.on('GET', `/residents/5/${path}`, problem(403, 'PERMISSION_DENIED'))
 })
 
 function renderPage(onNavigate = vi.fn()) {
@@ -345,6 +348,39 @@ describe('AdmissionWorkspacePage', () => {
     expect(screen.queryByRole('button', { name: 'Ghi ý kiến' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Cập nhật đăng ký' })).toBeNull()
     expect(api.calls('GET', '/admission-applications/7/admission-conditions')).toHaveLength(0)
+  })
+
+  // BF-01 bước 12, 15a, 16 sau Hoàn tất tiếp nhận: đối chiếu thuốc, khai báo cư trú, kế hoạch chăm sóc theo bản ghi thật
+  it('BF_01_luotDaTiepNhan_doiChieuThuoc_khaiBao_keHoach_theoBanGhi', async () => {
+    api.on(
+      'GET',
+      '/me/permissions',
+      permissions(['MEDICATION_RECONCILIATION', 'VIEW'], ['MEDICATION_RECONCILIATION', 'CREATE']),
+    )
+    api.on('GET', '/admission-applications/7', json(200, { ...APPLICATION, status: 'ADMITTED' }, { ETag: '"3"' }))
+    api.on(
+      'GET',
+      '/residents/5/medication-reconciliations',
+      json(200, [{ id: 3, reason: 'ADMISSION', status: 'OPEN', items: [], deadlineAt: '2026-01-01T03:00:00Z', overdue: true }]),
+    )
+    api.on(
+      'GET',
+      '/residents/5/residence-registrations',
+      json(200, [{ id: 8, status: 'CONFIRMED', dueAt: '2026-01-01T03:00:00Z' }]),
+    )
+    api.on('GET', '/residents/5/care-plans', json(200, [{ id: 4, status: 'PENDING_APPROVAL' }]))
+    const onNavigate = renderPage()
+    await heading()
+
+    const steps = screen.getByRole('list', { name: 'Các bước tiếp nhận' })
+    const reconciliation = step(steps, 'Đối chiếu thuốc')
+    expect(within(reconciliation).getByText('Đang lập · hạn 01/01/2026 10:00')).toHaveClass('text-destructive')
+    expect(within(step(steps, 'Khai báo cư trú')).getByText('Xong')).toBeInTheDocument()
+    expect(within(step(steps, 'Kế hoạch chăm sóc')).getByText('Chờ duyệt')).toBeInTheDocument()
+    expect(within(step(steps, 'Kế hoạch chăm sóc')).getByText('Chưa làm')).toBeInTheDocument()
+
+    fireEvent.click(within(reconciliation).getByRole('button', { name: 'Mở đối chiếu thuốc' }))
+    expect(onNavigate).toHaveBeenCalledWith('medication', { residentId: 5, mode: 'reconciliation' })
   })
 
   // Bước Phân bổ giường chỉ có nút khi điều kiện Chưa đạt; đã có giường thì ghi giường; bỏ link Danh sách chờ ở dòng bước
