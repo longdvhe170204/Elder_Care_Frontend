@@ -116,10 +116,7 @@ export function ForgotPassword({ onDone, onCancel }) {
   if (step === 'code') {
     return (
       <form onSubmit={verify} noValidate className="flex flex-col gap-4">
-        <p>
-          Nếu số điện thoại đã đăng ký với viện, mã gồm 6 chữ số đã được gửi tới số đó. Không nhận được mã thì liên hệ
-          viện để được cấp lại mật khẩu.
-        </p>
+        <p>Nhập mã OTP đã được gửi về số điện thoại để hoàn tất đặt lại mật khẩu</p>
         <Field data-invalid={!!errors.code || undefined}>
           <FieldLabel htmlFor="reset-code">Mã trong tin nhắn</FieldLabel>
           <Input

@@ -41,7 +41,9 @@ describe('ForgotPassword', () => {
     fireEvent.change(screen.getByLabelText('Số điện thoại'), { target: { value: ' 0912 000 111 ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Gửi mã' }))
 
-    expect(await screen.findByText(/Nếu số điện thoại đã đăng ký với viện/)).toBeInTheDocument()
+    expect(
+      await screen.findByText('Nhập mã OTP đã được gửi về số điện thoại để hoàn tất đặt lại mật khẩu'),
+    ).toBeInTheDocument()
     expect(screen.queryByLabelText('Mật khẩu mới')).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Mã trong tin nhắn'), { target: { value: '123456' } })
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận mã' }))
