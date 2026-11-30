@@ -815,7 +815,7 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
               <Textarea
                 id="alert-text"
                 rows={3}
-                maxLength={mode === 'close' ? 200 : 2000}
+                maxLength={mode === 'close' ? (falseAlarm ? 190 : 200) : 2000}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 aria-invalid={(!converting && submitted && textMissing) || undefined}
