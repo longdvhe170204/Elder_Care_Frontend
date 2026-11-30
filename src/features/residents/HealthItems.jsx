@@ -202,7 +202,7 @@ function RecordItemForm({ residentId, selfReport, onRecorded, onCancel }) {
   function validate() {
     const next = {}
     if (!kind) return { kind: 'Chọn loại mục' }
-    if (kind === 'ALLERGY_CATALOG' && !form.allergenId) next.allergenId = 'Chọn dị nguyên'
+    if (kind === 'ALLERGY_CATALOG' && !form.allergenId) next.allergenId = 'Chọn chất gây dị ứng'
     if (kind !== 'ALLERGY_CATALOG' && !form.freeText.trim()) next.freeText = 'Nhập nội dung'
     if (kind.startsWith('ALLERGY') && !form.severityId) next.severityId = 'Chọn mức độ'
     if (!form.sourceId) next.sourceId = 'Chọn nguồn thông tin'
@@ -278,7 +278,7 @@ function RecordItemForm({ residentId, selfReport, onRecorded, onCancel }) {
           {kind === 'ALLERGY_CATALOG' ? (
             <SelectField
               id="health-allergen"
-              label="Dị nguyên"
+              label="Chất gây dị ứng"
               value={form.allergenId}
               onChange={set('allergenId')}
               options={catalogs.allergens}
@@ -330,7 +330,7 @@ function RecordItemForm({ residentId, selfReport, onRecorded, onCancel }) {
         <Alert variant="attention">
           <AlertTitle>Dị ứng nhập tay không kiểm tra tự động</AlertTitle>
           <AlertDescription>
-            Xung đột với thuốc và chế độ ăn sẽ không được phát hiện tự động. Nên chọn từ danh mục khi dị nguyên đã có.
+            Xung đột với thuốc và chế độ ăn sẽ không được phát hiện tự động. Nên chọn từ danh mục khi chất gây dị ứng đã có.
           </AlertDescription>
         </Alert>
       )}

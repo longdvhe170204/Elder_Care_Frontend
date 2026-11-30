@@ -207,7 +207,7 @@ function IngredientForm({ onClose, onDone }) {
   return (
     <SheetFrame
       title="Thêm thành phần thực phẩm"
-      description="Thành phần thêm vào danh mục dị nguyên nhóm thực phẩm, dùng cho món và hạn chế (FR-003)."
+      description="Thành phần thêm vào danh mục chất gây dị ứng nhóm thực phẩm, dùng cho món và hạn chế (FR-003)."
       onClose={onClose}
       failure={failure}
       busy={busy}
