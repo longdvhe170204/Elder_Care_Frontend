@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { DetailLayout } from '@/common/DetailLayout'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { PageHeader } from '@/common/PageHeader'
 import { PermissionDeniedState } from '@/common/PageState'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -162,33 +162,31 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
     (setPage(0), setTypeFilter((t) => (t.includes(code) ? t.filter((x) => x !== code) : [...t, code])))
 
   return (
-    <DetailLayout
-      open={!!shown}
-      detailKey={openedId}
-      onClose={() => setShown(null)}
-      label="Chi tiết yêu cầu điều chỉnh hợp đồng"
-      renderDetail={(titles) =>
-        shown && (
-          <ChangeRequestView
-            key={`${shown.request.approvalRequestId}-${shown.etag}`}
-            request={shown.request}
-            etag={shown.etag}
-            residentName={residentNames[shown.request.residentId]}
-            contractNumber={contractNumbers[shown.request.contractId]}
-            canUpdate={can('RESIDENCY_CHANGE_REQUEST', 'UPDATE')}
-            canConfirm={can('ADMISSION_CONTRACT_DEPOSIT', 'VIEW')}
-            canApprove={can('RESIDENCY_CHANGE_REQUEST', 'APPROVE')}
-            canRecordOpinion={can('RESIDENCY_CHANGE_REQUEST', 'CREATE') || can('RESIDENCY_CHANGE_REQUEST', 'UPDATE')}
-            onPrint={(r) => onNavigate('addendum-print', { id: r.approvalRequestId })}
-            onEdit={(request) => setSheet({ request, etag: shown.etag })}
-            onConfirm={(request) => setConfirming({ request, etag: shown.etag })}
-            onReload={() => open(shown.request.approvalRequestId)}
-            onSubmitted={changed}
-            {...titles}
-          />
-        )
-      }
-    >
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
+      <Dialog open={!!shown && !sheet && !confirming} onOpenChange={(next) => !next && setShown(null)}>
+        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-6 sm:max-w-3xl">
+          {shown && (
+            <ChangeRequestView
+              key={`${shown.request.approvalRequestId}-${shown.etag}`}
+              request={shown.request}
+              etag={shown.etag}
+              residentName={residentNames[shown.request.residentId]}
+              contractNumber={contractNumbers[shown.request.contractId]}
+              canUpdate={can('RESIDENCY_CHANGE_REQUEST', 'UPDATE')}
+              canConfirm={can('ADMISSION_CONTRACT_DEPOSIT', 'VIEW')}
+              canApprove={can('RESIDENCY_CHANGE_REQUEST', 'APPROVE')}
+              canRecordOpinion={can('RESIDENCY_CHANGE_REQUEST', 'CREATE') || can('RESIDENCY_CHANGE_REQUEST', 'UPDATE')}
+              onPrint={(r) => onNavigate('addendum-print', { id: r.approvalRequestId })}
+              onEdit={(request) => setSheet({ request, etag: shown.etag })}
+              onConfirm={(request) => setConfirming({ request, etag: shown.etag })}
+              onReload={() => open(shown.request.approvalRequestId)}
+              onSubmitted={changed}
+              Title={DialogTitle}
+              Description={DialogDescription}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
       <PageHeader
         icon={FileSignature}
         title="Điều chỉnh hợp đồng"
@@ -513,6 +511,6 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
           </nav>
         )}
       </Card>
-    </DetailLayout>
+    </div>
   )
 }

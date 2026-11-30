@@ -350,4 +350,10 @@
     outline: 2px solid var(--ring);
     outline-offset: 1px;
     }
+  /* Ô chọn nền trong suốt: danh sách lựa chọn của trình duyệt (Windows) lấy nền trắng mà chữ theo theme, theme tối
+     không đọc được (góp ý demo BF-10 2026-11-29); đặt nền, chữ theo token lớp nổi */
+  select option {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+    }
 }

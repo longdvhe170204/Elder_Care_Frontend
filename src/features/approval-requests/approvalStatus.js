@@ -27,7 +27,7 @@ export const TYPE_LABELS = {
 }
 
 // Giao dịch số dư ghi đúng loại giao dịch trong nội dung yêu cầu (api-017)
-const BALANCE_TRANSACTION_LABELS = {
+export const BALANCE_TRANSACTION_LABELS = {
   REFUND: 'Hoàn số dư',
   DEPOSIT_REFUND: 'Hoàn tiền cọc',
   ADJUSTMENT: 'Điều chỉnh số dư',

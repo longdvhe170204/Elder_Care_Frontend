@@ -66,6 +66,7 @@ export function ResidentPicker({ onPick, selectedId }) {
         </Button>
       </form>
 
+      {state.status === 'loading' && <p className="type-body-sm text-muted-foreground">Đang tải danh sách…</p>}
       {state.status === 'error' && <ProblemAlert problem={state.problem} />}
       {state.status === 'ready' && state.items.length === 0 && (
         <p className="type-body-sm text-muted-foreground">Không có người cao tuổi khớp với từ tìm trong phạm vi của bạn.</p>

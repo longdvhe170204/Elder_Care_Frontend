@@ -55,7 +55,7 @@ afterEach(() => {
 })
 
 beforeEach(() => {
-  // Từ 1280px khung chi tiết là khung cố định bên phải (DESIGN.md mục 5); dưới đó là Sheet
+  // Chi tiết yêu cầu mở trong Dialog giữa màn ở mọi độ rộng (DESIGN.md 6.45.0, bố cục riêng của màn)
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
   api = mockRoutes()
   api.on(
@@ -579,20 +579,20 @@ describe('ChangeRequestsPage: giao diện danh sách và khung chi tiết', () =
     expect(await screen.findByRole('button', { name: 'Yêu cầu mã 12' })).toBeInTheDocument()
   })
 
-  it('A_chiTiet_nangTrongKhungBenPhai_coNutDong_dongThiMatKhung', async () => {
+  it('A_chiTiet_moTrongHopThoaiGiuaMan_coNutDong_dongThiMatHop', async () => {
     renderPage()
     await openRequest()
-    const panel = screen.getByRole('complementary', { name: 'Chi tiết yêu cầu điều chỉnh hợp đồng' })
+    const panel = screen.getByRole('dialog')
     expect(within(panel).getByRole('heading', { name: 'Nguyễn Thị Lan' })).toBeInTheDocument()
 
-    fireEvent.click(within(panel).getByRole('button', { name: 'Đóng chi tiết' }))
-    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('A_chiTiet_hienTienTrinhVaBuocHienTai', async () => {
     renderPage()
     await openRequest()
-    const panel = screen.getByRole('complementary', { name: 'Chi tiết yêu cầu điều chỉnh hợp đồng' })
+    const panel = screen.getByRole('dialog')
     expect(within(panel).getByText('Bước 2 trên 5: Xác nhận người đại diện')).toBeInTheDocument()
     const bar = within(panel).getByRole('progressbar', { name: 'Tiến trình yêu cầu' })
     expect(bar).toHaveAttribute('aria-valuenow', '2')
@@ -602,7 +602,7 @@ describe('ChangeRequestsPage: giao diện danh sách và khung chi tiết', () =
   it('A_chiTiet_chuaXacNhanNguoiDaiDien_laAlertChuY_khongPhaiChuDo', async () => {
     renderPage()
     await openRequest()
-    const panel = screen.getByRole('complementary', { name: 'Chi tiết yêu cầu điều chỉnh hợp đồng' })
+    const panel = screen.getByRole('dialog')
     const alert = within(panel).getByRole('alert')
     expect(alert.className).toMatch(/bg-warning/)
     expect(within(alert).getByText('Chưa xác nhận với người đại diện')).toBeInTheDocument()
@@ -612,7 +612,7 @@ describe('ChangeRequestsPage: giao diện danh sách và khung chi tiết', () =
   it('A_chiTiet_nutChinhDuyNhatOChanKhung', async () => {
     renderPage()
     await openRequest()
-    const panel = screen.getByRole('complementary', { name: 'Chi tiết yêu cầu điều chỉnh hợp đồng' })
+    const panel = screen.getByRole('dialog')
     const footer = within(panel).getByRole('group', { name: 'Lệnh của yêu cầu' })
     expect(within(footer).getByRole('button', { name: 'Gửi người đại diện xác nhận' })).toBeInTheDocument()
     // một nút chính (nền xanh đêm), các nút còn lại là nút phụ

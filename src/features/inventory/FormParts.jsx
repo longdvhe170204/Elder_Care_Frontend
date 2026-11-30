@@ -67,10 +67,10 @@ export function TextField({ id, label, value, onChange, error, type = 'text', ..
   )
 }
 
-export function ReasonField({ id, value, onChange, error }) {
+export function ReasonField({ id, value, onChange, error, label = 'Lý do' }) {
   return (
     <Field data-invalid={!!error || undefined}>
-      <FieldLabel htmlFor={id}>Lý do</FieldLabel>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Textarea
         id={id}
         rows={2}
