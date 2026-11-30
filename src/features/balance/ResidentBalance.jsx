@@ -53,6 +53,7 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
   const { can } = usePermissions()
   const [state, setState] = useState({ status: 'loading' })
   const [sheet, setSheet] = useState(null)
+  const [settlementRevision, setSettlementRevision] = useState(0)
   const [notice, setNotice] = useState('')
   const [receiptFailure, setReceiptFailure] = useState(null)
 
@@ -106,6 +107,8 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
     setSheet(null)
     setNotice(message)
     load()
+    // Góp ý demo BF-10 (2026-12-01): giao dịch mới đổi điều kiện quyết toán, khung Quyết toán tải lại
+    setSettlementRevision((n) => n + 1)
   }
 
   const canCreate = can('BALANCE_LEDGER', 'CREATE')
@@ -254,12 +257,18 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
                           {labelOf(TRANSACTION_STATUS_LABELS, t.status)}
                         </Badge>
                       </TableCell>
-                      <TableCell>{t.createdBy}</TableCell>
+                      <TableCell className="whitespace-normal">{t.createdBy}</TableCell>
                       {fullView && (
                         <TableCell className="text-right">
                           {hasReceipt(t) && (
-                            <Button variant="tonal" className="h-11" onClick={() => downloadReceipt(t)}>
-                              Tải biên nhận
+                            // Góp ý demo BF-10 (2026-12-01): chữ ngắn để cột không bị cắt ở màn 1366px; tên đọc vẫn đủ
+                            <Button
+                              variant="tonal"
+                              className="h-11"
+                              aria-label="Tải biên nhận"
+                              onClick={() => downloadReceipt(t)}
+                            >
+                              Tải
                             </Button>
                           )}
                         </TableCell>
@@ -277,7 +286,7 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
         <Card>
           <CardContent className="flex flex-col gap-3">
             <h3 className="type-title">Quyết toán</h3>
-            <SettlementPanel residentId={residentId} />
+            <SettlementPanel residentId={residentId} revision={settlementRevision} />
           </CardContent>
         </Card>
       )}

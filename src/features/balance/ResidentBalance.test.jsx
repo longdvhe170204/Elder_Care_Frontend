@@ -94,6 +94,8 @@ describe('ResidentBalance (017)', () => {
     api.on('GET', '/balance-transactions/1/receipt', json(200, {}))
     const buttons = await screen.findAllByRole('button', { name: 'Tải biên nhận' })
     expect(buttons).toHaveLength(1)
+    // Góp ý demo BF-10 (2026-12-01): nút trong bảng ngắn gọn để cột Biên nhận không bị cắt ở màn 1366px
+    expect(buttons[0]).toHaveTextContent(/^Tải$/)
 
     fireEvent.click(buttons[0])
 
@@ -202,7 +204,10 @@ describe('ResidentBalance (017)', () => {
   // Demo 2026-11-26: mở form là "Hoàn số dư và tiền cọc", điền sẵn toàn bộ số còn hoàn được (bỏ nút Hoàn toàn bộ), vẫn
   // sửa tay được
   it('moForm_macDinhHoanSoDuVaCoc_dienSanToanBo_guiHaiGiaoDich', async () => {
-    const api = setup({ balance: { ...POSITIVE, balance: 800000 } })
+    const api = setup({
+      perms: [...ACCOUNTANT, { function: 'SETTLEMENT_RECORD', operation: 'VIEW' }],
+      balance: { ...POSITIVE, balance: 800000 },
+    })
     api.on('POST', '/balance-transactions', json(201, { id: 12, status: 'PENDING_APPROVAL' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Lập hoàn tiền, điều chỉnh' }))
     expect(screen.getByLabelText('Loại giao dịch')).toHaveValue('BOTH')
@@ -219,6 +224,8 @@ describe('ResidentBalance (017)', () => {
     expect(JSON.parse(a.body)).toMatchObject({ type: 'REFUND', ledger: 'BALANCE', amount: 800000 })
     expect(JSON.parse(b.body)).toMatchObject({ type: 'DEPOSIT_REFUND', ledger: 'DEPOSIT', amount: 2000000 })
     expect(a.headers['Idempotency-Key']).not.toBe(b.headers['Idempotency-Key'])
+    // Góp ý demo BF-10 (2026-12-01): lập giao dịch xong thì khung Quyết toán tải lại (hiện "Còn giao dịch Chờ duyệt")
+    await waitFor(() => expect(api.calls('GET', '/residents/7/settlement')).toHaveLength(2))
   })
 
   it('hoanCoc_conNo_dienSanDaTruNo', async () => {

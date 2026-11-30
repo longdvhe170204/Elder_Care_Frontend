@@ -35,7 +35,7 @@ const CONDITION_LABELS = {
   END_H_SETTLEMENT_CONFIRMATION: 'Không còn giao dịch Chờ duyệt và Kế toán đã xác nhận quyết toán',
 }
 
-export function SettlementPanel({ residentId }) {
+export function SettlementPanel({ residentId, revision = 0 }) {
   const { can } = usePermissions()
   const [state, setState] = useState({ status: 'loading' })
   const [confirming, setConfirming] = useState(false)
@@ -57,7 +57,7 @@ export function SettlementPanel({ residentId }) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- tải quyết toán khi mở người cao tuổi
     load()
-  }, [load])
+  }, [load, revision])
 
   async function confirm() {
     setBusy(true)

@@ -170,8 +170,9 @@ export function ApprovalInbox({ requestId = null } = {}) {
                   <TableHead>Yêu cầu</TableHead>
                   <TableHead className="min-w-40">Người cao tuổi</TableHead>
                   <TableHead>Trạng thái</TableHead>
-                  <TableHead>Người yêu cầu</TableHead>
-                  <TableHead>Hiệu lực đề nghị</TableHead>
+                  {/* Góp ý demo BF-10 (2026-12-01): tiêu đề dài xuống dòng để bảng không tràn khi mở khung chi tiết */}
+                  <TableHead className="whitespace-normal">Người yêu cầu</TableHead>
+                  <TableHead className="whitespace-normal">Hiệu lực đề nghị</TableHead>
                   <TableHead className="min-w-44">Lý do</TableHead>
                 </TableRow>
               </TableHeader>
@@ -198,7 +199,7 @@ export function ApprovalInbox({ requestId = null } = {}) {
                     <TableCell>
                       <StatusBadge status={statusLabel(r.status)} />
                     </TableCell>
-                    <TableCell>{actorLabel(r.requester)}</TableCell>
+                    <TableCell className="whitespace-normal">{actorLabel(r.requester)}</TableCell>
                     <TableCell className="tabular-nums">{formatDate(r.requestedEffectiveDate)}</TableCell>
                     <TableCell className="whitespace-normal">{r.reason}</TableCell>
                   </TableRow>
