@@ -87,6 +87,14 @@ it('FR_056_mocSinhHoat_themVaNgungGuiIfMatch_khongCanLyDo', async () => {
   )
   api.on('POST', '/daily-routines', json(201, null, { ETag: '"0"' }))
   api.on('POST', '/daily-routines/5/deactivate', json(200, null))
+  api.on(
+    'GET',
+    '/task-types',
+    json(200, [
+      { id: 3, name: 'Hỗ trợ ăn', status: 'ACTIVE', group: 'EATING_ASSISTANCE' },
+      { id: 4, name: 'Uống thuốc', status: 'ACTIVE', group: 'MEDICATION' },
+    ]),
+  )
   render(
     <PermissionsProvider>
       <CareCatalogPage />
@@ -98,9 +106,17 @@ it('FR_056_mocSinhHoat_themVaNgungGuiIfMatch_khongCanLyDo', async () => {
   let dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByLabelText('Tên'), { target: { value: 'Ngủ trưa' } })
   fireEvent.change(within(dialog).getByLabelText('Giờ (HH:mm)'), { target: { value: '12:30' } })
+  // Q-475: loại công việc không bắt buộc; không có nhóm uống thuốc
+  const type = within(dialog).getByLabelText('Loại công việc (không bắt buộc)')
+  await within(type).findByRole('option', { name: 'Hỗ trợ ăn' })
+  expect(within(type).queryByRole('option', { name: 'Uống thuốc' })).not.toBeInTheDocument()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu danh mục' }))
   await waitFor(() => expect(api.calls('POST', '/daily-routines')).toHaveLength(1))
-  expect(JSON.parse(api.calls('POST', '/daily-routines')[0][1].body)).toEqual({ name: 'Ngủ trưa', time: '12:30' })
+  expect(JSON.parse(api.calls('POST', '/daily-routines')[0][1].body)).toEqual({
+    name: 'Ngủ trưa',
+    time: '12:30',
+    taskTypeId: null,
+  })
   fireEvent.click(await screen.findByRole('button', { name: 'Ngừng Thức dậy' }))
   dialog = await screen.findByRole('dialog')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận ngừng' }))

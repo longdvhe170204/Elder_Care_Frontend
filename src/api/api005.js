@@ -36,6 +36,9 @@ export const getResidentsByResidentIdCarePlanReviews = (params) => request('GET'
 /** Không cần thay đổi kế hoạch, đóng mọi yêu cầu xem xét Đang mở (người có quyền Lập hoặc Duyệt; Q-457) (FR-058) */
 export const postResidentsByResidentIdCarePlanReviewsDismiss = (params) => request('POST', '/residents/{residentId}/care-plan-reviews/dismiss', params)
 
+/** Thuốc và bữa của người cao tuổi trong ngày, chỉ xem cạnh danh sách việc (Q-475) (FR-002) */
+export const getResidentsByResidentIdCarePlanLinkedSchedule = (params) => request('GET', '/residents/{residentId}/care-plan-linked-schedule', params)
+
 /** Thay đổi của bản sửa so với kế hoạch Hiệu lực (mục thêm, bớt, đổi; Q-456) (FR-008) */
 export const getCarePlansCompare = (params) => request('GET', '/care-plans/compare', params)
 

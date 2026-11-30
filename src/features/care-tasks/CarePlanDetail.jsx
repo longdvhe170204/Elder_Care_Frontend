@@ -20,6 +20,7 @@ import { AssessmentBasis } from './AssessmentBasis'
 import { CareField } from './CareField'
 import { CarePlanComparison } from './CarePlanComparison'
 import { CarePlanItemsForm } from './CarePlanItemsForm'
+import { CarePlanLinkedSchedule } from './CarePlanLinkedSchedule'
 import { CARE_ROLES, IMPORTANCE, PLAN_STATUS, frequencyText, planLabel } from './carePlanLabels'
 
 // Q-475: bỏ duyệt; Bác sĩ Ban hành. Còn lại chỉ lệnh bỏ bản Nháp.
@@ -273,6 +274,7 @@ export function CarePlanDetail({
           ) : (
             <p role="status">Đang tải thay đổi…</p>
           ))}
+        {activeTab === 'items' && plan.residentId && <CarePlanLinkedSchedule residentId={plan.residentId} />}
         {activeTab === 'items' &&
           (editable ? (
             <CarePlanItemsForm
