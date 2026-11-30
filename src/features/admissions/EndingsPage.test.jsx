@@ -352,6 +352,18 @@ describe('EndingsPage', () => {
     expect(screen.getByText(/Còn 3 điều kiện chưa đạt/)).toBeInTheDocument()
   })
 
+  // Hồ sơ quá ngày dự kiến thì lệnh Kết thúc bị chặn (FR-066a); điều này không nằm trong bảng điều kiện nên khóa nút
+  it('xacNhanKetThuc_khoaKhiHoSoQuaNgayDuKien_baoDoiNgay', async () => {
+    api.on('GET', '/residency-endings/14', json(200, { ...ENDING, overdueSince: '2026-11-21' }))
+    api.on('GET', '/residency-endings/14/conditions', json(200, READY))
+    renderPage()
+    await openEnding()
+
+    expect(screen.getByRole('button', { name: 'Xác nhận kết thúc' })).toBeDisabled()
+    expect(screen.getByText(/Hồ sơ đã quá ngày kết thúc dự kiến/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Đổi ngày kết thúc…' })).toBeEnabled()
+  })
+
   it('xacNhanKetThuc_ghiBanGiaoChoNguoiThan_roiGuiLenhKetThuc', async () => {
     api.on('GET', '/residency-endings/14/conditions', json(200, READY))
     api.on('POST', '/residency-endings/14/handover', json(201, {}))

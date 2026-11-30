@@ -391,7 +391,9 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
   }
 
   const blocking = conditions ? blockingLines(conditions) : null
-  const canConfirm = blocking !== null && blocking.length === 0
+  // Quá ngày dự kiến thì lệnh Kết thúc bị chặn tới khi đặt ngày mới (FR-066a); bảng điều kiện không có dòng này
+  const overdue = !!ending.overdueSince
+  const canConfirm = blocking !== null && blocking.length === 0 && !overdue
   const reasonError = submitted && !reason.trim() ? 'Nhập lý do' : null
 
   return (
@@ -421,7 +423,9 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
         <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
           {!canConfirm && blocking && (
             <p className="type-body-sm mr-auto self-center text-muted-foreground">
-              Còn {blocking.length} điều kiện chưa đạt, xử lý xong mới xác nhận kết thúc được.
+              {overdue
+                ? 'Hồ sơ đã quá ngày kết thúc dự kiến, đổi ngày kết thúc từ hôm nay trở đi rồi mới xác nhận kết thúc được.'
+                : `Còn ${blocking.length} điều kiện chưa đạt, xử lý xong mới xác nhận kết thúc được.`}
             </p>
           )}
           <Button variant="outline" className="h-11" onClick={() => open('change-date')}>
