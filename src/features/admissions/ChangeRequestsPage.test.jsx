@@ -117,6 +117,26 @@ describe('ChangeRequestsPage', () => {
     expect(screen.getByRole('button', { name: 'Gửi người đại diện xác nhận' })).toBeInTheDocument()
   })
 
+  // BF-08: cột Ngày hiệu lực hiện ngày thực tế (của phụ lục); chưa có thì ghi rõ là ngày mong muốn
+  it('BF08_cotNgayHieuLuc_chuaCoPhuLuc_hienMongMuon_coPhuLuc_hienNgayThucTe', async () => {
+    api.on(
+      'GET',
+      '/residency-change-requests',
+      json(200, [
+        REQUEST,
+        {
+          ...REQUEST,
+          approvalRequestId: 13,
+          addendum: { id: 1, addendumNo: 2, status: 'PENDING_EFFECTIVE', effectiveDate: '2026-11-25' },
+        },
+      ]),
+    )
+    renderPage()
+    const table = await screen.findByRole('table', { name: 'Yêu cầu điều chỉnh hợp đồng' })
+    expect(await within(table).findByText('Mong muốn: 20/11/2026')).toBeInTheDocument()
+    expect(within(table).getByText('25/11/2026')).toBeInTheDocument()
+  })
+
   it('FR_039_suaNhap_guiIfMatchTheoETag', async () => {
     api.on('PUT', '/residency-change-requests/12', json(200, {}))
     renderPage()
