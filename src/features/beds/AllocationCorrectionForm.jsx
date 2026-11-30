@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // T048: chỉ ba trường FR-026, phần bỏ trống giữ nguyên; không sửa bản ghi gốc.
 export function AllocationCorrectionForm({ allocationId, onSaved }) {
@@ -98,8 +99,7 @@ export function AllocationCorrectionForm({ allocationId, onSaved }) {
           </label>
           <label className="flex flex-col gap-2">
             Bắt đầu đúng
-            <Input
-              type="datetime-local"
+            <DateTimeField
               value={start}
               onChange={(event) => setStart(event.target.value)}
               disabled={state.busy}
@@ -107,8 +107,7 @@ export function AllocationCorrectionForm({ allocationId, onSaved }) {
           </label>
           <label className="flex flex-col gap-2">
             Kết thúc đúng
-            <Input
-              type="datetime-local"
+            <DateTimeField
               value={end}
               onChange={(event) => setEnd(event.target.value)}
               disabled={state.busy}

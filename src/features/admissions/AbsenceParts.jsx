@@ -7,13 +7,13 @@ import {
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { ABSENCE_STATUS, ABSENCE_TYPES, newKey, vietnamIso } from './admissionLabels'
 import { Info, ReasonField } from './FormParts'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Khung chi tiết lượt vắng (004 T056; FR-048 → FR-061). Gia hạn: Hành chính, Trưởng tầng (FR-049); Giải phóng giường: chỉ
 // Quản lý viện (Q-395, BR-M02-07); đính chính lượt đã đóng theo 000 FR-026 (BR-M02-18). Cho tạm vắng và Ghi nhận trở về là
@@ -148,9 +148,8 @@ export function AbsenceDetail({ absence, role, canUpdate, onChanged, Title, Desc
             {mode === 'extend' && (
               <Field data-invalid={(submitted && !expected) || undefined}>
                 <FieldLabel htmlFor="absence-expected">Dự kiến trở lại</FieldLabel>
-                <Input
+                <DateTimeField
                   id="absence-expected"
-                  type="datetime-local"
                   className="h-11"
                   value={expected}
                   onChange={(e) => setExpected(e.target.value)}
@@ -167,9 +166,8 @@ export function AbsenceDetail({ absence, role, canUpdate, onChanged, Title, Desc
               <>
                 <Field>
                   <FieldLabel htmlFor="absence-departed">Thời điểm rời đúng</FieldLabel>
-                  <Input
+                  <DateTimeField
                     id="absence-departed"
-                    type="datetime-local"
                     className="h-11"
                     value={departed}
                     onChange={(e) => setDeparted(e.target.value)}
@@ -177,9 +175,8 @@ export function AbsenceDetail({ absence, role, canUpdate, onChanged, Title, Desc
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="absence-returned">Thời điểm về đúng</FieldLabel>
-                  <Input
+                  <DateTimeField
                     id="absence-returned"
-                    type="datetime-local"
                     className="h-11"
                     value={returned}
                     onChange={(e) => setReturned(e.target.value)}

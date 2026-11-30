@@ -27,6 +27,7 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { DEPOSIT_STATUS, LEDGER, TRANSACTION_TYPE, balanceText, formatMoney } from './amounts'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Kế toán ghi nhận tiền nộp (017 T015; US2, US3; FR-005 → FR-007; BR-M11-12, 16; DBR-29): tìm hồ sơ theo mã nộp tiền
 // đọc từ nội dung chuyển khoản, rồi ghi chuyển khoản (một hoặc hai dòng: sổ cọc, số dư, cùng mã giao dịch ngân hàng)
@@ -325,9 +326,8 @@ export function PaymentRecording({ residentId: presetResidentId = null } = {}) {
                       </Field>
                       <Field data-invalid={!!errors.receivedAt || undefined}>
                         <FieldLabel htmlFor="received-at">Thời điểm thu</FieldLabel>
-                        <Input
+                        <DateTimeField
                           id="received-at"
-                          type="datetime-local"
                           value={form.receivedAt}
                           onChange={set('receivedAt')}
                         />

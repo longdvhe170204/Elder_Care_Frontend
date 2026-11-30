@@ -17,6 +17,7 @@ import { StatusBadge } from '@/common/StatusBadge'
 import { formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { ROOMMATE_RESULTS, ROOM_OF_RESIDENT, STAY_STATUS_LABELS, locationLabel, vietnamIso } from './stayLabels'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Khung chi tiết và khung đăng ký của lượt ở lại (012 T035; FR-040 → FR-045). Lệnh theo trạng thái (FR-045) và vai trò
 // (Phụ lục 27 chú thích 20): Trưởng tầng, Quản lý viện xác nhận, từ chối; Hành chính, Trưởng tầng bắt đầu, kết thúc;
@@ -242,9 +243,8 @@ export function StayDetail({ stay, role, memberName, residentName, onChanged, Ti
         <div className="flex flex-col gap-3 border-t pt-4">
           <Field data-invalid={(submitted && !newEnd) || undefined}>
             <FieldLabel htmlFor="stay-new-end">Kết thúc dự kiến mới</FieldLabel>
-            <Input
+            <DateTimeField
               id="stay-new-end"
-              type="datetime-local"
               className="h-11"
               value={newEnd}
               onChange={(e) => setNewEnd(e.target.value)}
@@ -268,9 +268,8 @@ export function StayDetail({ stay, role, memberName, residentName, onChanged, Ti
         <div className="flex flex-col gap-3 border-t pt-4">
           <Field>
             <FieldLabel htmlFor="stay-end-at">Thời điểm kết thúc thực tế</FieldLabel>
-            <Input
+            <DateTimeField
               id="stay-end-at"
-              type="datetime-local"
               className="h-11"
               value={endAt}
               onChange={(e) => setEndAt(e.target.value)}
@@ -439,9 +438,8 @@ export function RegisterStaySheet({ onClose, onDone }) {
             <div className="grid gap-4 sm:grid-cols-2">
               <Field data-invalid={!!show('start') || undefined}>
                 <FieldLabel htmlFor="stay-start">Bắt đầu dự kiến</FieldLabel>
-                <Input
+                <DateTimeField
                   id="stay-start"
-                  type="datetime-local"
                   className="h-11"
                   value={start}
                   onChange={(e) => setStart(e.target.value)}
@@ -450,9 +448,8 @@ export function RegisterStaySheet({ onClose, onDone }) {
               </Field>
               <Field data-invalid={!!show('end') || undefined}>
                 <FieldLabel htmlFor="stay-end">Kết thúc dự kiến</FieldLabel>
-                <Input
+                <DateTimeField
                   id="stay-end"
-                  type="datetime-local"
                   className="h-11"
                   value={end}
                   onChange={(e) => setEnd(e.target.value)}

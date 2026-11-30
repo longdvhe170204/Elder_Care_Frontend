@@ -2,13 +2,13 @@ import { useId, useState } from 'react'
 import { getAccountsByIdPermissions } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { STATUS_LABELS, roleNames } from '@/features/accounts/accountLabels'
 import { KIND_LABELS, SCOPE_LABELS, keyLabel } from './permissionLabels'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Tra tập quyền của tài khoản tại một thời điểm quá khứ (002 T077; FR-026a, BR-M15-16): chỉ xem, không có lệnh.
 // Giờ nhập theo giờ Việt Nam (UTC+7, NFR-11), gửi asOf dạng ISO-8601 UTC.
@@ -41,9 +41,8 @@ export function PermissionsAsOf({ accountId }) {
       <form onSubmit={view} className="flex flex-wrap items-end gap-3">
         <Field className="w-auto">
           <FieldLabel htmlFor={`${id}-as-of`}>Xem tại thời điểm</FieldLabel>
-          <Input
+          <DateTimeField
             id={`${id}-as-of`}
-            type="datetime-local"
             value={value}
             onChange={(e) => setValue(e.target.value)}
             className="h-10 tabular-nums"

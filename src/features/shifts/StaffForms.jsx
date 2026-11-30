@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { Choice } from './ShiftForm'
+import { DateTimeField } from '@/common/DateTimeField'
 export function StaffProfileForm({ person, etag, departments, onDone }) {
   const [value, setValue] = useState(person ?? { fullName: '', position: '' }),
     [match, setMatch] = useState(etag),
@@ -148,10 +149,9 @@ export function StaffCommandForm({ kind, person, staff, departments, onDone }) {
           </p>
           <Field>
             <FieldLabel htmlFor="employment-at">Hiệu lực từ</FieldLabel>
-            <Input
+            <DateTimeField
               id="employment-at"
               required
-              type="datetime-local"
               value={at}
               onChange={(e) => setAt(e.target.value)}
             />

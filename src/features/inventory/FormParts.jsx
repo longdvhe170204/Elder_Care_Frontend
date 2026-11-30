@@ -1,3 +1,4 @@
+import { DateTimeField } from '@/common/DateTimeField'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -42,15 +43,25 @@ export function TextField({ id, label, value, onChange, error, type = 'text', ..
   return (
     <Field data-invalid={!!error || undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        type={type}
-        className="h-11"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-invalid={!!error || undefined}
-        {...rest}
-      />
+      {type === 'datetime-local' ? (
+        <DateTimeField
+          id={id}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-invalid={!!error || undefined}
+          {...rest}
+        />
+      ) : (
+        <Input
+          id={id}
+          type={type}
+          className="h-11"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-invalid={!!error || undefined}
+          {...rest}
+        />
+      )}
       {error && <FieldError>{error}</FieldError>}
     </Field>
   )

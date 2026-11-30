@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { localInput, versionHeader } from './shiftLabels'
+import { DateTimeField } from '@/common/DateTimeField'
 
 export const selectClass =
   'h-9 w-full rounded-lg border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring'
@@ -156,11 +157,11 @@ export function ShiftForm({ schedule, shift, etag, templates, staff, onDone }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="shift-start">Bắt đầu riêng</FieldLabel>
-            <Input id="shift-start" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
+            <DateTimeField id="shift-start" value={start} onChange={(e) => setStart(e.target.value)} />
           </Field>
           <Field>
             <FieldLabel htmlFor="shift-end">Kết thúc riêng</FieldLabel>
-            <Input id="shift-end" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
+            <DateTimeField id="shift-end" value={end} onChange={(e) => setEnd(e.target.value)} />
           </Field>
         </div>
         <fieldset className="flex flex-col gap-3 rounded-xl border p-3">
