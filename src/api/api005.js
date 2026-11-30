@@ -150,6 +150,9 @@ export const postCareTasksWeekDraftsByIdDiscard = (params) => request('POST', '/
 /** Lập một mục kế hoạch cho cả tuần chứa ca (Trưởng tầng; chủ dự án 2026-11-30) */
 export const postShiftsByShiftIdCareTasksPlanWeek = (params) => request('POST', '/shifts/{shiftId}/care-tasks/plan-week', params)
 
+/** Gửi phân công, lập việc của ca từ kế hoạch (Trưởng tầng; Q-478) */
+export const postShiftsByShiftIdCareTasksPlanFromCarePlans = (params) => request('POST', '/shifts/{shiftId}/care-tasks/plan-from-care-plans', params)
+
 /** Lập công việc của ca theo lô (FR-002, FR-006, FR-017, FR-018, FR-021, FR-023, FR-024, FR-029, BR-M04-01, BR-M04-02, BR-M04-24, BR-M04-26, BR-M04-28, BR-M09-01) */
 export const postShiftsByShiftIdCareTasksPlan = (params) => request('POST', '/shifts/{shiftId}/care-tasks/plan', params)
 

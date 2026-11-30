@@ -70,7 +70,7 @@ function effectiveNote(row) {
   const [y, m, d] = row.effectiveFrom.split('-')
   return `${row.active ? 'Giá trị mới' : 'Ngừng'} áp dụng từ ${d}/${m}/${y}`
 }
-const NUMBERS = ['windowBeforeMinutes', 'windowAfterMinutes', 'serviceId', 'upperLimit']
+const NUMBERS = ['windowBeforeMinutes', 'windowAfterMinutes', 'serviceId', 'upperLimit', 'estimatedMinutes']
 
 function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
   const [values, setValues] = useState(() => ({
@@ -217,6 +217,8 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
               <CareCheck label="Có tính phí" checked={values.billable} onChange={(value) => set('billable', value)} />
               {field('windowBeforeMinutes', 'Khung trước (phút)', null, 'number')}
               {field('windowAfterMinutes', 'Khung sau (phút)', null, 'number')}
+              {/* Q-478: cộng ở màn Phân công chăm sóc trong ca để so tải nhân viên */}
+              {field('estimatedMinutes', 'Thời lượng dự kiến (phút)', null, 'number')}
               {field('serviceId', 'Mã dịch vụ', null, 'number')}
               {field('upperLimit', 'Giới hạn trên', null, 'number')}
               {field('vitalSignType', 'Loại chỉ số')}

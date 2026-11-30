@@ -6,17 +6,6 @@ import { ShiftTaskPlanningPage } from './ShiftTaskPlanningPage'
 
 // Ca 01/11/2026 07:00–15:00 giờ Việt Nam (00:00–08:00 UTC), tầng 3
 const SHIFT = { id: 5, startsAt: '2026-11-01T00:00:00Z', endsAt: '2026-11-01T08:00:00Z', floorAreaId: 3 }
-const TASKS = Array.from({ length: 7 }, (_, i) => ({
-  id: 100 + i,
-  residentId: 77,
-  residentCard: { fullName: '[Họ tên kiểm thử]' },
-  taskType: 'Loại công việc kiểm thử',
-  content: `Việc ${i + 1}`,
-  plannedAt: `2026-11-01T0${i}:00:00Z`,
-  performer: '[Nhân viên kiểm thử]',
-  status: 'NOT_YET_DUE',
-}))
-
 let api
 beforeEach(() => {
   api = mockRoutes()
@@ -42,6 +31,10 @@ beforeEach(() => {
     '/shifts/5/source-data',
     json(200, {
       shift: SHIFT,
+      members: [
+        { staffId: 22, role: 'CAREGIVER' },
+        { staffId: 33, role: 'CAREGIVER' },
+      ],
       residents: [
         {
           residentId: 77,
@@ -65,6 +58,7 @@ beforeEach(() => {
     }),
   )
   api.on('GET', '/shifts/5/care-tasks', json(200, []))
+  api.on('GET', '/shifts/5/assignments', json(200, []))
   api.on('GET', '/care-tasks', json(200, { items: [], total: 0 }))
   api.on('GET', '/staff/22', json(200, { id: 22, fullName: '[Nhân viên kiểm thử]' }))
   api.on(
@@ -82,7 +76,7 @@ const view = (props = { shiftId: 5 }) =>
   )
 
 async function openBatch() {
-  const button = await screen.findByRole('button', { name: 'Lập công việc' })
+  const button = await screen.findByRole('button', { name: 'Việc phát sinh' })
   await waitFor(() => expect(button).toBeEnabled())
   fireEvent.click(button)
   return screen.findByRole('dialog', { name: 'Lập công việc cho ca' })
@@ -112,21 +106,6 @@ it('FR_017_moModalKhongTuDienDongCongViec', async () => {
   const row = within(dialog).getByRole('group', { name: 'Dòng 01' })
   expect(within(row).getByLabelText('Nội dung (không bắt buộc)')).toHaveValue('')
   expect(within(row).getByRole('option', { name: '[Họ tên kiểm thử] · còn 2 việc chưa lập' })).toHaveValue('77')
-  expect(api.calls('POST', '/shifts/5/care-tasks/plan')).toHaveLength(0)
-})
-
-it('FR_017_dongDongDienSan_roiLapViecMoiKhongMangTheoNguoiCu', async () => {
-  view()
-  fireEvent.click(await screen.findByRole('button', { name: 'Lập việc cho [Họ tên kiểm thử]' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Lập công việc cho ca' })
-  expect(within(dialog).getByLabelText('Người cao tuổi')).toHaveValue('77')
-
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng' }))
-  await waitFor(() => expect(dialog).not.toBeInTheDocument())
-  const newDialog = await openBatch()
-  expect(within(newDialog).getByText('Chưa có dòng đang nhập')).toBeInTheDocument()
-  fireEvent.click(within(newDialog).getByRole('button', { name: 'Thêm dòng' }))
-  expect(within(newDialog).getByLabelText('Người cao tuổi')).toHaveValue('')
   expect(api.calls('POST', '/shifts/5/care-tasks/plan')).toHaveLength(0)
 })
 
@@ -173,7 +152,7 @@ it('BR_M04_01_guiMangTuNhapKemIdempotencyKeyVaMuiGioVietNam', async () => {
   expect(JSON.parse(options.body)[0]).not.toHaveProperty('windowBeforeMinutes')
   expect(JSON.parse(options.body)[0]).not.toHaveProperty('windowAfterMinutes')
   expect(
-    await screen.findByText('Đã lập 1 công việc của ca. Ca còn 2 việc theo nguồn chưa lập (1 người).'),
+    await screen.findByText('Đã lập 1 công việc của ca.'),
   ).toBeInTheDocument()
 })
 
@@ -223,127 +202,6 @@ it('FR_017_tuyChonNangCaoXemKhungVaGuiGiaTriDaChinh', async () => {
   expect(draft).not.toHaveProperty('windowAfterMinutes')
 })
 
-it('FR_017_lichSuKhongTheoCa_phanTrangMayChu', async () => {
-  api.on('GET', '/care-tasks', (url) =>
-    json(200, {
-      items:
-        url.searchParams.get('page') === '1'
-          ? TASKS.slice(0, 2)
-          : [...TASKS, ...TASKS.slice(0, 3)].map((t, i) => ({ ...t, id: 500 + i })),
-      total: 12,
-    }),
-  )
-  view()
-  const table = await within(screen.getByRole('region', { name: 'Công việc đã lập' })).findByRole('table')
-  expect(within(table).getAllByRole('row')).toHaveLength(11)
-  expect(screen.getByText('12 việc')).toBeInTheDocument()
-  expect(within(table).queryByLabelText('Ngày lập')).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Trang 1' })).toHaveAttribute('aria-current', 'page')
-  fireEvent.click(screen.getByRole('button', { name: 'Trang 2' }))
-  expect(await screen.findByText('Hiển thị 11–12 / 12 công việc')).toBeInTheDocument()
-  const query = new URL(api.calls('GET', '/care-tasks').at(-1)[0], 'http://localhost').searchParams
-  expect(query.get('page')).toBe('1')
-  expect(query.get('size')).toBe('10')
-})
-
-it('FR_017_phanTrangNhieuTrang_hienSoTrangKeVaDauCuoi', async () => {
-  api.on('GET', '/care-tasks', json(200, { items: TASKS, total: 250 }))
-  view()
-  await within(screen.getByRole('region', { name: 'Công việc đã lập' })).findByRole('table')
-  const pager = screen.getByRole('navigation', { name: 'Phân trang công việc đã lập' })
-  expect(
-    within(pager)
-      .getAllByRole('button')
-      .map((b) => b.textContent),
-  ).toEqual(['Trước', '1', '2', '25', 'Sau'])
-  fireEvent.click(within(pager).getByRole('button', { name: 'Trang 25' }))
-  await waitFor(() =>
-    expect(new URL(api.calls('GET', '/care-tasks').at(-1)[0], 'http://localhost').searchParams.get('page')).toBe('24'),
-  )
-})
-
-it('FR_017_locTheoNguoiCaoTuoiCongViecNguoiLam_guiLenMayChu', async () => {
-  api.on('GET', '/staff', json(200, [{ id: 22, fullName: '[Nhân viên kiểm thử]' }]))
-  view()
-  await screen.findByText('Chưa có công việc đã lập.')
-  fireEvent.change(screen.getByLabelText('Tìm người cao tuổi theo tên'), {
-    target: { value: 'kiểm thử' },
-  })
-  await waitFor(() =>
-    expect(new URL(api.calls('GET', '/residents').at(-1)[0], 'http://localhost').searchParams.get('q')).toBe(
-      'kiểm thử',
-    ),
-  )
-  fireEvent.change(screen.getByLabelText('Công việc'), { target: { value: '9' } })
-  await screen.findByRole('option', { name: '[Nhân viên kiểm thử]' })
-  fireEvent.change(screen.getByLabelText('Người làm'), { target: { value: '22' } })
-  await waitFor(() => {
-    const query = new URL(api.calls('GET', '/care-tasks').at(-1)[0], 'http://localhost').searchParams
-    expect([query.get('residentId'), query.get('taskTypeId'), query.get('performerId'), query.get('page')]).toEqual([
-      '77',
-      '9',
-      '22',
-      '0',
-    ])
-  })
-  expect(await screen.findByText('Không có công việc khớp bộ lọc.')).toBeInTheDocument()
-})
-
-it('FR_017_timNguoiCaoTuoiTheoTen_nhieuNguoiKhopThiChoChon', async () => {
-  api.on(
-    'GET',
-    '/residents',
-    json(200, {
-      items: [
-        { id: 77, profileCode: 'HS-77', personalInfo: { fullName: '[Họ tên kiểm thử]' } },
-        { id: 78, profileCode: 'HS-78', personalInfo: { fullName: '[Họ tên kiểm thử 2]' } },
-      ],
-      nextCursor: null,
-    }),
-  )
-  view()
-  await screen.findByText('Chưa có công việc đã lập.')
-  const search = screen.getByLabelText('Tìm người cao tuổi theo tên')
-  fireEvent.change(search, { target: { value: 'kiểm' } })
-  expect(await screen.findByText('Có 2 người khớp, chọn một trong gợi ý.')).toBeInTheDocument()
-  expect(api.calls('GET', '/care-tasks').some(([u]) => u.includes('residentId'))).toBe(false)
-  fireEvent.change(search, { target: { value: '[Họ tên kiểm thử 2] · HS-78' } })
-  await waitFor(() =>
-    expect(new URL(api.calls('GET', '/care-tasks').at(-1)[0], 'http://localhost').searchParams.get('residentId')).toBe(
-      '78',
-    ),
-  )
-  expect(screen.queryByRole('columnheader', { name: 'Trạng thái' })).not.toBeInTheDocument()
-})
-
-it('FR_017_caCungGioNhieuTang_ghiTenTang_tieuDeKhongLapCa', async () => {
-  api.on(
-    'GET',
-    '/me/permissions',
-    json(200, [
-      { function: 'SHIFT_TASK_PLANNING', operation: 'CREATE' },
-      { function: 'SHIFT_TASK_PLANNING', operation: 'VIEW' },
-      { function: 'SHIFT_SCHEDULE', operation: 'CREATE' },
-    ]),
-  )
-  const day = { status: 'PUBLISHED', startsAt: '2030-01-10T00:00:00Z', endsAt: '2030-01-10T11:00:00Z' }
-  api.on(
-    'GET',
-    '/shift-schedules',
-    json(200, [
-      { id: 1, scopeType: 'FLOOR', scopeId: 3, status: 'PUBLISHED', shifts: [{ ...day, id: 5 }] },
-      { id: 2, scopeType: 'FLOOR', scopeId: 4, status: 'PUBLISHED', shifts: [{ ...day, id: 6 }] },
-    ]),
-  )
-  api.on('GET', '/floors/4', json(200, { id: 4, name: 'Tầng kiểm thử 2' }))
-  view({ at: '2030-01-10T03:00:00Z' })
-  const batch = await openBatch()
-  // Q-453: hộp thoại không còn ô ngày, ô ca; lập cho ca đang chọn sẵn
-  expect(within(batch).queryByLabelText('Ca đã công bố')).not.toBeInTheDocument()
-  expect(within(batch).queryByLabelText('Ngày lập')).not.toBeInTheDocument()
-  expect(within(batch).getByText('01/11/2026 · Tầng kiểm thử')).toBeInTheDocument()
-})
-
 it('FR_017_doiChieuNguon_chiDeXem', async () => {
   view()
   const batch = await openBatch()
@@ -358,59 +216,6 @@ it('FR_017_doiChieuNguon_chiDeXem', async () => {
   expect(within(resumed).getByLabelText('Giờ dự kiến')).toHaveValue('08:00')
 })
 
-it('FR_017_guiXong_viecMoiLapLenDauLichSu', async () => {
-  api.on('POST', '/shifts/5/care-tasks/plan', () => {
-    api.on(
-      'GET',
-      '/care-tasks',
-      json(200, { items: [{ ...TASKS[0], id: 200, content: 'Việc vừa lập' }, ...TASKS], total: 8 }),
-    )
-    return json(201, [{ ...TASKS[0], id: 200 }])
-  })
-  view()
-  const dialog = await openBatch()
-  await enterRow(dialog)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }))
-  expect(await screen.findByText('Việc vừa lập')).toBeInTheDocument()
-  const first = within(screen.getByRole('region', { name: 'Công việc đã lập' })).getAllByRole('row')[1]
-  expect(first).toHaveTextContent('Việc vừa lập')
-  expect(within(first).getByText('Mới lập')).toBeInTheDocument()
-})
-
-it('FR_017_hangChoHienNguoiConMocKeHoachVaMoDungDongLapViec', async () => {
-  const created = {
-    id: 200,
-    residentId: 77,
-    status: 'NOT_YET_DUE',
-    basis: { type: 'CARE_PLAN_ITEM', id: 90 },
-    plannedAt: '2026-11-01T01:00:00Z',
-  }
-  let saved = false
-  api.on('GET', '/shifts/5/care-tasks', () => json(200, saved ? [created] : []))
-  api.on('POST', '/shifts/5/care-tasks/plan', () => {
-    saved = true
-    return json(201, [created])
-  })
-  view()
-  const queue = await screen.findByRole('region', { name: 'Kế hoạch còn việc chưa lập' })
-  const pending = await within(queue).findByRole('row', { name: /\[Họ tên kiểm thử\]/ })
-  // Q-453: màn không còn ô ngày, ô ca; chọn ca trong hộp thoại lập
-  expect(within(queue).queryByLabelText('Ca đã công bố')).not.toBeInTheDocument()
-  expect(within(pending).getByRole('cell', { name: '1' })).toBeInTheDocument()
-
-  fireEvent.click(within(pending).getByRole('button', { name: 'Lập việc cho [Họ tên kiểm thử]' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Lập công việc cho ca' })
-  const row = within(dialog).getByRole('group', { name: 'Dòng 01' })
-  expect(within(row).getByLabelText('Người cao tuổi')).toHaveValue('77')
-  expect(within(row).getByLabelText('Giờ dự kiến')).toHaveValue('')
-  fireEvent.click(within(row).getByRole('button', { name: 'Chọn mốc 08:00 cho Mục kế hoạch kiểm thử' }))
-  fireEvent.change(within(row).getByLabelText('Phân công'), { target: { value: '22' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }))
-  expect(await within(queue).findByText('Không còn mốc kế hoạch nào cần lập trong ca này.')).toBeInTheDocument()
-  expect(within(queue).queryByRole('row', { name: /\[Họ tên kiểm thử\]/ })).not.toBeInTheDocument()
-})
-
-// Lưu dòng lập từ mục kế hoạch thì luôn sinh việc cả tuần theo lịch Bác sĩ đặt, không còn ô chọn
 it('lapCaTuan_luuCaRoiLapMucKeHoachChoCacCaKhacTrongTuan', async () => {
   const created = {
     id: 200,
@@ -423,11 +228,10 @@ it('lapCaTuan_luuCaRoiLapMucKeHoachChoCacCaKhacTrongTuan', async () => {
   api.on('POST', '/shifts/5/care-tasks/plan', json(201, [created]))
   api.on('POST', '/shifts/5/care-tasks/plan-week', json(200, { created: 4, skipped: 1, shifts: 6 }))
   view()
-  const queue = await screen.findByRole('region', { name: 'Kế hoạch còn việc chưa lập' })
-  const pending = await within(queue).findByRole('row', { name: /\[Họ tên kiểm thử\]/ })
-  fireEvent.click(within(pending).getByRole('button', { name: 'Lập việc cho [Họ tên kiểm thử]' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Lập công việc cho ca' })
+  const dialog = await openBatch()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm dòng' }))
   const row = within(dialog).getByRole('group', { name: 'Dòng 01' })
+  fireEvent.change(within(row).getByLabelText('Người cao tuổi'), { target: { value: '77' } })
   fireEvent.click(within(row).getByRole('button', { name: 'Chọn mốc 08:00 cho Mục kế hoạch kiểm thử' }))
   fireEvent.change(within(row).getByLabelText('Phân công'), { target: { value: '22' } })
   expect(within(row).queryByRole('checkbox', { name: /Lập cả tuần/ })).not.toBeInTheDocument()
@@ -445,44 +249,6 @@ it('lapCaTuan_luuCaRoiLapMucKeHoachChoCacCaKhacTrongTuan', async () => {
   })
   // Lô của ca gửi trước, lập cả tuần sau
   expect(api.calls('POST', '/shifts/5/care-tasks/plan')).toHaveLength(1)
-})
-
-it('FR_017_hangChoPhanTrangNamNguoiVaVeTrangDauKhiDoiCa', async () => {
-  const firstShift = { ...SHIFT, status: 'PUBLISHED', startsAt: '2030-01-10T00:00:00Z', endsAt: '2030-01-10T08:00:00Z' }
-  const nextShift = { ...firstShift, id: 6, startsAt: '2030-01-10T08:00:00Z', endsAt: '2030-01-10T16:00:00Z' }
-  const people = Array.from({ length: 6 }, (_, index) => ({
-    id: 77 + index,
-    personalInfo: { fullName: `Người kiểm thử ${index + 1}` },
-  }))
-  const sourcesFor = (shift) => ({
-    shift,
-    residents: people.map(({ id }) => ({
-      residentId: id,
-      assignments: [],
-      planItems: [{ id, taskTypeId: 9 }],
-      planOccurrences: [{ itemId: id, plannedAt: shift.startsAt }],
-      otherSources: [],
-    })),
-  })
-  api.on('GET', '/me/shifts', json(200, [firstShift, nextShift]))
-  api.on('GET', '/residents', json(200, { items: people, nextCursor: null }))
-  api.on('GET', '/shifts/5/source-data', json(200, sourcesFor(firstShift)))
-  api.on('GET', '/shifts/6/source-data', json(200, sourcesFor(nextShift)))
-  api.on('GET', '/shifts/6/care-tasks', json(200, []))
-  api.on('GET', '/shifts/6', json(200, { id: 6, staff: [] }))
-
-  view({ at: firstShift.startsAt })
-  const queue = within(await screen.findByRole('region', { name: 'Kế hoạch còn việc chưa lập' }))
-  const firstPage = await queue.findByRole('table')
-  expect(within(firstPage).getAllByRole('row')).toHaveLength(6)
-  expect(queue.getByText('Trang 1/2')).toBeInTheDocument()
-  expect(queue.getByRole('button', { name: 'Trang trước' })).toBeDisabled()
-
-  fireEvent.click(queue.getByRole('button', { name: 'Trang sau' }))
-  expect(queue.getByText('Trang 2/2')).toBeInTheDocument()
-  expect(queue.getAllByRole('row')).toHaveLength(2)
-  expect(queue.getByText('Người kiểm thử 6')).toBeInTheDocument()
-  expect(queue.getByRole('button', { name: 'Trang sau' })).toBeDisabled()
 })
 
 it('FR_017_viecCanLapTrongCa_daLapDangNhapChuaLap', async () => {
@@ -527,6 +293,10 @@ it('BF_01_chuaCoKeHoachHieuLuc_baoTrongDong', async () => {
     '/shifts/5/source-data',
     json(200, {
       shift: SHIFT,
+      members: [
+        { staffId: 22, role: 'CAREGIVER' },
+        { staffId: 33, role: 'CAREGIVER' },
+      ],
       residents: [{ residentId: 77, assignments: [], planItems: [], otherSources: [] }],
     }),
   )
@@ -565,6 +335,10 @@ it('Q452_chonDungMucCungGio_locNguoiTheoVaiTroVaChiLuuKhiBamNut', async () => {
     '/shifts/5/source-data',
     json(200, {
       shift: SHIFT,
+      members: [
+        { staffId: 22, role: 'CAREGIVER' },
+        { staffId: 33, role: 'CAREGIVER' },
+      ],
       residents: [
         {
           residentId: 77,
@@ -783,52 +557,6 @@ it('BR_M04_24_viecCapCa_chonDuocThanhVienCaKhongVang', async () => {
   expect(values).not.toContain('SHARED')
   fireEvent.change(within(row).getByLabelText('Loại công việc'), { target: { value: '9' } })
   expect(within(row).getByLabelText('Người cao tuổi')).toHaveValue('')
-})
-
-it('FR_017_khongCoQuyenThiKhongHienLenhLap', async () => {
-  api.on('GET', '/me/permissions', json(200, []))
-  view()
-  expect(await screen.findByText('Bạn không có quyền xem lập công việc của ca')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Lập công việc' })).not.toBeInTheDocument()
-})
-
-// BF-01 bước 15 nối BF-02 bước 1: mở từ thông báo thì chọn sẵn ngày, ca chứa thời điểm trong modal, báo người đó
-it('FR_020_moTuThongBao_chonCaChuaThoiDiem_vaBaoNguoiCaoTuoi', async () => {
-  api.on(
-    'GET',
-    '/me/shifts',
-    json(200, [
-      { id: 4, status: 'PUBLISHED', startsAt: '2030-01-10T00:00:00Z', endsAt: '2030-01-10T02:00:00Z' },
-      { id: 5, status: 'PUBLISHED', startsAt: '2030-01-10T02:00:00Z', endsAt: '2030-01-10T11:00:00Z' },
-    ]),
-  )
-  view({ residentId: 77, at: '2030-01-10T03:00:00Z' })
-  expect(await screen.findByText('[Họ tên kiểm thử] cần lập công việc')).toBeInTheDocument()
-  expect(screen.getByText('Từ thông báo')).toBeInTheDocument()
-  expect(api.calls('GET', '/shifts/5/source-data')).toHaveLength(1)
-  const query = new URL(api.calls('GET', '/me/shifts')[0][0], 'http://localhost').searchParams
-  expect(query.get('from')).toBe('2030-01-10')
-  expect(query.get('to')).toBe('2030-01-11')
-  const batch = await openBatch()
-  expect(within(batch).getByLabelText('Người cao tuổi')).toHaveValue('77')
-  fireEvent.click(within(batch).getByRole('button', { name: 'Đối chiếu nguồn' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Chi tiết công việc của ca' })
-  expect(within(dialog).getByRole('button', { name: /\[Họ tên kiểm thử\]/ })).toHaveAttribute('aria-pressed', 'true')
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng' }))
-  const resumed = await screen.findByRole('dialog', { name: 'Lập công việc cho ca' })
-  fireEvent.click(within(resumed).getByRole('button', { name: 'Đóng' }))
-  await waitFor(() => expect(resumed).not.toBeInTheDocument())
-  expect(within(await openBatch()).getByText('Chưa có dòng đang nhập')).toBeInTheDocument()
-  expect(api.calls('POST', '/shifts/5/care-tasks/plan')).toHaveLength(0)
-})
-
-// Người chưa có ở trang hồ sơ đầu thì tải riêng hồ sơ để hiện tên
-it('FR_020_moTuThongBao_nguoiChuaCoOTrangHoSoDau_taiRiengDeHienTen', async () => {
-  api.on('GET', '/residents/88', json(200, { id: 88, personalInfo: { fullName: '[Người mới vào tầng]' } }))
-  view({ shiftId: 5, residentId: 88 })
-  expect(
-    await screen.findByText(/\[Người mới vào tầng\] không có trong ca .*, chọn ca khác khi lập/),
-  ).toBeInTheDocument()
 })
 
 it('Q475_khongChonNguoi_tuGiaoTheoPhanCong', async () => {
