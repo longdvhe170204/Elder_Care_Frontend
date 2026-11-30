@@ -4,6 +4,7 @@ import {
   getContractsByIdAddenda,
   getContractsByIdContent,
   getContractsByIdDeposit,
+  getContractsByIdDocument,
   getContractsByIdNonStandardTerms,
   getParametersByCode,
   getResidentsById,
@@ -13,8 +14,6 @@ import {
   postContracts,
   postContractsByIdCancel,
   postContractsByIdRecordSigned,
-  postContractsByIdReturnToDraft,
-  postContractsByIdSendForSignature,
   postContractsByIdSubmitTermsForApproval,
   putContractsById,
 } from '@/api'
@@ -54,6 +53,7 @@ import { cn } from 'cn'
 import { useBedChangeNames } from './useBedChangeNames'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
 import { useDepositCollected } from './useDepositCollected'
+import { saveBlob } from '@/features/balance/download'
 import { TimeField } from '@/common/TimeField'
 
 // Hôm nay ở Việt Nam, dạng yyyy-MM-dd (en-CA định dạng đúng kiểu này)
@@ -70,17 +70,16 @@ const REASON_COMMANDS = {
     postContractsByIdSubmitTermsForApproval,
     'Đã gửi duyệt điều khoản',
   ],
-  'return-to-draft': ['Trả về nháp', 'Trả hợp đồng về nháp', postContractsByIdReturnToDraft, 'Đã trả hợp đồng về nháp'],
   cancel: ['Hủy hợp đồng', 'Hủy hợp đồng', postContractsByIdCancel, 'Đã hủy hợp đồng'],
 }
 
-// Ghi nhận đã ký (FR-021): ngày ký (không sau hôm nay; backend kiểm thêm không trước ngày lập, SIGNED_DATE_INVALID), người
-// đại diện đã ký (chip, không chọn sẵn), bản scan. Nội trú phải có giường đã phân bổ: kiểm trước, thiếu thì khóa nút.
+// Ghi nhận đã ký (FR-021; Q-482: từ Nháp, không qua Gửi ký): ngày ký (mặc định hôm nay, không sau hôm nay; backend kiểm
+// thêm không trước ngày lập, SIGNED_DATE_INVALID), người đại diện đã ký (chip, không chọn sẵn), bản scan. Nội trú phải có
+// giường đã phân bổ: kiểm trước, thiếu thì khóa nút. Backend chặn thêm theo điều kiện ký (CONDITION_NOT_MET).
 const SIGN_FORM_ID = 'record-signed-form'
 
-// onReturnToDraft: có khi giường bắt đầu sau ngày bắt đầu hợp đồng và hợp đồng trả về nháp được (sửa ngày bắt đầu)
-function RecordSignedPanel({ contract, bedLine, bedMissing, onReturnToDraft, onBusy, onDone }) {
-  const [dateText, setDateText] = useState('')
+function RecordSignedPanel({ contract, bedLine, bedMissing, onBusy, onDone }) {
+  const [dateText, setDateText] = useState(() => displayDate(vietnamToday()))
   const [representatives, setRepresentatives] = useState(null)
   const [representativeId, setRepresentativeId] = useState('')
   const [file, setFile] = useState(null)
@@ -142,11 +141,6 @@ function RecordSignedPanel({ contract, bedLine, bedMissing, onReturnToDraft, onB
       <h3 className="type-label">Ghi nhận đã ký</h3>
       {bedLine && (
         <p className={cn('type-body-sm', bedMissing ? 'text-destructive' : 'text-success-foreground')}>{bedLine}</p>
-      )}
-      {onReturnToDraft && (
-        <Button type="button" variant="outline" className="h-10 self-start" onClick={onReturnToDraft}>
-          Trả về nháp để sửa ngày
-        </Button>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field data-invalid={!!shown('date') || undefined}>
@@ -224,14 +218,14 @@ function RecordSignedPanel({ contract, bedLine, bedMissing, onReturnToDraft, onB
 
 const STATUS_DOT = {
   DRAFT: 'bg-muted-foreground',
-  PENDING_SIGNATURE: 'bg-warning-foreground',
   ACTIVE: 'bg-success-foreground',
 }
 
 // Chi tiết hợp đồng (audit BF-01 2026-11-27, chủ dự án duyệt bản phác): đầu khung số hợp đồng và chấm trạng thái; phần lệnh
-// (Ghi nhận đã ký, Gửi ký, lý do của Trả về nháp, Hủy, Gửi duyệt điều khoản) mở ngay dưới đầu khung; thông tin hai cột;
+// (Ghi nhận đã ký, Hủy, Gửi duyệt điều khoản) mở ngay dưới đầu khung; thông tin hai cột;
 // Chi phí có đơn giá và tổng phí cố định theo kỳ ("Mỗi tháng", "Mỗi ngày", "Mỗi buổi"); Đặt cọc "Cần … · đã thu …"; chân khung: "Hủy hợp đồng…" chữ đỏ bên trái, lệnh khác bên
-// phải, nút chính Ghi nhận đã ký hoặc Gửi ký. Gửi ký hỏi lại và hiện cảnh báo backend trả (FR-025). framed: trong popup thì
+// phải, nút chính Ghi nhận đã ký. Q-482 (chủ dự án chốt 2026-11-30): bỏ Gửi ký, Trả về nháp; nút "Tải PDF hợp đồng" tải bản
+// mẫu Bên A, Bên B để in, ký (backend chặn Nháp chưa đạt điều kiện ký, hiện lỗi ở khung). framed: trong popup thì
 // đầu, chân cố định, giữa cuộn; ở màn Hợp đồng (khung chi tiết) thì xếp liền.
 export function ContractDetail({
   contract,
@@ -255,6 +249,7 @@ export function ContractDetail({
   const [busy, setBusy] = useState(false)
   const [roomTypeName, setRoomTypeName] = useState(null)
   const [catalog, setCatalog] = useState({})
+  const [downloading, setDownloading] = useState(false)
   const bedNames = useBedChangeNames(
     addenda.filter((a) => a.changeTypes?.includes('BED')).flatMap((a) => [a.contentBefore, a.contentAfter]),
   )
@@ -265,6 +260,10 @@ export function ContractDetail({
   const draft = contract.status === 'DRAFT'
   const active = contract.status === 'ACTIVE'
   const residential = ['LONG_TERM_RESIDENTIAL', 'SHORT_TERM_RESIDENTIAL'].includes(contract.residenceType)
+  // FR-020a: Hành chính tải bản PDF của hợp đồng Nháp (không chờ duyệt điều khoản) hoặc đã ký
+  const printable =
+    canUpdate &&
+    (draft ? !contract.awaitingTermsApproval : ['ACTIVE', 'ENDED', 'TERMINATED'].includes(contract.status))
   // BR-M02-09: hợp đồng hiệu lực tại một ngày = bản gốc + phụ lục đã áp dụng tới ngày đó
   const shown = { ...contract, ...(current?.content ?? {}) }
   const services = shown.services ?? []
@@ -344,6 +343,20 @@ export function ContractDetail({
     }
   }
 
+  // FR-020a: bản hợp đồng PDF để in, ký; hợp đồng đã ký tải lại được
+  async function downloadDocument() {
+    setDownloading(true)
+    setFailure(null)
+    try {
+      const { data } = await getContractsByIdDocument({ path: { id: contract.id }, responseType: 'blob' })
+      saveBlob(data, `hop-dong-${contract.contractNumber ?? contract.id}.pdf`)
+    } catch (e) {
+      setFailure(problemOf(e))
+    } finally {
+      setDownloading(false)
+    }
+  }
+
   function submitReason() {
     setSubmitted(true)
     if (!reason.trim()) return
@@ -359,7 +372,7 @@ export function ContractDetail({
     ? !bed
       ? 'Chưa có giường phân bổ: chọn giường trước khi ghi nhận đã ký'
       : bedLate
-        ? `Giường ${bedText(bed.location)} bắt đầu ${formatDate(bed.startDate)}, sau ngày bắt đầu hợp đồng ${formatDate(contract.startDate)}: trả về nháp để sửa ngày bắt đầu, hoặc chọn lại giường`
+        ? `Giường ${bedText(bed.location)} bắt đầu ${formatDate(bed.startDate)}, sau ngày bắt đầu hợp đồng ${formatDate(contract.startDate)}: sửa ngày bắt đầu hợp đồng, hoặc chọn lại giường`
         : `Giường: ${bedText(bed.location)}${bed.startDate ? `, bắt đầu ${formatDate(bed.startDate)}` : ''}`
     : null
 
@@ -384,17 +397,12 @@ export function ContractDetail({
         contract={contract}
         bedLine={bedLine}
         bedMissing={bedBlocked}
-        onReturnToDraft={bedLate && allowed.includes('return-to-draft') ? () => open('return-to-draft') : null}
         onBusy={setBusy}
         onDone={(m) => {
           open(null)
           onChanged(m)
         }}
       />
-    ) : mode === 'send' ? (
-      <div className="rounded-xl bg-muted/50 p-4">
-        <h3 className="type-label">Gửi ký hợp đồng này?</h3>
-      </div>
     ) : mode ? (
       <div className="flex flex-col gap-3 rounded-xl bg-muted/50 p-4">
         <h3 className="type-label">{REASON_COMMANDS[mode][1]}</h3>
@@ -540,14 +548,6 @@ export function ContractDetail({
         <Button type="submit" form={SIGN_FORM_ID} className="h-11" disabled={busy || bedBlocked}>
           {busy ? 'Đang lưu…' : 'Lưu đã ký'}
         </Button>
-      ) : mode === 'send' ? (
-        <Button
-          className="h-11"
-          disabled={busy}
-          onClick={() => run(postContractsByIdSendForSignature, null, 'Đã gửi ký')}
-        >
-          {busy ? 'Đang gửi…' : 'Gửi ký'}
-        </Button>
       ) : (
         <Button
           className="h-11"
@@ -559,7 +559,7 @@ export function ContractDetail({
         </Button>
       )}
     </div>
-  ) : allowed.length > 0 ? (
+  ) : allowed.length > 0 || printable ? (
     <div className={footerClass}>
       {allowed.includes('cancel') && (
         <Button
@@ -576,22 +576,19 @@ export function ContractDetail({
           Sửa nội dung
         </Button>
       )}
-      {['submit-terms-for-approval', 'return-to-draft'].map(
-        (command) =>
-          allowed.includes(command) && (
-            <Button key={command} variant="outline" className="h-11" onClick={() => open(command)}>
-              {REASON_COMMANDS[command][0]}
-            </Button>
-          ),
+      {allowed.includes('submit-terms-for-approval') && (
+        <Button variant="outline" className="h-11" onClick={() => open('submit-terms-for-approval')}>
+          {REASON_COMMANDS['submit-terms-for-approval'][0]}
+        </Button>
+      )}
+      {printable && (
+        <Button variant="outline" className="h-11" disabled={downloading} onClick={downloadDocument}>
+          {downloading ? 'Đang tạo PDF…' : 'Tải PDF hợp đồng'}
+        </Button>
       )}
       {allowed.includes('record-signed') && (
         <Button className="h-11" onClick={() => open('record-signed')}>
           Ghi nhận đã ký
-        </Button>
-      )}
-      {allowed.includes('send-for-signature') && (
-        <Button className="h-11" onClick={() => open('send')}>
-          Gửi ký
         </Button>
       )}
     </div>

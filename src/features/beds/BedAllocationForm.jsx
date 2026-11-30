@@ -139,7 +139,7 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
       current = false
     }
   }, [resident.id, startAt])
-  // 4b (chủ dự án chọn 2026-11-21): loại phòng của hợp đồng (Hiệu lực, Chờ ký, rồi Nháp) được bật sẵn ở chip lọc; đây chỉ là
+  // 4b (chủ dự án chọn 2026-11-21): loại phòng của hợp đồng (Hiệu lực, rồi Nháp) được bật sẵn ở chip lọc; đây chỉ là
   // bộ lọc, không chọn sẵn giường. Backend không chặn theo loại phòng (003 FR-018), nên người dùng chọn "Tất cả" được.
   const [roomTypeOf, setRoomTypeOf] = useState({})
   const [contractType, setContractType] = useState(null)
@@ -172,9 +172,9 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
           ),
         )
         return getContracts({
-          query: { residentId: resident.id, status: ['ACTIVE', 'PENDING_SIGNATURE', 'DRAFT'] },
+          query: { residentId: resident.id, status: ['ACTIVE', 'DRAFT'] },
         }).then((contracts) => {
-          const order = ['ACTIVE', 'PENDING_SIGNATURE', 'DRAFT']
+          const order = ['ACTIVE', 'DRAFT']
           const contract = contracts.data
             .filter((c) => order.includes(c.status) && (c.roomTypeId || c.careLevel))
             .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))[0]

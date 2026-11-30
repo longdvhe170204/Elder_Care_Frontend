@@ -69,7 +69,7 @@ function Found({ found }) {
       </div>
       <div className="flex flex-col gap-0.5">
         <dt className="type-caption text-muted-foreground">Đặt cọc</dt>
-        <dd>{DEPOSIT_STATUS[b.depositStatus] ?? 'Chưa có hợp đồng Chờ ký, Hiệu lực'}</dd>
+        <dd>{DEPOSIT_STATUS[b.depositStatus] ?? 'Chưa có hợp đồng Hiệu lực'}</dd>
       </div>
     </dl>
   )

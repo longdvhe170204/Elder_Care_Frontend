@@ -584,8 +584,8 @@ describe('AdmissionWorkspacePage', () => {
     expect(within(dialog).getByRole('heading', { name: 'Phân bổ giường' })).toBeInTheDocument()
   })
 
-  // Đặt cọc (audit 2026-11-27): dòng "Cần … · đã thu …"; hợp đồng chưa Chờ ký thì chờ gửi ký; Chờ ký thì ghi thu trong popup
-  it('datCoc_hopDongNhap_choGuiKy_ghiCanVaDaThu', async () => {
+  // Đặt cọc (audit 2026-11-27): dòng "Cần … · đã thu …"; hợp đồng Nháp thì chờ ghi nhận đã ký; Hiệu lực thì ghi thu trong popup (Q-482)
+  it('datCoc_hopDongNhap_choGhiNhanDaKy_ghiCanVaDaThu', async () => {
     api.on('GET', '/me/permissions', permissions(['ADMISSION_CONTRACT_DEPOSIT', 'VIEW'], ['BALANCE_LEDGER', 'CREATE']))
     api.on('GET', '/contracts', json(200, [{ id: 3, residentId: 5, status: 'DRAFT', depositAmount: 5_000_000 }]))
     api.on('GET', '/residents/5/balance', problem(404, 'NOT_FOUND'))
@@ -594,16 +594,16 @@ describe('AdmissionWorkspacePage', () => {
 
     const deposit = step(screen.getByRole('list', { name: 'Các bước tiếp nhận' }), 'Đặt cọc')
     expect(await within(deposit).findByText('Cần 5.000.000 đ · đã thu 0 đ')).toBeInTheDocument()
-    expect(within(deposit).getByText('Chờ gửi ký hợp đồng')).toBeInTheDocument()
+    expect(within(deposit).getByText('Chờ ghi nhận hợp đồng đã ký')).toBeInTheDocument()
     expect(within(deposit).queryByRole('button', { name: 'Ghi thu tiền cọc' })).toBeNull()
   })
 
-  it('datCoc_hopDongChoKy_ghiThuMoPopup', async () => {
+  it('datCoc_hopDongHieuLuc_ghiThuMoPopup', async () => {
     api.on('GET', '/me/permissions', permissions(['ADMISSION_CONTRACT_DEPOSIT', 'VIEW'], ['BALANCE_LEDGER', 'CREATE']))
     api.on(
       'GET',
       '/contracts',
-      json(200, [{ id: 3, residentId: 5, status: 'PENDING_SIGNATURE', depositAmount: 5_000_000 }]),
+      json(200, [{ id: 3, residentId: 5, status: 'ACTIVE', depositAmount: 5_000_000 }]),
     )
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED' }))
     renderPage()
@@ -621,7 +621,7 @@ describe('AdmissionWorkspacePage', () => {
     api.on(
       'GET',
       '/contracts',
-      json(200, [{ id: 3, residentId: 5, status: 'PENDING_SIGNATURE', depositAmount: 5_000_000 }]),
+      json(200, [{ id: 3, residentId: 5, status: 'ACTIVE', depositAmount: 5_000_000 }]),
     )
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED' }))
     api.on('GET', '/residents/5/balance', json(200, { paymentCode: 'NCTQG0BHWP', depositBalance: 0, balance: 0 }))
@@ -636,12 +636,12 @@ describe('AdmissionWorkspacePage', () => {
     expect(within(dialog).queryByText(/NCTQG0BHWP/)).toBeNull()
   })
 
-  // Hợp đồng còn Chờ ký mà đã thu đủ cọc (GET /contracts/{id}/deposit SATISFIED) thì bước Đặt cọc ghi Xong
+  // Hợp đồng Hiệu lực đã thu đủ cọc (GET /contracts/{id}/deposit SATISFIED) thì bước Đặt cọc ghi Xong
   it('datCoc_daDapUng_buocXong', async () => {
     api.on(
       'GET',
       '/contracts',
-      json(200, [{ id: 3, residentId: 5, status: 'PENDING_SIGNATURE', depositAmount: 5_000_000 }]),
+      json(200, [{ id: 3, residentId: 5, status: 'ACTIVE', depositAmount: 5_000_000 }]),
     )
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
     renderPage()

@@ -72,16 +72,13 @@ export const getContractsByIdNonStandardTerms = (params) => request('GET', '/con
 /** Gửi Quản lý viện duyệt điều khoản khác chuẩn (FR-025a) */
 export const postContractsByIdSubmitTermsForApproval = (params) => request('POST', '/contracts/{id}/submit-terms-for-approval', params)
 
-/** Gửi ký (FR-020, FR-025, FR-025a) */
-export const postContractsByIdSendForSignature = (params) => request('POST', '/contracts/{id}/send-for-signature', params)
+/** Bản hợp đồng PDF để in, ký (Q-482) (FR-020a) */
+export const getContractsByIdDocument = (params) => request('GET', '/contracts/{id}/document', params)
 
-/** Trả về nháp (FR-020) */
-export const postContractsByIdReturnToDraft = (params) => request('POST', '/contracts/{id}/return-to-draft', params)
-
-/** Ghi nhận đã ký (hợp đồng Hiệu lực) (FR-021, FR-022, FR-036, BR-M02-08, BR-M03-03) */
+/** Ghi nhận đã ký (Nháp → Hiệu lực, Q-482) (FR-020, FR-021, FR-022, FR-025, FR-025a, FR-036, BR-M02-08, BR-M03-03) */
 export const postContractsByIdRecordSigned = (params) => request('POST', '/contracts/{id}/record-signed', params)
 
-/** Hủy hợp đồng Nháp hoặc Chờ ký (FR-020) */
+/** Hủy hợp đồng Nháp (FR-020) */
 export const postContractsByIdCancel = (params) => request('POST', '/contracts/{id}/cancel', params)
 
 /** Nội dung hợp đồng hiệu lực tại ngày D (FR-024, BR-M02-09) */

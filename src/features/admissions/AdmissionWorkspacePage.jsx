@@ -50,7 +50,7 @@ import { CompleteAdmissionPopup } from './CompleteAdmissionPopup'
 // buộc có dấu *, dòng Hoàn tất tiếp nhận dính chân màn; bỏ cột Điều kiện bên phải và khối Việc tiếp theo. Mục 1, 14 việc để
 // sau BF-01 (chủ dự án chốt 2026-11-30): bỏ thanh tiến độ và bốn chip lọc, 13 bước đánh số theo thứ tự làm; chỉ chặn chỗ
 // backend chặn (Lập hợp đồng khi chưa có đánh giá đầu vào Q-478; Ghi nhận đã ký khi chưa có giường Q-28 ở chi tiết hợp đồng;
-// ghi thu cọc khi hợp đồng chưa Chờ ký Q-225), bước khác còn bước trước chưa xong thì hộp nhắc có nút "Vẫn tiếp tục".
+// ghi thu cọc khi hợp đồng chưa Hiệu lực Q-225, Q-482), bước khác còn bước trước chưa xong thì hộp nhắc có nút "Vẫn tiếp tục".
 
 const CLOSED_CONTRACTS = ['CANCELLED', 'TERMINATED']
 
@@ -168,9 +168,7 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
       ? `Hợp đồng ghi ${labelOf(CARE_LEVELS, contract.careLevel).toLowerCase()}, đánh giá đầu vào là ${labelOf(CARE_LEVELS, resident.currentCareLevel).toLowerCase()}: ${
           contract.status === 'ACTIVE'
             ? 'lập yêu cầu thay đổi lưu trú đổi mức chăm sóc'
-            : contract.status === 'PENDING_SIGNATURE'
-              ? 'trả về nháp rồi sửa mức chăm sóc'
-              : 'sửa mức chăm sóc của hợp đồng'
+            : 'sửa mức chăm sóc của hợp đồng'
         }`
       : null
   const allocatedType = allocated.bed && allocated.roomTypeName(allocated.bed.roomTypeId)
@@ -182,8 +180,8 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
       : contract.depositAmount != null
         ? `Cần ${money(contract.depositAmount)}${depositCollected != null ? ` · đã thu ${money(depositCollected)}` : ''}`
         : null
-  // Sổ cọc mở khi hợp đồng Chờ ký (Q-225): trước đó chưa ghi thu được
-  const depositOpen = ['PENDING_SIGNATURE', 'ACTIVE'].includes(contract?.status)
+  // Sổ cọc mở khi hợp đồng Hiệu lực (Q-225, Q-482): trước đó chưa ghi thu được
+  const depositOpen = contract?.status === 'ACTIVE'
   const info = resident.personalInfo ?? {}
   const name = info.fullName ?? `Người cao tuổi mã ${resident.id}`
   // Lượt đã đóng: ý kiến hiện hành lấy từ lượt đăng ký (api-004 AdmissionApplication.admissionOpinion, hiện hành trước)
@@ -269,7 +267,7 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     if (step.action === 'bed' && conditionOf(step.condition)?.status === 'NOT_MET')
       return button(step.doLabel, () => setSheet({ kind: 'bed' }))
     if (step.action === 'deposit') {
-      if (!depositOpen) return <span className="type-body-sm text-muted-foreground">Chờ gửi ký hợp đồng</span>
+      if (!depositOpen) return <span className="type-body-sm text-muted-foreground">Chờ ghi nhận hợp đồng đã ký</span>
       return button(step.doLabel, () => setSheet({ kind: 'deposit' }))
     }
     if (step.action === 'contract') {

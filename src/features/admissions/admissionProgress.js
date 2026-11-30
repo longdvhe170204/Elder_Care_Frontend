@@ -263,7 +263,7 @@ export function admissionProgress({
   admitted = false,
   // Đã có hồ sơ sức khỏe ban đầu (undefined khi không đọc được)
   healthRecorded,
-  // Mã điều kiện web biết đã đạt dù backend chưa tính (ADM_C_DEPOSIT khi hợp đồng còn Chờ ký mà đã thu đủ cọc)
+  // Mã điều kiện web biết đã đạt dù backend chưa tính (ADM_C_DEPOSIT khi đã thu đủ cọc mà backend chưa tính lại)
   metConditions = [],
   // Lượt Đã tiếp nhận: bản đồng ý, sức khỏe ban đầu, nguyện vọng đọc từ hồ sơ (consent, health, endOfLifeWish,
   // treatmentWish; undefined khi không đọc được)
