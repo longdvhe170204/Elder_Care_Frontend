@@ -55,9 +55,12 @@ export function PressedAlertPanel({ alert, onChanged, dial }) {
     ['Nguồn', ORIGIN[alert.origin]],
     ['Người bấm', alert.pressedBy && (alert.senderOffShift ? `${alert.pressedBy} (ngoài ca)` : alert.pressedBy)],
     ['Loại sự việc', EVENT[alert.eventType]],
-    ['Nơi đã chọn', PLACE[alert.chosenPlace]],
+    [alert.origin === 'ASSIST_BUTTON' ? 'Nơi đã chọn' : 'Cụ báo đang ở', PLACE[alert.chosenPlace]],
     ['Ghi rõ nơi', alert.placeNote],
-    ['Tầng', alert.origin === 'ASSIST_BUTTON' ? (alert.floorName ?? 'Khu vực chung') : alert.floorName],
+    [
+      alert.origin === 'ASSIST_BUTTON' ? 'Tầng' : 'Giường của cụ',
+      alert.origin === 'ASSIST_BUTTON' ? (alert.floorName ?? 'Khu vực chung') : alert.floorName,
+    ],
     ['Đang đến giúp', helpers.length > 0 ? helpers.join(', ') : null],
   ].filter(([, value]) => value)
   const messages = alert.senderMessages ?? []
