@@ -18,7 +18,6 @@ const BASE = {
   previousValue: {},
   requestedEffectiveDate: '2026-11-25',
   reason: 'Gia đình đề nghị giặt là riêng',
-  minorChange: false,
   approvalRequestId: 12,
   representativeConfirmationRequired: true,
   representativeConfirmation: {
@@ -178,8 +177,12 @@ describe('BF-08 sửa đổi', () => {
     renderPage({ id: 12 })
     const panel = await screen.findByRole('dialog')
     expect(await within(panel).findByText('Theo lời người cao tuổi')).toBeInTheDocument()
-    expect(within(panel).getByText('Nhân viên quan sát')).toBeInTheDocument()
+    expect(within(panel).getByText('Hiện hành')).toBeInTheDocument()
     expect(within(panel).getByText('Ghi bởi Lê Hành Chính, 18/11/2026')).toBeInTheDocument()
+    // lịch sử trước đó thu gọn mặc định, bấm mở mới hiện
+    expect(within(panel).queryByText('Nhân viên quan sát')).not.toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xem lịch sử trước đó (1)' }))
+    expect(within(panel).getByText('Nhân viên quan sát')).toBeInTheDocument()
     // không có nút Sửa, Xóa trên ý kiến đã ghi (DESIGN.md 2.2)
     expect(within(panel).queryByRole('button', { name: /Sửa ý kiến|Xóa ý kiến/ })).not.toBeInTheDocument()
   })
@@ -293,7 +296,8 @@ describe('BF-08 sửa đổi', () => {
     api.on('GET', '/residency-change-requests', json(200, [draft]))
     api.on('GET', '/residency-change-requests/12', json(200, draft, { ETag: '"2"' }))
     renderPage({ id: 12 })
-    expect(await screen.findByText(/người đại diện xác nhận: Trần Văn Nam/)).toBeInTheDocument()
+    expect(await screen.findByText('Người đại diện xác nhận')).toBeInTheDocument()
+    expect(await screen.findByText('Trần Văn Nam')).toBeInTheDocument()
   })
 
   it('W6_huyYeuCauNhap_guiLyDo', async () => {
@@ -531,7 +535,9 @@ describe('BF-08 sửa đổi', () => {
       expect(within(dialog).queryByRole('checkbox', { name })).not.toBeInTheDocument()
     }
     expect(within(dialog).getByText('Phục hồi chức năng')).toBeInTheDocument()
-    expect(within(dialog).getByText(/tã, bỉm, thuốc, suất ăn không đăng ký ở đây/)).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Tã, bỉm, thuốc, suất ăn/)).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem thêm' }))
+    expect(within(dialog).getByText(/Tã, bỉm, thuốc, suất ăn/)).toBeInTheDocument()
   })
 
   it('W9_khongDocDuocDanhGia_chonMucTay_backendKiemKhiLuu', async () => {

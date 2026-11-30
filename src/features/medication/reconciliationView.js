@@ -5,7 +5,7 @@
 export const REASONS = {
   ADMISSION: 'Tiếp nhận',
   HOSPITAL_RETURN: 'Trở về từ bệnh viện',
-  PROFESSIONAL_REQUEST: 'Theo yêu cầu chuyên môn',
+  PROFESSIONAL_REQUEST: 'Khám ngoài / Rà soát lại thuốc',
 }
 
 export const STATUS = {

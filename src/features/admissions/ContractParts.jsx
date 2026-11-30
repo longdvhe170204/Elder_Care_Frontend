@@ -256,7 +256,9 @@ export function ContractDetail({
   const [roomTypeName, setRoomTypeName] = useState(null)
   const [catalog, setCatalog] = useState({})
   const bedNames = useBedChangeNames(
-    addenda.filter((a) => a.changeTypes?.includes('BED')).flatMap((a) => [a.contentBefore, a.contentAfter]),
+    addenda
+      .filter((a) => a.changeTypes?.includes('BED') || a.changeTypes?.includes('SERVICE'))
+      .flatMap((a) => [a.contentBefore, a.contentAfter]),
   )
   const allocated = useAllocatedBed(contract.residentId, contract.id)
   const collected = useDepositCollected(contract.residentId, contract.id)
@@ -1192,7 +1194,7 @@ export function ContractSheet({
                           className="h-11 self-start"
                           onClick={() => setSchedule((s) => [...s, {}])}
                         >
-                          Thêm dòng lịch
+                          Thêm ngày đến
                         </Button>
                       </Field>
                     )}

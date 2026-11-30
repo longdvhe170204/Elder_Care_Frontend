@@ -72,6 +72,7 @@ const COMPANION_TEXT = {
 // Lỗi theo ô của phần nội dung thay đổi; contract là hợp đồng đang chọn (có thể chưa biết, ví dụ Bác sĩ)
 export function validateChange({ types, value, date, contract }) {
   const errors = {}
+  const resultType = (types.includes('RESIDENCE_TYPE') && value.residenceType) || contract?.residenceType
   if (types.length === 0) errors.types = 'Chọn ít nhất một loại thay đổi'
   if (!date) errors.date = 'Nhập ngày hiệu lực mong muốn'
   else if (contract?.startDate && date < contract.startDate)
@@ -106,7 +107,9 @@ export function validateChange({ types, value, date, contract }) {
       errors.endDate = 'Ngày kết thúc mới phải sau ngày bắt đầu hợp đồng'
   }
   if (types.includes('BED')) {
-    if (!Number.isInteger(value.newBedId) || value.newBedId <= 0) errors.newBedId = 'Chọn giường mới'
+    if (resultType === 'DAY_CARE')
+      errors.newBedId = 'Người cao tuổi đang ở diện bán trú, không có giường nội trú để thay đổi giường'
+    else if (!Number.isInteger(value.newBedId) || value.newBedId <= 0) errors.newBedId = 'Chọn giường mới'
   }
   if (types.includes('SERVICE')) {
     const lines = value.services ?? []
@@ -116,7 +119,9 @@ export function validateChange({ types, value, date, contract }) {
   }
   if (types.includes('ARRIVAL_SCHEDULE')) {
     const rows = value.arrivalSchedule ?? []
-    if (rows.length === 0) errors.arrivalSchedule = 'Thêm ít nhất một dòng lịch đến'
+    if (resultType && resultType !== 'DAY_CARE')
+      errors.arrivalSchedule = 'Chỉ hợp đồng bán trú có lịch đến (BR-M02-16)'
+    else if (rows.length === 0) errors.arrivalSchedule = 'Thêm ít nhất một ngày đến'
     else {
       const bad = rows.findIndex(
         (r) =>
@@ -127,7 +132,7 @@ export function validateChange({ types, value, date, contract }) {
           !r.departureTime ||
           r.departureTime <= r.arrivalTime,
       )
-      if (bad >= 0) errors.arrivalSchedule = `Dòng ${bad + 1}: chọn thứ, giờ đến và giờ về; giờ về phải sau giờ đến`
+      if (bad >= 0) errors.arrivalSchedule = `Ngày đến số ${bad + 1}: chọn thứ, giờ đến và giờ về; giờ về phải sau giờ đến`
     }
   }
   return errors
@@ -220,7 +225,7 @@ export function displayStatus(r, requestLabels, now = new Date()) {
 }
 
 // Tiến trình của một yêu cầu theo BF-08 (DESIGN.md 7.2 change-progress). Chỉ đọc trạng thái đã ghi của yêu cầu và phụ lục,
-// không tự suy bước chưa có dữ liệu (Q-306, Q-307). Thay đổi nhỏ không cần xác nhận người đại diện và ký phụ lục (Q-338);
+// không tự suy bước chưa có dữ liệu (Q-306, Q-307). Mọi yêu cầu đều phải ký phụ lục (Q-492, bỏ thay đổi nhỏ);
 // yêu cầu người đại diện tự gửi qua cổng không cần xác nhận thêm (representativeConfirmationRequired = false). Ý kiến người
 // cao tuổi không chặn luồng nên không là một bước. Yêu cầu Từ chối, Hủy, Được thay thế không có tiến trình (null).
 // state: done, current, todo, failed (Áp dụng không thành).
@@ -235,8 +240,7 @@ const STEP_LABELS = {
 export function changeSteps(r) {
   const needsConfirmation = !!r.representativeConfirmationRequired
   const confirmed = !!r.representativeConfirmation || r.confirmationRequest?.status === 'ACCEPTED'
-  const needsSignature = !r.minorChange
-  const keys = ['draft', needsConfirmation && 'confirm', 'approve', needsSignature && 'sign', 'apply'].filter(Boolean)
+  const keys = ['draft', needsConfirmation && 'confirm', 'approve', 'sign', 'apply'].filter(Boolean)
 
   let currentKey
   switch (r.status) {
@@ -247,7 +251,7 @@ export function changeSteps(r) {
       currentKey = 'approve'
       break
     case 'APPROVED':
-      currentKey = needsSignature && r.addendum?.status === 'PENDING_SIGNATURE' ? 'sign' : 'apply'
+      currentKey = r.addendum?.status === 'PENDING_SIGNATURE' ? 'sign' : 'apply'
       break
     case 'APPLY_FAILED':
       currentKey = 'apply'

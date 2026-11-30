@@ -80,11 +80,11 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, all
   const [medQuery, setMedQuery] = useState('')
   const [lines, setLines] = useState(() => {
     const first = findInitialMed(usable, prefill?.medicationName, prefill?.medicationId)
-    return first ? [emptyLine(first, prefill?.prescriberType === 'FAMILY' ? 'PRN' : 'PERIODIC')] : []
+    return first ? [emptyLine(first, !onCollect || prefill?.prescriberType === 'FAMILY' ? 'PRN' : 'PERIODIC')] : []
   })
   const [header, setHeader] = useState({
     medicationSource: 'FAMILY_SENT',
-    prescriberType: prefill?.prescriberType === 'FAMILY' ? 'FAMILY' : 'EXTERNAL',
+    prescriberType: !onCollect || prefill?.prescriberType === 'FAMILY' ? 'FAMILY' : 'EXTERNAL',
     facilityName: prefill?.facilityName ?? '',
     prescriberName: prefill?.prescriberName ?? '',
     prescribedAt: prefill?.prescribedAt ?? todayVN(),
@@ -237,16 +237,9 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, all
           <div className="flex flex-wrap items-center gap-4">
             <span className="type-label">Dùng theo</span>
             {!onCollect ? (
-              <>
-                <label className="flex cursor-pointer items-center gap-1.5 type-body-sm">
-                  <input type="radio" name="prescriberType" value="FAMILY" checked={header.prescriberType === 'FAMILY'} onChange={() => { set({ prescriberType: 'FAMILY' }); setLines((all) => all.map((l) => ({ ...l, prescriptionType: 'PRN' }))) }} />
-                  Hướng dẫn của gia đình
-                </label>
-                <label className="flex cursor-pointer items-center gap-1.5 type-body-sm">
-                  <input type="radio" name="prescriberType" value="EXTERNAL" checked={header.prescriberType === 'EXTERNAL'} onChange={() => { if (header.prescriberType === 'FAMILY') setLines((all) => all.map((l) => ({ ...l, prescriptionType: 'PERIODIC' }))); set({ prescriberType: 'EXTERNAL' }) }} />
-                  Toa bên ngoài
-                </label>
-              </>
+              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                Hướng dẫn của gia đình
+              </span>
             ) : (
               <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
                 Toa bên ngoài

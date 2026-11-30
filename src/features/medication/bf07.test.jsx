@@ -325,7 +325,7 @@ describe('FamilyMedicationPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Tạo đơn cho lô này/ }))
     const dialog = await screen.findByRole('dialog')
-    expect(dialog.querySelector('input[name="prescriberType"][value="FAMILY"]').checked).toBe(true)
+    expect(dialog.textContent).toContain('Hướng dẫn của gia đình')
     expect(dialog.querySelector('#medSource')).toBeNull()
   })
 })

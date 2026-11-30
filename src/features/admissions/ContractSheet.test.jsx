@@ -647,8 +647,8 @@ describe('ContractSheet', () => {
     pick(dialog, 'Bán trú')
     fireEvent.change(within(dialog).getByLabelText(/^Ngày kết thúc/), { target: { value: '' } })
     pick(dialog, 'Theo buổi')
-    pick(dialog, 'Thêm dòng lịch')
-    pick(dialog, 'Thêm dòng lịch')
+    pick(dialog, 'Thêm ngày đến')
+    pick(dialog, 'Thêm ngày đến')
     fireEvent.change(within(dialog).getByLabelText('Thứ trong tuần dòng 1'), { target: { value: '2' } })
     fireEvent.change(within(dialog).getByLabelText('Thứ trong tuần dòng 2'), { target: { value: '4' } })
     // 5.000.000 + 200.000 × 2 buổi × 4

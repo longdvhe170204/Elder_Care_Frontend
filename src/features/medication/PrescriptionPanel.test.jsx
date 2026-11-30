@@ -112,12 +112,13 @@ describe('PrescriptionPanel', () => {
     await open('NURSING_STAFF')
     fireEvent.click(screen.getByRole('button', { name: /Thêm thuốc dùng khi cần/ }))
     const sheet = await screen.findByRole('dialog')
-    fireEvent.click(within(sheet).getByRole('radio', { name: /Toa bên ngoài/ }))
-    fireEvent.change(within(sheet).getByLabelText('Cơ sở khám *'), { target: { value: 'BV Bạch Mai' } })
-    fireEvent.change(within(sheet).getByLabelText('Người kê đơn *'), { target: { value: 'BS. Hưng' } })
+    expect(within(sheet).queryByRole('radio', { name: /Toa bên ngoài/ })).not.toBeInTheDocument()
+    fireEvent.change(within(sheet).getByLabelText('Người đại diện hướng dẫn *'), { target: { value: 'Chị Lan' } })
+    fireEvent.change(within(sheet).getByLabelText('Dùng khi nào'), { target: { value: 'Sốt' } })
     expect(within(sheet).getByText(/Penicillin/)).toBeTruthy()
     fireEvent.click(within(sheet).getByRole('checkbox', { name: /Amlodipin/ }))
     fireEvent.click(within(sheet).getByRole('checkbox', { name: /Amoxicillin/ }))
+    fireEvent.change(within(sheet).getByLabelText('Dùng khi nào'), { target: { value: 'Sốt' } })
     const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
     fireEvent.change(within(sheet).getByLabelText('Ngày kết thúc'), { target: { value: nextWeek } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Kiểm tra ngay' }))
@@ -130,8 +131,8 @@ describe('PrescriptionPanel', () => {
     expect(init.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     expect(JSON.parse(init.body)).toMatchObject({
       medicationId: 2,
-      prescriptionType: 'PERIODIC',
-      prescriber: { type: 'EXTERNAL', facilityName: 'BV Bạch Mai', prescriberName: 'BS. Hưng' },
+      prescriptionType: 'PRN',
+      prescriber: { type: 'FAMILY', prescriberName: 'Chị Lan' },
       issueConfirmations: [{ issueCode: 'ALG-1', reason: 'Đã cân nhắc lợi ích' }],
     })
   })
@@ -141,9 +142,9 @@ describe('PrescriptionPanel', () => {
     await open('NURSING_STAFF')
     fireEvent.click(screen.getByRole('button', { name: /Thêm thuốc dùng khi cần/ }))
     const sheet = await screen.findByRole('dialog')
-    fireEvent.click(within(sheet).getByRole('radio', { name: /Toa bên ngoài/ }))
-    fireEvent.change(within(sheet).getByLabelText('Cơ sở khám *'), { target: { value: 'BV Bạch Mai' } })
-    fireEvent.change(within(sheet).getByLabelText('Người kê đơn *'), { target: { value: 'BS. Hưng' } })
+    expect(within(sheet).queryByRole('radio', { name: /Toa bên ngoài/ })).not.toBeInTheDocument()
+    fireEvent.change(within(sheet).getByLabelText('Người đại diện hướng dẫn *'), { target: { value: 'Chị Lan' } })
+    fireEvent.change(within(sheet).getByLabelText('Dùng khi nào'), { target: { value: 'Sốt' } })
     const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
     fireEvent.change(within(sheet).getByLabelText('Ngày kết thúc'), { target: { value: nextWeek } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu đơn thuốc' }))
@@ -155,7 +156,7 @@ describe('PrescriptionPanel', () => {
     await open('NURSING_STAFF')
     fireEvent.click(screen.getByRole('button', { name: /Thêm thuốc dùng khi cần/ }))
     const sheet = await screen.findByRole('dialog')
-    expect(within(sheet).getByRole('radio', { name: /Hướng dẫn của gia đình/ })).toBeChecked()
+    expect(within(sheet).getByText('Hướng dẫn của gia đình')).toBeInTheDocument()
     expect(within(sheet).queryByLabelText('Cơ sở khám *')).not.toBeInTheDocument()
     expect(within(sheet).queryByRole('radio', { name: 'Định kỳ' })).not.toBeInTheDocument()
     const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
@@ -208,25 +209,6 @@ describe('PrescriptionPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận gia hạn đơn' }))
     await waitFor(() => expect(api.calls('POST', '/prescriptions/7/extend')).toHaveLength(1))
     expect(JSON.parse(api.calls('POST', '/prescriptions/7/extend')[0][1].body)).toEqual({ reason: 'Dùng lâu dài', newEndedAt: null })
-  })
-
-  it('FR_005_keDonTheoNgayTrongTuan_maNgayIso', async () => {
-    api.on('POST', '/residents/9/prescriptions', json(201, { ...ACTIVE, id: 8 }))
-    await open('NURSING_STAFF')
-    fireEvent.click(screen.getByRole('button', { name: /Thêm thuốc dùng khi cần/ }))
-    const sheet = await screen.findByRole('dialog')
-    fireEvent.click(within(sheet).getByRole('radio', { name: /Toa bên ngoài/ }))
-    fireEvent.change(within(sheet).getByLabelText('Cơ sở khám *'), { target: { value: 'BV Bạch Mai' } })
-    fireEvent.change(within(sheet).getByLabelText('Người kê đơn *'), { target: { value: 'BS. Hưng' } })
-    const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
-    fireEvent.change(within(sheet).getByLabelText('Ngày kết thúc'), { target: { value: nextWeek } })
-    fireEvent.click(within(sheet).getByRole('radio', { name: 'Định kỳ' }))
-    fireEvent.change(within(sheet).getByLabelText('Kiểu tần suất'), { target: { value: 'DAYS_OF_WEEK' } })
-    fireEvent.click(within(sheet).getByLabelText('Thứ 4'))
-    fireEvent.click(within(sheet).getByLabelText('Thứ 2'))
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu đơn thuốc' }))
-    await waitFor(() => expect(api.calls('POST', '/residents/9/prescriptions')).toHaveLength(1))
-    expect(JSON.parse(api.calls('POST', '/residents/9/prescriptions')[0][1].body).frequency).toEqual({ type: 'DAYS_OF_WEEK', daysOfWeek: [1, 3], timedSlots: ['08:00'] })
   })
 
   it('FR_016a_403_hienLoiKhiKhongCoQuyenDocDon', async () => {
