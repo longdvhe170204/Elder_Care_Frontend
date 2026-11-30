@@ -44,8 +44,18 @@ export function DayCarePanel({ catalogs = {}, canCreate = false }) {
       current = false
     }
   }, [load])
+  // Mục 3 việc để sau BF-01: giờ kết thúc phải sau giờ bắt đầu (HH:MM 24 giờ, so chuỗi đúng thứ tự); backend vẫn kiểm
+  const endError =
+    form?.kind === 'session' && form.startTime && form.endTime && form.endTime <= form.startTime
+      ? 'Giờ kết thúc phải sau giờ bắt đầu'
+      : null
+  const [showEndError, setShowEndError] = useState(false)
   async function save(event) {
     event.preventDefault()
+    if (endError) {
+      setShowEndError(true)
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -212,8 +222,10 @@ export function DayCarePanel({ catalogs = {}, canCreate = false }) {
                 <TimeField
                   required
                   value={form.endTime}
+                  invalid={!!(showEndError && endError)}
                   onChange={(v) => setForm({ ...form, endTime: v })}
                 />
+                {showEndError && endError && <span className="type-body-sm text-destructive">{endError}</span>}
               </label>
             </div>
           ) : (
