@@ -109,7 +109,7 @@ describe('ContractsPage', () => {
   it('FR_020_nutLenh_chiTheoAllowedCommands', async () => {
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
-    expect(await screen.findByRole('button', { name: 'Ghi nhận đã ký' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Nộp bản scan' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tải PDF hợp đồng' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Gửi ký' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Gửi duyệt điều khoản/ })).not.toBeInTheDocument()
@@ -119,7 +119,8 @@ describe('ContractsPage', () => {
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
     expect(await screen.findByText(/10\.000\.000/)).toBeInTheDocument()
-    expect(screen.getByText(/Chưa đặt cọc/)).toBeInTheDocument()
+    // Q-482: hợp đồng Nháp chưa thu cọc được (sổ cọc mở khi Hiệu lực)
+    expect(screen.getByText(/Thu sau khi hoàn tất hợp đồng/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Thu cọc|Xác nhận đặt cọc/ })).not.toBeInTheDocument()
   })
 
@@ -236,19 +237,19 @@ describe('ContractsPage', () => {
     api.on('GET', '/room-types', json(200, [{ id: 1, name: 'Phòng đôi' }]))
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Lê Văn Hải' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận đã ký' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Nộp bản scan' }))
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Lưu đã ký' })).toBeEnabled())
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu đã ký' }))
-    expect(await screen.findByText('Chọn người đại diện ký')).toBeInTheDocument()
-    expect(screen.getByText('Chọn bản scan hợp đồng đã ký')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Hoàn tất hợp đồng' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Hoàn tất hợp đồng' }))
+    // một người đại diện Hiệu lực thì ghi sẵn tên (chủ dự án chọn 2026-12-01)
+    expect(await screen.findByText('Chọn bản scan hợp đồng đã ký')).toBeInTheDocument()
+    expect(screen.getByText('Trần Văn Minh')).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText(/^Ngày ký/), { target: { value: '09/11/2026' } })
-    fireEvent.click(await screen.findByRole('radio', { name: 'Trần Văn Minh' }))
     fireEvent.change(screen.getByLabelText(/^Bản scan hợp đồng đã ký/), {
       target: { files: [new File(['x'], 'hd.pdf', { type: 'application/pdf' })] },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu đã ký' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hoàn tất hợp đồng' }))
 
     await waitFor(() => expect(api.calls('POST', '/contracts/32/record-signed')).toHaveLength(1))
     expect(JSON.parse(api.calls('POST', '/contracts/32/record-signed')[0][1].body)).toEqual({

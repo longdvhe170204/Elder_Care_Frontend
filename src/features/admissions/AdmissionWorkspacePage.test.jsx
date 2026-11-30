@@ -594,7 +594,7 @@ describe('AdmissionWorkspacePage', () => {
 
     const deposit = step(screen.getByRole('list', { name: 'Các bước tiếp nhận' }), 'Đặt cọc')
     expect(await within(deposit).findByText('Cần 5.000.000 đ · đã thu 0 đ')).toBeInTheDocument()
-    expect(within(deposit).getByText('Chờ ghi nhận hợp đồng đã ký')).toBeInTheDocument()
+    expect(within(deposit).getByText('Chờ hoàn tất hợp đồng')).toBeInTheDocument()
     expect(within(deposit).queryByRole('button', { name: 'Ghi thu tiền cọc' })).toBeNull()
   })
 

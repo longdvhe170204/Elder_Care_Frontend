@@ -267,7 +267,7 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     if (step.action === 'bed' && conditionOf(step.condition)?.status === 'NOT_MET')
       return button(step.doLabel, () => setSheet({ kind: 'bed' }))
     if (step.action === 'deposit') {
-      if (!depositOpen) return <span className="type-body-sm text-muted-foreground">Chờ ghi nhận hợp đồng đã ký</span>
+      if (!depositOpen) return <span className="type-body-sm text-muted-foreground">Chờ hoàn tất hợp đồng</span>
       return button(step.doLabel, () => setSheet({ kind: 'deposit' }))
     }
     if (step.action === 'contract') {
