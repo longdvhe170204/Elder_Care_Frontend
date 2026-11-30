@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { getBedAllocationsSuitableBeds, getContracts, getRoomTypes, getRooms, postBedAllocations } from '@/api'
+import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { ChoiceTray } from '@/common/ChoiceTray'
 import { DateField } from '@/common/DateField'
 import { TimeField } from '@/common/TimeField'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { BED_ALLOCATION_REASONS } from '@/common/quickChoices'
 import { problemOf } from '@/common/problem'
-import { formatDateTime } from '@/common/dateTime'
+import { formatDate, formatDateTime } from '@/common/dateTime'
 import { displayDate, isoDate } from '@/common/dateText'
+import { cn } from '@/lib/utils'
 
 // T028: người dùng tự chọn giường; đổi thời điểm hoặc tải lại luôn bỏ lựa chọn cũ. Audit BF-01 2026-11-26 (chủ dự án duyệt
 // bản phác): giường gom theo khu – tầng, mỗi phòng một dòng (tên, loại phòng), giường chọn được là chip tách rời; không xếp
@@ -16,6 +19,9 @@ import { displayDate, isoDate } from '@/common/dateText'
 // Người Đang tiếp nhận bắt buộc ghi ngày, giờ vào (chủ dự án chọn 2026-11-26, FR-023 đặt trước giường cho ngày vào).
 // defaultDate (yyyy-MM-dd): ngày vào của hợp đồng vừa lập, điền sẵn ô ngày (chủ dự án xác nhận không vi phạm Q-307).
 // formId: form nằm trong khung riêng (BedAllocationSheet), nút gửi ở chân khung; onStateChange({ dirty, busy }) cho khung.
+// Mục 9 việc để sau BF-01 (chủ dự án duyệt bản phác 2026-11-30): (a) dòng "Theo hợp đồng: <loại phòng> · bắt đầu <ngày>",
+// (c) ô tìm phòng, giường, (d) nhóm khu – tầng gập được kèm "n giường trống", (e) giường chưa sẵn sàng là chip nét đứt,
+// (f) chân dính "Đã chọn: …" kèm Lý do phân bổ. Vẫn không chọn sẵn giường (Q-307).
 
 const TIME_PATTERN = /^([01]?\d|2[0-3]):([0-5]\d)$/
 
@@ -25,6 +31,15 @@ const CHIP =
   'has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-disabled:cursor-default has-disabled:opacity-60'
 
 const SMALL_CHIP = CHIP.replace('h-9', 'h-8').replace('px-3', 'px-2.5')
+// Giường chưa sẵn sàng (đang dọn, còn người tới giờ): viền nét đứt
+const LATER_CHIP = CHIP.replace('border border-input', 'border border-dashed border-input')
+
+// Tìm theo tên phòng, tên giường, nhãn vị trí; không phân biệt hoa thường, dấu
+const fold = (text) =>
+  (text ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+const matches = (bed, query) =>
+  !query.trim() ||
+  [bed.location.room, bed.location.bed, bed.location.label].some((t) => fold(t).includes(fold(query.trim())))
 
 // Phòng nam, phòng nữ (003 FR-018 (c)): danh sách chỉ gồm phòng hợp giới tính, ghi chính sách để người dùng thấy
 const GENDER_POLICY = { MALE: 'Phòng nam', FEMALE: 'Phòng nữ', UNRESTRICTED: 'Không giới hạn giới tính' }
@@ -114,7 +129,11 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
   // bộ lọc, không chọn sẵn giường. Backend không chặn theo loại phòng (003 FR-018), nên người dùng chọn "Tất cả" được.
   const [roomTypeOf, setRoomTypeOf] = useState({})
   const [contractType, setContractType] = useState(null)
+  // (a) hợp đồng đang dùng để chọn loại phòng: { typeName, startDate }
+  const [contractInfo, setContractInfo] = useState(null)
   const [pickedType, setPickedType] = useState(null)
+  const [query, setQuery] = useState('')
+  const [collapsed, setCollapsed] = useState([])
   const typeFilter = pickedType ?? contractType ?? 'all'
   useEffect(() => {
     let current = true
@@ -142,7 +161,10 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
           const contract = contracts.data
             .filter((c) => order.includes(c.status) && c.roomTypeId)
             .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))[0]
-          if (current && contract) setContractType(String(contract.roomTypeId))
+          if (current && contract) {
+            setContractType(String(contract.roomTypeId))
+            setContractInfo({ typeName: typeById[contract.roomTypeId]?.name, startDate: contract.startDate })
+          }
         })
       })
       .catch(() => {})
@@ -161,9 +183,11 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
   ]
     .sort(([, a], [, b]) => (a.beds ?? 99) - (b.beds ?? 99) || (a.name ?? '').localeCompare(b.name ?? '', 'vi'))
     .map(([id, t]) => [id, shortType(t.name), t.name])
-  const beds =
+  const beds = (
     typeFilter === 'all' ? options.beds : options.beds.filter((bed) => String(typeOf(bed)?.id) === typeFilter)
+  ).filter((bed) => matches(bed, query))
   const groups = groupBeds(beds)
+  const chosen = options.beds.find((bed) => String(bed.location.bedId) === bedId)
   function changeWhen(setter) {
     return (value) => {
       setter(value)
@@ -255,6 +279,16 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
           )}
         </div>
       )}
+      {contractInfo && (
+        <p className="type-body-sm text-muted-foreground">
+          {[
+            `Theo hợp đồng: ${contractInfo.typeName ?? 'chưa rõ loại phòng'}`,
+            contractInfo.startDate && `bắt đầu ${formatDate(contractInfo.startDate)}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      )}
       {types.length > 1 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span id="bed-allocation-type" className="type-label">
@@ -277,6 +311,14 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
           </div>
         </div>
       )}
+      <Input
+        type="search"
+        aria-label="Tìm phòng, giường"
+        placeholder="Tìm phòng, giường"
+        className="h-10 sm:max-w-xs"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
       <fieldset className="flex flex-col">
         <legend className="type-label mb-2">
           Giường
@@ -297,58 +339,94 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
             )}
           </div>
         )}
-        {groups.map((group) => (
-          <div key={group.key} className="flex flex-col border-t pt-4 first-of-type:border-0 first-of-type:pt-0">
-            <p className="type-label text-muted-foreground">{group.title}</p>
-            <ul className="flex flex-col">
-              {group.rooms.map((room) => (
-                <li
-                  key={room.key}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 border-b py-3 last:border-0"
-                >
-                  <span className="flex min-w-0 flex-col">
-                    <span className="type-body font-medium">{room.name}</span>
-                    <span className="type-caption text-muted-foreground">
-                      {[roomTypeOf[room.id]?.name ?? 'Chưa rõ loại phòng', GENDER_POLICY[roomTypeOf[room.id]?.gender]]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap justify-end gap-2">
-                    {room.beds.map((bed) => {
-                      const id = String(bed.location.bedId)
-                      const when = readiness(bed)
-                      const short = bed.location.bed ?? bed.location.label
-                      return chip(
-                        id,
-                        when ? `${short} · ${when}` : short,
-                        bedId === id,
-                        () => setBedId(id),
-                        when ? `${bed.location.label}, ${when}` : bed.location.label,
-                      )
-                    })}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+        {groups.map((group) => {
+          const isCollapsed = collapsed.includes(group.key)
+          const free = group.rooms.reduce((sum, r) => sum + r.beds.length, 0)
+          return (
+            <div key={group.key} className="flex flex-col border-t pt-4 first-of-type:border-0 first-of-type:pt-0">
+              <button
+                type="button"
+                aria-expanded={!isCollapsed}
+                onClick={() =>
+                  setCollapsed((list) => (isCollapsed ? list.filter((k) => k !== group.key) : [...list, group.key]))
+                }
+                className="flex min-h-10 items-center gap-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                <span className="type-label text-muted-foreground">{group.title}</span>
+                <span className="type-caption text-muted-foreground">{`· ${free} giường trống`}</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={cn(
+                    'ml-auto size-4 text-muted-foreground transition-transform',
+                    isCollapsed && '-rotate-90',
+                  )}
+                />
+              </button>
+              {!isCollapsed && (
+                <ul className="flex flex-col">
+                  {group.rooms.map((room) => (
+                    <li
+                      key={room.key}
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 border-b py-3 last:border-0"
+                    >
+                      <span className="flex min-w-0 flex-col">
+                        <span className="type-body font-medium">{room.name}</span>
+                        <span className="type-caption text-muted-foreground">
+                          {[
+                            roomTypeOf[room.id]?.name ?? 'Chưa rõ loại phòng',
+                            GENDER_POLICY[roomTypeOf[room.id]?.gender],
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </span>
+                      <span className="flex flex-wrap justify-end gap-2">
+                        {room.beds.map((bed) => {
+                          const id = String(bed.location.bedId)
+                          const when = readiness(bed)
+                          const short = bed.location.bed ?? bed.location.label
+                          return chip(
+                            id,
+                            when ? `${short} · ${when}` : short,
+                            bedId === id,
+                            () => setBedId(id),
+                            when ? `${bed.location.label}, ${when}` : bed.location.label,
+                            when ? LATER_CHIP : CHIP,
+                          )
+                        })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )
+        })}
         {attempted && !options.loading && beds.length > 0 && !bedId && (
           <p className="type-body-sm mt-2 text-destructive" role="alert">
             Chọn một giường
           </p>
         )}
       </fieldset>
-      <ChoiceTray
-        id="bed-allocation-reason"
-        label="Lý do phân bổ"
-        required
-        invalid={attempted && !reason.trim()}
-        options={BED_ALLOCATION_REASONS}
-        value={reason}
-        onChange={setReason}
-      />
       {error && <ProblemAlert problem={error} />}
+      {/* (f) Chân dính: giường đã chọn và lý do phân bổ luôn thấy khi cuộn danh sách giường */}
+      <section
+        aria-label="Giường đã chọn"
+        className="sticky bottom-0 -mx-6 -mb-6 flex flex-col gap-3 border-t bg-popover px-6 py-4"
+      >
+        <p className={cn('type-body-sm', chosen ? 'font-medium' : 'text-muted-foreground')}>
+          {chosen ? `Đã chọn: ${chosen.location.label}` : 'Chưa chọn giường'}
+        </p>
+        <ChoiceTray
+          id="bed-allocation-reason"
+          label="Lý do phân bổ"
+          required
+          invalid={attempted && !reason.trim()}
+          options={BED_ALLOCATION_REASONS}
+          value={reason}
+          onChange={setReason}
+        />
+      </section>
       {!inSheet && (
         <Button type="submit" className="h-11 self-start" disabled={busy || options.loading}>
           {busy ? 'Đang lưu…' : 'Xác nhận phân bổ'}
