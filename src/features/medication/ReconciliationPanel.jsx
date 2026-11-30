@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel, FieldSet } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -1095,6 +1094,10 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
   const [action, setAction] = useState(null)
   const [collecting, setCollecting] = useState(null)
   const keyFor = useRef(idempotencyKeys()).current
+  const alertRef = useRef(null)
+  useEffect(() => {
+    if (problem) alertRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  }, [problem])
 
   const fetchTicket = useCallback(async () => {
     const { data, etag } = await getReconciliation(id)
@@ -1182,8 +1185,6 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
       await onChanged(message)
     } catch (error) {
       setProblem(problemOf(error))
-      // Xác nhận lỗi thì về lại hai nút lệnh; form lý do giữ chữ đã gõ (DESIGN.md 9.2 điều 4)
-      setAction((current) => (current === 'confirm' ? null : current))
       setSaving(false)
     }
   }
@@ -1249,16 +1250,38 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
         setSaving(false)
         return
       }
-    } else if (dirty) {
-      setProblem({
-        status: 0,
-        title: 'Chưa gửi được',
-        detail: 'Lưu nháp các dòng trước khi gửi xác nhận.',
-        unmetConditions: [],
-      })
-      return
     }
     await run((key) => submitReconciliation(id, key), 'Đã gửi phiếu đối chiếu chờ xác nhận.', keyFor({ submit: id }))
+  }
+
+  // Bác sĩ xác nhận là áp dụng luôn (BF-07 bước 8, Q-461): lưu dòng, chuyển Bản nháp nếu phiếu còn Mở, rồi xác nhận;
+  // không qua bước gửi duyệt, không quy tắc hai người
+  async function confirmAndApply() {
+    const found = itemErrors(items, { requireDecision: true })
+    setErrors(found)
+    if (found.some((e) => Object.keys(e).length > 0)) return
+    setSaving(true)
+    setProblem(null)
+    setStale(null)
+    setIssues([])
+    try {
+      if (dirty) {
+        const body = itemsBody(items)
+        await saveItems(id, etag, body, keyFor({ etag, body }))
+        setDirty(false)
+      }
+      if (doctorConclusion.trim()) {
+        await updateReconciliationNotes(id, { doctorConclusion: doctorConclusion.trim() }).catch(() => null)
+      }
+      if (ticket.status === 'OPEN') await saveReconciliationDraft(id, keyFor({ draft: id }))
+      await confirmReconciliation(id, keyFor({ confirm: id }))
+    } catch (error) {
+      if (error?.problem?.errorCode === 'ISSUES_REQUIRE_CONFIRMATION') setIssues(error.problem.issues ?? [])
+      setProblem(problemOf(error))
+      setSaving(false)
+      return
+    }
+    await onChanged('Đã xác nhận phiếu đối chiếu thuốc; quyết định đã được áp dụng vào đơn thuốc.')
   }
 
   const lineText = (item) =>
@@ -1319,6 +1342,7 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
         </span>
       </div>
 
+      <div ref={alertRef}>
       <ProblemAlert problem={problem}>
         {issues.length > 0 && (
           <ul className="ml-4 list-disc">
@@ -1342,6 +1366,7 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
           </div>
         )}
       </ProblemAlert>
+      </div>
 
       {canEdit ? (
         <div className="flex flex-col gap-3">
@@ -1389,15 +1414,34 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
               </Field>
             </>
           )}
+          {doctorMode && (
+            <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+              <p>
+                Xác nhận là áp dụng ngay quyết định từng dòng vào đơn thuốc, không cần gửi ai duyệt; phiếu đã xác nhận chỉ
+                sửa được bằng đính chính.
+              </p>
+              {ticket.reason === 'ADMISSION' && (
+                <p>
+                  So phiếu với thuốc đang dùng khi tiếp nhận ở trên: mỗi thuốc đang dùng khi tiếp nhận đã có một dòng. Hệ
+                  thống không tự kiểm phần này.
+                </p>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             {doctorMode && (
               <Button variant="outline" className="h-9.5 rounded-xl border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-800 shadow-xs hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200" onClick={save} disabled={saving}>
                 Lưu nháp
               </Button>
             )}
-            {allowed('GUI_XAC_NHAN') && (
+            {!doctorMode && allowed('GUI_XAC_NHAN') && (
               <Button className="h-9.5 rounded-xl bg-[#24496f] hover:bg-[#193552] text-white px-4 text-xs font-bold shadow-xs transition-all hover:shadow-md hover:-translate-y-0.5" onClick={submitForConfirmation} disabled={saving}>
-                {doctorMode ? 'Chuyển sang bước xác nhận' : 'Gửi bác sĩ đối chiếu'}
+                Gửi bác sĩ đối chiếu
+              </Button>
+            )}
+            {doctorMode && (allowed('GUI_XAC_NHAN') || allowed('XAC_NHAN')) && (
+              <Button className="h-9.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold shadow-xs transition-all hover:shadow-md hover:-translate-y-0.5" onClick={confirmAndApply} disabled={saving}>
+                Xác nhận và áp dụng
               </Button>
             )}
             {allowed('HUY') && !allowed('TRA_LAI') && !allowed('XAC_NHAN') && !action && (
@@ -1422,15 +1466,6 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
 
       {((allowed('TRA_LAI') && hasNurseSubmission) || allowed('XAC_NHAN') || (!canEdit && allowed('HUY'))) && !action && (
         <div className="flex flex-wrap gap-2.5 pt-1">
-          {allowed('XAC_NHAN') && (
-            <Button
-              className="h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold shadow-xs transition-all hover:shadow-md hover:-translate-y-0.5"
-              disabled={(doctorMode && !allDecided) || saving}
-              onClick={() => setAction('confirm')}
-            >
-              Xác nhận đối chiếu
-            </Button>
-          )}
           {allowed('TRA_LAI') && hasNurseSubmission && (
             <Button variant="outline" className="h-10 rounded-xl border-amber-300 bg-amber-50/50 text-amber-900 px-4 text-xs font-bold shadow-xs hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200" onClick={() => setAction('return')}>
               Trả lại phiếu
@@ -1442,64 +1477,6 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
             </Button>
           )}
         </div>
-      )}
-      {action === 'confirm' && (
-        <Alert variant="attention">
-          <AlertTitle>Xác nhận phiếu đối chiếu</AlertTitle>
-          <AlertDescription className="flex flex-col gap-3">
-            <p>
-              Quyết định của từng dòng được áp vào đơn thuốc của {residentName} trong một lệnh; phiếu đã xác nhận chỉ
-              sửa được bằng đính chính. Người xác nhận phải khác người gửi và người đã ghi quyết định.
-            </p>
-            {ticket.reason === 'ADMISSION' && (
-              <p>
-                So phiếu với thuốc đang dùng khi tiếp nhận ở trên: mỗi thuốc đang dùng khi tiếp nhận đã có một dòng. Hệ
-                thống không tự kiểm phần này.
-              </p>
-            )}
-            <p>
-              Kiểm căn cứ của dòng Ngừng, Thay đổi liều: do Bác sĩ có quyền kê đơn quyết, hoặc có căn cứ từ cơ sở kê bên
-              ngoài (cơ sở, người, ngày) ghi trong lý do (Q-411).
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                className="h-11"
-                disabled={saving}
-                onClick={async () => {
-                  if (dirty) {
-                    const found = itemErrors(items, { requireDecision: doctorMode })
-                    setErrors(found)
-                    if (found.some((e) => Object.keys(e).length > 0)) return
-                    setSaving(true)
-                    setProblem(null)
-                    try {
-                      const body = itemsBody(items)
-                      await saveItems(id, etag, body, keyFor({ etag, body }))
-                      await updateReconciliationNotes(id, {
-                        ...(doctorConclusion.trim() && { doctorConclusion: doctorConclusion.trim() }),
-                      }).catch(() => null)
-                      setDirty(false)
-                    } catch (error) {
-                      setProblem(problemOf(error))
-                      setSaving(false)
-                      return
-                    }
-                  }
-                  await run(
-                    (key) => confirmReconciliation(id, key),
-                    'Đã xác nhận phiếu đối chiếu thuốc.',
-                    keyFor({ confirm: id }),
-                  )
-                }}
-              >
-                Xác nhận và áp dụng quyết định
-              </Button>
-              <Button variant="outline" className="h-11" onClick={() => setAction(null)}>
-                Hủy
-              </Button>
-            </div>
-          </AlertDescription>
-        </Alert>
       )}
       {action === 'return' && (
         <ReasonForm
