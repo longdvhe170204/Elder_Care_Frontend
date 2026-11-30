@@ -51,7 +51,7 @@ import { ChevronDown } from 'lucide-react'
 import { cn } from 'cn'
 import { useBedChangeNames } from './useBedChangeNames'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
-import { useDepositCollected } from './useDepositCollected'
+import { useInitialCollected } from './useInitialPayment'
 import { advanceOf, priceOn, usePriceVersions } from './contractPrices'
 import { saveBlob } from '@/features/balance/download'
 import { TimeField } from '@/common/TimeField'
@@ -62,7 +62,6 @@ const vietnamToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho
 // Khung chi tiết và form của hợp đồng (004 T038; US3, US4, FR-019 → FR-025a, FR-028 → FR-031). Nút lệnh theo
 // allowedCommands của hợp đồng; trường tài chính ẩn theo quyền (hiddenFields); đặt cọc chỉ đọc vì 017 tính (FR-030).
 
-const DEPOSIT_STATUS = { NOT_SATISFIED: 'Chưa đặt cọc', SATISFIED: 'Đã đặt cọc', NOT_REQUIRED: 'Không yêu cầu đặt cọc' }
 const REASON_COMMANDS = {
   'submit-terms-for-approval': [
     'Gửi duyệt điều khoản…',
@@ -276,7 +275,7 @@ export function ContractDetail({
     addenda.filter((a) => a.changeTypes?.includes('BED')).flatMap((a) => [a.contentBefore, a.contentAfter]),
   )
   const allocated = useAllocatedBed(contract.residentId, contract.id)
-  const collected = useDepositCollected(contract.residentId, contract.id)
+  const collected = useInitialCollected(contract.residentId, contract.id)
   const mismatch = roomTypeMismatch(allocated, contract.roomTypeId)
   const allowed = canUpdate ? (contract.allowedCommands ?? []) : []
   const draft = contract.status === 'DRAFT'
@@ -517,20 +516,21 @@ export function ContractDetail({
       )}
       {deposit && (
         <section className="flex flex-col gap-1">
-          <h3 className="type-label">Đặt cọc</h3>
+          <h3 className="type-label">Thu tiền ban đầu</h3>
           <p className="type-body-sm tabular-nums">
-            {deposit.notRequired || deposit.status === 'NOT_REQUIRED'
-              ? 'Không yêu cầu đặt cọc'
-              : [
-                  // khoản cọc đã có ở dòng "Đặt cọc" của Chi phí thì không nhắc lại (audit 2026-11-30)
-                  initialCost == null && deposit.requiredAmount != null && `Cần ${money(deposit.requiredAmount)}`,
-                  // Q-482: sổ cọc mở khi hợp đồng Hiệu lực, hợp đồng Nháp chưa thu được
-                  ...(draft
-                    ? ['Thu sau khi hoàn tất hợp đồng']
-                    : [collected != null && `đã thu ${money(collected)}`, DEPOSIT_STATUS[deposit.status]]),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+            {[
+              // cọc và ứng trước tháng đầu thu cùng lúc (Q-483, Q-484); số cần thu đã có ở dòng "Chi phí ban đầu" thì không nhắc lại
+              initialCost == null && depositRequired != null && `Cần cọc ${money(depositRequired)}`,
+              // Q-482: sổ cọc, sổ số dư mở khi hợp đồng Hiệu lực, hợp đồng Nháp chưa thu được
+              ...(draft
+                ? ['Thu sau khi hoàn tất hợp đồng']
+                : [
+                    collected != null && `đã thu ${money(collected)}`,
+                    collected != null && initialCost != null && (collected >= initialCost ? 'Đã thu đủ' : 'Chưa thu đủ'),
+                  ]),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </p>
         </section>
       )}

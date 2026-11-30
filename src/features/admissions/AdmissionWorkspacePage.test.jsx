@@ -597,16 +597,18 @@ describe('AdmissionWorkspacePage', () => {
     expect(within(dialog).getByRole('heading', { name: 'Phân bổ giường' })).toBeInTheDocument()
   })
 
-  // Đặt cọc (audit 2026-11-27): dòng "Cần … · đã thu …"; hợp đồng Nháp thì chờ ghi nhận đã ký; Hiệu lực thì ghi thu trong popup (Q-482)
+  // Thu tiền ban đầu (audit 2026-11-27): dòng "Cần … · đã thu …", cần = cọc + ứng trước tháng đầu (Q-483, Q-484); hợp đồng
+  // Nháp thì chờ ghi nhận đã ký; Hiệu lực thì ghi thu trong popup (Q-482)
   it('datCoc_hopDongNhap_choGhiNhanDaKy_ghiCanVaDaThu', async () => {
     api.on('GET', '/me/permissions', permissions(['ADMISSION_CONTRACT_DEPOSIT', 'VIEW'], ['BALANCE_LEDGER', 'CREATE']))
     api.on('GET', '/contracts', json(200, [{ id: 3, residentId: 5, status: 'DRAFT', depositAmount: 5_000_000 }]))
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED', requiredAmount: 5_000_000, advanceAmount: 3_000_000 }))
     api.on('GET', '/residents/5/balance', problem(404, 'NOT_FOUND'))
     renderPage()
     await heading()
 
     const deposit = step(screen.getByRole('list', { name: 'Các bước tiếp nhận' }), 'Thu tiền ban đầu')
-    expect(await within(deposit).findByText('Cần 5.000.000 đ · đã thu 0 đ')).toBeInTheDocument()
+    expect(await within(deposit).findByText('Cần 8.000.000 đ · đã thu 0 đ')).toBeInTheDocument()
     expect(within(deposit).getByText('Chờ hoàn tất hợp đồng')).toBeInTheDocument()
     expect(within(deposit).queryByRole('button', { name: 'Thu tiền ban đầu' })).toBeNull()
   })

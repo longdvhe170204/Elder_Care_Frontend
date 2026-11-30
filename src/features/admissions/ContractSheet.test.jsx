@@ -706,15 +706,16 @@ describe('ContractDetail', () => {
     api.on('GET', '/contracts/3/addenda', json(200, []))
   })
 
+  // Thu tiền ban đầu: đã thu = sổ cọc + số dư (cọc và ứng trước tháng đầu thu cùng lúc, Q-483, Q-484)
   it('dauKhung_soHopDongTrangThai_dongPhuHoTenMa_datCocCanVaDaThu', async () => {
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED', requiredAmount: 5_000_000 }))
-    api.on('GET', '/residents/5/balance', problem(404, 'NOT_FOUND'))
+    api.on('GET', '/residents/5/balance', json(200, { depositBalance: 5_000_000, balance: 1_000_000 }))
     renderDetail({ status: 'ACTIVE' })
 
     const title = screen.getByRole('heading', { name: /Hợp đồng HD-001/ })
     expect(within(title).getByText('Hiệu lực')).toBeInTheDocument()
     expect(screen.getByText('Nguyễn Thị Lan · NCT-0005')).toBeInTheDocument()
-    expect(await screen.findByText('Cần 5.000.000 đ · đã thu 0 đ · Chưa đặt cọc')).toBeInTheDocument()
+    expect(await screen.findByText('Cần cọc 5.000.000 đ · đã thu 6.000.000 đ')).toBeInTheDocument()
     expect(screen.queryByText(/Trường tài chính được ẩn/)).toBeNull()
     expect(screen.queryByText(/Kế toán xác nhận đặt cọc/)).toBeNull()
   })
@@ -818,7 +819,7 @@ describe('ContractDetail', () => {
       { canUpdate: true },
     )
 
-    expect(await screen.findByText('Cần 5.000.000 đ · Thu sau khi hoàn tất hợp đồng')).toBeInTheDocument()
+    expect(await screen.findByText('Cần cọc 5.000.000 đ · Thu sau khi hoàn tất hợp đồng')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Gửi duyệt điều khoản/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Nộp bản scan' }))
     const form = screen.getByRole('form', { name: 'Nộp bản scan hợp đồng đã ký' })

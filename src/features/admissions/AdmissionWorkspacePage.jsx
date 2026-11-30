@@ -37,7 +37,7 @@ import { InitialHealthSheet } from '../residents/InitialHealthSheet'
 import { WishTab } from '../wishes/WishTab'
 import { admissionProgress, pickAdmissionReconciliation, pickCarePlan, pickRegistration } from './admissionProgress'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
-import { useDepositCollected } from './useDepositCollected'
+import { useInitialPayment } from './useInitialPayment'
 import { PaymentSheet } from '../balance/PaymentSheet'
 import { CompleteAdmissionPopup } from './CompleteAdmissionPopup'
 
@@ -152,7 +152,8 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
   const [remind, setRemind] = useState(null)
   // Giường đã phân bổ hiện ở bước Giường, lệch loại phòng với hợp đồng thì báo ở bước Giường và Hợp đồng (hướng 1, 2026-11-27)
   const allocated = useAllocatedBed(state.resident?.id, state.conditions)
-  const depositCollected = useDepositCollected(state.resident?.id, state.conditions)
+  const contractId = state.contract?.id
+  const initial = useInitialPayment(state.resident?.id, contractId, state.conditions)
 
   if (state.loading) {
     return (
@@ -178,14 +179,11 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
         }`
       : null
   const allocatedType = allocated.bed && allocated.roomTypeName(allocated.bed.roomTypeId)
-  // Dòng phụ bước Đặt cọc theo hợp đồng và sổ cọc (audit 2026-11-27)
-  const depositNote = !contract
-    ? null
-    : contract.noDepositRequired
-      ? 'Không yêu cầu đặt cọc'
-      : contract.depositAmount != null
-        ? `Cần ${money(contract.depositAmount)}${depositCollected != null ? ` · đã thu ${money(depositCollected)}` : ''}`
-        : null
+  // Dòng phụ bước Thu tiền ban đầu: cọc và ứng trước tháng đầu thu cùng lúc (audit 2026-11-27, Q-483, Q-484)
+  const depositNote =
+    !contract || initial.required == null
+      ? null
+      : `Cần ${money(initial.required)}${initial.collected != null ? ` · đã thu ${money(initial.collected)}` : ''}`
   // Sổ cọc mở khi hợp đồng Hiệu lực (Q-225, Q-482): trước đó chưa ghi thu được
   const depositOpen = contract?.status === 'ACTIVE'
   const info = resident.personalInfo ?? {}

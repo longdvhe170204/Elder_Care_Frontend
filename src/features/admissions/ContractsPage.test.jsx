@@ -131,7 +131,7 @@ describe('ContractsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Hiệu lực 1' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Phạm Thị Mai' }))
     expect(await screen.findByRole('heading', { name: /Hợp đồng HD-033/ })).toBeInTheDocument()
-    expect(await screen.findByText('Đã đặt cọc')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Thu tiền ban đầu' })).toBeInTheDocument()
     expect(screen.queryByText(/Trường tài chính được ẩn/)).toBeNull()
     expect(screen.queryByText(/Cần [0-9]/)).toBeNull()
   })
