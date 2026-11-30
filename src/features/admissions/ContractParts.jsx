@@ -4,17 +4,15 @@ import {
   getContractsByIdAddenda,
   getContractsByIdContent,
   getContractsByIdDeposit,
+  getContractsByIdDocument,
   getContractsByIdNonStandardTerms,
   getParametersByCode,
   getResidentsById,
   getResidentsByResidentIdRelationships,
   getServices,
-  getServicesByIdPriceVersions,
   postContracts,
   postContractsByIdCancel,
   postContractsByIdRecordSigned,
-  postContractsByIdReturnToDraft,
-  postContractsByIdSendForSignature,
   postContractsByIdSubmitTermsForApproval,
   putContractsById,
 } from '@/api'
@@ -53,7 +51,9 @@ import { ChevronDown } from 'lucide-react'
 import { cn } from 'cn'
 import { useBedChangeNames } from './useBedChangeNames'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
-import { useDepositCollected } from './useDepositCollected'
+import { useInitialCollected } from './useInitialPayment'
+import { advanceOf, priceOn, usePriceVersions } from './contractPrices'
+import { saveBlob } from '@/features/balance/download'
 import { TimeField } from '@/common/TimeField'
 
 // Hôm nay ở Việt Nam, dạng yyyy-MM-dd (en-CA định dạng đúng kiểu này)
@@ -62,7 +62,6 @@ const vietnamToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho
 // Khung chi tiết và form của hợp đồng (004 T038; US3, US4, FR-019 → FR-025a, FR-028 → FR-031). Nút lệnh theo
 // allowedCommands của hợp đồng; trường tài chính ẩn theo quyền (hiddenFields); đặt cọc chỉ đọc vì 017 tính (FR-030).
 
-const DEPOSIT_STATUS = { NOT_SATISFIED: 'Chưa đặt cọc', SATISFIED: 'Đã đặt cọc', NOT_REQUIRED: 'Không yêu cầu đặt cọc' }
 const REASON_COMMANDS = {
   'submit-terms-for-approval': [
     'Gửi duyệt điều khoản…',
@@ -70,17 +69,19 @@ const REASON_COMMANDS = {
     postContractsByIdSubmitTermsForApproval,
     'Đã gửi duyệt điều khoản',
   ],
-  'return-to-draft': ['Trả về nháp', 'Trả hợp đồng về nháp', postContractsByIdReturnToDraft, 'Đã trả hợp đồng về nháp'],
   cancel: ['Hủy hợp đồng', 'Hủy hợp đồng', postContractsByIdCancel, 'Đã hủy hợp đồng'],
 }
 
-// Ghi nhận đã ký (FR-021): ngày ký (không sau hôm nay; backend kiểm thêm không trước ngày lập, SIGNED_DATE_INVALID), người
-// đại diện đã ký (chip, không chọn sẵn), bản scan. Nội trú phải có giường đã phân bổ: kiểm trước, thiếu thì khóa nút.
+// Nộp bản scan (lệnh Ghi nhận đã ký, FR-021; Q-482: từ Nháp, không qua Gửi ký). Chủ dự án chọn 2026-12-01 "một nút, giữ dữ
+// liệu": bản scan trước; ngày ký điền sẵn hôm nay (không sau hôm nay; backend kiểm thêm không trước ngày lập,
+// SIGNED_DATE_INVALID); người ký: chỉ một người đại diện Hiệu lực thì ghi sẵn tên, nhiều người thì chọn chip; nút
+// "Hoàn tất hợp đồng". Nội trú phải có giường đã phân bổ: kiểm trước, thiếu thì khóa nút. Backend chặn thêm theo điều kiện
+// ký (CONDITION_NOT_MET).
 const SIGN_FORM_ID = 'record-signed-form'
 
-// onReturnToDraft: có khi giường bắt đầu sau ngày bắt đầu hợp đồng và hợp đồng trả về nháp được (sửa ngày bắt đầu)
-function RecordSignedPanel({ contract, bedLine, bedMissing, onReturnToDraft, onBusy, onDone }) {
-  const [dateText, setDateText] = useState('')
+// onDownload: tải bản PDF ngay trong form khi chưa in (audit 2026-11-30)
+function RecordSignedPanel({ contract, bedLine, bedMissing, onDownload, downloading, onBusy, onDone }) {
+  const [dateText, setDateText] = useState(() => displayDate(vietnamToday()))
   const [representatives, setRepresentatives] = useState(null)
   const [representativeId, setRepresentativeId] = useState('')
   const [file, setFile] = useState(null)
@@ -91,7 +92,11 @@ function RecordSignedPanel({ contract, bedLine, bedMissing, onReturnToDraft, onB
   useEffect(() => {
     getResidentsByResidentIdRelationships({ path: { residentId: contract.residentId } })
       // chỉ người đại diện có quan hệ Hiệu lực mới ký được (backend REPRESENTATIVE_REQUIRED)
-      .then(({ data }) => setRepresentatives(data.filter((r) => r.status === 'ACTIVE' && r.representative)))
+      .then(({ data }) => {
+        const active = data.filter((r) => r.status === 'ACTIVE' && r.representative)
+        setRepresentatives(active)
+        if (active.length === 1) setRepresentativeId(String(active[0].familyMember.id))
+      })
       .catch((e) => {
         setRepresentatives([])
         setFailure(problemOf(e))
@@ -123,7 +128,7 @@ function RecordSignedPanel({ contract, bedLine, bedMissing, onReturnToDraft, onB
         headers: newKey(),
         body: { signedDate, signingRepresentativeId: Number(representativeId), scanFileId },
       })
-      onDone('Đã ghi nhận hợp đồng đã ký, hợp đồng Hiệu lực')
+      onDone('Đã nộp bản scan, hợp đồng Hiệu lực')
     } catch (e) {
       setFailure(problemOf(e))
     } finally {
@@ -136,18 +141,38 @@ function RecordSignedPanel({ contract, bedLine, bedMissing, onReturnToDraft, onB
       id={SIGN_FORM_ID}
       onSubmit={save}
       noValidate
-      aria-label="Ghi nhận đã ký"
+      aria-label="Nộp bản scan hợp đồng đã ký"
       className="flex flex-col gap-4 rounded-xl bg-muted/50 p-4"
     >
-      <h3 className="type-label">Ghi nhận đã ký</h3>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 className="type-label">Nộp bản scan hợp đồng đã ký</h3>
+        {onDownload && (
+          <p className="type-body-sm text-muted-foreground">
+            Chưa in hợp đồng?{' '}
+            <Button type="button" variant="link" className="h-auto p-0" disabled={downloading} onClick={onDownload}>
+              {downloading ? 'Đang tạo PDF…' : 'Tải PDF'}
+            </Button>
+          </p>
+        )}
+      </div>
       {bedLine && (
         <p className={cn('type-body-sm', bedMissing ? 'text-destructive' : 'text-success-foreground')}>{bedLine}</p>
       )}
-      {onReturnToDraft && (
-        <Button type="button" variant="outline" className="h-10 self-start" onClick={onReturnToDraft}>
-          Trả về nháp để sửa ngày
-        </Button>
-      )}
+      <Field data-invalid={!!shown('file') || undefined}>
+        <FieldLabel htmlFor="signed-scan">
+          Bản scan hợp đồng đã ký
+          <span aria-hidden="true" className="text-destructive">
+            *
+          </span>
+        </FieldLabel>
+        <FileInput
+          id="signed-scan"
+          accept="application/pdf,image/*"
+          aria-invalid={!!shown('file') || undefined}
+          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+        />
+        {shown('file') && <FieldError>{shown('file')}</FieldError>}
+      </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field data-invalid={!!shown('date') || undefined}>
           <FieldLabel htmlFor="signed-date">
@@ -177,6 +202,8 @@ function RecordSignedPanel({ contract, bedLine, bedMissing, onReturnToDraft, onB
             <span className="type-body-sm text-muted-foreground">Đang tải…</span>
           ) : representatives.length === 0 ? (
             <span className="type-body-sm text-destructive">Chưa có người đại diện Hiệu lực</span>
+          ) : representatives.length === 1 ? (
+            <span className="type-body flex h-11 items-center">{representatives[0].familyMember.fullName}</span>
           ) : (
             <div role="radiogroup" aria-labelledby="signed-representative-label" className="flex flex-wrap gap-2">
               {representatives.map((r) => {
@@ -202,21 +229,6 @@ function RecordSignedPanel({ contract, bedLine, bedMissing, onReturnToDraft, onB
           {shown('representative') && <FieldError>{shown('representative')}</FieldError>}
         </Field>
       </div>
-      <Field data-invalid={!!shown('file') || undefined}>
-        <FieldLabel htmlFor="signed-scan">
-          Bản scan hợp đồng đã ký
-          <span aria-hidden="true" className="text-destructive">
-            *
-          </span>
-        </FieldLabel>
-        <FileInput
-          id="signed-scan"
-          accept="application/pdf,image/*"
-          aria-invalid={!!shown('file') || undefined}
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-        />
-        {shown('file') && <FieldError>{shown('file')}</FieldError>}
-      </Field>
       {failure && <ProblemAlert problem={failure} />}
     </form>
   )
@@ -224,14 +236,17 @@ function RecordSignedPanel({ contract, bedLine, bedMissing, onReturnToDraft, onB
 
 const STATUS_DOT = {
   DRAFT: 'bg-muted-foreground',
-  PENDING_SIGNATURE: 'bg-warning-foreground',
   ACTIVE: 'bg-success-foreground',
 }
 
 // Chi tiết hợp đồng (audit BF-01 2026-11-27, chủ dự án duyệt bản phác): đầu khung số hợp đồng và chấm trạng thái; phần lệnh
-// (Ghi nhận đã ký, Gửi ký, lý do của Trả về nháp, Hủy, Gửi duyệt điều khoản) mở ngay dưới đầu khung; thông tin hai cột;
+// (Nộp bản scan, Hủy, Gửi duyệt điều khoản) mở ngay dưới đầu khung; thông tin hai cột;
 // Chi phí có đơn giá và tổng phí cố định theo kỳ ("Mỗi tháng", "Mỗi ngày", "Mỗi buổi"); Đặt cọc "Cần … · đã thu …"; chân khung: "Hủy hợp đồng…" chữ đỏ bên trái, lệnh khác bên
-// phải, nút chính Ghi nhận đã ký hoặc Gửi ký. Gửi ký hỏi lại và hiện cảnh báo backend trả (FR-025). framed: trong popup thì
+// phải, nút chính "Nộp bản scan" (lệnh Ghi nhận đã ký; đổi tên 2026-12-01). Q-482 (chủ dự án chốt 2026-11-30): bỏ Gửi ký, Trả về nháp; nút "Tải PDF hợp đồng" tải bản
+// mẫu Bên A, Bên B để in, ký (backend chặn Nháp chưa đạt điều kiện ký, hiện lỗi ở khung). Audit 2026-11-30 (chủ dự án
+// duyệt): chân khung một hàng căn phải, nút chính cuối hàng; "Gửi duyệt điều khoản…" chỉ khi có điều khoản khác chuẩn; Chi
+// phí có dòng "Đặt cọc" ngay trên "Chi phí ban đầu"; hợp đồng Nháp ghi "Thu sau khi hoàn tất hợp đồng"; form có "Tải PDF".
+// framed: trong popup thì
 // đầu, chân cố định, giữa cuộn; ở màn Hợp đồng (khung chi tiết) thì xếp liền.
 export function ContractDetail({
   contract,
@@ -255,18 +270,23 @@ export function ContractDetail({
   const [busy, setBusy] = useState(false)
   const [roomTypeName, setRoomTypeName] = useState(null)
   const [catalog, setCatalog] = useState({})
+  const [downloading, setDownloading] = useState(false)
   const bedNames = useBedChangeNames(
     addenda
       .filter((a) => a.changeTypes?.includes('BED') || a.changeTypes?.includes('SERVICE'))
       .flatMap((a) => [a.contentBefore, a.contentAfter]),
   )
   const allocated = useAllocatedBed(contract.residentId, contract.id)
-  const collected = useDepositCollected(contract.residentId, contract.id)
+  const collected = useInitialCollected(contract.residentId, contract.id)
   const mismatch = roomTypeMismatch(allocated, contract.roomTypeId)
   const allowed = canUpdate ? (contract.allowedCommands ?? []) : []
   const draft = contract.status === 'DRAFT'
   const active = contract.status === 'ACTIVE'
   const residential = ['LONG_TERM_RESIDENTIAL', 'SHORT_TERM_RESIDENTIAL'].includes(contract.residenceType)
+  // FR-020a: Hành chính tải bản PDF của hợp đồng Nháp (không chờ duyệt điều khoản) hoặc đã ký
+  const printable =
+    canUpdate &&
+    (draft ? !contract.awaitingTermsApproval : ['ACTIVE', 'ENDED', 'TERMINATED'].includes(contract.status))
   // BR-M02-09: hợp đồng hiệu lực tại một ngày = bản gốc + phụ lục đã áp dụng tới ngày đó
   const shown = { ...contract, ...(current?.content ?? {}) }
   const services = shown.services ?? []
@@ -279,7 +299,8 @@ export function ContractDetail({
   }))
   const totals = feeTotals(lines)
   // Chi phí ban đầu = khoản cần đặt cọc + ứng trước tháng đầu (chủ dự án chọn 2026-11-29, như form lập; chỉ là số hiển thị)
-  const advance = advanceOf(lines)
+  // Q-484: ứng trước tháng đầu do 004 tính (GET /contracts/{id}/deposit advanceAmount); chưa đọc được thì tính tạm ở web
+  const advance = deposit?.advanceAmount ?? advanceOf(lines)
   const depositRequired = !deposit
     ? null
     : deposit.notRequired || deposit.status === 'NOT_REQUIRED'
@@ -346,6 +367,20 @@ export function ContractDetail({
     }
   }
 
+  // FR-020a: bản hợp đồng PDF để in, ký; hợp đồng đã ký tải lại được
+  async function downloadDocument() {
+    setDownloading(true)
+    setFailure(null)
+    try {
+      const { data } = await getContractsByIdDocument({ path: { id: contract.id }, responseType: 'blob' })
+      saveBlob(data, `hop-dong-${contract.contractNumber ?? contract.id}.pdf`)
+    } catch (e) {
+      setFailure(problemOf(e))
+    } finally {
+      setDownloading(false)
+    }
+  }
+
   function submitReason() {
     setSubmitted(true)
     if (!reason.trim()) return
@@ -359,9 +394,9 @@ export function ContractDetail({
   const bedBlocked = residential && (!bed || bedLate)
   const bedLine = residential
     ? !bed
-      ? 'Chưa có giường phân bổ: chọn giường trước khi ghi nhận đã ký'
+      ? 'Chưa có giường phân bổ: chọn giường trước khi hoàn tất hợp đồng'
       : bedLate
-        ? `Giường ${bedText(bed.location)} bắt đầu ${formatDate(bed.startDate)}, sau ngày bắt đầu hợp đồng ${formatDate(contract.startDate)}: trả về nháp để sửa ngày bắt đầu, hoặc chọn lại giường`
+        ? `Giường ${bedText(bed.location)} bắt đầu ${formatDate(bed.startDate)}, sau ngày bắt đầu hợp đồng ${formatDate(contract.startDate)}: sửa ngày bắt đầu hợp đồng, hoặc chọn lại giường`
         : `Giường: ${bedText(bed.location)}${bed.startDate ? `, bắt đầu ${formatDate(bed.startDate)}` : ''}`
     : null
 
@@ -386,17 +421,14 @@ export function ContractDetail({
         contract={contract}
         bedLine={bedLine}
         bedMissing={bedBlocked}
-        onReturnToDraft={bedLate && allowed.includes('return-to-draft') ? () => open('return-to-draft') : null}
+        onDownload={printable ? downloadDocument : null}
+        downloading={downloading}
         onBusy={setBusy}
         onDone={(m) => {
           open(null)
           onChanged(m)
         }}
       />
-    ) : mode === 'send' ? (
-      <div className="rounded-xl bg-muted/50 p-4">
-        <h3 className="type-label">Gửi ký hợp đồng này?</h3>
-      </div>
     ) : mode ? (
       <div className="flex flex-col gap-3 rounded-xl bg-muted/50 p-4">
         <h3 className="type-label">{REASON_COMMANDS[mode][1]}</h3>
@@ -472,6 +504,10 @@ export function ContractDetail({
                 <span>Ứng trước tháng đầu</span>
                 <span className="tabular-nums">{money(advance)}</span>
               </p>
+              <p className="flex justify-between gap-4 type-body-sm">
+                <span>Đặt cọc</span>
+                <span className="tabular-nums">{money(depositRequired)}</span>
+              </p>
               <p className="flex justify-between gap-4 type-body-sm font-medium">
                 <span>Chi phí ban đầu</span>
                 <span className="tabular-nums">{money(initialCost)}</span>
@@ -482,17 +518,21 @@ export function ContractDetail({
       )}
       {deposit && (
         <section className="flex flex-col gap-1">
-          <h3 className="type-label">Đặt cọc</h3>
+          <h3 className="type-label">Thu tiền ban đầu</h3>
           <p className="type-body-sm tabular-nums">
-            {deposit.notRequired || deposit.status === 'NOT_REQUIRED'
-              ? 'Không yêu cầu đặt cọc'
-              : [
-                  deposit.requiredAmount != null && `Cần ${money(deposit.requiredAmount)}`,
-                  collected != null && `đã thu ${money(collected)}`,
-                  DEPOSIT_STATUS[deposit.status],
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+            {[
+              // cọc và ứng trước tháng đầu thu cùng lúc (Q-483, Q-484); số cần thu đã có ở dòng "Chi phí ban đầu" thì không nhắc lại
+              initialCost == null && depositRequired != null && `Cần cọc ${money(depositRequired)}`,
+              // Q-482: sổ cọc, sổ số dư mở khi hợp đồng Hiệu lực, hợp đồng Nháp chưa thu được
+              ...(draft
+                ? ['Thu sau khi hoàn tất hợp đồng']
+                : [
+                    collected != null && `đã thu ${money(collected)}`,
+                    collected != null && initialCost != null && (collected >= initialCost ? 'Đã thu đủ' : 'Chưa thu đủ'),
+                  ]),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </p>
         </section>
       )}
@@ -540,15 +580,7 @@ export function ContractDetail({
       </Button>
       {mode === 'record-signed' ? (
         <Button type="submit" form={SIGN_FORM_ID} className="h-11" disabled={busy || bedBlocked}>
-          {busy ? 'Đang lưu…' : 'Lưu đã ký'}
-        </Button>
-      ) : mode === 'send' ? (
-        <Button
-          className="h-11"
-          disabled={busy}
-          onClick={() => run(postContractsByIdSendForSignature, null, 'Đã gửi ký')}
-        >
-          {busy ? 'Đang gửi…' : 'Gửi ký'}
+          {busy ? 'Đang lưu…' : 'Hoàn tất hợp đồng'}
         </Button>
       ) : (
         <Button
@@ -561,39 +593,36 @@ export function ContractDetail({
         </Button>
       )}
     </div>
-  ) : allowed.length > 0 ? (
-    <div className={footerClass}>
+  ) : allowed.length > 0 || printable ? (
+    <div className={cn(footerClass, 'justify-end')}>
       {allowed.includes('cancel') && (
         <Button
           variant="ghost"
-          className="h-11 px-2 text-destructive hover:text-destructive"
+          className="mr-auto h-11 px-2 text-destructive hover:text-destructive"
           onClick={() => open('cancel')}
         >
           {REASON_COMMANDS.cancel[0]}
         </Button>
       )}
-      <span className="flex-1" />
       {allowed.includes('update') && (
         <Button variant="outline" className="h-11" onClick={() => onEdit(contract)}>
           Sửa nội dung
         </Button>
       )}
-      {['submit-terms-for-approval', 'return-to-draft'].map(
-        (command) =>
-          allowed.includes(command) && (
-            <Button key={command} variant="outline" className="h-11" onClick={() => open(command)}>
-              {REASON_COMMANDS[command][0]}
-            </Button>
-          ),
+      {/* chỉ khi có điều khoản khác chuẩn: không có thì backend trả 409 NO_NON_STANDARD_TERMS (audit 2026-11-30) */}
+      {terms.length > 0 && allowed.includes('submit-terms-for-approval') && (
+        <Button variant="outline" className="h-11" onClick={() => open('submit-terms-for-approval')}>
+          {REASON_COMMANDS['submit-terms-for-approval'][0]}
+        </Button>
+      )}
+      {printable && (
+        <Button variant="outline" className="h-11" disabled={downloading} onClick={downloadDocument}>
+          {downloading ? 'Đang tạo PDF…' : 'Tải PDF hợp đồng'}
+        </Button>
       )}
       {allowed.includes('record-signed') && (
         <Button className="h-11" onClick={() => open('record-signed')}>
-          Ghi nhận đã ký
-        </Button>
-      )}
-      {allowed.includes('send-for-signature') && (
-        <Button className="h-11" onClick={() => open('send')}>
-          Gửi ký
+          Nộp bản scan
         </Button>
       )}
     </div>
@@ -658,28 +687,6 @@ function depositEstimate({ lines, months, startDate, endDate, schedule }) {
   return months * fixed.reduce((sum, l) => sum + l.price * (units[l.billingPeriod] ?? 0), 0)
 }
 
-function priceOn(versions, date) {
-  return versions?.find((v) => v.effectiveFrom <= date && (!v.effectiveTo || v.effectiveTo >= date))?.unitPrice
-}
-
-// Phiên bản đơn giá của các dịch vụ cần hiện giá (tóm tắt và dịch vụ đi kèm); null khi không xem được
-function usePriceVersions(ids) {
-  const [prices, setPrices] = useState({})
-  const key = [...new Set(ids)].sort().join(',')
-  useEffect(() => {
-    let active = true
-    for (const id of key ? key.split(',').map(Number) : []) {
-      getServicesByIdPriceVersions({ path: { id } })
-        .then(({ data }) => active && setPrices((p) => ({ ...p, [id]: data })))
-        .catch(() => active && setPrices((p) => ({ ...p, [id]: null })))
-    }
-    return () => {
-      active = false
-    }
-  }, [key])
-  return prices
-}
-
 const priceText = (price, period) =>
   price === undefined ? 'Chưa xem được đơn giá' : `${money(price)}/${UNIT_OF[period] ?? 'lần'}`
 
@@ -691,16 +698,6 @@ const PERIOD_TOTALS = [
   ['DAY', 'Mỗi ngày'],
   ['SESSION', 'Mỗi buổi'],
 ]
-// Ứng trước tháng đầu: một tháng phí cố định giá tháng (chăm sóc theo mức, phí lưu trú hoặc buổi bán trú), không gồm phụ
-// phí chăm sóc (tính vào bảng chi phí cuối tháng); null khi không có dòng hoặc chưa xem được đơn giá
-const ADVANCE_TYPES = ['CARE', 'RESIDENCY_FEE', 'DAY_CARE_SESSION']
-function advanceOf(lines) {
-  const monthly = lines.filter((l) => ADVANCE_TYPES.includes(l.type) && l.billingPeriod === 'MONTH')
-  return monthly.length > 0 && monthly.every((l) => l.price !== undefined)
-    ? monthly.reduce((sum, l) => sum + l.price, 0)
-    : null
-}
-
 function feeTotals(lines) {
   return PERIOD_TOTALS.flatMap(([period, label]) => {
     const group = lines.filter((l) => FEE_TYPES.includes(l.type) && l.billingPeriod === period)

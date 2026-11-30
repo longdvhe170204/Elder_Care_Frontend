@@ -20,12 +20,6 @@ export const BED_ALLOCATION_REASONS = [
 
 export const CONTRACT_REASONS = {
   'submit-terms-for-approval': ['Giảm giá theo thỏa thuận', 'Hoàn cảnh khó khăn'],
-  'return-to-draft': [
-    'Gia đình đổi dịch vụ',
-    'Đổi mức chăm sóc theo đánh giá',
-    'Đổi ngày bắt đầu',
-    'Sai thông tin hợp đồng',
-  ],
   cancel: ['Gia đình không tiếp tục', 'Lập lại hợp đồng mới'],
 }
 

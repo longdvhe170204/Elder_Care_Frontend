@@ -3,6 +3,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { TreatmentWish } from './TreatmentWish'
 
+// Danh mục tỉnh, phường thu gọn (bản thật 3.321 phường tải động chậm trong test)
+vi.mock('@/common/administrativeUnits.json', () => ({
+  default: [{ code: '01', name: 'Thành phố Hà Nội', wards: [['00229', 'Phường Kim Liên']] }],
+}))
+
 // 001 T080 (US7 #9 → #11; FR-023j → FR-023m): khối Nguyện vọng khi điều trị. Thẻ phiếu hiện hành, form một hoặc hai bệnh
 // viện, người cần báo, ý kiến khác có nguồn, cảnh báo thiếu người cần báo, lịch sử phiên bản; Hành chính chỉ thấy "Đã có
 // phiếu", Kế toán không thấy khối này.
@@ -104,9 +109,30 @@ async function openForm() {
 }
 
 // Người trả lời không chọn sẵn (Q-307; rà soát 2026-11-26)
-function fillMinimum() {
-  fireEvent.change(field('Tên bệnh viện 1'), { target: { value: 'Bệnh viện X' } })
-  fireEvent.change(field('Địa chỉ bệnh viện 1'), { target: { value: '12 Lê Lợi' } })
+// Chọn một mục của ô chọn có tìm (SearchSelect): gõ chữ rồi bấm dòng
+async function pick(label, text, option) {
+  // danh mục tỉnh, phường tải động: chờ tải xong mới gõ
+  await waitFor(() => expect(field(label).getAttribute('placeholder')).not.toBe('Đang tải danh mục…'))
+  fireEvent.change(field(label), { target: { value: text } })
+  // mở danh sách bằng nút mũi tên cạnh ô (Combobox của Base UI)
+  fireEvent.click(field(label).parentElement.querySelector('button'))
+  // danh sách vẽ ở portal ngoài khung ghi phiếu (khung modal ẩn phần ngoài với công cụ đọc màn hình)
+  const found = (await screen.findAllByRole('option', { hidden: true })).find((o) => o.textContent === option)
+  fireEvent.click(found)
+}
+
+// Địa chỉ bệnh viện như địa chỉ hồ sơ: Tỉnh/Thành phố, Phường/Xã chọn, địa chỉ chi tiết gõ (2026-11-30)
+async function fillHospital(index, name, street) {
+  fireEvent.change(field(`Tên bệnh viện ${index}`), { target: { value: name } })
+  await pick(`Tỉnh/Thành phố bệnh viện ${index}`, 'Hà Nội', 'Thành phố Hà Nội')
+  await pick(`Phường/Xã bệnh viện ${index}`, 'Kim Liên', 'Phường Kim Liên')
+  fireEvent.change(field(`Địa chỉ chi tiết bệnh viện ${index}`), { target: { value: street } })
+}
+
+async function fillMinimum() {
+  await fillHospital(1, 'Bệnh viện X', '12 Lê Lợi')
+  // Hai lựa chọn bắt buộc, không chọn sẵn (2026-11-30)
+  fireEvent.click(screen.getByRole('radio', { name: 'Viện tự quyết đưa đi, báo gia đình sau' }))
   fireEvent.click(screen.getByRole('radio', { name: 'Gia đình' }))
   fireEvent.click(
     within(screen.getByRole('radiogroup', { name: /^Người trả lời/ })).getByRole('radio', { name: 'Người cao tuổi' }),
@@ -195,13 +221,13 @@ describe('TreatmentWish', () => {
     open({ allowedCommands: ['RECORD_TREATMENT_WISH'], onChanged })
 
     await openForm()
-    fillMinimum()
+    await fillMinimum()
     fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
 
     await waitFor(() => expect(api.calls('POST', '/residents/5/treatment-wishes')).toHaveLength(1))
     const body = JSON.parse(api.calls('POST', '/residents/5/treatment-wishes')[0][1].body)
     expect(body).toMatchObject({
-      preferredHospitals: [{ name: 'Bệnh viện X', address: '12 Lê Lợi' }],
+      preferredHospitals: [{ name: 'Bệnh viện X', address: '12 Lê Lợi, Phường Kim Liên, Thành phố Hà Nội' }],
       askFamilyFirst: false,
       notifyFamilyMemberIds: [],
       accompaniedBy: 'FAMILY',
@@ -222,7 +248,8 @@ describe('TreatmentWish', () => {
     await openForm()
     fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
 
-    expect(await screen.findByText('Nhập tên và địa chỉ bệnh viện ưu tiên')).toBeInTheDocument()
+    expect(await screen.findByText('Nhập tên bệnh viện ưu tiên, chọn Tỉnh/Thành phố và Phường/Xã')).toBeInTheDocument()
+    expect(screen.getByText('Chọn hỏi ý kiến gia đình trước hay viện tự quyết')).toBeInTheDocument()
     expect(screen.getByText('Chọn người đi kèm')).toBeInTheDocument()
     expect(screen.getByText('Chọn người trả lời')).toBeInTheDocument()
     expect(api.calls('POST', '/residents/5/treatment-wishes')).toHaveLength(0)
@@ -234,15 +261,15 @@ describe('TreatmentWish', () => {
     open({ allowedCommands: ['RECORD_TREATMENT_WISH'] })
 
     await openForm()
-    fillMinimum()
+    await fillMinimum()
     fireEvent.click(screen.getByRole('button', { name: /Thêm bệnh viện thứ hai/ }))
     expect(screen.queryByRole('button', { name: /Thêm bệnh viện thứ hai/ })).not.toBeInTheDocument()
     fireEvent.change(field('Tên bệnh viện 2'), { target: { value: 'Bệnh viện Y' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
-    expect(await screen.findByText(/Nhập đủ tên và địa chỉ bệnh viện thứ hai/)).toBeInTheDocument()
+    expect(await screen.findByText(/Nhập đủ tên, Tỉnh\/Thành phố, Phường\/Xã của bệnh viện thứ hai/)).toBeInTheDocument()
     expect(api.calls('POST', '/residents/5/treatment-wishes')).toHaveLength(0)
 
-    fireEvent.change(field('Địa chỉ bệnh viện 2'), { target: { value: '5 Hai Bà Trưng' } })
+    await fillHospital(2, 'Bệnh viện Y', '5 Hai Bà Trưng')
     fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
     await waitFor(() => expect(api.calls('POST', '/residents/5/treatment-wishes')).toHaveLength(1))
     const body = JSON.parse(api.calls('POST', '/residents/5/treatment-wishes')[0][1].body)
@@ -255,12 +282,12 @@ describe('TreatmentWish', () => {
     open({ allowedCommands: ['RECORD_TREATMENT_WISH'] })
 
     await openForm()
-    fillMinimum()
+    await fillMinimum()
     // Bảo hiểm y tế gập lại (không bắt buộc)
     fireEvent.click(screen.getByRole('button', { name: 'Thêm bảo hiểm y tế' }))
     fireEvent.change(field('Số thẻ'), { target: { value: 'GD4797912345678' } })
     fireEvent.change(field('Hạn thẻ'), { target: { value: '30/06/2027' } })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Hỏi gia đình trước khi chuyển viện không khẩn cấp' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Hỏi ý kiến gia đình trước, gia đình đồng ý mới đưa đi' }))
     expect(screen.queryByLabelText('Mã người thân cần báo')).not.toBeInTheDocument()
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Báo Trần Văn Minh' }))
     openOpinions('Người thân')
@@ -289,8 +316,8 @@ describe('TreatmentWish', () => {
     open({ allowedCommands: ['RECORD_TREATMENT_WISH'] })
 
     await openForm()
-    fillMinimum()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Hỏi gia đình trước khi chuyển viện không khẩn cấp' }))
+    await fillMinimum()
+    fireEvent.click(screen.getByRole('radio', { name: 'Hỏi ý kiến gia đình trước, gia đình đồng ý mới đưa đi' }))
     fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
 
     expect(await screen.findByText(/chưa chọn người thân cần báo/)).toBeInTheDocument()
@@ -303,7 +330,7 @@ describe('TreatmentWish', () => {
     open({ allowedCommands: ['RECORD_TREATMENT_WISH'] })
 
     await openForm()
-    fillMinimum()
+    await fillMinimum()
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Báo Ngô Văn Khác' }))
     fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
 
@@ -317,7 +344,7 @@ describe('TreatmentWish', () => {
     open({ allowedCommands: ['RECORD_TREATMENT_WISH'] })
 
     await openForm()
-    fillMinimum()
+    await fillMinimum()
     fireEvent.change(field('Bản ký đã scan'), {
       target: { files: [new File(['%PDF-1.4'], 'phieu.pdf', { type: 'application/pdf' })] },
     })

@@ -56,7 +56,7 @@ describe('InitialHealthSheet', () => {
     await startAllergy()
 
     expect(screen.queryByRole('button', { name: 'Nhập tay' })).toBeNull()
-    fireEvent.change(screen.getByLabelText(/Dị nguyên/), { target: { value: 'penicillin' } })
+    fireEvent.change(screen.getByLabelText(/Chất gây dị ứng/), { target: { value: 'penicillin' } })
     expect(screen.queryByText('Không kiểm tra tự động với thuốc và món ăn')).toBeNull()
     finishAllergy()
 
@@ -70,7 +70,7 @@ describe('InitialHealthSheet', () => {
     open()
     await startAllergy()
 
-    fireEvent.change(screen.getByLabelText(/Dị nguyên/), { target: { value: 'Hải sản có vỏ' } })
+    fireEvent.change(screen.getByLabelText(/Chất gây dị ứng/), { target: { value: 'Hải sản có vỏ' } })
     expect(screen.getByText('Không kiểm tra tự động với thuốc và món ăn')).toBeTruthy()
     finishAllergy()
 

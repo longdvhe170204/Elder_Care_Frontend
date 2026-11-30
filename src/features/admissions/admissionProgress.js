@@ -164,11 +164,12 @@ export const PHASES = [
       },
       {
         key: 'deposit',
-        label: 'Đặt cọc',
+        label: 'Thu tiền ban đầu',
         condition: 'ADM_C_DEPOSIT',
-        // Kế toán ghi thu trong popup tại chỗ, chỉ sổ cọc (audit 2026-11-27, thay việc mở màn Số dư của audit 2026-11-18)
+        // Kế toán ghi thu trong popup tại chỗ (audit 2026-11-27); Q-483: một lần thu gồm cọc và ứng trước tháng đầu, chỉ cọc
+        // là điều kiện Hoàn tất tiếp nhận
         action: 'deposit',
-        doLabel: 'Ghi thu tiền cọc',
+        doLabel: 'Thu tiền ban đầu',
         mine: (ctx) => ctx.can('BALANCE_LEDGER', 'CREATE'),
         who: 'Kế toán',
       },
@@ -263,7 +264,7 @@ export function admissionProgress({
   admitted = false,
   // Đã có hồ sơ sức khỏe ban đầu (undefined khi không đọc được)
   healthRecorded,
-  // Mã điều kiện web biết đã đạt dù backend chưa tính (ADM_C_DEPOSIT khi hợp đồng còn Chờ ký mà đã thu đủ cọc)
+  // Mã điều kiện web biết đã đạt dù backend chưa tính (ADM_C_DEPOSIT khi đã thu đủ cọc mà backend chưa tính lại)
   metConditions = [],
   // Lượt Đã tiếp nhận: bản đồng ý, sức khỏe ban đầu, nguyện vọng đọc từ hồ sơ (consent, health, endOfLifeWish,
   // treatmentWish; undefined khi không đọc được)

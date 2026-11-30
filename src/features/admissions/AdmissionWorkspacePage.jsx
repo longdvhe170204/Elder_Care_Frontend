@@ -34,10 +34,11 @@ import { ApplicationSheet, OpinionSheet } from './ApplicationParts'
 import { ContractDetail, ContractSheet } from './ContractParts'
 import { ConsentRecordSheet } from '../consents/ConsentRecordSheet'
 import { InitialHealthSheet } from '../residents/InitialHealthSheet'
+import { WishTab } from '../wishes/WishTab'
 import { admissionProgress, pickAdmissionReconciliation, pickCarePlan, pickRegistration } from './admissionProgress'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
-import { useContractDepositStatus, useDepositCollected } from './useDepositCollected'
-import { DepositReceiptSheet } from '../balance/DepositReceiptSheet'
+import { useInitialPayment } from './useInitialPayment'
+import { PaymentSheet } from '../balance/PaymentSheet'
 import { CompleteAdmissionPopup } from './CompleteAdmissionPopup'
 
 // Hồ sơ tiếp nhận (chủ dự án duyệt 2026-11-17, đề xuất A; DESIGN.md 5.3): một màn cho một lượt tiếp nhận, đi theo các
@@ -49,7 +50,7 @@ import { CompleteAdmissionPopup } from './CompleteAdmissionPopup'
 // buộc có dấu *, dòng Hoàn tất tiếp nhận dính chân màn; bỏ cột Điều kiện bên phải và khối Việc tiếp theo. Mục 1, 14 việc để
 // sau BF-01 (chủ dự án chốt 2026-11-30): bỏ thanh tiến độ và bốn chip lọc, 13 bước đánh số theo thứ tự làm; chỉ chặn chỗ
 // backend chặn (Lập hợp đồng khi chưa có đánh giá đầu vào Q-478; Ghi nhận đã ký khi chưa có giường Q-28 ở chi tiết hợp đồng;
-// ghi thu cọc khi hợp đồng chưa Chờ ký Q-225), bước khác còn bước trước chưa xong thì hộp nhắc có nút "Vẫn tiếp tục".
+// ghi thu cọc khi hợp đồng chưa Hiệu lực Q-225, Q-482), bước khác còn bước trước chưa xong thì hộp nhắc có nút "Vẫn tiếp tục".
 
 const CLOSED_CONTRACTS = ['CANCELLED', 'TERMINATED']
 
@@ -101,7 +102,14 @@ function useWorkspace(id) {
           resident: resident.data,
           contract: openContracts[0] ?? null,
           contractsFailed: !!contracts.failed,
-          healthRecorded: health.failed ? undefined : !!health.data,
+          // Cờ của hồ sơ người cao tuổi trước: Hành chính không đọc được hồ sơ sức khỏe sau tiếp nhận hoặc khi Bác sĩ lập
+          // (Q-400, backend trả 404), nên 404 không có nghĩa là chưa có hồ sơ
+          healthRecorded:
+            typeof resident.data?.hasInitialHealthRecord === 'boolean'
+              ? resident.data.hasInitialHealthRecord
+              : health.failed
+                ? undefined
+                : !!health.data,
           reconciliation: pickAdmissionReconciliation(reconciliations.data),
           registration: pickRegistration(registrations.data),
           carePlan: pickCarePlan(carePlans.data),
@@ -144,8 +152,8 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
   const [remind, setRemind] = useState(null)
   // Giường đã phân bổ hiện ở bước Giường, lệch loại phòng với hợp đồng thì báo ở bước Giường và Hợp đồng (hướng 1, 2026-11-27)
   const allocated = useAllocatedBed(state.resident?.id, state.conditions)
-  const depositCollected = useDepositCollected(state.resident?.id, state.conditions)
-  const depositStatus = useContractDepositStatus(state.contract, state.conditions)
+  const contractId = state.contract?.id
+  const initial = useInitialPayment(state.resident?.id, contractId, state.conditions)
 
   if (state.loading) {
     return (
@@ -167,22 +175,17 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
       ? `Hợp đồng ghi ${labelOf(CARE_LEVELS, contract.careLevel).toLowerCase()}, đánh giá đầu vào là ${labelOf(CARE_LEVELS, resident.currentCareLevel).toLowerCase()}: ${
           contract.status === 'ACTIVE'
             ? 'lập yêu cầu thay đổi lưu trú đổi mức chăm sóc'
-            : contract.status === 'PENDING_SIGNATURE'
-              ? 'trả về nháp rồi sửa mức chăm sóc'
-              : 'sửa mức chăm sóc của hợp đồng'
+            : 'sửa mức chăm sóc của hợp đồng'
         }`
       : null
   const allocatedType = allocated.bed && allocated.roomTypeName(allocated.bed.roomTypeId)
-  // Dòng phụ bước Đặt cọc theo hợp đồng và sổ cọc (audit 2026-11-27)
-  const depositNote = !contract
-    ? null
-    : contract.noDepositRequired
-      ? 'Không yêu cầu đặt cọc'
-      : contract.depositAmount != null
-        ? `Cần ${money(contract.depositAmount)}${depositCollected != null ? ` · đã thu ${money(depositCollected)}` : ''}`
-        : null
-  // Sổ cọc mở khi hợp đồng Chờ ký (Q-225): trước đó chưa ghi thu được
-  const depositOpen = ['PENDING_SIGNATURE', 'ACTIVE'].includes(contract?.status)
+  // Dòng phụ bước Thu tiền ban đầu: cọc và ứng trước tháng đầu thu cùng lúc (audit 2026-11-27, Q-483, Q-484)
+  const depositNote =
+    !contract || initial.required == null
+      ? null
+      : `Cần ${money(initial.required)}${initial.collected != null ? ` · đã thu ${money(initial.collected)}` : ''}`
+  // Sổ cọc mở khi hợp đồng Hiệu lực (Q-225, Q-482): trước đó chưa ghi thu được
+  const depositOpen = contract?.status === 'ACTIVE'
   const info = resident.personalInfo ?? {}
   const name = info.fullName ?? `Người cao tuổi mã ${resident.id}`
   // Lượt đã đóng: ý kiến hiện hành lấy từ lượt đăng ký (api-004 AdmissionApplication.admissionOpinion, hiện hành trước)
@@ -194,7 +197,8 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     opinion,
     residentCommands: resident.allowedCommands ?? [],
     healthRecorded: state.healthRecorded,
-    metConditions: ['SATISFIED', 'NOT_REQUIRED'].includes(depositStatus) ? ['ADM_C_DEPOSIT'] : [],
+    // Q-484: bước Thu tiền ban đầu theo điều kiện ADM_C_DEPOSIT của backend (cọc và ứng trước tháng đầu)
+    metConditions: [],
     hasContract: !!contract,
     can,
     canComplete,
@@ -259,6 +263,8 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     // Bản đồng ý: mở thẳng khung ghi nhận, không qua tab Đồng ý (chủ dự án duyệt 2026-11-26)
     if (step.part === 'consent') return button(step.doLabel, () => setSheet({ kind: 'consent' }))
     if (step.part === 'health') return button(step.doLabel, () => setSheet({ kind: 'health' }))
+    // Nguyện vọng: popup giữa màn có hai chip, chọn sẵn phiếu còn thiếu (chủ dự án yêu cầu 2026-11-30)
+    if (step.part === 'wishes') return button(step.doLabel, () => setSheet({ kind: 'wishes' }))
     if (step.action === 'resident') return button(step.doLabel ?? 'Mở hồ sơ', openerOf(step))
     // Ý kiến chỉ ghi được khi lượt Đang xử lý hoặc Đang chờ (api-004 admission-opinion)
     if (step.action === 'opinion' && !closed) return button(step.doLabel, () => setSheet({ kind: 'opinion' }))
@@ -266,7 +272,7 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     if (step.action === 'bed' && conditionOf(step.condition)?.status === 'NOT_MET')
       return button(step.doLabel, () => setSheet({ kind: 'bed' }))
     if (step.action === 'deposit') {
-      if (!depositOpen) return <span className="type-body-sm text-muted-foreground">Chờ gửi ký hợp đồng</span>
+      if (!depositOpen) return <span className="type-body-sm text-muted-foreground">Chờ hoàn tất hợp đồng</span>
       return button(step.doLabel, () => setSheet({ kind: 'deposit' }))
     }
     if (step.action === 'contract') {
@@ -540,6 +546,7 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
             'opinion',
             'consent',
             'health',
+            'wishes',
             'complete',
           ].includes(sheet.kind)
         }
@@ -611,7 +618,13 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
         <BedAllocationSheet
           afterContract={sheet.afterContract}
           defaultDate={sheet.defaultDate}
-          resident={{ id: resident.id, fullName: name, profileCode: resident.profileCode, status: resident.status }}
+          resident={{
+            id: resident.id,
+            fullName: name,
+            profileCode: resident.profileCode,
+            status: resident.status,
+            currentCareLevel: resident.currentCareLevel ?? null,
+          }}
           onClose={() => changed()}
           onSaved={() => changed('Đã phân bổ giường')}
           onOpenWaitingList={() => onNavigate('waiting-list')}
@@ -642,11 +655,11 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
         />
       )}
       {sheet?.kind === 'deposit' && (
-        <DepositReceiptSheet
+        <PaymentSheet
+          mode="initial"
           residentId={resident.id}
           residentName={name}
           residentCode={resident.profileCode}
-          required={contract?.noDepositRequired ? 0 : contract?.depositAmount}
           onClose={() => changed()}
           onDone={(message) => changed(message)}
         />
@@ -669,6 +682,29 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
           onClose={() => setSheet(null)}
           onDone={(message) => changed(message)}
         />
+      )}
+      {sheet?.kind === 'wishes' && (
+        <Sheet open onOpenChange={(open) => !open && changed()}>
+          <SheetContent side="center" className="gap-0 p-0 sm:max-w-3xl">
+            <div className="flex h-full min-h-0 flex-col">
+              <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-6 pb-4 pr-12">
+                <SheetTitle className="type-title">{`Ghi nguyện vọng: ${name}`}</SheetTitle>
+                <SheetDescription>{resident.profileCode}</SheetDescription>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                <WishTab
+                  residentId={resident.id}
+                  status={resident.status}
+                  allowedCommands={resident.allowedCommands ?? []}
+                  profile={resident}
+                  initialTab={resident.hasEndOfLifeWish === false || resident.hasTreatmentWish !== false ? 'eol' : 'tr'}
+                  inline
+                  onChanged={refresh}
+                />
+              </div>
+            </div>
+          </SheetContent>
+        </Sheet>
       )}
       {sheet?.kind === 'consent' && (
         <ConsentRecordSheet

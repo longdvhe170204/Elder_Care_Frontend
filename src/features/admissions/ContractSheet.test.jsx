@@ -61,7 +61,7 @@ describe('ContractSheet', () => {
     expect(api.calls('POST', '/contracts')).toHaveLength(0)
   })
 
-  // 004 FR-019: hợp đồng nội trú có loại phòng (hoặc giường), thiếu thì Gửi ký bị 409 CONTRACT_ROOM_REQUIRED (BF-01 bước 9)
+  // 004 FR-019: hợp đồng nội trú có loại phòng (hoặc giường), thiếu thì Ghi nhận đã ký bị 409 CONTRACT_ROOM_REQUIRED (Q-482) (BF-01 bước 9)
   it('noiTru_chonLoaiPhongPhucVuLoaiLuuTru_guiRoomTypeId', async () => {
     api.on('GET', '/room-types', json(200, ROOM_TYPES))
     api.on('POST', '/contracts', json(201, { id: 9 }))
@@ -706,58 +706,92 @@ describe('ContractDetail', () => {
     api.on('GET', '/contracts/3/addenda', json(200, []))
   })
 
+  // Thu tiền ban đầu: đã thu = sổ cọc + số dư (cọc và ứng trước tháng đầu thu cùng lúc, Q-483, Q-484)
   it('dauKhung_soHopDongTrangThai_dongPhuHoTenMa_datCocCanVaDaThu', async () => {
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED', requiredAmount: 5_000_000 }))
-    api.on('GET', '/residents/5/balance', problem(404, 'NOT_FOUND'))
-    renderDetail({ status: 'PENDING_SIGNATURE' })
+    api.on('GET', '/residents/5/balance', json(200, { depositBalance: 5_000_000, balance: 1_000_000 }))
+    renderDetail({ status: 'ACTIVE' })
 
     const title = screen.getByRole('heading', { name: /Hợp đồng HD-001/ })
-    expect(within(title).getByText('Chờ ký')).toBeInTheDocument()
+    expect(within(title).getByText('Hiệu lực')).toBeInTheDocument()
     expect(screen.getByText('Nguyễn Thị Lan · NCT-0005')).toBeInTheDocument()
-    expect(await screen.findByText('Cần 5.000.000 đ · đã thu 0 đ · Chưa đặt cọc')).toBeInTheDocument()
+    expect(await screen.findByText('Cần cọc 5.000.000 đ · đã thu 6.000.000 đ')).toBeInTheDocument()
     expect(screen.queryByText(/Trường tài chính được ẩn/)).toBeNull()
     expect(screen.queryByText(/Kế toán xác nhận đặt cọc/)).toBeNull()
   })
 
-  it('ghiNhanDaKy_chiChonNguoiDaiDienConHieuLuc_kiemNgayKy', async () => {
+  // Q-482: ghi nhận đã ký từ hợp đồng Nháp, ngày ký mặc định hôm nay
+  it('ghiNhanDaKy_chiChonNguoiDaiDienConHieuLuc_ngayKyMacDinhHomNay', async () => {
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
     api.on(
       'GET',
       '/residents/5/relationships',
       json(200, [
         { id: 1, status: 'ACTIVE', representative: true, familyMember: { id: 11, fullName: 'Trần Văn Đại' } },
         { id: 2, status: 'ACTIVE', representative: false, familyMember: { id: 12, fullName: 'Trần Thị Liên' } },
+        { id: 4, status: 'ACTIVE', representative: true, familyMember: { id: 14, fullName: 'Trần Thị Hoa' } },
         { id: 3, status: 'ENDED', representative: true, familyMember: { id: 13, fullName: 'Trần Văn Cũ' } },
       ]),
     )
-    renderDetail({ status: 'PENDING_SIGNATURE', allowedCommands: ['record-signed'] }, { canUpdate: true })
+    renderDetail({ status: 'DRAFT', allowedCommands: ['record-signed'] }, { canUpdate: true })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận đã ký' }))
-    const form = screen.getByRole('form', { name: 'Ghi nhận đã ký' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Nộp bản scan' }))
+    const form = screen.getByRole('form', { name: 'Nộp bản scan hợp đồng đã ký' })
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+    expect(within(form).getByLabelText(/^Ngày ký/)).toHaveValue(today.split('-').reverse().join('/'))
     const representatives = await within(form).findByRole('radiogroup', { name: /Người đại diện ký/ })
     expect(within(representatives).getByRole('radio', { name: 'Trần Văn Đại' })).not.toBeChecked()
     expect(within(representatives).queryByRole('radio', { name: 'Trần Thị Liên' })).toBeNull()
     expect(within(representatives).queryByRole('radio', { name: 'Trần Văn Cũ' })).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu đã ký' }))
-    expect(await within(form).findByText('Nhập ngày ký')).toBeInTheDocument()
-    expect(within(form).getByText('Chọn người đại diện ký')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Hoàn tất hợp đồng' }))
+    expect(await within(form).findByText('Chọn người đại diện ký')).toBeInTheDocument()
     expect(within(form).getByText('Chọn bản scan hợp đồng đã ký')).toBeInTheDocument()
     fireEvent.change(within(form).getByLabelText(/^Ngày ký/), { target: { value: '01/01/2099' } })
     expect(within(form).getByText('Ngày ký không sau hôm nay')).toBeInTheDocument()
     expect(api.calls('POST', '/contracts/3/record-signed')).toHaveLength(0)
   })
 
-  // FR-021: hợp đồng nội trú phải có giường đã phân bổ trước khi ghi nhận đã ký: thiếu thì khóa nút
+  // Chủ dự án chọn 2026-12-01: chỉ một người đại diện Hiệu lực thì ghi sẵn tên, nộp bản scan xong bấm Hoàn tất hợp đồng
+  it('nopBanScan_motNguoiDaiDien_ghiSanTen_hoanTat', async () => {
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
+    api.on(
+      'GET',
+      '/residents/5/relationships',
+      json(200, [{ id: 1, status: 'ACTIVE', representative: true, familyMember: { id: 11, fullName: 'Trần Văn Đại' } }]),
+    )
+    api.on('POST', '/files', json(201, { fileId: 77 }))
+    api.on('POST', '/contracts/3/record-signed', json(200, { contract: { id: 3, status: 'ACTIVE' }, warnings: [] }))
+    const changed = vi.fn()
+    renderDetail({ status: 'DRAFT', allowedCommands: ['record-signed'] }, { canUpdate: true, onChanged: changed })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nộp bản scan' }))
+    const form = screen.getByRole('form', { name: 'Nộp bản scan hợp đồng đã ký' })
+    expect(await within(form).findByText('Trần Văn Đại')).toBeInTheDocument()
+    expect(within(form).queryByRole('radiogroup')).toBeNull()
+    fireEvent.change(within(form).getByLabelText(/^Bản scan hợp đồng đã ký/), {
+      target: { files: [new File(['x'], 'hd.pdf', { type: 'application/pdf' })] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Hoàn tất hợp đồng' }))
+
+    await vi.waitFor(() => expect(api.calls('POST', '/contracts/3/record-signed')).toHaveLength(1))
+    expect(JSON.parse(api.calls('POST', '/contracts/3/record-signed')[0][1].body).signingRepresentativeId).toBe(11)
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledWith('Đã nộp bản scan, hợp đồng Hiệu lực'))
+  })
+
+  // FR-021: hợp đồng nội trú phải có giường đã phân bổ trước khi hoàn tất hợp đồng: thiếu thì khóa nút
   it('ghiNhanDaKy_noiTruChuaCoGiuong_khoaNutLuu', async () => {
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
     api.on('GET', '/residents/5/relationships', json(200, []))
     api.on('GET', '/bed-allocations', json(200, []))
     api.on('GET', '/rooms', json(200, []))
     api.on('GET', '/room-types', json(200, []))
     renderDetail(
       {
-        status: 'PENDING_SIGNATURE',
+        status: 'DRAFT',
         residenceType: 'LONG_TERM_RESIDENTIAL',
         startDate: '2026-11-20',
         allowedCommands: ['record-signed'],
@@ -765,33 +799,74 @@ describe('ContractDetail', () => {
       { canUpdate: true },
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận đã ký' }))
-    expect(await screen.findByText('Chưa có giường phân bổ: chọn giường trước khi ghi nhận đã ký')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Lưu đã ký' })).toBeDisabled()
+    fireEvent.click(await screen.findByRole('button', { name: 'Nộp bản scan' }))
+    expect(await screen.findByText('Chưa có giường phân bổ: chọn giường trước khi hoàn tất hợp đồng')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hoàn tất hợp đồng' })).toBeDisabled()
   })
 
-  // FR-025: Gửi ký hỏi lại rồi mới gửi; cảnh báo backend nối vào thông báo
-  it('guiKy_hoiLaiRoiMoiGui_canhBaoNoiVaoThongBao', async () => {
-    const changed = vi.fn()
-    api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+  // Audit 2026-11-30: không có điều khoản khác chuẩn thì không có nút gửi duyệt; Nháp ghi cọc thu sau khi ký; form ký
+  // có liên kết tải PDF
+  it('audit_nhap_khongNutDuyetDieuKhoan_cocThuSauKhiKy_formKyCoTaiPdf', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED', requiredAmount: 5_000_000 }))
+    api.on('GET', '/residents/5/balance', problem(404, 'NOT_FOUND'))
     api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
-    api.on(
-      'POST',
-      '/contracts/3/send-for-signature',
-      json(200, { warnings: [{ code: 'NO_BED', description: 'Chưa có giường phân bổ' }] }),
-    )
+    api.on('GET', '/residents/5/relationships', json(200, []))
+    api.on('GET', '/contracts/3/document', json(200, {}))
     renderDetail(
-      { status: 'DRAFT', allowedCommands: ['send-for-signature', 'cancel'] },
-      { canUpdate: true, onChanged: changed },
+      { status: 'DRAFT', allowedCommands: ['update', 'submit-terms-for-approval', 'record-signed', 'cancel'] },
+      { canUpdate: true },
     )
 
-    expect(screen.getByRole('button', { name: 'Hủy hợp đồng' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi ký' }))
-    expect(screen.getByText('Gửi ký hợp đồng này?')).toBeInTheDocument()
-    expect(api.calls('POST', '/contracts/3/send-for-signature')).toHaveLength(0)
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi ký' }))
-    await vi.waitFor(() => expect(changed).toHaveBeenCalledWith('Đã gửi ký. Lưu ý: Chưa có giường phân bổ'))
-    expect(api.calls('POST', '/contracts/3/send-for-signature')[0][1].headers['Idempotency-Key']).toBeTruthy()
+    expect(await screen.findByText('Cần cọc 5.000.000 đ · Thu sau khi hoàn tất hợp đồng')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Gửi duyệt điều khoản/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Nộp bản scan' }))
+    const form = screen.getByRole('form', { name: 'Nộp bản scan hợp đồng đã ký' })
+    fireEvent.click(within(form).getByRole('button', { name: 'Tải PDF' }))
+    await vi.waitFor(() => expect(api.calls('GET', '/contracts/3/document')).toHaveLength(1))
+  })
+
+  it('audit_coDieuKhoanKhacChuan_hienNutGuiDuyet', async () => {
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED' }))
+    api.on(
+      'GET',
+      '/contracts/3/non-standard-terms',
+      json(200, [{ type: 'PRICE', description: 'Giá chăm sóc', standardValue: '3.000.000', proposedValue: '2.500.000' }]),
+    )
+    renderDetail({ status: 'DRAFT', allowedCommands: ['submit-terms-for-approval', 'record-signed'] }, { canUpdate: true })
+
+    expect(await screen.findByRole('button', { name: /Gửi duyệt điều khoản/ })).toBeInTheDocument()
+  })
+
+  // Q-482: không còn Gửi ký; Hành chính tải PDF hợp đồng Nháp để in, ký
+  it('taiPdfHopDong_khongConGuiKy', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
+    api.on('GET', '/contracts/3/document', json(200, {}))
+    renderDetail(
+      { status: 'DRAFT', allowedCommands: ['update', 'submit-terms-for-approval', 'record-signed', 'cancel'] },
+      { canUpdate: true },
+    )
+
+    expect(screen.queryByRole('button', { name: 'Gửi ký' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Trả về nháp' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Tải PDF hợp đồng' }))
+    await vi.waitFor(() => expect(api.calls('GET', '/contracts/3/document')).toHaveLength(1))
+    await vi.waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled())
+  })
+
+  // Nháp chưa đạt điều kiện ký: backend 409, khung hiện lỗi
+  it('taiPdfHopDong_chuaDatDieuKien_hienLoi', async () => {
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
+    api.on('GET', '/contracts/3/document', problem(409, 'CONDITION_NOT_MET'))
+    renderDetail({ status: 'DRAFT', allowedCommands: ['record-signed', 'cancel'] }, { canUpdate: true })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tải PDF hợp đồng' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
   })
 
   // 4b (chủ dự án duyệt 2026-11-21): khung chi tiết ghi loại phòng và các dịch vụ đăng ký bằng tên; Chi phí có đơn giá,
@@ -854,7 +929,7 @@ describe('ContractDetail', () => {
     api.on('GET', '/services/8/price-versions', price(4_000_000))
     api.on('GET', '/services/91/price-versions', price(1_000_000))
     renderDetail({
-      status: 'PENDING_SIGNATURE',
+      status: 'ACTIVE',
       residenceType: 'LONG_TERM_RESIDENTIAL',
       startDate: '2026-11-20',
       roomTypeId: 101,

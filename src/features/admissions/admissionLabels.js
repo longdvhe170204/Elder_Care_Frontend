@@ -32,7 +32,6 @@ export const WAITING_STATUS = {
 
 export const CONTRACT_STATUS = {
   DRAFT: 'Nháp',
-  PENDING_SIGNATURE: 'Chờ ký',
   ACTIVE: 'Hiệu lực',
   ENDED: 'Kết thúc',
   TERMINATED: 'Chấm dứt',

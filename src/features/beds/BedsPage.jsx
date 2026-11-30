@@ -16,7 +16,7 @@ import { BedAllocationsPanel } from './BedAllocationsPanel'
 import { LocationHistoryPanel } from './LocationHistoryPanel'
 import { DayCarePanel } from './DayCarePanel'
 import { IsolationWorkspace } from './IsolationWorkspace'
-import { catalogs, bedStates } from './bedCatalog'
+import { catalogs, bedStates, careLevelLabel } from './bedCatalog'
 
 async function fetchCatalogs() {
   const { data: permissions } = await getMePermissions()
@@ -241,6 +241,9 @@ export function BedsPage() {
                     <section key={floor.id}>
                       <div className="flex flex-wrap items-center gap-3">
                         <h3 className="type-title-sm">{floor.name}</h3>
+                        <span className="text-muted-foreground">
+                          {careLevelLabel(floor.careLevel) ?? 'Chưa gắn mức chăm sóc'}
+                        </span>
                         {status(floor)}
                         {controls('floors', floor)}
                         {canCreate && (
@@ -257,48 +260,64 @@ export function BedsPage() {
                       <div className="mt-3 grid gap-3 lg:grid-cols-2">
                         {data.rooms
                           .filter((room) => room.floorId === floor.id)
-                          .map((room) => (
-                            <section key={room.id} className="rounded-xl border p-4">
-                              <div className="flex flex-wrap items-center gap-3">
-                                <h4 className="font-medium">{room.name}</h4>
-                                {status(room)}
-                                {controls('rooms', room)}
-                              </div>
-                              <p className="mt-2 text-muted-foreground">
-                                {data['room-types'].find((type) => type.id === room.roomTypeId)?.name} ·{' '}
-                                {{ MALE: 'Nam', FEMALE: 'Nữ', UNRESTRICTED: 'Không giới hạn' }[room.genderPolicy]}
-                              </p>
-                              <ul className="my-3 flex flex-col gap-2">
-                                {data.beds
-                                  .filter((bed) => bed.location.roomId === room.id)
-                                  .map((bed) => (
-                                    <li
-                                      key={bed.id}
-                                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted p-3"
+                          .map((room) => {
+                            // Q-481: phòng có tối đa số giường tiêu chuẩn của loại phòng; giường đã thanh lý không tính
+                            const type = data['room-types'].find((item) => item.id === room.roomTypeId)
+                            const used = data.beds.filter(
+                              (bed) => bed.location.roomId === room.id && bed.state !== 'RETIRED',
+                            ).length
+                            const full = type?.standardBeds != null && used >= type.standardBeds
+                            return (
+                              <section key={room.id} className="rounded-xl border p-4">
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <h4 className="font-medium">{room.name}</h4>
+                                  {status(room)}
+                                  {controls('rooms', room)}
+                                </div>
+                                <p className="mt-2 text-muted-foreground">
+                                  {type?.name} ·{' '}
+                                  {{ MALE: 'Nam', FEMALE: 'Nữ', UNRESTRICTED: 'Không giới hạn' }[room.genderPolicy]}
+                                  {type?.standardBeds != null && ` · ${used}/${type.standardBeds} giường`}
+                                </p>
+                                <ul className="my-3 flex flex-col gap-2">
+                                  {data.beds
+                                    .filter((bed) => bed.location.roomId === room.id)
+                                    .map((bed) => (
+                                      <li
+                                        key={bed.id}
+                                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted p-3"
+                                      >
+                                        <div>
+                                          <p className="font-medium">{bed.location.label}</p>
+                                          <p className="type-caption text-muted-foreground">
+                                            {bedStates[bed.state] ?? bed.state}
+                                          </p>
+                                        </div>
+                                        {controls('beds', bed)}
+                                      </li>
+                                    ))}
+                                </ul>
+                                {canCreate && (
+                                  <div className="flex flex-wrap items-center gap-3">
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={room.status !== 'ACTIVE' || full}
+                                      aria-label={`Thêm giường ${room.name}`}
+                                      onClick={() => create('beds', { roomId: room.id })}
                                     >
-                                      <div>
-                                        <p className="font-medium">{bed.location.label}</p>
-                                        <p className="type-caption text-muted-foreground">
-                                          {bedStates[bed.state] ?? bed.state}
-                                        </p>
-                                      </div>
-                                      {controls('beds', bed)}
-                                    </li>
-                                  ))}
-                              </ul>
-                              {canCreate && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={room.status !== 'ACTIVE'}
-                                  aria-label={`Thêm giường ${room.name}`}
-                                  onClick={() => create('beds', { roomId: room.id })}
-                                >
-                                  Thêm giường
-                                </Button>
-                              )}
-                            </section>
-                          ))}
+                                      Thêm giường
+                                    </Button>
+                                    {full && (
+                                      <span className="type-caption text-muted-foreground">
+                                        Đã đủ {type.standardBeds} giường của {type.name?.toLowerCase()}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </section>
+                            )
+                          })}
                       </div>
                     </section>
                   ))}

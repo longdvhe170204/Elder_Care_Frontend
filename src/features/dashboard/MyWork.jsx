@@ -3,13 +3,15 @@ import { getMeWorkItems } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatDate } from '@/common/dateTime'
+import { PaymentSheet } from '@/features/balance/PaymentSheet'
 import { BedAllocationSheet } from '@/features/beds/BedAllocationSheet'
 import { AdmissionTasksSheet } from '@/features/residents/AdmissionTasksSheet'
 
 // Việc của tôi (000 FR-073 → FR-076, T118; chủ dự án duyệt 2026-11-29): thẻ đầu Tổng quan, thay thẻ "Cần chú ý" (chỉ tiêu
 // cần chú ý chuyển lên đầu thẻ Tình hình). Trên là việc đang chờ bạn do backend tính lúc xem (GET /me/work-items), nhóm
 // theo luồng; chỉ việc cần xử lý, không liệt kê thông báo chưa xem (chủ dự án 2026-11-29, thông báo ở mục menu Thông báo).
-// Bấm Mở để xử lý ngay: lượt tiếp nhận mở màn Hồ sơ tiếp nhận;
+// Bấm Mở để xử lý ngay: lượt tiếp nhận mở màn Hồ sơ tiếp nhận, trừ việc chỉ còn Thu tiền ban đầu (Kế toán) mở thẳng popup
+// ghi nhận tiền tại chỗ (chủ dự án 2026-12-01);
 // người cao tuổi (người không xem được lượt đăng ký) mở theo bước đầu của việc: đánh giá đầu vào mở khung Việc tiếp nhận,
 // phân bổ giường (Trưởng tầng) mở khung phân bổ giường tại chỗ, người thân mở màn Người thân và quyền.
 
@@ -30,7 +32,7 @@ const STEP_LABELS = {
   ASSESSMENT: 'Đánh giá đầu vào',
   BED: 'Chọn giường',
   CONTRACT: 'Lập hoặc sửa hợp đồng',
-  DEPOSIT: 'Ghi thu tiền cọc',
+  DEPOSIT: 'Thu tiền ban đầu',
   COMPLETE_ADMISSION: 'Hoàn tất tiếp nhận',
   APPROVE: 'Duyệt',
   ACCEPT_SWAP: 'Đồng ý nhận ca',
@@ -97,6 +99,7 @@ export function MyWork({ onNavigate, reloadKey }) {
   const [work, setWork] = useState(null)
   const [tasksFor, setTasksFor] = useState(null)
   const [bedFor, setBedFor] = useState(null)
+  const [paymentFor, setPaymentFor] = useState(null)
   const [reload, setReload] = useState(0)
 
   useEffect(() => {
@@ -110,7 +113,10 @@ export function MyWork({ onNavigate, reloadKey }) {
   }, [reloadKey, reload])
 
   function open(item) {
-    if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
+    if (item.flow === 'ADMISSION' && item.steps.length === 1 && item.steps[0] === 'DEPOSIT') {
+      const [fullName, profileCode] = item.title.split(' · ')
+      setPaymentFor({ id: item.residentId, fullName, profileCode })
+    } else if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
     else if (item.subject.type === 'APPROVAL_REQUEST') onNavigate?.('approval-requests', { requestId: item.subject.id })
     else if (OPEN_PAGES[item.subject.type]) {
       const [page, params] = OPEN_PAGES[item.subject.type]
@@ -152,6 +158,22 @@ export function MyWork({ onNavigate, reloadKey }) {
             setReload((n) => n + 1)
           }}
           onOpenWaitingList={() => onNavigate?.('waiting-list')}
+        />
+      )}
+      {paymentFor && (
+        <PaymentSheet
+          mode="initial"
+          residentId={paymentFor.id}
+          residentName={paymentFor.fullName}
+          residentCode={paymentFor.profileCode}
+          onClose={() => {
+            setPaymentFor(null)
+            setReload((n) => n + 1)
+          }}
+          onDone={() => {
+            setPaymentFor(null)
+            setReload((n) => n + 1)
+          }}
         />
       )}
       {tasksFor !== null && (

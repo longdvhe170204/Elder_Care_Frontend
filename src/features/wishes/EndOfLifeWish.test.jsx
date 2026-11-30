@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
+import { todayIso } from '@/common/dateText'
 import { EndOfLifeWish } from './EndOfLifeWish'
 
 // 001 T070 (US7; FR-023a → FR-023i): khối Nguyện vọng cuối đời. Thẻ phiếu hiện hành kèm nhận định chỉ bên trong phiếu,
@@ -73,7 +74,7 @@ function routes({ current = CURRENT, history = [CURRENT, OLD], forbidden = false
     'GET',
     '/residents/5/family-contacts',
     json(200, [
-      { familyMemberId: 31, fullName: 'Trần Văn Minh' },
+      { familyMemberId: 31, fullName: 'Trần Văn Minh', relationship: 'CHILD', phoneNumber: '0912345678' },
       { familyMemberId: 32, fullName: 'Đỗ Thị Lan' },
       { familyMemberId: 41, fullName: 'Lê Thị Hoa' },
       { familyMemberId: 99, fullName: 'Ngô Văn Khác' },
@@ -112,10 +113,11 @@ async function openForm() {
   return screen.findByRole('dialog', { name: 'Ghi phiếu nguyện vọng cuối đời' })
 }
 
-async function fillCommon({ self = true } = {}) {
+// Nguồn "Khi tiếp nhận": phiếu ký cùng lúc tiếp nhận, không có ô Ngày ký (2026-11-30); nguồn khác thì nhập ngày ký
+async function fillCommon({ self = true, source = 'Khi tiếp nhận' } = {}) {
   fireEvent.click(screen.getByRole('radio', { name: 'Đưa về nhà' }))
   fireEvent.change(field('Người cần liên hệ trước khi thực hiện'), { target: { value: 'Con gái 0912' } })
-  fireEvent.click(screen.getByRole('radio', { name: 'Khi tiếp nhận' }))
+  fireEvent.click(screen.getByRole('radio', { name: source }))
   // Q-476: không có nhận định của Bác sĩ; người ghi chọn người ký
   fireEvent.click(
     within(screen.getByRole('radiogroup', { name: /Người ký phiếu/ })).getByRole('radio', {
@@ -123,10 +125,42 @@ async function fillCommon({ self = true } = {}) {
     }),
   )
   choose('Bản ký đã scan', pdf())
-  fireEvent.change(field('Ngày ký'), { target: { value: '10/10/2026' } })
+  if (source !== 'Khi tiếp nhận') fireEvent.change(field('Ngày ký'), { target: { value: '10/10/2026' } })
 }
 
 describe('EndOfLifeWish', () => {
+  // Người cần liên hệ gợi ý từ người thân có quan hệ Hiệu lực, vẫn gõ tự do được (chủ dự án yêu cầu 2026-11-30)
+  it('nguoiCanLienHe_goiYNguoiThan_bamDongThiDienHoTenQuanHeSoDienThoai', async () => {
+    routes({ current: null, history: [] })
+    open({ allowedCommands: ['RECORD_END_OF_LIFE_WISH'] })
+    await openForm()
+
+    const input = field('Người cần liên hệ trước khi thực hiện')
+    fireEvent.focus(input)
+    const minh = await screen.findByRole('button', { name: 'Trần Văn Minh (con) · 0912345678' })
+    // người thân thiếu quan hệ, số điện thoại thì chỉ có họ tên
+    expect(screen.getByRole('button', { name: 'Đỗ Thị Lan' })).toBeInTheDocument()
+    fireEvent.mouseDown(minh)
+    expect(input).toHaveValue('Trần Văn Minh (con) · 0912345678')
+  })
+
+  // Chọn người thân ký thay: ô Quan hệ lấy theo quan hệ đã ghi của người đó, vẫn sửa được (2026-11-30)
+  it('nguoiKyThay_chonNguoiThan_quanHeLayTheoQuanHeDaGhi', async () => {
+    routes({ current: null, history: [] })
+    open({ allowedCommands: ['RECORD_END_OF_LIFE_WISH'] })
+    await openForm()
+
+    fireEvent.click(
+      within(screen.getByRole('radiogroup', { name: /Người ký phiếu/ })).getByRole('radio', { name: 'Người khác ký thay' }),
+    )
+    await pickMember('Người thân là người ký', 31)
+    expect(field('Quan hệ với người cao tuổi')).toHaveValue('Con')
+    // người thân chưa ghi quan hệ thì giữ chữ đã gõ
+    fireEvent.change(field('Quan hệ với người cao tuổi'), { target: { value: 'Con dâu' } })
+    await pickMember('Người thân là người ký', 32)
+    expect(field('Quan hệ với người cao tuổi')).toHaveValue('Con dâu')
+  })
+
   it('hiện phiếu hiện hành: người quyết định, nhận định chỉ trong phiếu, ý kiến khác có nguồn; lịch sử có bản cũ', async () => {
     routes()
     open()
@@ -217,6 +251,30 @@ describe('EndOfLifeWish', () => {
     expect(screen.getByRole('button', { name: 'Ghi phiếu mới' })).toBeInTheDocument()
   })
 
+  // Phiếu theo yêu cầu gia đình (có thể ký ở nhà) vẫn nhập ngày ký; nguồn Khi tiếp nhận thì không có ô (2026-11-30)
+  it('ngayKy_khiTiepNhanKhongHoi_theoYeuCauGiaDinhPhaiNhap', async () => {
+    routes({ current: null, history: [] })
+    api.on('POST', '/files', json(201, { fileId: 90 }))
+    api.on('POST', '/residents/5/end-of-life-wishes', json(201, CURRENT))
+    open({ allowedCommands: ['RECORD_END_OF_LIFE_WISH'] })
+
+    await openForm()
+    await fillCommon()
+    expect(screen.queryByLabelText(/^Ngày ký/)).toBeNull()
+    expect(screen.getByText('Ngày ký: hôm nay (phiếu ký cùng lúc tiếp nhận)')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Theo yêu cầu của gia đình' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
+    expect(await screen.findByText('Nhập ngày ký dạng DD/MM/YYYY')).toBeInTheDocument()
+    expect(api.calls('POST', '/residents/5/end-of-life-wishes')).toHaveLength(0)
+
+    fireEvent.change(field('Ngày ký'), { target: { value: '10/10/2026' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
+    await waitFor(() => expect(api.calls('POST', '/residents/5/end-of-life-wishes')).toHaveLength(1))
+    const body = JSON.parse(api.calls('POST', '/residents/5/end-of-life-wishes')[0][1].body)
+    expect(body).toMatchObject({ signedAt: '2026-10-09T17:00:00.000Z', source: 'FAMILY_REQUEST' })
+  })
+
   it('người cao tuổi tự ký: tải bản ký lên, người ký là người cao tuổi, không gửi nhận định (Q-476)', async () => {
     routes({ current: null, history: [] })
     api.on('POST', '/files', json(201, { fileId: 90 }))
@@ -236,7 +294,8 @@ describe('EndOfLifeWish', () => {
       firstContact: 'Con gái 0912',
       respondentType: 'RESIDENT',
       signerType: 'RESIDENT',
-      signedAt: '2026-10-09T17:00:00.000Z',
+      // ký cùng lúc tiếp nhận: ngày ký là hôm nay (giờ Việt Nam)
+      signedAt: new Date(`${todayIso()}T00:00:00+07:00`).toISOString(),
       signedCopyFileId: 90,
       source: 'ADMISSION',
     })
@@ -265,48 +324,8 @@ describe('EndOfLifeWish', () => {
     expect(api.calls('POST', '/files')).toHaveLength(0)
   })
 
-  it('người khác ký thay: bắt buộc người ký thay, quan hệ và cách được chọn; người đại diện theo pháp luật cần quyết định của Tòa án', async () => {
-    routes({ current: null, history: [] })
-    api.on('POST', '/files', () => json(201, { fileId: 100 + api.calls('POST', '/files').length }))
-    api.on('POST', '/residents/5/end-of-life-wishes', json(201, OLD))
-    open({ allowedCommands: ['RECORD_END_OF_LIFE_WISH'] })
-
-    await openForm()
-    await fillCommon({ self: false })
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
-    expect(await screen.findByText('Chọn người ký thay')).toBeInTheDocument()
-    expect(screen.getByText('Chọn người thân là người ký')).toBeInTheDocument()
-    expect(screen.getByText('Nhập quan hệ với người cao tuổi')).toBeInTheDocument()
-    expect(api.calls('POST', '/residents/5/end-of-life-wishes')).toHaveLength(0)
-
-    fireEvent.click(screen.getByRole('radio', { name: 'Người đại diện theo pháp luật' }))
-    await pickMember('Người thân là người ký', 41)
-    fireEvent.change(field('Quan hệ với người cao tuổi'), { target: { value: 'Con gái' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
-    expect(await screen.findByText('Nhập số quyết định')).toBeInTheDocument()
-    expect(screen.getByText('Chọn tệp quyết định của Tòa án')).toBeInTheDocument()
-
-    fireEvent.change(field('Số quyết định'), { target: { value: '15/2026/QĐ-TA' } })
-    fireEvent.change(field('Ngày quyết định'), { target: { value: '02/03/2026' } })
-    fireEvent.change(field('Tòa án'), { target: { value: 'TAND quận 1' } })
-    choose('Bản scan quyết định của Tòa án', pdf('qd.pdf'))
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
-
-    await waitFor(() => expect(api.calls('POST', '/residents/5/end-of-life-wishes')).toHaveLength(1))
-    const body = JSON.parse(api.calls('POST', '/residents/5/end-of-life-wishes')[0][1].body)
-    expect(body).toMatchObject({
-      respondentType: 'LEGAL_REPRESENTATIVE',
-      respondentFamilyMemberId: 41,
-      relationship: 'Con gái',
-      signerType: 'LEGAL_REPRESENTATIVE',
-      signerFamilyMemberId: 41,
-      courtDecision: { number: '15/2026/QĐ-TA', date: '2026-03-02', court: 'TAND quận 1' },
-    })
-    expect(body.courtDecision.fileId).not.toBe(body.signedCopyFileId)
-    expect(body.representativeSelection).toBeUndefined()
-  })
-
-  it('người đại diện của người bệnh: phải chọn cách được chọn và gửi kèm', async () => {
+  // Bỏ người đại diện theo pháp luật (chủ dự án yêu cầu 2026-11-30): ký thay luôn là người đại diện của người bệnh
+  it('người khác ký thay: bắt buộc người thân, quan hệ và cách được chọn; không còn người đại diện theo pháp luật', async () => {
     routes({ current: null, history: [] })
     api.on('POST', '/files', json(201, { fileId: 91 }))
     api.on('POST', '/residents/5/end-of-life-wishes', json(201, OLD))
@@ -314,19 +333,30 @@ describe('EndOfLifeWish', () => {
 
     await openForm()
     await fillCommon({ self: false })
-    fireEvent.click(screen.getByRole('radio', { name: 'Người đại diện của người bệnh' }))
+    expect(screen.queryByRole('radio', { name: 'Người đại diện theo pháp luật' })).toBeNull()
+    expect(screen.queryByLabelText(/^Số quyết định/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
+    expect(await screen.findByText('Chọn người thân là người ký')).toBeInTheDocument()
+    expect(screen.getByText('Nhập quan hệ với người cao tuổi')).toBeInTheDocument()
+    // không còn câu hỏi cách người đại diện được chọn (2026-11-30)
+    expect(screen.queryByRole('radiogroup', { name: /được chọn theo cách nào/ })).toBeNull()
+    expect(api.calls('POST', '/residents/5/end-of-life-wishes')).toHaveLength(0)
+
     await pickMember('Người thân là người ký', 41)
     fireEvent.change(field('Quan hệ với người cao tuổi'), { target: { value: 'Con gái' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
-    expect(await screen.findByText('Chọn cách người đại diện được chọn')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('radio', { name: 'Do thành viên gia đình chọn' }))
     fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
 
     await waitFor(() => expect(api.calls('POST', '/residents/5/end-of-life-wishes')).toHaveLength(1))
     const body = JSON.parse(api.calls('POST', '/residents/5/end-of-life-wishes')[0][1].body)
-    expect(body.representativeSelection).toBe('CHOSEN_BY_FAMILY')
-    expect(body.signerType).toBe('PATIENT_REPRESENTATIVE')
+    expect(body).toMatchObject({
+      respondentType: 'PATIENT_REPRESENTATIVE',
+      respondentFamilyMemberId: 41,
+      relationship: 'Con gái',
+      signerType: 'PATIENT_REPRESENTATIVE',
+      signerFamilyMemberId: 41,
+    })
+    expect(body.representativeSelection).toBeUndefined()
+    expect(body.courtDecision).toBeUndefined()
   })
 
   it('ý kiến khác: mỗi ý kiến một mục có nguồn, ý kiến người thân cần chọn người thân', async () => {
@@ -370,10 +400,8 @@ describe('EndOfLifeWish', () => {
 
     await openForm()
     await fillCommon({ self: false })
-    fireEvent.click(screen.getByRole('radio', { name: 'Người đại diện của người bệnh' }))
     await pickMember('Người thân là người ký', 99)
     fireEvent.change(field('Quan hệ với người cao tuổi'), { target: { value: 'Bạn' } })
-    fireEvent.click(screen.getByRole('radio', { name: 'Do người cao tuổi chọn' }))
     fireEvent.click(screen.getByRole('button', { name: 'Lưu phiếu' }))
 
     expect(await screen.findByText(/người thân có quan hệ Hiệu lực/)).toBeInTheDocument()

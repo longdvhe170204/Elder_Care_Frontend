@@ -18,7 +18,7 @@ export const getBalancesByPaymentCode = (params) => request('GET', '/balances/by
 /** Kế toán ghi nhận khoản nộp tiền mặt vào số dư hoặc sổ cọc; Đã xác nhận ngay; không cấp số phiếu (FR-005, FR-006, FR-018, BR-M11-16) */
 export const postResidentsByResidentIdCashPayments = (params) => request('POST', '/residents/{residentId}/cash-payments', params)
 
-/** Kế toán ghi nhận khoản chuyển khoản đã về tài khoản của viện; nhiều dòng (khác sổ) cùng mã giao dịch ngân hàng (FR-007, FR-006, FR-018, BR-M11-12) */
+/** Kế toán ghi nhận khoản chuyển khoản đã về tài khoản của viện kèm bill; nhiều dòng (khác sổ) cùng bill (FR-007, FR-006, FR-018, BR-M11-12) */
 export const postResidentsByResidentIdBankTransferPayments = (params) => request('POST', '/residents/{residentId}/bank-transfer-payments', params)
 
 /** Kế toán lập hoàn tiền, hoàn cọc hoặc điều chỉnh (Chờ duyệt); tạo yêu cầu M11.BALANCE_TRANSACTION của 000 (FR-010, FR-011, FR-013, FR-014, BR-M11-10, BR-M11-14) */

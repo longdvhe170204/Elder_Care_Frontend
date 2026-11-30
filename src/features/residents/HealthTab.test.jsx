@@ -338,12 +338,12 @@ describe('HealthTab, mục sức khỏe', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Dị ứng (danh mục)' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận' }))
 
-    expect(screen.getByText('Chọn dị nguyên')).toBeTruthy()
+    expect(screen.getByText('Chọn chất gây dị ứng')).toBeTruthy()
     expect(screen.getByText('Chọn mức độ')).toBeTruthy()
     expect(screen.getByText('Chọn nguồn thông tin')).toBeTruthy()
     expect(api.calls('POST', '/residents/7/health-items')).toHaveLength(0)
 
-    fireEvent.change(await screen.findByLabelText('Dị nguyên'), { target: { value: '3' } })
+    fireEvent.change(await screen.findByLabelText('Chất gây dị ứng'), { target: { value: '3' } })
     fireEvent.change(screen.getByLabelText('Mức độ'), { target: { value: '3' } })
     fireEvent.change(screen.getByLabelText('Nguồn thông tin'), { target: { value: '4' } })
     fireEvent.click(screen.getByRole('button', { name: 'Ghi nhận' }))
