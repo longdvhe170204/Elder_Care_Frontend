@@ -107,7 +107,7 @@ const CARE = [
   { title: 'Kế hoạch chăm sóc', text: 'Điều dưỡng lập kế hoạch riêng cho từng người, bác sĩ duyệt; công việc mỗi ca lập theo kế hoạch.' },
   { title: 'Theo dõi sức khỏe', text: 'Chỉ số đo theo lịch bác sĩ đặt; chỉ số vượt ngưỡng tạo cảnh báo, việc chậm được leo thang tới người có trách nhiệm.' },
   { title: 'Thuốc theo chỉ định', text: 'Bác sĩ kê đơn; điều dưỡng phát và xác nhận từng liều; thuốc gia đình gửi được tiếp nhận và đối chiếu.' },
-  { title: 'Bàn giao ca', text: 'Ca trước bàn giao việc còn dở và cảnh báo chưa xử lý; ca sau xác nhận đã nhận rồi mới nhận ca.' },
+  { title: 'Chốt công việc ca', text: 'Ca trước bàn giao việc còn dở và cảnh báo chưa xử lý; ca sau xác nhận đã nhận rồi mới nhận ca.' },
   { title: 'Xử lý sự cố', text: 'Sự cố được ghi nhận và giao người xử lý; việc khẩn cấp kích hoạt quy trình khẩn cấp và báo người liên hệ chính.' },
 ]
 

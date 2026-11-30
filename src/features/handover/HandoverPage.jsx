@@ -97,7 +97,7 @@ function Workspace({ initialShiftId }) {
  const params = (body) => ({ path: { id: handover.id }, headers: { 'Idempotency-Key': crypto.randomUUID(), 'If-Match': etag }, ...(body !== undefined && { body }) })
  if (status === 'ready' && !view || status === 'error' || failure?.status === 403) return <PermissionDeniedState label="bàn giao ca" />
  return <div className="mx-auto flex max-w-[1600px] flex-col gap-6">
-  <PageHeader title="Bàn giao ca" subtitle={shift ? `Ca ${formatDateTime(shift.startsAt)} đến ${formatDateTime(shift.endsAt)}` : 'Chọn ca để xem hoặc lập bàn giao.'} aside={handover && <StatusBadge status={STATUS[handover.status]} />}>
+  <PageHeader title="Chốt công việc ca" subtitle={shift ? `Ca ${formatDateTime(shift.startsAt)} đến ${formatDateTime(shift.endsAt)}` : 'Chọn ca để xem hoặc lập bàn giao.'} aside={handover && <StatusBadge status={STATUS[handover.status]} />}>
    {!initialShiftId && <div className="grid gap-3 md:grid-cols-[12rem_minmax(0,1fr)]"><Field><FieldLabel htmlFor="handover-month">Tháng có ca</FieldLabel><Input id="handover-month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></Field><SelectField id="handover-shift" label="Ca cần bàn giao" value={shiftId} onChange={setShiftId}><option value="">Chọn ca</option>{choices.map((s) => <option key={s.id} value={s.id}>{formatDateTime(s.startsAt)} đến {formatDateTime(s.endsAt)}</option>)}</SelectField></div>}
   </PageHeader>
   {announcement && <p role="status" aria-live="polite" className="rounded-xl border bg-card px-4 py-3 type-body-sm">{announcement}</p>}
