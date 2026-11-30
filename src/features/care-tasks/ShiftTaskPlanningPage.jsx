@@ -24,7 +24,6 @@ import { problemOf } from '@/common/problem'
 import { usePermissions } from '@/common/permissions/permissions'
 import { ShiftSourceDialog } from './ShiftSourceDialog'
 import { ShiftTaskBatchDialog } from './ShiftTaskBatchDialog'
-import { WeekPlanningPanel } from './WeekPlanningPanel'
 import { dateOf, formatDate, needsOf, newPlanningRow, nextDate, shiftLabel, timeOf } from './shiftPlanning'
 
 const PAGE_SIZE = 10
@@ -418,7 +417,6 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
           </Badge>
         </div>
       )}
-      {create && shift?.floorAreaId && <WeekPlanningPanel floorAreaId={shift.floorAreaId} floorName={floorName} />}
       <section aria-labelledby="pending-care-plans" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

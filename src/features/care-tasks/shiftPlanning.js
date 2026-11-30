@@ -193,12 +193,3 @@ export function needsOf(resident, shift, tasks, drafts) {
     todo: entries.filter((e) => e.state === 'TODO').length,
   }
 }
-
-// Q-475
-// Thứ Hai của tuần chứa ngày yyyy-MM-dd (theo lịch, không theo múi giờ)
-export function mondayOf(value) {
-  const [y, m, d] = value.split('-').map(Number)
-  const date = new Date(y, m - 1, d)
-  date.setDate(date.getDate() - ((date.getDay() + 6) % 7))
-  return date.toLocaleDateString('sv-SE')
-}
