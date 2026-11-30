@@ -102,7 +102,14 @@ function useWorkspace(id) {
           resident: resident.data,
           contract: openContracts[0] ?? null,
           contractsFailed: !!contracts.failed,
-          healthRecorded: health.failed ? undefined : !!health.data,
+          // Cờ của hồ sơ người cao tuổi trước: Hành chính không đọc được hồ sơ sức khỏe sau tiếp nhận hoặc khi Bác sĩ lập
+          // (Q-400, backend trả 404), nên 404 không có nghĩa là chưa có hồ sơ
+          healthRecorded:
+            typeof resident.data?.hasInitialHealthRecord === 'boolean'
+              ? resident.data.hasInitialHealthRecord
+              : health.failed
+                ? undefined
+                : !!health.data,
           reconciliation: pickAdmissionReconciliation(reconciliations.data),
           registration: pickRegistration(registrations.data),
           carePlan: pickCarePlan(carePlans.data),
@@ -652,7 +659,6 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
       {sheet?.kind === 'deposit' && (
         <PaymentSheet
           mode="initial"
-          contractId={contract?.id}
           residentId={resident.id}
           residentName={name}
           residentCode={resident.profileCode}

@@ -87,6 +87,48 @@ describe('MyWork', () => {
     expect(api.calls('GET', '/residents/9111')).toHaveLength(0)
   })
 
+  // Kế toán chỉ có bước Thu tiền ban đầu (chủ dự án 2026-12-01): Mở mở thẳng popup ghi nhận tiền tại Tổng quan, không sang
+  // màn Hồ sơ tiếp nhận
+  it('thuTienBanDau_moThangPopupTaiCho_khongSangHoSoTiepNhan', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 1,
+        items: [
+          {
+            flow: 'ADMISSION',
+            subject: { type: 'RESIDENT', id: 9109 },
+            residentId: 9109,
+            title: 'Đặng Văn Long · NCT-2026-009109',
+            steps: ['DEPOSIT'],
+            since: '2026-11-27T02:00:00Z',
+          },
+        ],
+      }),
+    )
+    api.on(
+      'GET',
+      '/residents/9109/balance',
+      json(200, {
+        paymentCode: 'NCTQG0BHWP',
+        depositBalance: 0,
+        balance: 0,
+        depositRequired: 27_000_000,
+        advanceRequired: 27_000_000,
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Mở Đặng Văn Long · NCT-2026-009109' }))
+
+    const dialog = await screen.findByRole('dialog', { name: /Thu tiền ban đầu/ })
+    expect(within(dialog).getByText(/Đặng Văn Long · NCT-2026-009109/)).toBeInTheDocument()
+    expect(await within(dialog).findByLabelText('Số cần thu')).toBeInTheDocument()
+    expect(onNavigate).not.toHaveBeenCalled()
+  })
+
   // FR-075a: yêu cầu phê duyệt chờ bạn duyệt, Mở tới đúng yêu cầu ở màn Yêu cầu phê duyệt
   it('yeuCauChoDuyet_moManYeuCauPheDuyet', async () => {
     api.on(

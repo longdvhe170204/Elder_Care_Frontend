@@ -503,6 +503,19 @@ describe('AdmissionWorkspacePage', () => {
     expect(api.calls('GET', '/admission-applications/7/admission-conditions')).toHaveLength(0)
   })
 
+  // Lỗi demo 2026-12-01: sau tiếp nhận Hành chính không đọc được hồ sơ sức khỏe ban đầu (404, Q-400) nên bước hiện
+  // "Chưa làm"; bước theo cờ hasInitialHealthRecord của hồ sơ người cao tuổi
+  it('Q_400_luotDaTiepNhan_khongDocDuocHoSoSucKhoe_vanXongTheoCo', async () => {
+    api.on('GET', '/admission-applications/7', json(200, { ...APPLICATION, status: 'ADMITTED' }, { ETag: '"3"' }))
+    api.on('GET', '/residents/5', json(200, { ...RESIDENT, status: 'IN_RESIDENCE', hasInitialHealthRecord: true }))
+    api.on('GET', '/residents/5/initial-health-record', problem(404, 'NOT_FOUND'))
+    renderPage()
+
+    expect(await heading()).toBeInTheDocument()
+    const steps = screen.getByRole('list', { name: 'Các bước tiếp nhận' })
+    expect(within(step(steps, 'Hồ sơ sức khỏe ban đầu')).getByText('Xong')).toBeInTheDocument()
+  })
+
   // BF-01 bước 12, 15a, 16 sau Hoàn tất tiếp nhận: đối chiếu thuốc, khai báo cư trú, kế hoạch chăm sóc theo bản ghi thật
   it('BF_01_luotDaTiepNhan_doiChieuThuoc_khaiBao_keHoach_theoBanGhi', async () => {
     api.on(

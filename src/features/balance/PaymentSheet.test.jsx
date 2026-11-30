@@ -10,11 +10,6 @@ let api
 
 beforeEach(() => {
   api = mockRoutes()
-  api.on(
-    'GET',
-    '/contracts/3/deposit',
-    json(200, { status: 'NOT_SATISFIED', requiredAmount: 27_000_000, advanceAmount: 27_000_000 }),
-  )
 })
 
 afterEach(() => {
@@ -41,10 +36,20 @@ function open(props) {
 
 describe('PaymentSheet', () => {
   it('banDau_tongCocVaUngTruoc_chuyenKhoanMotLenhHaiDongCungBill', async () => {
-    api.on('GET', '/residents/5/balance', json(200, { paymentCode: 'NCTQG0BHWP', depositBalance: 0, balance: 0 }))
+    api.on(
+      'GET',
+      '/residents/5/balance',
+      json(200, {
+        paymentCode: 'NCTQG0BHWP',
+        depositBalance: 0,
+        balance: 0,
+        depositRequired: 27_000_000,
+        advanceRequired: 27_000_000,
+      }),
+    )
     api.on('POST', '/files', json(201, { fileId: 91 }))
     api.on('POST', '/residents/5/bank-transfer-payments', json(201, { transactions: [], balance: {} }))
-    const onDone = open({ mode: 'initial', contractId: 3 })
+    const onDone = open({ mode: 'initial' })
 
     const summary = await screen.findByLabelText('Số cần thu')
     expect(valueOf(summary, 'Tiền cọc còn thiếu')).toHaveTextContent('27.000.000 đ')
@@ -70,9 +75,19 @@ describe('PaymentSheet', () => {
   })
 
   it('banDau_nopThieu_tienMatMotLenh_lapCocTruoc', async () => {
-    api.on('GET', '/residents/5/balance', json(200, { paymentCode: 'NCTQG0BHWP', depositBalance: 0, balance: 0 }))
+    api.on(
+      'GET',
+      '/residents/5/balance',
+      json(200, {
+        paymentCode: 'NCTQG0BHWP',
+        depositBalance: 0,
+        balance: 0,
+        depositRequired: 27_000_000,
+        advanceRequired: 27_000_000,
+      }),
+    )
     api.on('POST', '/residents/5/cash-payments', json(201, { transactions: [], balance: {} }))
-    const onDone = open({ mode: 'initial', contractId: 3 })
+    const onDone = open({ mode: 'initial' })
 
     fireEvent.change(await screen.findByLabelText(/^Số tiền nhận/), { target: { value: '40000000' } })
     expect(screen.getByText('Vào sổ cọc 27.000.000 đ · Vào số dư 13.000.000 đ')).toBeInTheDocument()
@@ -94,11 +109,16 @@ describe('PaymentSheet', () => {
   })
 
   it('hangThang_dienSanSoConNo_vaoSoDu', async () => {
-    api.on('GET', '/contracts', json(200, [{ id: 3, residentId: 5, status: 'ACTIVE' }]))
     api.on(
       'GET',
       '/residents/5/balance',
-      json(200, { paymentCode: 'NCTQG0BHWP', depositBalance: 27_000_000, balance: -8_500_000 }),
+      json(200, {
+        paymentCode: 'NCTQG0BHWP',
+        depositBalance: 27_000_000,
+        balance: -8_500_000,
+        depositRequired: 27_000_000,
+        advanceRequired: 27_000_000,
+      }),
     )
     open({ mode: 'regular' })
 
@@ -107,5 +127,7 @@ describe('PaymentSheet', () => {
     expect(valueOf(summary, 'Còn nợ')).toHaveTextContent('8.500.000 đ')
     expect(screen.getByLabelText(/^Số tiền nhận/)).toHaveValue('8.500.000')
     expect(screen.getByText('Vào số dư 8.500.000 đ')).toBeInTheDocument()
+    // Q-485: Kế toán không đọc hợp đồng, số cần thu lấy ở sổ số dư
+    expect(api.calls('GET', '/contracts')).toHaveLength(0)
   })
 })

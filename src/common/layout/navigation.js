@@ -259,17 +259,18 @@ export const NAV_GROUPS = [
         functions: ['RESIDENT_PROFILE'],
         roles: [QL, TT, BS, DD, CS, HC, NT, KT],
       },
-      // Dòng "Tiếp nhận, hợp đồng, đặt cọc" (004 T019, T038; Hành chính lập, Quản lý viện xem và duyệt, Kế toán đặt cọc)
+      // Dòng "Tiếp nhận, hợp đồng, đặt cọc" (004 T019, T038; Hành chính lập, Quản lý viện xem và duyệt; Kế toán không có
+      // quyền ở dòng này, thu tiền ban đầu ở Số dư, thu chi, Q-485)
       {
         key: 'admission-applications',
         label: 'Đăng ký tiếp nhận',
         icon: 'ClipboardCheck',
         functions: ['ADMISSION_CONTRACT_DEPOSIT'],
-        roles: [QL, HC, KT],
+        roles: [QL, HC],
       },
       // Dòng "Danh sách chờ, dấu ưu tiên" (004 T028)
       { key: 'waiting-list', label: 'Danh sách chờ', icon: 'ListChecks', functions: ['WAITING_LIST'], roles: [QL, HC] },
-      { key: 'contracts', label: 'Hợp đồng', icon: 'FileSignature', functions: ['ADMISSION_CONTRACT_DEPOSIT'], roles: [QL, HC, KT] },
+      { key: 'contracts', label: 'Hợp đồng', icon: 'FileSignature', functions: ['ADMISSION_CONTRACT_DEPOSIT'], roles: [QL, HC] },
       // Dòng "Phân bổ, chuyển giường" và "Cách ly phòng"
       {
         key: 'beds',
@@ -399,7 +400,7 @@ export const NAV_GROUPS = [
         label: 'Tiếp nhận, hợp đồng',
         icon: 'FileSignature',
         functions: ['ADMISSION_CONTRACT_DEPOSIT'],
-        roles: [QL, HC, NT, KT],
+        roles: [QL, HC, NT],
       },
       // Dòng "Chi phí, khoản điều chỉnh"
       { key: 'charges', label: 'Chi phí', icon: 'Receipt', functions: ['COST_ADJUSTMENT'], roles: [QL, HC, NT, KT] },

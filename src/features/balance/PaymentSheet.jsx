@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react'
 import {
-  getContracts,
-  getContractsByIdDeposit,
   getResidentsByResidentIdBalance,
   postResidentsByResidentIdBankTransferPayments,
   postResidentsByResidentIdCashPayments,
@@ -26,9 +24,9 @@ import { TimeField } from '@/common/TimeField'
 
 // Ghi nhận tiền nộp dùng chung (Q-484, chủ dự án chốt 2026-12-01): một form cho tiền ban đầu (mở từ bước "Thu tiền ban đầu"
 // của Hồ sơ tiếp nhận, mode "initial") và tiền hằng tháng (mở từ màn Số dư, mode "regular"). Đầu khung là số cần thu: cọc
-// còn thiếu (khoản cọc của hợp đồng Hiệu lực trừ sổ cọc), rồi ứng trước tháng đầu còn thiếu (initial, advanceAmount của
-// 004 trừ số dư) hoặc số còn nợ (regular, số dư âm). Một ô "Số tiền nhận" điền sẵn tổng cần thu, sửa được; hệ thống lấp đủ
-// cọc còn thiếu trước, phần còn lại vào số dư; dòng phụ ghi cách chia. Tiền mặt và chuyển khoản đều một lệnh (lines); chuyển
+// còn thiếu (khoản cọc của hợp đồng Hiệu lực trừ sổ cọc), rồi ứng trước tháng đầu còn thiếu (initial, ứng trước trừ số
+// dư; cả hai lấy ở sổ số dư depositRequired, advanceRequired vì Kế toán không xem hợp đồng, Q-485) hoặc số còn nợ
+// (regular, số dư âm). Một ô "Số tiền nhận" điền sẵn tổng cần thu, sửa được; hệ thống lấp đủ cọc còn thiếu trước, phần còn lại vào số dư; dòng phụ ghi cách chia. Tiền mặt và chuyển khoản đều một lệnh (lines); chuyển
 // khoản nộp bill, không còn mã giao dịch ngân hàng (Q-483). Cách nộp không chọn sẵn (Q-307); người nộp điền sẵn người đại
 // diện; ngày không sau hôm nay.
 const FORM_ID = 'payment-sheet-form'
@@ -68,29 +66,9 @@ function Folded({ id, label, open, onToggle, children }) {
   )
 }
 
-// Khoản cọc, ứng trước của hợp đồng Hiệu lực; {} khi chưa có hợp đồng hoặc không đọc được
-function useActiveDeposit(residentId, contractId) {
-  const [deposit, setDeposit] = useState(undefined)
-  useEffect(() => {
-    let active = true
-    const idOf = contractId
-      ? Promise.resolve(contractId)
-      : getContracts({ query: { residentId, status: ['ACTIVE'] } }).then(({ data }) => data[0]?.id ?? null)
-    idOf
-      .then((id) => (id ? getContractsByIdDeposit({ path: { id } }).then(({ data }) => data) : {}))
-      .then((data) => active && setDeposit(data))
-      .catch(() => active && setDeposit({}))
-    return () => {
-      active = false
-    }
-  }, [residentId, contractId])
-  return deposit
-}
-
-export function PaymentSheet({ mode = 'regular', residentId, residentName, residentCode, contractId, onClose, onDone }) {
+export function PaymentSheet({ mode = 'regular', residentId, residentName, residentCode, onClose, onDone }) {
   const [balance, setBalance] = useState(undefined)
   const [loadFailure, setLoadFailure] = useState(null)
-  const deposit = useActiveDeposit(residentId, contractId)
   const [method, setMethod] = useState('')
   const [amountInput, setAmountInput] = useState(null)
   const [bill, setBill] = useState(null)
@@ -118,11 +96,11 @@ export function PaymentSheet({ mode = 'regular', residentId, residentName, resid
     }
   }, [residentId])
 
-  const ready = balance && deposit !== undefined
+  const ready = !!balance
   const current = balance?.balance ?? 0
-  const requiredDeposit = deposit?.notRequired ? 0 : (deposit?.requiredAmount ?? 0)
+  const requiredDeposit = balance?.depositRequired ?? 0
   const depositMissing = Math.max(requiredDeposit - (balance?.depositBalance ?? 0), 0)
-  const advanceMissing = mode === 'initial' ? Math.max((deposit?.advanceAmount ?? 0) - current, 0) : 0
+  const advanceMissing = mode === 'initial' ? Math.max((balance?.advanceRequired ?? 0) - current, 0) : 0
   const debt = mode === 'regular' ? Math.max(-current, 0) : 0
   const due = depositMissing + advanceMissing + debt
   const amount = amountInput ?? (due ? String(due) : '')
