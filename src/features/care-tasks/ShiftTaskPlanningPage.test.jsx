@@ -35,6 +35,8 @@ beforeEach(() => {
   )
   api.on('GET', '/task-types', json(200, [{ id: 9, name: 'Loại công việc kiểm thử', status: 'ACTIVE' }]))
   api.on('GET', '/floors/3', json(200, { id: 3, name: 'Tầng kiểm thử' }))
+  // Dòng lập từ mục kế hoạch luôn gọi lập cả tuần; mặc định các ca khác trong tuần đã có đủ việc
+  api.on('POST', '/shifts/5/care-tasks/plan-week', json(200, { created: 0, skipped: 0, shifts: 0 }))
   api.on(
     'GET',
     '/shifts/5/source-data',
@@ -408,6 +410,7 @@ it('FR_017_hangChoHienNguoiConMocKeHoachVaMoDungDongLapViec', async () => {
   expect(within(queue).queryByRole('row', { name: /\[Họ tên kiểm thử\]/ })).not.toBeInTheDocument()
 })
 
+// Lưu dòng lập từ mục kế hoạch thì luôn sinh việc cả tuần theo lịch Bác sĩ đặt, không còn ô chọn
 it('lapCaTuan_luuCaRoiLapMucKeHoachChoCacCaKhacTrongTuan', async () => {
   const created = {
     id: 200,
@@ -425,10 +428,10 @@ it('lapCaTuan_luuCaRoiLapMucKeHoachChoCacCaKhacTrongTuan', async () => {
   fireEvent.click(within(pending).getByRole('button', { name: 'Lập việc cho [Họ tên kiểm thử]' }))
   const dialog = await screen.findByRole('dialog', { name: 'Lập công việc cho ca' })
   const row = within(dialog).getByRole('group', { name: 'Dòng 01' })
-  expect(within(row).queryByRole('checkbox', { name: /Lập cả tuần theo kế hoạch/ })).not.toBeInTheDocument()
   fireEvent.click(within(row).getByRole('button', { name: 'Chọn mốc 08:00 cho Mục kế hoạch kiểm thử' }))
   fireEvent.change(within(row).getByLabelText('Phân công'), { target: { value: '22' } })
-  fireEvent.click(within(row).getByRole('checkbox', { name: /Lập cả tuần theo kế hoạch/ }))
+  expect(within(row).queryByRole('checkbox', { name: /Lập cả tuần/ })).not.toBeInTheDocument()
+  expect(within(row).getByText(/Lưu sẽ lập mốc giờ này cho cả tuần/)).toBeInTheDocument()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }))
 
   expect(await screen.findByText(/Lập thêm 4 công việc ở các ca khác trong tuần./)).toBeInTheDocument()
