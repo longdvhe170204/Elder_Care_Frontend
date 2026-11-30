@@ -13,7 +13,7 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { money } from './chargeLabels'
 
-// Q-471 (chủ dự án chốt 2026-11-30), BF-09 bước 6, 7: Hành chính Gửi chốt, Quản lý viện Chốt nhiều bảng một lệnh. Người dùng
+// Q-486 (chủ dự án chốt 2026-11-30), BF-09 bước 6, 7: Hành chính Gửi chốt, Quản lý viện Chốt nhiều bảng một lệnh. Người dùng
 // tự chọn bảng (hệ thống không chọn thay); mỗi bảng đi qua đúng lệnh của từng bảng nên bảng không đủ điều kiện bị bỏ qua kèm
 // lý do. Quản lý viện gửi kèm tổng đã xem: tổng khác lúc xem thì bảng bị bỏ qua STATEMENT_CHANGED và danh sách được tải lại.
 const ACTIONS = {

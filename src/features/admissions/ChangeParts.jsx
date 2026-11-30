@@ -350,7 +350,7 @@ export function ChangeRequestView({
   const [action, setAction] = useState(null)
 
   // Lệnh duyệt viên được làm theo backend (api-000 allowedCommands): trả về nháp chỉ người duyệt được loại yêu cầu này,
-  // hủy yêu cầu Đã duyệt chỉ người duyệt; quyền APPROVE của chức năng chưa đủ (Q-477: chỉ Quản lý viện duyệt).
+  // hủy yêu cầu Đã duyệt chỉ người duyệt; quyền APPROVE của chức năng chưa đủ (Q-492: chỉ Quản lý viện duyệt).
   const decidable = canApprove && ['PENDING_APPROVAL', 'APPROVED'].includes(request.status)
   const commandsKey = `${request.approvalRequestId}:${request.status}:${etag}`
   const [fetched, setFetched] = useState({ key: null, commands: [] })

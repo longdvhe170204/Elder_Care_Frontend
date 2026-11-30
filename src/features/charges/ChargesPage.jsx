@@ -139,7 +139,7 @@ export function ChargesPage({
     setAnnouncement(message)
     setRevision((value) => value + 1)
   }
-  // Q-471: Quản lý viện chốt nhiều bảng Chờ chốt, Hành chính gửi chốt nhiều bảng Mở; người dùng tự chọn bảng
+  // Q-486: Quản lý viện chốt nhiều bảng Chờ chốt, Hành chính gửi chốt nhiều bảng Mở; người dùng tự chọn bảng
   const batchAction = can('PERIOD_CLOSING', 'FINALIZE') ? 'FINALIZE' : can('PERIOD_CLOSING', 'UPDATE') ? 'SUBMIT' : null
   const batchStatus = batchAction === 'FINALIZE' ? 'AWAITING_FINALIZATION' : 'OPEN'
   const pickable = (rows ?? []).filter((row) => row.status === batchStatus)

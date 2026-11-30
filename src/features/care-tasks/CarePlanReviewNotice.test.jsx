@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { json, mockRoutes } from '@/test/fetchRoutes'
 import { CarePlanReviewNotice } from './CarePlanReviewNotice'
 
-// Q-476 (chủ dự án chốt 2026-11-30): Bác sĩ xem xét và quyết định kế hoạch; Điều dưỡng chỉ nhận thông báo để biết
+// Q-491 (chủ dự án chốt 2026-11-30): Bác sĩ xem xét và quyết định kế hoạch; Điều dưỡng chỉ nhận thông báo để biết
 
 let api
 

@@ -449,7 +449,7 @@ async function openPeriod() {
   await screen.findByRole('button', { name: 'Xem bảng của Nguyễn Thị Lan' })
 }
 
-// Q-471 (chủ dự án chốt 2026-11-30), BF-09 bước 6: Hành chính chọn bảng Mở rồi Gửi chốt một lệnh; bảng bị bỏ qua hiện lý do
+// Q-486 (chủ dự án chốt 2026-11-30), BF-09 bước 6: Hành chính chọn bảng Mở rồi Gửi chốt một lệnh; bảng bị bỏ qua hiện lý do
 it('Q471_hanhChinhGuiChotNhieuBang_hienBangBiBoQuaKemLyDo', async () => {
   api.on(
     'POST',
@@ -472,7 +472,7 @@ it('Q471_hanhChinhGuiChotNhieuBang_hienBangBiBoQuaKemLyDo', async () => {
   expect(call.headers['Idempotency-Key']).toBeTruthy()
 })
 
-// Q-471, BF-09 bước 7: Quản lý viện chốt bảng Chờ chốt, gửi kèm tổng đã xem; tổng đã đổi (STATEMENT_CHANGED) thì tải lại
+// Q-486, BF-09 bước 7: Quản lý viện chốt bảng Chờ chốt, gửi kèm tổng đã xem; tổng đã đổi (STATEMENT_CHANGED) thì tải lại
 it('Q471_quanLyChotNhieuBang_guiKemTongDaXem_STATEMENT_CHANGED_taiLai', async () => {
   permissions(true)
   statement = { ...statement, status: 'AWAITING_FINALIZATION' }
