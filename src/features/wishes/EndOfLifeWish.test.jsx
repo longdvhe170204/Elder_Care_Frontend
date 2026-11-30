@@ -203,6 +203,20 @@ describe('EndOfLifeWish', () => {
     expect(await screen.findByText('Chưa có phiếu nguyện vọng cuối đời.')).toBeInTheDocument()
   })
 
+  // Q-476: Hành chính ghi được phiếu nhưng không xem nội dung nhóm nguyện vọng; backend trả 200 kèm hiddenFields (không
+  // có current, history) thay vì 403. Màn không lỗi, ghi đã có hay chưa có phiếu và vẫn có nút ghi phiếu
+  it('Q_476_noiDungBiAn_khongLoi_vanGhiPhieuDuoc', async () => {
+    api.on(
+      'GET',
+      '/residents/5/end-of-life-wishes',
+      json(200, { hasEndOfLifeWish: true, hiddenFields: ['current', 'history'] }),
+    )
+    open({ allowedCommands: ['RECORD_END_OF_LIFE_WISH'] })
+
+    expect(await screen.findByText('Đã có phiếu nguyện vọng cuối đời.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ghi phiếu mới' })).toBeInTheDocument()
+  })
+
   it('người cao tuổi tự ký: tải bản ký lên, người ký là người cao tuổi, không gửi nhận định (Q-476)', async () => {
     routes({ current: null, history: [] })
     api.on('POST', '/files', json(201, { fileId: 90 }))
