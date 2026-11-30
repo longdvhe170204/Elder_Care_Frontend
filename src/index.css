@@ -297,7 +297,7 @@
     color-scheme: dark;
 }
 /* Menu vẫn cuộn được bằng chuột, bàn phím, cảm ứng nhưng không hiện thanh cuộn (menu trái và ngăn kéo dưới 768px); gồm
-   vùng nhóm cuộn riêng dưới khối đầu cố định (6.42.0) */
+   vùng nhóm cuộn riêng dưới khối đầu cố định (6.47.0) */
 :is([data-slot=sidebar], [data-sidebar-surface]) :is(nav, nav *) {
     scrollbar-width: none;
 }
