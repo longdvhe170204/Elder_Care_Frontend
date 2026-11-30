@@ -17,7 +17,6 @@ const rows = [
     profileCode: 'NCT-007',
     reasons: [{ source: 'M05.INCIDENT', sourceId: 3, reference: '3', raisedAt: '2026-11-24T07:20:00Z' }],
     draftId: null,
-    draftReturned: false,
     waitingSince: '2026-11-24T07:20:00Z',
   },
   {
@@ -26,7 +25,6 @@ const rows = [
     profileCode: 'NCT-008',
     reasons: [],
     draftId: 41,
-    draftReturned: true,
     waitingSince: '2026-11-25T02:00:00Z',
   },
 ]
@@ -41,7 +39,7 @@ it('Q448_hangCho_hienLyDoThoiGianChoVaBanTraLai_bamDongChonNguoi', async () => {
   expect(within(first).getByText('Sự cố ngã')).toBeInTheDocument()
   expect(within(first).getByText(/^Chờ /)).toBeInTheDocument()
   const second = screen.getByRole('row', { name: /Phạm Thị Dung/ })
-  expect(within(second).getByText('Bác sĩ trả lại')).toBeInTheDocument()
+  expect(within(second).getByText('Kế hoạch đang soạn dở')).toBeInTheDocument()
 
   fireEvent.click(within(first).getByRole('button', { name: 'Mở kế hoạch của Trần Thị Bình' }))
   expect(onChoose).toHaveBeenCalledWith({ id: 7, profileCode: 'NCT-007', personalInfo: { fullName: 'Trần Thị Bình' } })
@@ -60,37 +58,11 @@ it('Q448_thoiGianCho', () => {
   expect(waitingText('2026-11-26T09:30:00Z', now)).toBe('Chờ dưới 1 giờ')
 })
 
-it('Q450_banChoDuyet_hienNhomRieng_khongTinhVaoHangCho', async () => {
-  api.on(
-    'GET',
-    '/care-plan-reviews/queue',
-    json(200, [
-      rows[0],
-      {
-        residentId: 9,
-        fullName: 'Ngô Quang Hiếu',
-        profileCode: 'NCT-009',
-        reasons: [],
-        draftId: 50,
-        draftReturned: false,
-        pendingApproval: true,
-        createdBy: 'Hoàng Thị Dung',
-        waitingSince: '2026-11-26T09:40:00Z',
-      },
-    ]),
-  )
-  const onChoose = vi.fn()
-  render(<CarePlanQueue onChoose={onChoose} />)
+it('Q475_khongConNhomChoDuyet', async () => {
+  api.on('GET', '/care-plan-reviews/queue', json(200, [rows[0]]))
+  render(<CarePlanQueue onChoose={() => {}} />)
   expect(await screen.findByRole('tab', { name: 'Cần lập hoặc sửa (1)' })).toBeInTheDocument()
-  expect(screen.getByRole('table', { name: 'Người cần lập hoặc sửa kế hoạch' })).not.toHaveTextContent('Ngô Quang Hiếu')
-  expect(screen.queryByRole('table', { name: 'Kế hoạch đang chờ Bác sĩ duyệt' })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('tab', { name: 'Đang chờ duyệt (1)' }))
-  const pending = screen.getByRole('table', { name: 'Kế hoạch đang chờ Bác sĩ duyệt' })
-  expect(screen.queryByRole('table', { name: 'Người cần lập hoặc sửa kế hoạch' })).not.toBeInTheDocument()
-  const row = within(pending).getByRole('row', { name: /Ngô Quang Hiếu/ })
-  expect(within(row).getByText('Hoàng Thị Dung')).toBeInTheDocument()
-  fireEvent.click(within(row).getByRole('button', { name: 'Xem bản sửa của Ngô Quang Hiếu' }))
-  expect(onChoose).toHaveBeenCalledWith({ id: 9, profileCode: 'NCT-009', personalInfo: { fullName: 'Ngô Quang Hiếu' } })
+  expect(screen.queryByRole('tab', { name: /chờ duyệt/i })).not.toBeInTheDocument()
 })
 
 const approvedRow = {
@@ -119,14 +91,13 @@ it('Q451_tabDaDuyet_hienNguoiDuyetNgayApDungVaMoKeHoach', async () => {
   const onChoose = vi.fn()
   render(<CarePlanQueue onChoose={onChoose} />)
 
-  fireEvent.click(await screen.findByRole('tab', { name: 'Đã duyệt (3)' }))
-  const table = screen.getByRole('table', { name: 'Kế hoạch đã duyệt' })
+  fireEvent.click(await screen.findByRole('tab', { name: 'Đã ban hành (3)' }))
+  const table = screen.getByRole('table', { name: 'Kế hoạch đã ban hành' })
   expect(within(table).getAllByRole('columnheader').slice(0, 4).map((heading) => heading.textContent))
-    .toEqual(['Người cao tuổi', 'Người duyệt', 'Duyệt lúc', 'Áp dụng từ'])
+    .toEqual(['Người cao tuổi', 'Người ban hành', 'Ban hành lúc', 'Áp dụng từ'])
   const [pending, effective, superseded] = within(table).getAllByRole('row', { name: /Ngô Quang Hiếu/ })
   expect(within(pending).getByText('NCT-009')).toBeInTheDocument()
   expect(within(pending).getByText('Hoàng Thị Dung')).toBeInTheDocument()
-  expect(within(pending).getByText('Tự duyệt')).toBeInTheDocument()
   expect(within(pending).getByText('26/11/2026 17:36')).toBeInTheDocument()
   expect(within(pending).getByText('27/11/2026')).toBeInTheDocument()
   expect(within(pending).getByText('Từ ngày mai')).toBeInTheDocument()
@@ -144,15 +115,15 @@ it('Q451_tabDaDuyet_phanTrangVaTroVeTrangDauKhiDoiTab', async () => {
     fullName: `Người kiểm thử ${i + 1}`,
   }))))
   render(<CarePlanQueue onChoose={() => {}} />)
-  const approved = await screen.findByRole('tab', { name: 'Đã duyệt (12)' })
+  const approved = await screen.findByRole('tab', { name: 'Đã ban hành (12)' })
   fireEvent.click(approved)
-  const table = screen.getByRole('table', { name: 'Kế hoạch đã duyệt' })
+  const table = screen.getByRole('table', { name: 'Kế hoạch đã ban hành' })
   expect(within(table).getAllByRole('row')).toHaveLength(11)
   expect(screen.getByText('Trang 1/2')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }))
   expect(within(table).getAllByRole('row')).toHaveLength(3)
   expect(screen.getByText('Người kiểm thử 12')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('tab', { name: 'Đang chờ duyệt (0)' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Cần lập hoặc sửa (0)' }))
   fireEvent.click(approved)
   expect(screen.getByText('Trang 1/2')).toBeInTheDocument()
 })
@@ -161,8 +132,8 @@ it('Q451_tabDaDuyetRong_hienThongBaoBayNgay', async () => {
   api.on('GET', '/care-plan-reviews/queue', json(200, []))
   api.on('GET', '/care-plan-reviews/approved', json(200, []))
   render(<CarePlanQueue onChoose={() => {}} />)
-  fireEvent.click(await screen.findByRole('tab', { name: 'Đã duyệt (0)' }))
-  expect(screen.getByText('Chưa có kế hoạch nào được duyệt trong 7 ngày qua')).toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Đã ban hành (0)' }))
+  expect(screen.getByText('Chưa có kế hoạch nào được ban hành trong 7 ngày qua')).toBeInTheDocument()
 })
 
 it('PhanTrang_10DongMoiTrang_doiTabVeTrangDau', async () => {
@@ -184,7 +155,7 @@ it('PhanTrang_10DongMoiTrang_doiTabVeTrangDau', async () => {
     within(screen.getByRole('table', { name: 'Người cần lập hoặc sửa kế hoạch' })).getAllByRole('row'),
   ).toHaveLength(3)
   expect(screen.getByText('Người kiểm thử 12')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('tab', { name: 'Đang chờ duyệt (0)' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Đã ban hành' }))
   fireEvent.click(screen.getByRole('tab', { name: 'Cần lập hoặc sửa (12)' }))
   expect(screen.getByText('Trang 1/2')).toBeInTheDocument()
 })

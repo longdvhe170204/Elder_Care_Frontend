@@ -18,19 +18,10 @@ export const putCarePlansByIdItems = (params) => request('PUT', '/care-plans/{id
 /** Thay toàn bộ danh sách thỏa thuận lựa chọn có rủi ro của bản Nháp (bổ sung 2026-10-18) (FR-002a, FR-004, BR-M04-19, BR-M01-14, BR-M01-15) */
 export const putCarePlansByIdRiskAgreements = (params) => request('PUT', '/care-plans/{id}/risk-agreements', params)
 
-/** Gửi Bác sĩ duyệt (FR-003, FR-005) */
-export const postCarePlansByIdSubmit = (params) => request('POST', '/care-plans/{id}/submit', params)
+/** Ban hành (Bác sĩ; Q-475, không qua duyệt) (FR-003, FR-004, BR-M04-19) */
+export const postCarePlansByIdIssue = (params) => request('POST', '/care-plans/{id}/issue', params)
 
-/** Rút lại bản Chờ duyệt về Nháp (chỉ người lập, Q-456) (FR-003) */
-export const postCarePlansByIdRetract = (params) => request('POST', '/care-plans/{id}/retract', params)
-
-/** Duyệt (Bác sĩ; Điều dưỡng được gán quyền) (FR-003, FR-004, FR-005, BR-M04-19) */
-export const postCarePlansByIdApprove = (params) => request('POST', '/care-plans/{id}/approve', params)
-
-/** Trả lại về Nháp (bắt buộc lý do) (FR-003) */
-export const postCarePlansByIdReturn = (params) => request('POST', '/care-plans/{id}/return', params)
-
-/** Hủy phiên bản Nháp hoặc Chờ duyệt (người lập, người có quyền duyệt) (FR-003) */
+/** Hủy bản Nháp (Bác sĩ; Q-475) (FR-003) */
 export const postCarePlansByIdCancel = (params) => request('POST', '/care-plans/{id}/cancel', params)
 
 /** Hàng chờ cần lập hoặc sửa kế hoạch theo phạm vi xem, chờ lâu nhất trước (Q-457) (FR-009, FR-059) */

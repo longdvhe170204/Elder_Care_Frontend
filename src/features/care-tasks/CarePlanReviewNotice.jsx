@@ -12,7 +12,7 @@ import { reviewSource } from './carePlanLabels'
 const ASSESSMENT_SOURCES = new Set(['M01.INITIAL_ASSESSMENT', 'M01.ASSESSMENT'])
 
 // Q-448 (FR-058, FR-059): lý do cần xem xét kế hoạch, đặt trên kế hoạch; "Không cần thay đổi" đóng mọi yêu cầu đang mở,
-// lý do bắt buộc. Lập hoặc sửa kế hoạch rồi được Bác sĩ duyệt thì yêu cầu tự đóng.
+// lý do bắt buộc. Lập hoặc sửa kế hoạch rồi ban hành thì yêu cầu tự đóng (Q-475).
 export function CarePlanReviewNotice({ residentId, reload, canDismiss, onDismissed }) {
   const [reviews, setReviews] = useState([])
   const [asking, setAsking] = useState(false)
@@ -77,7 +77,7 @@ export function CarePlanReviewNotice({ residentId, reload, canDismiss, onDismiss
           ))}
         </ul>
         <p className="type-body-sm text-muted-foreground">
-          Lập hoặc sửa kế hoạch rồi gửi Bác sĩ duyệt. Nếu kế hoạch hiện tại vẫn phù hợp, chọn Không cần thay đổi.
+          Lập hoặc sửa kế hoạch rồi ban hành. Nếu kế hoạch hiện tại vẫn phù hợp, chọn Không cần thay đổi.
         </p>
       </div>
       {canDismiss && (

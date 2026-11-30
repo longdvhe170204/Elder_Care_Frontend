@@ -95,7 +95,7 @@ it('Q447_dangCoBanApDungNgayMai_hienNhanVaNutSuaChepBanDo', async () => {
     json(200, { id: 14, residentId: 77, status: 'DRAFT', items: [], riskAgreements: [], allowedCommands: [] }),
   )
   renderPage()
-  expect(await screen.findByText('Đã duyệt, áp dụng từ 26/11')).toBeInTheDocument()
+  expect(await screen.findByText('Đã ban hành, áp dụng từ 26/11')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Sửa kế hoạch' }))
   await waitFor(() => expect(api.calls('POST', '/residents/77/care-plans')).toHaveLength(1))
 })
@@ -104,7 +104,7 @@ it('Q447_dangCoBanSua_khongLapThemMaMoBanDo', async () => {
   api.on(
     'GET',
     '/residents/77/care-plans',
-    json(200, [effective, { id: 15, revision: 3, status: 'PENDING_APPROVAL', createdBy: 'Hoàng Thị Dung', items: [] }]),
+    json(200, [effective, { id: 15, revision: 3, status: 'DRAFT', createdBy: 'Hoàng Thị Dung', items: [] }]),
   )
   api.on(
     'GET',
@@ -112,7 +112,7 @@ it('Q447_dangCoBanSua_khongLapThemMaMoBanDo', async () => {
     json(200, {
       id: 15,
       residentId: 77,
-      status: 'PENDING_APPROVAL',
+      status: 'DRAFT',
       items: [],
       riskAgreements: [],
       allowedCommands: [],
@@ -120,9 +120,9 @@ it('Q447_dangCoBanSua_khongLapThemMaMoBanDo', async () => {
   )
   api.on('GET', '/care-plans/compare', json(200, { added: [], removed: [item], changed: [] }))
   renderPage()
-  expect(await screen.findByRole('heading', { name: 'Bản sửa chờ Bác sĩ duyệt' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Bản nháp chưa áp dụng' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Sửa kế hoạch' })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Xem bản sửa' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Mở bản nháp' }))
   await waitFor(() => expect(api.calls('GET', '/care-plans/15').length).toBeGreaterThan(0))
   expect(api.calls('POST', '/residents/77/care-plans')).toHaveLength(0)
   // Bản sửa mở trong hộp thoại giữa màn, không phải panel trượt từ phải

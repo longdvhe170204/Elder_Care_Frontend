@@ -25,7 +25,7 @@ it('T017_chiCongBoClientCacOperation005DaDichVaDuyet', () => {
     'postResidentsByResidentIdCarePlans',
     'getCarePlansById',
     'getCarePlansCompare',
-    'postCarePlansByIdRetract',
+    'postCarePlansByIdIssue',
     'putCarePlansByIdRiskAgreements',
     'getTaskTypes',
     'putTaskTypesById',

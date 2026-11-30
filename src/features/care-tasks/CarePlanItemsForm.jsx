@@ -163,7 +163,7 @@ function ItemSummary({ index, row, typeName, importance, onOpen }) {
 
 // leading: lệnh đặt đầu thanh dưới cố định (vd. "Bỏ bản sửa" của panel, thiết kế Figma)
 // onDirtyChange: báo khi các mục khác lúc mở (chưa lưu), để hỏi trước khi đóng hộp thoại
-export function CarePlanItemsForm({ items, taskTypes, busy, onSave, onSubmitForApproval, leading, onDirtyChange }) {
+export function CarePlanItemsForm({ items, taskTypes, busy, onSave, onIssue, leading, onDirtyChange }) {
   // Backend trả giờ dạng HH:mm:ss; chip và lần gửi dùng HH:mm để so trùng đúng
   const [rows, setRows] = useState(() =>
     items.map((row) => ({ ...row, times: (row.times ?? []).map((at) => String(at).slice(0, 5)) })),
@@ -214,7 +214,7 @@ export function CarePlanItemsForm({ items, taskTypes, busy, onSave, onSubmitForA
     )
     setErrors((all) => all.map((e, i) => (i === index ? {} : e)))
   }
-  // Gửi qua nút: "Lưu nháp" là submit của form, "Gửi Bác sĩ duyệt" lưu rồi gửi (Q-447)
+  // Gửi qua nút: "Lưu nháp" là submit của form, "Ban hành" lưu rồi ban hành (Q-475)
   function submit(event, send = onSave) {
     event.preventDefault()
     const found = rows.map(rowErrors)
@@ -418,12 +418,12 @@ export function CarePlanItemsForm({ items, taskTypes, busy, onSave, onSubmitForA
       </Button>
       <div className="sticky bottom-0 -mx-6 -mb-5 flex flex-wrap items-center gap-3 border-t bg-card px-6 py-4">
         <div className="mr-auto">{leading}</div>
-        <Button type="submit" variant={onSubmitForApproval ? 'outline' : 'default'} disabled={busy}>
+        <Button type="submit" variant={onIssue ? 'outline' : 'default'} disabled={busy}>
           Lưu nháp
         </Button>
-        {onSubmitForApproval && (
-          <Button type="button" disabled={busy} onClick={(event) => submit(event, onSubmitForApproval)}>
-            Gửi Bác sĩ duyệt
+        {onIssue && (
+          <Button type="button" disabled={busy} onClick={(event) => submit(event, onIssue)}>
+            Ban hành
           </Button>
         )}
       </div>

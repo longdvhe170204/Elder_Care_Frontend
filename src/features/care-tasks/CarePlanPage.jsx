@@ -154,12 +154,11 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
     if (dirty) setAskClose(true)
     else close()
   }
-  const draftOpen = open?.status === 'DRAFT'
   const draftLine = !open
     ? ''
     : !current
-      ? `${open.createdBy ?? 'Người lập'} ${draftOpen ? 'đang soạn' : 'đã gửi'} kế hoạch đầu tiên`
-      : `${open.createdBy ?? 'Người lập'} ${draftOpen ? 'đang soạn' : 'đã gửi'}${
+      ? `${open.createdBy ?? 'Người lập'} đang soạn kế hoạch đầu tiên`
+      : `${open.createdBy ?? 'Người lập'} đang soạn${
           changeCount == null ? '' : ` · ${changeCount} thay đổi so với kế hoạch đang áp dụng`
         }`
   return (
@@ -204,7 +203,7 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
               <CarePlanReviewNotice
                 residentId={residentId}
                 reload={reload}
-                canDismiss={can('CARE_PLAN', 'CREATE') || can('CARE_PLAN', 'APPROVE')}
+                canDismiss={can('CARE_PLAN', 'CREATE')}
                 onDismissed={() => setReload((value) => value + 1)}
               />
               {/* Bản nháp đặt ngay dưới tiêu đề để người mở sau thấy trước bảng dài */}
@@ -212,12 +211,12 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
                 <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-(--warning-foreground)/40 bg-warning/40 p-4">
                   <div className="flex flex-col gap-1">
                     <h3 className="type-card-title">
-                      {draftOpen ? 'Bản nháp chưa áp dụng' : 'Bản sửa chờ Bác sĩ duyệt'}
+                      Bản nháp chưa áp dụng
                     </h3>
                     <p className="type-body-sm text-muted-foreground">{draftLine}</p>
                   </div>
                   <Button variant="outline" onClick={() => setSelected(open.id)}>
-                    {draftOpen ? 'Mở bản nháp' : 'Xem bản sửa'}
+                    Mở bản nháp
                   </Button>
                 </section>
               )}

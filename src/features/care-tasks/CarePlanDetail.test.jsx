@@ -11,7 +11,7 @@ const plan = {
   status: 'DRAFT',
   items: [],
   riskAgreements: [],
-  allowedCommands: ['submit', 'replaceItems', 'replaceRiskAgreements', 'cancel'],
+  allowedCommands: ['issue', 'replaceItems', 'replaceRiskAgreements', 'cancel'],
   createdBy: '[Người lập kiểm thử]',
   noEffectivePlan: false,
 }
@@ -22,54 +22,41 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-it('Q447_guiBacSiDuyet_luuMucRoiGuiKhongCoNgay', async () => {
+it('Q475_banHanh_luuMucRoiBanHanhKhongCoNgay', async () => {
   api.on('PUT', '/care-plans/17/items', json(200, null))
-  api.on('POST', '/care-plans/17/submit', json(200, null))
+  api.on('POST', '/care-plans/17/issue', json(200, null))
   render(<CarePlanDetail planId={17} onChanged={vi.fn()} />)
   expect(await screen.findByText('Bản sửa đang soạn')).toBeInTheDocument()
   expect(screen.queryByLabelText('Ngày hiệu lực đề xuất')).not.toBeInTheDocument()
   // Q-450: không còn ô "Lý do sửa"; hệ thống ghi lý do từ các yêu cầu xem xét
   expect(screen.queryByLabelText('Lý do sửa')).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Gửi Bác sĩ duyệt' }))
-  await waitFor(() => expect(api.calls('POST', '/care-plans/17/submit')).toHaveLength(1))
+  expect(screen.getByText(/Ban hành xong, bản sửa áp dụng từ ngày mai./)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Ban hành' }))
+  await waitFor(() => expect(api.calls('POST', '/care-plans/17/issue')).toHaveLength(1))
   expect(api.calls('PUT', '/care-plans/17/items')[0][1].headers['If-Match']).toBe('"4"')
-  expect(JSON.parse(api.calls('POST', '/care-plans/17/submit')[0][1].body)).toEqual({})
+  expect(await screen.findByText('Đã ban hành. Kế hoạch mới áp dụng từ ngày mai.')).toBeInTheDocument()
 })
 
-it('Q447_guiLaiSauKhiGuiLoi_dungETagMoiKhongBao412', async () => {
+it('Q447_banHanhLaiSauKhiLoi_dungETagMoiKhongBao412', async () => {
   api.on('PUT', '/care-plans/17/items', json(200, null))
-  api.on('POST', '/care-plans/17/submit', problem(409, 'EMPTY_PLAN'))
+  api.on('POST', '/care-plans/17/issue', problem(409, 'EMPTY_PLAN'))
   render(<CarePlanDetail planId={17} onChanged={vi.fn()} />)
   await screen.findByText('Bản sửa đang soạn')
   // Sau khi lưu mục, backend tăng phiên bản dữ liệu
   api.on('GET', '/care-plans/17', json(200, plan, { ETag: '"5"' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Gửi Bác sĩ duyệt' }))
-  await waitFor(() => expect(api.calls('POST', '/care-plans/17/submit')).toHaveLength(1))
-  api.on('POST', '/care-plans/17/submit', json(200, null))
-  fireEvent.click(screen.getByRole('button', { name: 'Gửi Bác sĩ duyệt' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Ban hành' }))
+  await waitFor(() => expect(api.calls('POST', '/care-plans/17/issue')).toHaveLength(1))
+  api.on('POST', '/care-plans/17/issue', json(200, null))
+  fireEvent.click(screen.getByRole('button', { name: 'Ban hành' }))
   await waitFor(() => expect(api.calls('PUT', '/care-plans/17/items')).toHaveLength(2))
   expect(api.calls('PUT', '/care-plans/17/items')[1][1].headers['If-Match']).toBe('"5"')
 })
 
-it('Q447_choDuyet_nguoiLapThayRutLai', async () => {
+it('Q475_banNhap_xemThayDoiSoVoiHienHanh_khongCoNutDuyet', async () => {
   api.on(
     'GET',
     '/care-plans/17',
-    json(200, { ...plan, status: 'PENDING_APPROVAL', allowedCommands: ['retract', 'cancel'] }, { ETag: '"5"' }),
-  )
-  api.on('POST', '/care-plans/17/retract', json(200, null))
-  render(<CarePlanDetail planId={17} onChanged={vi.fn()} />)
-  expect(await screen.findByText('Chờ Bác sĩ duyệt')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Thu hồi duyệt' })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Rút lại' }))
-  await waitFor(() => expect(api.calls('POST', '/care-plans/17/retract')).toHaveLength(1))
-})
-
-it('Q447_choDuyet_bacSiThayThayDoiSoVoiHienHanh', async () => {
-  api.on(
-    'GET',
-    '/care-plans/17',
-    json(200, { ...plan, status: 'PENDING_APPROVAL', allowedCommands: ['approve', 'return'] }, { ETag: '"5"' }),
+    json(200, { ...plan, allowedCommands: [] }, { ETag: '"5"' }),
   )
   api.on(
     'GET',
@@ -77,21 +64,16 @@ it('Q447_choDuyet_bacSiThayThayDoiSoVoiHienHanh', async () => {
     json(200, { added: [{ id: 9, taskTypeId: 5, content: 'Mục thêm kiểm thử' }], removed: [], changed: [] }),
   )
   render(<CarePlanDetail planId={17} currentPlanId={11} resident="[Họ tên kiểm thử] · NCT-077" onChanged={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Thay đổi so với kế hoạch đang áp dụng' }))
   expect(await screen.findByRole('article', { name: 'Loại kiểm thử' })).toBeInTheDocument()
   expect(screen.getByText('[Họ tên kiểm thử] · NCT-077')).toBeInTheDocument()
-  expect(screen.getByRole('tab', { name: 'Thay đổi so với kế hoạch đang áp dụng' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  )
   expect(screen.getByRole('tab', { name: 'Mục công việc' })).toBeInTheDocument()
   // Chủ dự án bỏ phần thỏa thuận rủi ro khỏi màn kế hoạch (2026-11-26)
   expect(screen.queryByRole('tab', { name: 'Thỏa thuận có rủi ro' })).not.toBeInTheDocument()
-  expect(screen.getByText('Duyệt xong, bản sửa áp dụng từ ngày mai.')).toBeInTheDocument()
   const [url] = api.calls('GET', '/care-plans/compare')[0]
   expect(new URL(url, 'http://localhost').searchParams.get('from')).toBe('11')
   expect(new URL(url, 'http://localhost').searchParams.get('to')).toBe('17')
-  expect(screen.getByRole('button', { name: 'Duyệt' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Trả lại' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Duyệt|Trả lại|Rút lại/ })).not.toBeInTheDocument()
 })
 
 it('FR_007_nutLenhChiTheoAllowedCommands', async () => {
@@ -153,7 +135,7 @@ it('Figma_banSuaDangSoan_tieuDeVaTheThongTin_nutCoDinhCuoiPanel', async () => {
   expect(await screen.findByRole('heading', { name: 'Bản nháp sửa kế hoạch' })).toBeInTheDocument()
   expect(screen.getByText('Người lập')).toBeInTheDocument()
   expect(screen.getByText('[Người lập kiểm thử]')).toBeInTheDocument()
-  expect(screen.getByText('Chưa duyệt')).toBeInTheDocument()
+  expect(screen.getByText('Chưa ban hành')).toBeInTheDocument()
   // Chỉ còn một phần nên không hiện tab; không còn phần thỏa thuận rủi ro (chủ dự án 2026-11-26)
   expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Mục công việc' })).toBeInTheDocument()
@@ -221,22 +203,6 @@ it('Q449_boBanCuaNguoiKhac_vanBatBuocLyDo', async () => {
   fireEvent.click(within(dialog).getByRole('button', { name: 'Bỏ bản sửa' }))
   expect(await within(dialog).findByText('Nhập lý do bỏ bản sửa.')).toBeInTheDocument()
   expect(api.calls('POST', '/care-plans/17/cancel')).toHaveLength(0)
-})
-
-it('FR_003_bacSiBamTraLai_goiLenhTraLaiKemLyDo_khongGoiDuyet', async () => {
-  api.on(
-    'GET',
-    '/care-plans/17',
-    json(200, { ...plan, status: 'PENDING_APPROVAL', allowedCommands: ['approve', 'return'] }, { ETag: '"4"' }),
-  )
-  api.on('POST', '/care-plans/17/return', json(200, null))
-  api.on('POST', '/care-plans/17/approve', json(200, null))
-  render(<CarePlanDetail planId={17} onChanged={vi.fn()} />)
-  fireEvent.change(await screen.findByLabelText('Lý do'), { target: { value: 'làm lại đê' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Trả lại' }))
-  await waitFor(() => expect(api.calls('POST', '/care-plans/17/return')).toHaveLength(1))
-  expect(api.calls('POST', '/care-plans/17/approve')).toHaveLength(0)
-  expect(JSON.parse(api.calls('POST', '/care-plans/17/return')[0][1].body)).toEqual({ reason: 'làm lại đê' })
 })
 
 it('BF_01_buoc16_tomTatMuc_hienCacMocGio', async () => {

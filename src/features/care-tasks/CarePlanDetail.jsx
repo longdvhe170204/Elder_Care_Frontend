@@ -4,13 +4,9 @@ import {
   getCarePlansCompare,
   getTaskTypes,
   putCarePlansByIdItems,
-  postCarePlansByIdSubmit,
-  postCarePlansByIdApprove,
-  postCarePlansByIdReturn,
+  postCarePlansByIdIssue,
   postCarePlansByIdCancel,
-  postCarePlansByIdRetract,
 } from '@/api'
-import { Clock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { SectionTabs } from '@/common/SectionTabs'
@@ -26,24 +22,12 @@ import { CarePlanComparison } from './CarePlanComparison'
 import { CarePlanItemsForm } from './CarePlanItemsForm'
 import { CARE_ROLES, IMPORTANCE, PLAN_STATUS, frequencyText, planLabel } from './carePlanLabels'
 
-// Q-447: bỏ Thu hồi duyệt; thêm Rút lại (người lập kéo bản Chờ duyệt về soạn tiếp, không cần lý do)
-const COMMANDS = {
-  retract: postCarePlansByIdRetract,
-  approve: postCarePlansByIdApprove,
-  return: postCarePlansByIdReturn,
-  cancel: postCarePlansByIdCancel,
-  discardDraft: postCarePlansByIdCancel,
-}
+// Q-475: bỏ duyệt; Bác sĩ Ban hành. Còn lại chỉ lệnh bỏ bản Nháp.
 // Q-449: người lập tự bỏ bản Nháp của mình (discardDraft) không cần lý do; bỏ bản khác (cancel) vẫn bắt buộc lý do
 const LABELS = {
   discardDraft: 'Bỏ bản nháp',
-  retract: 'Rút lại',
-  approve: 'Duyệt',
-  return: 'Trả lại',
   cancel: 'Bỏ bản sửa',
 }
-const DISCARDS = ['discardDraft', 'cancel']
-const NO_REASON = ['approve', 'retract']
 
 // currentPlanId, currentEffectiveFrom: kế hoạch đang áp dụng, để hiện thay đổi và dải báo bản nháp (FR-008, Q-447)
 // resident: dòng "Họ tên · Mã hồ sơ" ở đầu hộp thoại; onDirtyChange: báo còn thay đổi chưa lưu (hỏi trước khi đóng)
@@ -69,8 +53,6 @@ export function CarePlanDetail({
   const [problem, setProblem] = useState(null)
   const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [reason, setReason] = useState('')
-  const [reasonError, setReasonError] = useState(false)
   const [message, setMessage] = useState('')
   const [comparison, setComparison] = useState(null)
   useEffect(() => {
@@ -96,12 +78,10 @@ export function CarePlanDetail({
       cancelled = true
     }
   }, [planId, reload])
-  const pendingApproval = resource?.data.status === 'PENDING_APPROVAL'
-  const inProgress = pendingApproval || resource?.data.status === 'DRAFT'
-  const reasonDirty = resource?.data.status === 'DRAFT' && reason.trim() !== ''
+  const inProgress = resource?.data.status === 'DRAFT'
   useEffect(() => {
-    onDirtyChange?.(itemsDirty || reasonDirty)
-  }, [itemsDirty, reasonDirty, onDirtyChange])
+    onDirtyChange?.(itemsDirty)
+  }, [itemsDirty, onDirtyChange])
   useEffect(() => {
     if (!inProgress || !currentPlanId) return undefined
     let cancelled = false
@@ -119,8 +99,6 @@ export function CarePlanDetail({
   function refresh() {
     setResource(null)
     setProblem(null)
-    setReasonError(false)
-    setReason('')
     setComparison(null)
     setItemsDirty(false)
     setReload((value) => value + 1)
@@ -129,7 +107,6 @@ export function CarePlanDetail({
   function failed(error) {
     const value = problemOf(error)
     setProblem(value)
-    if (value.errorCode === 'REASON_REQUIRED') setReasonError(true)
     if (value.errorCode === 'ALREADY_PROCESSED') {
       setMessage('Yêu cầu đã được xử lý. Đã tải lại kế hoạch.')
       refresh()
@@ -143,7 +120,6 @@ export function CarePlanDetail({
   async function command(operation, body, match = false) {
     setBusy(true)
     setProblem(null)
-    setReasonError(false)
     try {
       await operation(request(body, match))
       setMessage('Đã lưu thay đổi.')
@@ -154,17 +130,16 @@ export function CarePlanDetail({
       setBusy(false)
     }
   }
-  // "Gửi Bác sĩ duyệt": lưu mục rồi gửi; không có ngày hiệu lực (Q-447)
-  async function sendForApproval(items) {
+  // "Ban hành" (Q-475): lưu mục rồi ban hành, không qua duyệt; ngày hiệu lực do hệ thống đặt
+  async function issue(items) {
     setBusy(true)
     setProblem(null)
-    setReasonError(false)
     try {
       await putCarePlansByIdItems(request(items, true))
-      // Lưu mục làm tăng phiên bản dữ liệu: lấy ETag mới để lần gửi lại (vd. thiếu lý do) không bị 412
+      // Lưu mục làm tăng phiên bản dữ liệu: lấy ETag mới để lần ban hành lại không bị 412
       setResource(await getCarePlansById({ path: { id: planId } }))
-      await postCarePlansByIdSubmit(request(reason.trim() ? { changeReason: reason.trim() } : {}))
-      setMessage('Đã gửi Bác sĩ duyệt.')
+      await postCarePlansByIdIssue(request({}))
+      setMessage(hasPlan ? 'Đã ban hành. Kế hoạch mới áp dụng từ ngày mai.' : 'Đã ban hành. Kế hoạch có hiệu lực ngay.')
       refresh()
     } catch (error) {
       failed(error)
@@ -179,21 +154,13 @@ export function CarePlanDetail({
       return
     }
     setCancelOpen(false)
-    command(COMMANDS.cancel, withoutReason ? {} : { reason: cancelReason.trim() })
+    command(postCarePlansByIdCancel, withoutReason ? {} : { reason: cancelReason.trim() })
   }
-  function transition(name) {
-    if (DISCARDS.includes(name)) {
-      setCancelMode(name)
-      setCancelReason('')
-      setCancelError(false)
-      setCancelOpen(true)
-      return
-    }
-    if (!NO_REASON.includes(name) && !reason.trim()) {
-      setReasonError(true)
-      return
-    }
-    command(COMMANDS[name], reason.trim() ? { reason: reason.trim() } : {})
+  function discard(name) {
+    setCancelMode(name)
+    setCancelReason('')
+    setCancelError(false)
+    setCancelOpen(true)
   }
   if (loadFailure?.status === 403) return <PermissionDeniedState label="kế hoạch chăm sóc" />
   if (loadFailure) return <ProblemAlert problem={loadFailure} />
@@ -209,40 +176,16 @@ export function CarePlanDetail({
   const commands = Object.keys(LABELS).filter((name) => isAllowed(plan, name))
   const showChanges = inProgress && Boolean(currentPlanId)
   const changesTab = ['changes', 'Thay đổi so với kế hoạch đang áp dụng']
-  // Bác sĩ duyệt xem thay đổi trước; người soạn xem mục trước
-  const tabs = !showChanges
-    ? [['items', 'Mục công việc']]
-    : pendingApproval
-      ? [changesTab, ['items', 'Mục công việc']]
-      : [['items', 'Mục công việc'], changesTab]
-  const draft = plan.status === 'DRAFT'
-  const heading = draft
-    ? hasPlan
-      ? 'Bản nháp sửa kế hoạch'
-      : 'Bản nháp kế hoạch'
-    : hasPlan && pendingApproval
-      ? 'Bản sửa kế hoạch'
-      : 'Kế hoạch chăm sóc'
+  const tabs = !showChanges ? [['items', 'Mục công việc']] : [['items', 'Mục công việc'], changesTab]
+  const heading = inProgress ? (hasPlan ? 'Bản nháp sửa kế hoạch' : 'Bản nháp kế hoạch') : 'Kế hoạch chăm sóc'
   const activeTab = tabs.some(([key]) => key === tab) ? tab : tabs[0][0]
   const names = Object.fromEntries(taskTypes.map((type) => [String(type.id), type.name]))
-  const reasonAlert = reasonError && (
-    <p role="alert" className="type-body-sm text-destructive">
-      Nhập lý do trước khi thực hiện.
-    </p>
-  )
-  const commandButtons = (only) =>
-    commands
-      .filter((name) => only.includes(name))
-      .map((name) => (
-        <Button
-          key={name}
-          variant={name === 'approve' ? 'default' : DISCARDS.includes(name) ? 'destructive' : 'outline'}
-          disabled={busy || problem?.status === 412}
-          onClick={() => transition(name)}
-        >
-          {LABELS[name]}
-        </Button>
-      ))
+  const commandButtons = () =>
+    commands.map((name) => (
+      <Button key={name} variant="destructive" disabled={busy || problem?.status === 412} onClick={() => discard(name)}>
+        {LABELS[name]}
+      </Button>
+    ))
   return (
     <div className="flex min-h-full min-w-0 flex-col" aria-busy={busy}>
       <header className="flex flex-col gap-3 border-b bg-card px-6 pt-5 pr-14">
@@ -255,7 +198,7 @@ export function CarePlanDetail({
           <StatusBadge status={planLabel(plan, hasPlan)} />
         </div>
         <Description className="sr-only">
-          {editable ? 'Soạn mục công việc rồi gửi Bác sĩ duyệt' : 'Nội dung kế hoạch'}
+          {editable ? 'Soạn mục công việc rồi ban hành' : 'Nội dung kế hoạch'}
         </Description>
         {/* Chủ dự án bỏ phần thỏa thuận rủi ro khỏi màn này (2026-11-26); một phần thì không cần tab */}
         {tabs.length > 1 ? (
@@ -267,14 +210,16 @@ export function CarePlanDetail({
       <div className="flex flex-1 flex-col gap-5 bg-background px-6 py-5">
         {inProgress && (
           <p className="rounded-xl border border-(--warning-foreground)/30 bg-warning px-4 py-3 type-body-sm text-warning-foreground">
-            <strong>{draft ? 'Bản nháp – chưa áp dụng.' : 'Bản sửa chờ Bác sĩ duyệt – chưa áp dụng.'}</strong> Do{' '}
+            <strong>Bản nháp – chưa áp dụng.</strong> Do{' '}
             {plan.createdBy} lập.{' '}
             {currentEffectiveFrom
               ? `Kế hoạch đang áp dụng vẫn là bản hiệu lực từ ${formatDate(currentEffectiveFrom)}.`
               : hasPlan
                 ? 'Kế hoạch đang áp dụng giữ nguyên.'
                 : 'Người cao tuổi chưa có kế hoạch đang áp dụng.'}{' '}
-            Mọi thay đổi ở đây chỉ có hiệu lực sau khi Bác sĩ duyệt.
+            {hasPlan
+              ? 'Ban hành xong, bản sửa áp dụng từ ngày mai.'
+              : 'Ban hành xong, kế hoạch có hiệu lực ngay.'}
           </p>
         )}
         {/* Q-448: căn cứ để Điều dưỡng biết lập mục nào, ngay trong hộp thoại vì hộp thoại che màn phía sau */}
@@ -287,12 +232,10 @@ export function CarePlanDetail({
             <p className="type-body font-semibold">{plan.createdBy}</p>
           </div>
           <div>
-            <p className="type-caption text-muted-foreground">Người duyệt</p>
-            <p className="type-body">
-              {plan.approvedBy ? `${plan.approvedBy}${plan.selfApproved ? ' · Tự duyệt' : ''}` : 'Chưa duyệt'}
-            </p>
+            <p className="type-caption text-muted-foreground">Người ban hành</p>
+            <p className="type-body">{plan.approvedBy ?? 'Chưa ban hành'}</p>
             {plan.approvedAt && (
-              <p className="type-caption text-muted-foreground">Duyệt lúc {formatDateTime(plan.approvedAt)}</p>
+              <p className="type-caption text-muted-foreground">Ban hành lúc {formatDateTime(plan.approvedAt)}</p>
             )}
           </div>
           {plan.effectiveFrom && (
@@ -302,7 +245,7 @@ export function CarePlanDetail({
             </p>
           )}
           <div className="flex flex-col gap-1 sm:col-span-2">
-            {/* Q-450: bỏ ô "Lý do sửa" khi soạn; hệ thống ghi lý do từ các yêu cầu xem xét lúc gửi duyệt */}
+            {/* Q-450: bỏ ô "Lý do sửa" khi soạn; hệ thống ghi lý do từ các yêu cầu xem xét lúc ban hành */}
             {!editable && plan.changeReason && (
               <>
                 <p className="type-caption text-muted-foreground">Lý do sửa</p>
@@ -338,8 +281,8 @@ export function CarePlanDetail({
               taskTypes={taskTypes}
               busy={busy || problem?.status === 412}
               onSave={(items) => command(putCarePlansByIdItems, items, true)}
-              onSubmitForApproval={isAllowed(plan, 'submit') ? sendForApproval : undefined}
-              leading={commandButtons(DISCARDS)}
+              onIssue={isAllowed(plan, 'issue') ? issue : undefined}
+              leading={commandButtons()}
               onDirtyChange={setItemsDirty}
             />
           ) : (
@@ -374,27 +317,8 @@ export function CarePlanDetail({
           ))}
       </div>
       {!editable && commands.length > 0 && (
-        <footer className="sticky bottom-0 flex flex-col gap-3 border-t bg-card px-6 py-4">
-          <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
-            <CareField
-              label="Lý do"
-              value={reason}
-              onChange={setReason}
-              type="textarea"
-              maxLength={2000}
-              placeholder="Nhập lý do"
-            />
-            {isAllowed(plan, 'approve') && (
-              <p className="flex items-center gap-2 type-body-sm font-semibold text-primary sm:pt-8">
-                <Clock className="size-4" aria-hidden="true" />
-                {hasPlan ? 'Duyệt xong, bản sửa áp dụng từ ngày mai.' : 'Duyệt xong, kế hoạch có hiệu lực ngay.'}
-              </p>
-            )}
-          </div>
-          {reasonAlert}
-          <div className="flex flex-wrap justify-end gap-3">
-            {commandButtons([...DISCARDS, 'retract', 'return', 'approve'])}
-          </div>
+        <footer className="sticky bottom-0 flex flex-wrap justify-end gap-3 border-t bg-card px-6 py-4">
+          {commandButtons()}
         </footer>
       )}
       <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
