@@ -314,16 +314,16 @@ it('moTuKetThucLuuTru_vaoThangGomChiPhi_khoangNgayTuTinh', async () => {
   ).toBeInTheDocument()
 })
 
-// Demo 2026-11-25 (E, chờ chủ dự án duyệt): bảng kỳ cuối do Hành chính chốt luôn khi gửi; Quản lý viện chỉ được báo
-it('bangKyCuoi_hanhChinhChotLuon_nhanNutVaHopXacNhan', async () => {
+// Q-467: bảng kỳ cuối cũng do Quản lý viện chốt, Hành chính chỉ gửi chốt nên nút không được ghi "Chốt"
+it('bangKyCuoi_hanhChinhChiGuiChot_nhanNutVaHopXacNhan', async () => {
   statement = { ...statement, finalPeriod: true }
   api.on('POST', '/costs/statements/31/submit-for-finalization', json(200, {}))
   await openStatement()
-  expect(screen.queryByRole('button', { name: 'Gửi chốt' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Chốt bảng kỳ cuối' }))
-  const dialog = screen.getByRole('dialog', { name: 'Xác nhận chốt bảng kỳ cuối' })
-  expect(within(dialog).getByText(/Khoản nhập tay, mua hộ, điều chỉnh/)).toBeInTheDocument()
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận chốt bảng kỳ cuối' }))
+  expect(screen.queryByRole('button', { name: 'Chốt bảng kỳ cuối' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi chốt' }))
+  const dialog = screen.getByRole('dialog', { name: 'Xác nhận gửi chốt bảng' })
+  expect(within(dialog).queryByText(/Bảng được chốt luôn/)).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gửi chốt' }))
   await waitFor(() => expect(api.calls('POST', '/costs/statements/31/submit-for-finalization')).toHaveLength(1))
 })
 

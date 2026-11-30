@@ -339,7 +339,7 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
           )}
           {statement.status === 'OPEN' && can('PERIOD_CLOSING', 'UPDATE') && (
             <Button variant="outline" disabled={pending || stale} onClick={() => open('SUBMIT')}>
-              {statement.finalPeriod ? 'Chốt bảng kỳ cuối' : 'Gửi chốt'}
+              Gửi chốt
             </Button>
           )}
           {statement.status === 'AWAITING_FINALIZATION' && can('PERIOD_CLOSING', 'FINALIZE') && (
