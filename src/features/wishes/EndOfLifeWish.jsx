@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { DateField } from '@/common/DateField'
-import { isoDate } from '@/common/dateText'
+import { isoDate, todayIso } from '@/common/dateText'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate, formatDateTime } from '@/common/dateTime'
@@ -206,7 +206,10 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
   }
 
   const canSelf = v.canSelf === true
-  const signedIso = isoDate(v.signedAt)
+  // Phiếu ghi khi tiếp nhận được ký ngay lúc tiếp nhận: không hỏi ngày ký, lấy ngày hôm nay; phiên bản theo yêu cầu gia đình
+  // (có thể ký ở nhà) và kiểm chứng Nháp cũ vẫn nhập ngày ký (chủ dự án chọn 2026-11-30, ghi ở plan 001)
+  const signedToday = !verify && v.source === 'ADMISSION'
+  const signedIso = signedToday ? todayIso() : isoDate(v.signedAt)
 
   function validate() {
     const next = {}
@@ -367,7 +370,11 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
         onPick={setSignedCopy}
         error={errors.signedCopy}
       />
-      {dateField('eol-signed-at', 'Ngày ký', 'signedAt')}
+      {signedToday ? (
+        <p className="type-body-sm text-muted-foreground">Ngày ký: hôm nay (phiếu ký cùng lúc tiếp nhận)</p>
+      ) : (
+        dateField('eol-signed-at', 'Ngày ký', 'signedAt')
+      )}
       <Collapsible
         open={opinionsOpen || opinions.length > 0}
         onOpenChange={setOpinionsOpen}
