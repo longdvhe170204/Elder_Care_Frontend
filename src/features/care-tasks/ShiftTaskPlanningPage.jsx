@@ -23,7 +23,6 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { usePermissions } from '@/common/permissions/permissions'
 import { ShiftSourceDialog } from './ShiftSourceDialog'
-import { MonthTaskPlanning } from './MonthTaskPlanning'
 import { ShiftTaskBatchDialog } from './ShiftTaskBatchDialog'
 import { dateOf, formatDate, needsOf, newPlanningRow, nextDate, shiftLabel, timeOf } from './shiftPlanning'
 
@@ -394,10 +393,6 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="Lập công việc ca" subtitle="Xem việc còn thiếu, phân công và lưu công việc của ca." />
-      {/* Q-453: lập công việc cho cả tháng; phần theo ca bên dưới để bổ sung, việc phát sinh */}
-      {create && (
-        <MonthTaskPlanning people={people} types={types} staff={staff} onPublished={() => setRevision((n) => n + 1)} />
-      )}
       {focusResidentId && source && (
         <div
           role="status"
