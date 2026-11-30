@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import {
   getCatalogsByType,
   getAssessmentsById,
+  getServices,
   postAssessmentsByIdConfirm,
   postAssessmentsByIdDiscardDraft,
   putAssessmentsById,
@@ -32,32 +33,34 @@ import {
   CARE_NOTES,
 } from '@/common/quickChoices'
 import { StatusBadge } from '@/common/StatusBadge'
-import { memberNameOf, useFamilyMembers } from '@/common/useFamilyMembers'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { HEALTH_RECORD_FIELDS, HEALTH_TYPE_LABELS, HEALTH_TYPE_ORDER } from '../residents/healthLabels'
 import { residentLine } from '../residents/residentLabels'
+import { InitialHealthSheet } from '../residents/InitialHealthSheet'
 import {
   ASSESSMENT_STATUS_LABELS,
   ASSESSMENT_TYPE_LABELS,
   CARE_LEVEL_LABELS,
   CARE_LEVEL_ORDER,
   CARE_LEVEL_SHORT_LABELS,
-  RESIDENCE_TYPE_LABELS,
 } from './assessmentLabels'
 
 // Phiếu đánh giá đang soạn mở trong khung riêng (001 T042; US3; FR-024 → FR-029, FR-031; hợp đồng GET, PUT
 // /assessments/{id}, POST …/confirm, …/discard-draft; chủ dự án duyệt hướng 1 ngày 2026-11-26): khung rộng, đầu, chân cố
-// định; trái là phiếu, phải là thông tin tham khảo (sức khỏe ban đầu trước, rồi mục Hiệu lực, chỉ số đo, Gia đình khai).
-// Không có ô điểm, không mức đề xuất, không chọn sẵn (Q-307): Bác sĩ tự chọn mức. Căn cứ, loại hình đề xuất không bắt buộc
+// định; trái là phiếu, phải là thông tin tham khảo (sức khỏe ban đầu trước, rồi mục Hiệu lực, chỉ số đo).
+// Không có ô điểm, không mức đề xuất, không chọn sẵn (Q-307): Bác sĩ tự chọn mức. Căn cứ của đánh giá lại không bắt buộc
 // nên gập lại. Sửa nháp dùng If-Match lấy từ ETag lần đọc gần nhất; chỉ Bác sĩ xác nhận; quyền thật do backend kiểm.
 // Rà soát 2026-11-26 (chủ dự án duyệt A, B): nhận xét viết theo năm chủ đề của FR-025, dưới mỗi ô là tham khảo đúng chủ đề
-// (sức khỏe ban đầu, Gia đình khai); cột phải chỉ còn phần không thuộc năm chủ đề. API giữ một trường comment: lưu thì ghép
+// (sức khỏe ban đầu); cột phải chỉ còn phần không thuộc năm chủ đề. Mục 12 việc để sau BF-01 (Q-468 (4), Q-469): bỏ "Gia
+// đình khai", "Loại hình lưu trú đề xuất"; đánh giá đầu vào hiện mức gia đình chọn (reference.familyChosenCareLevel) và
+// danh sách việc của từng mức (GET /services?type=CARE, includedTasks; không đọc được thì bỏ qua); nút Sửa ở cột Dị ứng mở
+// khung sức khỏe ban đầu. API giữ một trường comment: lưu thì ghép
 // "Chủ đề: nội dung" từng dòng, mở lại thì tách theo tiêu đề dòng; nội dung không có tiêu đề vào ô Tình trạng chung.
 
 const FORM_ID = 'assessment-draft-form'
 
-// [mã chủ đề Gia đình khai, nhãn, trường sức khỏe ban đầu cùng chủ đề]; danh sách chọn nhanh ở ASSESSMENT_COMMENT_CHOICES
+// [mã chủ đề, nhãn, trường sức khỏe ban đầu cùng chủ đề]; danh sách chọn nhanh ở ASSESSMENT_COMMENT_CHOICES
 const COMMENT_TOPICS = [
   ['GENERAL_CONDITION', 'Tình trạng chung', null],
   ['MOBILITY', 'Vận động', 'mobility'],
@@ -100,7 +103,6 @@ function formOf(a) {
     careNote: a.careNote ?? '',
     careLevel: a.careLevel ?? '',
     careNeedIds: (a.careNeeds ?? []).map((n) => String(n.id)),
-    proposedResidenceType: a.proposedResidenceType ?? '',
   }
 }
 
@@ -111,7 +113,6 @@ function bodyOf(form) {
     careNote: blank(form.careNote),
     careLevel: form.careLevel || undefined,
     careNeedIds: form.careNeedIds.map(Number),
-    proposedResidenceType: form.proposedResidenceType || undefined,
   }
 }
 
@@ -142,7 +143,7 @@ function RefSection({ id, title, children }) {
   )
 }
 
-function Reference({ reference }) {
+function Reference({ reference, onEditHealth }) {
   const initial = reference?.initialHealthRecord
   const items = reference?.activeHealthItems ?? []
   const vitals = reference?.latestVitalSigns ?? []
@@ -150,12 +151,7 @@ function Reference({ reference }) {
     <aside aria-label="Thông tin tham khảo" className="flex flex-col gap-5 rounded-lg bg-muted/40 p-4">
       <RefSection
         id="ref-initial"
-        title={
-          <span className="flex flex-wrap items-center gap-2">
-            Sức khỏe ban đầu
-            {initial && <StatusBadge status={initial.confirmed ? 'Đã xác nhận' : 'Bản nháp'} />}
-          </span>
-        }
+        title="Sức khỏe ban đầu"
       >
         {initial ? (
           <dl className="flex flex-col gap-2">
@@ -171,7 +167,25 @@ function Reference({ reference }) {
         )}
       </RefSection>
 
-      <RefSection id="ref-items" title="Dị ứng, bệnh nền, tiền sử">
+      <RefSection
+        id="ref-items"
+        title={
+          <span className="flex items-center justify-between gap-2">
+            Dị ứng, bệnh nền, tiền sử
+            {onEditHealth && (
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto p-0 type-body-sm"
+                aria-label="Sửa dị ứng, bệnh nền, tiền sử"
+                onClick={onEditHealth}
+              >
+                Sửa
+              </Button>
+            )}
+          </span>
+        }
+      >
         {items.length === 0 ? (
           <p className="type-body-sm text-muted-foreground">Không có mục đang hiệu lực</p>
         ) : (
@@ -264,7 +278,6 @@ export function AssessmentSheet({
   onChanged,
   onConfirmed,
 }) {
-  const members = useFamilyMembers(residentId)
   // Mở thẳng từ danh sách (Chờ đánh giá đầu vào) thì tự nạp danh mục nhu cầu chăm sóc
   const [loadedNeeds, setLoadedNeeds] = useState([])
   useEffect(() => {
@@ -278,6 +291,29 @@ export function AssessmentSheet({
     }
   }, [givenNeeds])
   const careNeedOptions = givenNeeds ?? loadedNeeds
+  // Danh sách việc của từng mức (Q-469) từ dịch vụ chăm sóc của danh mục; vai trò không đọc được (403) thì bỏ qua
+  const [levelTasks, setLevelTasks] = useState({})
+  useEffect(() => {
+    let live = true
+    getServices({ query: { type: 'CARE' } })
+      .then(({ data }) => {
+        if (!live) return
+        const tasks = {}
+        for (const s of data ?? []) {
+          const lines = (s.includedTasks ?? '')
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean)
+          if (s.careLevelCode && s.status !== 'INACTIVE' && lines.length > 0) tasks[s.careLevelCode] = lines
+        }
+        setLevelTasks(tasks)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+  const [editHealth, setEditHealth] = useState(false)
   const [state, setState] = useState('loading')
   const [detail, setDetail] = useState(null)
   const [etag, setEtag] = useState(null)
@@ -297,7 +333,7 @@ export function AssessmentSheet({
       setDetail(data)
       setEtag(tag)
       setForm(formOf(data))
-      setMoreOpen(data.type === 'INITIAL' ? !!data.proposedResidenceType : !!data.basis)
+      setMoreOpen(!!data.basis)
       setFailure(null)
       setState('ready')
     } catch (error) {
@@ -305,6 +341,16 @@ export function AssessmentSheet({
       setState('error')
     }
   }, [assessmentId])
+
+  // Sau khi sửa sức khỏe ban đầu: chỉ nạp lại phần tham khảo, giữ nội dung phiếu đang soạn
+  async function reloadReference() {
+    try {
+      const { data } = await getAssessmentsById({ path: { id: assessmentId } })
+      setDetail((current) => (current ? { ...current, reference: data.reference } : current))
+    } catch {
+      // giữ phần tham khảo cũ
+    }
+  }
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- nạp phiếu khi mở khung
@@ -325,17 +371,10 @@ export function AssessmentSheet({
     setForm((current) => ({ ...current, topics: { ...current.topics, [key]: value } }))
   }
 
-  // Tham khảo theo chủ đề: sức khỏe ban đầu cùng chủ đề, các mục Gia đình khai (ghi tên người thân)
-  function refsOf(key, field) {
+  // Tham khảo theo chủ đề: sức khỏe ban đầu cùng chủ đề
+  function refsOf(field) {
     const initial = detail?.reference?.initialHealthRecord
-    const lines = []
-    if (field && initial?.[field]) lines.push(`Sức khỏe ban đầu: ${initial[field]}`)
-    for (const e of detail?.familyDeclared ?? []) {
-      if (e.topic !== key) continue
-      const who = e.source?.type === 'FAMILY_MEMBER' ? memberNameOf(members, e.source.familyMemberId) : 'người cao tuổi'
-      lines.push(`Gia đình khai (${who}): ${e.content}`)
-    }
-    return lines
+    return field && initial?.[field] ? [`Sức khỏe ban đầu: ${initial[field]}`] : []
   }
 
   // Lưu nháp; trả ETag mới để lệnh Xác nhận dùng ngay.
@@ -459,7 +498,7 @@ export function AssessmentSheet({
                       </span>
                     </legend>
                     {COMMENT_TOPICS.map(([key, label, field]) => {
-                      const refs = refsOf(key, field)
+                      const refs = refsOf(field)
                       return (
                         <Field key={key}>
                           {/* Khay chọn nhanh, chọn nhiều, kèm Khác (chủ dự án yêu cầu 2026-11-26) */}
@@ -524,6 +563,26 @@ export function AssessmentSheet({
                       ))}
                     </ToggleGroup>
                     {fieldErrors.careLevel && <FieldError>{fieldErrors.careLevel}</FieldError>}
+                    {/* Chỉ để tham khảo, không chọn sẵn (Q-307) */}
+                    {isInitial && detail.reference?.familyChosenCareLevel && (
+                      <p className="type-caption text-muted-foreground">
+                        {`Gia đình chọn: ${CARE_LEVEL_LABELS[detail.reference.familyChosenCareLevel]} (đăng ký)`}
+                      </p>
+                    )}
+                    {Object.keys(levelTasks).length > 0 && (
+                      <section aria-label="Việc của từng mức" className="grid grid-cols-3 gap-2">
+                        {CARE_LEVEL_ORDER.map((code) => (
+                          <div key={code} className="flex flex-col gap-1 rounded-md bg-muted/40 p-2">
+                            <span className="type-caption font-medium">{CARE_LEVEL_SHORT_LABELS[code]}</span>
+                            <ul className="flex list-disc flex-col pl-4 type-caption text-muted-foreground">
+                              {(levelTasks[code] ?? []).map((task) => (
+                                <li key={task}>{task}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </section>
+                    )}
                   </Field>
 
                   <Field>
@@ -549,17 +608,17 @@ export function AssessmentSheet({
                     )}
                   </Field>
 
-                  <Collapsible open={moreOpen} onOpenChange={setMoreOpen} className="flex flex-col gap-5">
-                    <CollapsibleTrigger className="flex items-center gap-1.5 self-start type-body-sm font-medium text-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
-                      {isInitial ? 'Thêm loại hình đề xuất' : 'Thêm căn cứ'}
-                      <ChevronDown
-                        aria-hidden
-                        className={cn('size-4 transition-transform', moreOpen && 'rotate-180')}
-                      />
-                    </CollapsibleTrigger>
-                    <CollapsibleContent className="flex flex-col gap-5">
-                      {/* Đánh giá đầu vào: căn cứ đã rõ theo loại phiếu nên không có ô căn cứ */}
-                      {!isInitial && (
+                  {/* Đánh giá đầu vào: căn cứ đã rõ theo loại phiếu nên không có ô căn cứ (Q-468 bỏ loại hình đề xuất) */}
+                  {!isInitial && (
+                    <Collapsible open={moreOpen} onOpenChange={setMoreOpen} className="flex flex-col gap-5">
+                      <CollapsibleTrigger className="flex items-center gap-1.5 self-start type-body-sm font-medium text-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                        Thêm căn cứ
+                        <ChevronDown
+                          aria-hidden
+                          className={cn('size-4 transition-transform', moreOpen && 'rotate-180')}
+                        />
+                      </CollapsibleTrigger>
+                      <CollapsibleContent className="flex flex-col gap-5">
                         <ChoiceTray
                           id="assessment-basis"
                           label="Căn cứ, lý do"
@@ -568,28 +627,9 @@ export function AssessmentSheet({
                           onChange={set('basis')}
                           placeholder="Bấm để chọn hoặc gõ"
                         />
-                      )}
-                      {isInitial && (
-                        <Field>
-                          <FieldLabel id="assessment-residence-label">Loại hình lưu trú đề xuất</FieldLabel>
-                          <ToggleGroup
-                            variant="outline"
-                            spacing={2}
-                            aria-labelledby="assessment-residence-label"
-                            value={form.proposedResidenceType ? [form.proposedResidenceType] : []}
-                            onValueChange={(next) => set('proposedResidenceType')(next[0] ?? '')}
-                            className="flex-wrap"
-                          >
-                            {Object.entries(RESIDENCE_TYPE_LABELS).map(([code, label]) => (
-                              <ToggleGroupItem key={code} value={code} className="h-11 px-4">
-                                {label}
-                              </ToggleGroupItem>
-                            ))}
-                          </ToggleGroup>
-                        </Field>
-                      )}
-                    </CollapsibleContent>
-                  </Collapsible>
+                      </CollapsibleContent>
+                    </Collapsible>
+                  )}
 
                   <ProblemAlert problem={failure}>
                     {failure?.status === 412 && (
@@ -600,7 +640,16 @@ export function AssessmentSheet({
                   </ProblemAlert>
                 </form>
 
-                <Reference reference={detail.reference} />
+                <Reference
+                  reference={detail.reference}
+                  onEditHealth={
+                    (resident?.allowedCommands ?? []).some((c) =>
+                      ['WRITE_INITIAL_HEALTH_RECORD', 'RECORD_HEALTH_ITEM'].includes(c),
+                    )
+                      ? () => setEditHealth(true)
+                      : null
+                  }
+                />
               </div>
             )}
           </div>
@@ -656,6 +705,23 @@ export function AssessmentSheet({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Sửa dị ứng, bệnh nền, tiền sử khi thấy sai (Q-468 (2)); đóng thì nạp lại phần tham khảo */}
+      {editHealth && (
+        <InitialHealthSheet
+          residentId={residentId}
+          residentName={residentName}
+          allowedCommands={resident?.allowedCommands ?? []}
+          onClose={() => {
+            setEditHealth(false)
+            reloadReference()
+          }}
+          onDone={() => {
+            setEditHealth(false)
+            reloadReference()
+          }}
+        />
+      )}
 
       {discardOpen && <DiscardDialog open busy={busy} onCancel={() => setDiscardOpen(false)} onDiscard={discard} />}
 
