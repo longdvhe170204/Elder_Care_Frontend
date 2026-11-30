@@ -407,3 +407,43 @@ it('Q480_chonMucChamSocTruoc_locTangPhongGiuongTheoMuc', async () => {
   expect(await screen.findByRole('radio', { name: 'A – T2 – P201 – G1' })).toBeInTheDocument()
   expect(screen.queryByRole('radio', { name: 'A – T1 – P101 – G1' })).toBeNull()
 })
+
+// Q-480 (chủ dự án 2026-11-30): phân bổ làm sau đánh giá đầu vào, trước hợp đồng (Q-478); mức là mức hiện hành của người
+// cao tuổi (REGULAR = Chăm sóc thường xuyên), lọc luôn; Hành chính không đổi được mức (không có nút chọn mức)
+const LEVEL_BEDS = [
+  { location: { bedId: 6, roomId: 1, floorId: 1, area: 'Khu A', floor: 'Tầng 1', room: 'P101', bed: 'G1', label: 'A – T1 – P101 – G1' }, state: 'EMPTY' },
+  { location: { bedId: 7, roomId: 2, floorId: 2, area: 'Khu A', floor: 'Tầng 2', room: 'P201', bed: 'G1', label: 'A – T2 – P201 – G1' }, state: 'EMPTY' },
+]
+const LEVEL_FLOORS = [
+  { id: 1, name: 'Tầng 1', careLevel: 'SPECIAL', status: 'ACTIVE' },
+  { id: 2, name: 'Tầng 2', careLevel: 'FREQUENT', status: 'ACTIVE' },
+]
+
+it('Q480_mucTheoDanhGiaDauVao_khongDoiDuoc_locLuon', async () => {
+  api.on('GET', '/bed-allocations/suitable-beds', json(200, LEVEL_BEDS))
+  api.on('GET', '/floors', json(200, LEVEL_FLOORS))
+  api.on('GET', '/contracts', json(200, []))
+  render(
+    <BedAllocationForm
+      resident={{ id: 11, fullName: '[Họ tên NCT 1]', status: 'ADMISSION_IN_PROGRESS', currentCareLevel: 'REGULAR' }}
+      onSaved={vi.fn()}
+    />,
+  )
+
+  expect(await screen.findByRole('radio', { name: 'A – T2 – P201 – G1' })).toBeInTheDocument()
+  expect(screen.queryByRole('radio', { name: 'A – T1 – P101 – G1' })).toBeNull()
+  expect(screen.getByText('Chăm sóc thường xuyên')).toBeInTheDocument()
+  expect(screen.getByText('(theo đánh giá đầu vào)')).toBeInTheDocument()
+  expect(screen.queryByRole('radiogroup', { name: /Mức chăm sóc/ })).toBeNull()
+})
+
+// Màn không truyền mức (Việc của tôi): suy từ giường phù hợp, backend chỉ trả giường hợp mức đã kiểm (BR-M03-01)
+it('Q480_khongTruyenMuc_suyTuGiuongPhuHop_khongDoiDuoc', async () => {
+  api.on('GET', '/bed-allocations/suitable-beds', json(200, [LEVEL_BEDS[0]]))
+  api.on('GET', '/floors', json(200, LEVEL_FLOORS))
+  open()
+
+  expect(await screen.findByRole('radio', { name: 'A – T1 – P101 – G1' })).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByText('Chăm sóc đặc biệt')).toBeInTheDocument())
+  expect(screen.queryByRole('radiogroup', { name: /Mức chăm sóc/ })).toBeNull()
+})

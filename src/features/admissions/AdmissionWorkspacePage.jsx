@@ -611,7 +611,13 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
         <BedAllocationSheet
           afterContract={sheet.afterContract}
           defaultDate={sheet.defaultDate}
-          resident={{ id: resident.id, fullName: name, profileCode: resident.profileCode, status: resident.status }}
+          resident={{
+            id: resident.id,
+            fullName: name,
+            profileCode: resident.profileCode,
+            status: resident.status,
+            currentCareLevel: resident.currentCareLevel ?? null,
+          }}
           onClose={() => changed()}
           onSaved={() => changed('Đã phân bổ giường')}
           onOpenWaitingList={() => onNavigate('waiting-list')}
