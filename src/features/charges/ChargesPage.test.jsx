@@ -162,6 +162,43 @@ it('FR_033_412_giu_noi_dung_tai_lai_etag_roi_moi_cho_chot_lai', async () => {
   expect(api.calls('POST', '/costs/statements/31/finalize')[1][1].headers['If-Match']).toBe('"9"')
 })
 
+// Góp ý demo BF-10 (2026-12-01): phí lưu trú tháng cuối chia theo ngày thì không để "1 tháng × giá tháng" trơ trọi
+it('phiLuuTruChiaTheoNgay_ghiRoTinhTheoSoNgay', async () => {
+  const fee = {
+    ...event,
+    id: 4,
+    costType: 'RESIDENCY_FEE',
+    description: 'Phí lưu trú tháng 12/2026',
+    unit: 'tháng',
+    unitPrice: 2500000,
+    amount: 80645,
+  }
+  statement = { ...statement, items: [event, fee] }
+  await openStatement()
+  expect(screen.getAllByText(/tính theo số ngày ở/)).toHaveLength(1)
+  expect(screen.getByText(/tính theo số ngày ở/)).toHaveTextContent(/^1 tháng × .*2\.500\.000/)
+})
+
+// Góp ý demo BF-10 (2026-12-01): chốt bị chặn vì còn khoản chưa duyệt thì nêu tên khoản, không để dòng trống
+it('chotBiChan_neuTenKhoanChuaDuyet', async () => {
+  permissions(true)
+  statement = { ...statement, status: 'AWAITING_FINALIZATION', items: [{ ...event, status: 'APPROVED' }, manual] }
+  api.on(
+    'POST',
+    '/costs/statements/31/finalize',
+    problem(409, 'UNAPPROVED_ITEMS_REMAIN', {
+      detail: 'Bảng còn khoản chưa duyệt',
+      unmetConditions: [{ code: 'UNAPPROVED_ITEMS_REMAIN', itemId: 3 }],
+    }),
+  )
+  await openStatement()
+  fireEvent.click(screen.getByRole('button', { name: 'Chốt bảng' }))
+  const dialog = screen.getByRole('dialog', { name: 'Xác nhận chốt bảng' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận chốt bảng' }))
+  const item = await within(dialog).findByRole('listitem')
+  expect(item).toHaveTextContent('Khoản nhập tay')
+})
+
 it('FR_017_ke_toan_chi_xem_khong_co_lenh_tai_chinh', async () => {
   permissions(false, true)
   await openStatement()

@@ -135,7 +135,18 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
     } catch (error) {
       if (error.status === 403) onDenied()
       else {
-        setProblem(problemOf(error))
+        // Góp ý demo BF-10 (2026-12-01): backend chỉ trả mã khoản bị chặn; nêu tên khoản lấy từ bảng
+        const found = problemOf(error)
+        found.unmetConditions = found.unmetConditions.map((c) =>
+          c.description || c.itemId == null
+            ? c
+            : {
+                ...c,
+                code: `${c.code}-${c.itemId}`,
+                description: statement.items?.find((item) => item.id === c.itemId)?.description ?? `Khoản #${c.itemId}`,
+              },
+        )
+        setProblem(found)
         if (error.status === 412) setStale(true)
       }
     } finally {
@@ -297,6 +308,12 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
               </Button>
               <p className="type-body-sm tabular-nums text-muted-foreground">
                 {item.quantity} {item.unit} × {item.unitPrice == null ? 'Chưa có đơn giá' : money(item.unitPrice)}
+                {/* Góp ý demo BF-10 (2026-12-01): phí lưu trú tháng cuối chia theo số ngày (15.7) */}
+                {item.costType === 'RESIDENCY_FEE' &&
+                  item.unitPrice != null &&
+                  item.amount != null &&
+                  item.amount !== Math.round(item.quantity * item.unitPrice * ((item.factor ?? 100) / 100)) &&
+                  ', tính theo số ngày ở'}
               </p>
               <StatusBadge status={ITEM_STATUS[item.status]} />
               {item.flags?.map((flag) => (
