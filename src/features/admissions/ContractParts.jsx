@@ -10,7 +10,6 @@ import {
   getResidentsById,
   getResidentsByResidentIdRelationships,
   getServices,
-  getServicesByIdPriceVersions,
   postContracts,
   postContractsByIdCancel,
   postContractsByIdRecordSigned,
@@ -53,6 +52,7 @@ import { cn } from 'cn'
 import { useBedChangeNames } from './useBedChangeNames'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
 import { useDepositCollected } from './useDepositCollected'
+import { advanceOf, priceOn, usePriceVersions } from './contractPrices'
 import { saveBlob } from '@/features/balance/download'
 import { TimeField } from '@/common/TimeField'
 
@@ -298,7 +298,8 @@ export function ContractDetail({
   }))
   const totals = feeTotals(lines)
   // Chi phí ban đầu = khoản cần đặt cọc + ứng trước tháng đầu (chủ dự án chọn 2026-11-29, như form lập; chỉ là số hiển thị)
-  const advance = advanceOf(lines)
+  // Q-484: ứng trước tháng đầu do 004 tính (GET /contracts/{id}/deposit advanceAmount); chưa đọc được thì tính tạm ở web
+  const advance = deposit?.advanceAmount ?? advanceOf(lines)
   const depositRequired = !deposit
     ? null
     : deposit.notRequired || deposit.status === 'NOT_REQUIRED'
@@ -684,28 +685,6 @@ function depositEstimate({ lines, months, startDate, endDate, schedule }) {
   return months * fixed.reduce((sum, l) => sum + l.price * (units[l.billingPeriod] ?? 0), 0)
 }
 
-function priceOn(versions, date) {
-  return versions?.find((v) => v.effectiveFrom <= date && (!v.effectiveTo || v.effectiveTo >= date))?.unitPrice
-}
-
-// Phiên bản đơn giá của các dịch vụ cần hiện giá (tóm tắt và dịch vụ đi kèm); null khi không xem được
-function usePriceVersions(ids) {
-  const [prices, setPrices] = useState({})
-  const key = [...new Set(ids)].sort().join(',')
-  useEffect(() => {
-    let active = true
-    for (const id of key ? key.split(',').map(Number) : []) {
-      getServicesByIdPriceVersions({ path: { id } })
-        .then(({ data }) => active && setPrices((p) => ({ ...p, [id]: data })))
-        .catch(() => active && setPrices((p) => ({ ...p, [id]: null })))
-    }
-    return () => {
-      active = false
-    }
-  }, [key])
-  return prices
-}
-
 const priceText = (price, period) =>
   price === undefined ? 'Chưa xem được đơn giá' : `${money(price)}/${UNIT_OF[period] ?? 'lần'}`
 
@@ -717,16 +696,6 @@ const PERIOD_TOTALS = [
   ['DAY', 'Mỗi ngày'],
   ['SESSION', 'Mỗi buổi'],
 ]
-// Ứng trước tháng đầu: một tháng phí cố định giá tháng (chăm sóc theo mức, phí lưu trú hoặc buổi bán trú), không gồm phụ
-// phí chăm sóc (tính vào bảng chi phí cuối tháng); null khi không có dòng hoặc chưa xem được đơn giá
-const ADVANCE_TYPES = ['CARE', 'RESIDENCY_FEE', 'DAY_CARE_SESSION']
-function advanceOf(lines) {
-  const monthly = lines.filter((l) => ADVANCE_TYPES.includes(l.type) && l.billingPeriod === 'MONTH')
-  return monthly.length > 0 && monthly.every((l) => l.price !== undefined)
-    ? monthly.reduce((sum, l) => sum + l.price, 0)
-    : null
-}
-
 function feeTotals(lines) {
   return PERIOD_TOTALS.flatMap(([period, label]) => {
     const group = lines.filter((l) => FEE_TYPES.includes(l.type) && l.billingPeriod === period)

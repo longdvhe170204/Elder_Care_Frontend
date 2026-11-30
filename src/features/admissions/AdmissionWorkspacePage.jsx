@@ -37,8 +37,8 @@ import { InitialHealthSheet } from '../residents/InitialHealthSheet'
 import { WishTab } from '../wishes/WishTab'
 import { admissionProgress, pickAdmissionReconciliation, pickCarePlan, pickRegistration } from './admissionProgress'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
-import { useContractDepositStatus, useDepositCollected } from './useDepositCollected'
-import { DepositReceiptSheet } from '../balance/DepositReceiptSheet'
+import { useDepositCollected } from './useDepositCollected'
+import { PaymentSheet } from '../balance/PaymentSheet'
 import { CompleteAdmissionPopup } from './CompleteAdmissionPopup'
 
 // Hồ sơ tiếp nhận (chủ dự án duyệt 2026-11-17, đề xuất A; DESIGN.md 5.3): một màn cho một lượt tiếp nhận, đi theo các
@@ -146,7 +146,6 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
   // Giường đã phân bổ hiện ở bước Giường, lệch loại phòng với hợp đồng thì báo ở bước Giường và Hợp đồng (hướng 1, 2026-11-27)
   const allocated = useAllocatedBed(state.resident?.id, state.conditions)
   const depositCollected = useDepositCollected(state.resident?.id, state.conditions)
-  const depositStatus = useContractDepositStatus(state.contract, state.conditions)
 
   if (state.loading) {
     return (
@@ -193,7 +192,8 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     opinion,
     residentCommands: resident.allowedCommands ?? [],
     healthRecorded: state.healthRecorded,
-    metConditions: ['SATISFIED', 'NOT_REQUIRED'].includes(depositStatus) ? ['ADM_C_DEPOSIT'] : [],
+    // Q-484: bước Thu tiền ban đầu theo điều kiện ADM_C_DEPOSIT của backend (cọc và ứng trước tháng đầu)
+    metConditions: [],
     hasContract: !!contract,
     can,
     canComplete,
@@ -650,11 +650,12 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
         />
       )}
       {sheet?.kind === 'deposit' && (
-        <DepositReceiptSheet
+        <PaymentSheet
+          mode="initial"
+          contractId={contract?.id}
           residentId={resident.id}
           residentName={name}
           residentCode={resident.profileCode}
-          required={contract?.noDepositRequired ? 0 : contract?.depositAmount}
           onClose={() => changed()}
           onDone={(message) => changed(message)}
         />

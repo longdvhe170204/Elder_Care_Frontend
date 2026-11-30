@@ -164,11 +164,12 @@ export const PHASES = [
       },
       {
         key: 'deposit',
-        label: 'Đặt cọc',
+        label: 'Thu tiền ban đầu',
         condition: 'ADM_C_DEPOSIT',
-        // Kế toán ghi thu trong popup tại chỗ, chỉ sổ cọc (audit 2026-11-27, thay việc mở màn Số dư của audit 2026-11-18)
+        // Kế toán ghi thu trong popup tại chỗ (audit 2026-11-27); Q-483: một lần thu gồm cọc và ứng trước tháng đầu, chỉ cọc
+        // là điều kiện Hoàn tất tiếp nhận
         action: 'deposit',
-        doLabel: 'Ghi thu tiền cọc',
+        doLabel: 'Thu tiền ban đầu',
         mine: (ctx) => ctx.can('BALANCE_LEDGER', 'CREATE'),
         who: 'Kế toán',
       },

@@ -30,7 +30,7 @@ const STEP_LABELS = {
   ASSESSMENT: 'Đánh giá đầu vào',
   BED: 'Chọn giường',
   CONTRACT: 'Lập hoặc sửa hợp đồng',
-  DEPOSIT: 'Ghi thu tiền cọc',
+  DEPOSIT: 'Thu tiền ban đầu',
   COMPLETE_ADMISSION: 'Hoàn tất tiếp nhận',
   APPROVE: 'Duyệt',
   ACCEPT_SWAP: 'Đồng ý nhận ca',

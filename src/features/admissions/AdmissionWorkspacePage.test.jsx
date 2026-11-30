@@ -123,7 +123,7 @@ describe('AdmissionWorkspacePage', () => {
       'Đánh giá đầu vào và mức chăm sóc',
       'Phân bổ giường',
       'Hợp đồng',
-      'Đặt cọc',
+      'Thu tiền ban đầu',
       'Đối chiếu thuốc',
       'Khai báo cư trú',
       'Kế hoạch chăm sóc',
@@ -139,7 +139,7 @@ describe('AdmissionWorkspacePage', () => {
     const contract = step(steps, 'Hợp đồng')
     expect(within(contract).getByRole('button', { name: 'Lập hợp đồng' })).toBeInTheDocument()
     expect(within(contract).getByLabelText('bắt buộc')).toBeInTheDocument()
-    const deposit = step(steps, 'Đặt cọc')
+    const deposit = step(steps, 'Thu tiền ban đầu')
     expect(within(deposit).getByText('Chờ Kế toán')).toBeInTheDocument()
     expect(within(deposit).queryByRole('button')).toBeNull()
   })
@@ -592,10 +592,10 @@ describe('AdmissionWorkspacePage', () => {
     renderPage()
     await heading()
 
-    const deposit = step(screen.getByRole('list', { name: 'Các bước tiếp nhận' }), 'Đặt cọc')
+    const deposit = step(screen.getByRole('list', { name: 'Các bước tiếp nhận' }), 'Thu tiền ban đầu')
     expect(await within(deposit).findByText('Cần 5.000.000 đ · đã thu 0 đ')).toBeInTheDocument()
     expect(within(deposit).getByText('Chờ hoàn tất hợp đồng')).toBeInTheDocument()
-    expect(within(deposit).queryByRole('button', { name: 'Ghi thu tiền cọc' })).toBeNull()
+    expect(within(deposit).queryByRole('button', { name: 'Thu tiền ban đầu' })).toBeNull()
   })
 
   it('datCoc_hopDongHieuLuc_ghiThuMoPopup', async () => {
@@ -609,10 +609,10 @@ describe('AdmissionWorkspacePage', () => {
     renderPage()
     await heading()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi thu tiền cọc' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Thu tiền ban đầu' }))
     goOnIfReminded()
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('heading', { name: 'Ghi thu tiền cọc' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('heading', { name: 'Thu tiền ban đầu' })).toBeInTheDocument()
   })
 
   // Đầu popup ghi thu cọc là "tên · mã hồ sơ" như các popup khác; mã nộp tiền chỉ hiện kèm nhãn khi chọn chuyển khoản
@@ -628,7 +628,7 @@ describe('AdmissionWorkspacePage', () => {
     renderPage()
     await heading()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi thu tiền cọc' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Thu tiền ban đầu' }))
     goOnIfReminded()
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Lê Thị Cúc · NCT-2026-009003')).toBeInTheDocument()
@@ -644,10 +644,25 @@ describe('AdmissionWorkspacePage', () => {
       json(200, [{ id: 3, residentId: 5, status: 'ACTIVE', depositAmount: 5_000_000 }]),
     )
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    // Q-484: bước theo điều kiện ADM_C_DEPOSIT của backend (cọc và ứng trước tháng đầu), không tự ghi Xong khi chỉ đủ cọc
+    api.on('GET', '/admission-applications/7/admission-conditions', json(200, met(['ADM_C_DEPOSIT'])))
     renderPage()
 
     const steps = await showSteps()
-    await waitFor(() => expect(within(step(steps, 'Đặt cọc')).getByText('Xong')).toBeInTheDocument())
+    await waitFor(() => expect(within(step(steps, 'Thu tiền ban đầu')).getByText('Xong')).toBeInTheDocument())
+  })
+
+  it('Q484_chiDuCoc_buocThuTienBanDauChuaXong', async () => {
+    api.on(
+      'GET',
+      '/contracts',
+      json(200, [{ id: 3, residentId: 5, status: 'ACTIVE', depositAmount: 5_000_000 }]),
+    )
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    renderPage()
+
+    const steps = await showSteps()
+    await waitFor(() => expect(within(step(steps, 'Thu tiền ban đầu')).queryByText('Xong')).toBeNull())
   })
 
   // Sửa hợp đồng nháp ngay trên màn, không chuyển sang màn Hợp đồng; chi tiết hợp đồng mở popup

@@ -45,7 +45,7 @@ describe('MyWork', () => {
     const admission = within(card).getByRole('group', { name: 'Tiếp nhận (2)' })
     expect(within(admission).getByText('Đặng Văn Long · NCT-2026-009109')).toBeInTheDocument()
     expect(
-      within(admission).getByText('Lập hoặc sửa hợp đồng, Ghi thu tiền cọc · chờ từ 27/11/2026'),
+      within(admission).getByText('Lập hoặc sửa hợp đồng, Thu tiền ban đầu · chờ từ 27/11/2026'),
     ).toBeInTheDocument()
     expect(within(admission).getByText('Đánh giá đầu vào · chờ từ 29/11/2026')).toBeInTheDocument()
 
