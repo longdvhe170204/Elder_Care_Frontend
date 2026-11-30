@@ -19,6 +19,7 @@ import { problemOf } from '@/common/problem'
 import { FilesField, MemberField, SelectField } from './BelongingFields'
 import { memberName, useFamilyContacts } from './useFamilyContacts'
 import { CHANNEL_OPTIONS, CONFIRMATION_LABELS, nowLocal, pickLabel, toOffsetIso } from './belongingLabels'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Xác nhận người nhận khác của một người cao tuổi (013 T019; FR-017 → FR-017b, BR-M12-04; api-013 /recipient-
 // confirmations). Hành chính lập (kèm bản ký của người đại diện thì Hiệu lực ngay), ghi các lần liên hệ người đại diện,
@@ -233,9 +234,8 @@ function ContactForm({ confirmation, contacts, onDone }) {
       />
       <Field>
         <FieldLabel htmlFor={`ce-at-${confirmation.id}`}>Thời điểm liên hệ</FieldLabel>
-        <Input
+        <DateTimeField
           id={`ce-at-${confirmation.id}`}
-          type="datetime-local"
           className="h-11 tabular-nums"
           value={v.at}
           onChange={(e) => setV((s) => ({ ...s, at: e.target.value }))}

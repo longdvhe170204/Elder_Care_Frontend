@@ -144,18 +144,21 @@ describe('AppShell', () => {
     await waitFor(() => expect(within(sidebar).queryByRole('button', { name: 'Danh mục thuốc' })).toBeNull())
   })
 
-  it('nhóm "Việc chính" của vai trò đứng đầu, luôn hiện mục, không có nút thu gọn', () => {
+  // Chủ dự án 2026-11-29: khối đầu cố định Tổng quan, Báo cáo, Thông báo; bỏ nhóm ghim "Việc chính", mục ở đúng nhóm
+  it('khoiDauCoDinh_tongQuanBaoCaoThongBao_mucVeDungNhom', () => {
     shell({ page: 'medication' })
     const sidebar = screen.getByRole('navigation', { name: 'Menu chính' })
-    const primary = within(sidebar).getByRole('region', { name: 'Việc chính' })
 
     expect(
-      within(primary)
+      within(sidebar)
         .getAllByRole('button')
+        .slice(0, 3)
         .map((b) => b.textContent),
-    ).toEqual(['Checklist ca', 'Phát thuốc', 'Cảnh báo', 'Bàn giao ca'])
-    expect(within(primary).getByRole('button', { name: 'Phát thuốc' })).toHaveAttribute('aria-current', 'page')
-    expect(within(sidebar).queryByRole('button', { name: 'Việc chính' })).toBeNull()
+    ).toEqual(['Tổng quan', 'Báo cáo', 'Thông báo'])
+    expect(within(sidebar).queryByRole('region', { name: 'Việc chính' })).toBeNull()
+    expect(within(sidebar).getByRole('button', { name: 'Thuốc và sức khỏe' })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(sidebar).getByRole('button', { name: 'Phát thuốc' })).toHaveAttribute('aria-current', 'page')
+    expect(within(sidebar).queryByRole('button', { name: 'Chờ xem lại' })).toBeNull()
   })
 
   it('nhóm chứa trang đang mở thì mở sẵn', () => {

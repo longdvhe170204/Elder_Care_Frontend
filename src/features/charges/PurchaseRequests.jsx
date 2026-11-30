@@ -41,7 +41,7 @@ const commands = {
   purchased: ['Ghi đã mua', api.postPurchaseAssistanceRequestsByIdRecordPurchased],
 }
 
-export function PurchaseRequests({ residentId, familyMode = false }) {
+export function PurchaseRequests({ residentId, familyMode = false, sheetOnly = false }) {
   const { can, status: permissionStatus } = usePermissions()
   const [rows, setRows] = useState(null)
   const [opened, setOpened] = useState(null)
@@ -100,6 +100,7 @@ export function PurchaseRequests({ residentId, familyMode = false }) {
       detailKey={opened}
       onClose={() => setOpened(null)}
       label="Chi tiết đề nghị mua hộ"
+      sheetOnly={sheetOnly}
       renderDetail={({ Title, Description }) => (
         <>
           <Title>Đề nghị #{selected.id}</Title>

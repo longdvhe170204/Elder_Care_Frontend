@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { getResidentsByResidentIdPickupList, getResidentsByResidentIdPickupRecords } from '@/api'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { formatDateTime } from '@/common/dateTime'
 import { useHandoverStaff } from '@/common/useHandoverStaff'
 import { ABSENCE_TYPES } from '../admissions/admissionLabels'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Chi tiết của lệnh Cho tạm vắng (004 FR-048, details của api-001 grant-temporary-absence; test BF-12 2026-11-24): loại
 // vắng, dự kiến trở lại, bản ghi đón Chưa dùng của 012 (người đón lấy từ bản ghi), nhân viên bàn giao, có mang thuốc.
@@ -75,9 +75,8 @@ export function AbsenceFields({ residentId, value, onChange, errors }) {
 
       <Field data-invalid={!!errors.returnAt || undefined}>
         <FieldLabel htmlFor="absence-return-at">Dự kiến trở lại</FieldLabel>
-        <Input
+        <DateTimeField
           id="absence-return-at"
-          type="datetime-local"
           className="h-11"
           value={value.returnAt}
           onChange={(e) => set({ returnAt: e.target.value })}

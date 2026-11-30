@@ -27,7 +27,6 @@ import { AlertsPage } from '@/features/alerts/AlertsPage'
 import { AdminPage } from '@/features/admin/AdminPage'
 import { ApprovalInbox } from '@/features/approval-requests/ApprovalInbox'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
-import { PendingReviewPage } from '@/features/pending-review/PendingReviewPage'
 import { AuditLogTable } from '@/features/audit-log/AuditLogTable'
 import { FamilyPortal } from '@/features/family-portal/FamilyPortal'
 import { PortalBelongings } from '@/features/belongings/PortalBelongings'
@@ -125,7 +124,6 @@ const PAGES = {
   admin: AdminPage,
   'approval-requests': ApprovalInbox,
   notifications: NotificationsPage,
-  'pending-review-records': PendingReviewPage,
   belongings: BelongingsPage,
   [ACCOUNT_PAGE]: MyAccountPage,
 }

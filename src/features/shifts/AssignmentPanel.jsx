@@ -13,7 +13,6 @@ import {
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -21,6 +20,7 @@ import { problemOf } from '@/common/problem'
 import { formatDateTime } from '@/common/dateTime'
 import { Choice } from './ShiftForm'
 import { localInput } from './shiftLabels'
+import { DateTimeField } from '@/common/DateTimeField'
 
 const TARGETS = { FLOOR: 'Tầng', AREA: 'Khu vực', ROOM: 'Phòng', RESIDENT: 'Người cao tuổi' }
 const ROLES = {
@@ -417,18 +417,16 @@ export function AssignmentPanel({ shift, staff = [], scope, places = {}, shifts 
             </Choice>
             <Field>
               <FieldLabel htmlFor="assignment-start">Bắt đầu phân công</FieldLabel>
-              <Input
+              <DateTimeField
                 id="assignment-start"
-                type="datetime-local"
                 value={input.startsAt}
                 onChange={(e) => change('startsAt', e.target.value)}
               />
             </Field>
             <Field>
               <FieldLabel htmlFor="assignment-end">Kết thúc phân công</FieldLabel>
-              <Input
+              <DateTimeField
                 id="assignment-end"
-                type="datetime-local"
                 value={input.endsAt}
                 onChange={(e) => change('endsAt', e.target.value)}
               />

@@ -12,6 +12,7 @@ import { FilesField, MemberField, SelectField } from './BelongingFields'
 import { GIVER_LABELS, activeOptions, nowLocal, toOffsetIso } from './belongingLabels'
 import { useFamilyContacts } from './useFamilyContacts'
 import { MoneyInput } from '@/common/MoneyInput'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Lệnh Tiếp nhận đồ gửi (013 T011, US1; FR-003 → FR-008; api-013 BelongingIntake). Loại tiền mặt nhập số tiền, loại
 // khác nhập số lượng (FR-005); đồ có giá trị (dấu `valuable` của loại theo CFG-M12-01 hiện hành) bắt buộc ảnh (BR-M12-05);
@@ -249,9 +250,8 @@ export function IntakeForm({ residentId, types, levels, locations, onDone }) {
         )}
         <Field data-invalid={!!errors.at || undefined}>
           <FieldLabel htmlFor="intake-at">Thời điểm tiếp nhận</FieldLabel>
-          <Input
+          <DateTimeField
             id="intake-at"
-            type="datetime-local"
             className="h-11 tabular-nums"
             value={values.at}
             onChange={(e) => set('at')(e.target.value)}

@@ -50,6 +50,22 @@ async function fillStart() {
   return screen.findByRole('radio', { name: LABEL })
 }
 
+// Chủ dự án 2026-11-29: ô Giờ tự chèn ":" và thêm số 0 như ô ngày, có nút chọn giờ của trình duyệt
+it('BF_01_oGio_tuDinhDang_coNutChonGio', async () => {
+  open()
+  fireEvent.change(dateInput(), { target: { value: '21/11/2026' } })
+  fireEvent.change(timeInput(), { target: { value: '800' } })
+  expect(timeInput()).toHaveValue('08:00')
+  expect(screen.getByRole('button', { name: 'Chọn giờ' })).toBeInTheDocument()
+  await waitFor(() =>
+    expect(
+      api
+        .calls('GET', '/bed-allocations/suitable-beds')
+        .some(([url]) => new URL(url, 'http://localhost').searchParams.get('startAt') === START_AT),
+    ).toBe(true),
+  )
+})
+
 it('FR_022_suitableBedsAreNeverPreselected_submitWithoutBedReportsAtField', async () => {
   open()
   const bed = await screen.findByRole('radio', { name: LABEL })
@@ -233,4 +249,70 @@ it('ngayVaoTuHopDong_dienSanONgay', async () => {
     />,
   )
   expect(await screen.findByLabelText(/^Ngày vào dự kiến/)).toHaveValue('22/11/2026')
+})
+
+// Mục 9 việc để sau BF-01 (chủ dự án duyệt bản phác 2026-11-30): (a) dòng "Theo hợp đồng", (c) ô tìm phòng, giường, (d)
+// nhóm khu – tầng gập được kèm số giường trống, (e) giường chưa sẵn sàng là chip nét đứt, (f) chân dính "Đã chọn…" kèm Lý do
+// phân bổ; không chọn sẵn (Q-307)
+const TWO_ROOMS = [
+  {
+    location: { bedId: 6, roomId: 1, area: 'Khu A', floor: 'Tầng 2', room: 'Phòng 201', bed: 'G2', label: 'Khu A – P201 – G2' },
+    state: 'EMPTY',
+  },
+  {
+    location: { bedId: 7, roomId: 2, area: 'Khu A', floor: 'Tầng 2', room: 'Phòng 305', bed: 'G1', label: 'Khu A – P305 – G1' },
+    earliestStartAt: '2026-11-22T07:00:00Z',
+    state: 'PENDING_READY',
+  },
+]
+
+it('muc9a_dongTheoHopDong_loaiPhongVaNgayBatDau', async () => {
+  api.on('GET', '/contracts', json(200, [{ id: 3, residentId: 11, status: 'DRAFT', roomTypeId: 101, startDate: '2026-11-25' }]))
+  api.on('GET', '/rooms', json(200, [{ id: 1, roomTypeId: 101 }]))
+  api.on('GET', '/room-types', json(200, [{ id: 101, name: 'Phòng 2 giường', standardBeds: 2 }]))
+  open()
+
+  expect(await screen.findByText('Theo hợp đồng: Phòng 2 giường · bắt đầu 25/11/2026')).toBeInTheDocument()
+})
+
+it('muc9c_timPhongGiuong_locDanhSach', async () => {
+  api.on('GET', '/bed-allocations/suitable-beds', json(200, TWO_ROOMS))
+  open()
+
+  await screen.findByRole('radio', { name: 'Khu A – P201 – G2' })
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Tìm phòng, giường' }), { target: { value: '305' } })
+  expect(screen.queryByRole('radio', { name: 'Khu A – P201 – G2' })).toBeNull()
+  expect(screen.getByRole('radio', { name: /Khu A – P305 – G1/ })).toBeInTheDocument()
+})
+
+it('muc9d_nhomKhuTang_gapDuoc_ghiSoGiuongTrong', async () => {
+  api.on('GET', '/bed-allocations/suitable-beds', json(200, TWO_ROOMS))
+  open()
+
+  const toggle = await screen.findByRole('button', { name: /Khu A – Tầng 2.*2 giường trống/ })
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('radio', { name: 'Khu A – P201 – G2' })).toBeNull()
+})
+
+it('muc9e_giuongChuaSanSang_chipNetDut', async () => {
+  api.on('GET', '/bed-allocations/suitable-beds', json(200, TWO_ROOMS))
+  open()
+
+  const ready = await screen.findByRole('radio', { name: 'Khu A – P201 – G2' })
+  const later = screen.getByRole('radio', { name: /Khu A – P305 – G1, từ/ })
+  expect(ready.closest('label').className).not.toMatch(/border-dashed/)
+  expect(later.closest('label').className).toMatch(/border-dashed/)
+})
+
+it('muc9f_chanDinh_daChonVaLyDo', async () => {
+  api.on('GET', '/bed-allocations/suitable-beds', json(200, TWO_ROOMS))
+  open()
+
+  const footer = await screen.findByRole('region', { name: 'Giường đã chọn' })
+  expect(within(footer).getByText('Chưa chọn giường')).toBeInTheDocument()
+  expect(within(footer).getByText(/Lý do phân bổ/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('radio', { name: 'Khu A – P201 – G2' }))
+  expect(within(footer).getByText('Đã chọn: Khu A – P201 – G2')).toBeInTheDocument()
 })

@@ -75,6 +75,7 @@ import {
 } from './ChangeActions'
 import { useBedChangeNames } from './useBedChangeNames'
 import { arrivalScheduleDiff } from './arrivalSchedule'
+import { TimeField } from '@/common/TimeField'
 
 // Yêu cầu thay đổi lưu trú (004 T047; US5, FR-037 → FR-047). Lập, sửa ở Nháp; gửi duyệt ở màn này hoặc màn Yêu cầu phê
 // duyệt (api-000). Giá trị trước và ảnh hưởng chi phí do hệ thống điền (FR-038). Yêu cầu do Hành chính hoặc Bác sĩ lập chỉ
@@ -1323,19 +1324,17 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
                       </option>
                     ))}
                   </select>
-                  <Input
+                  <TimeField
                     aria-label={`Giờ đến dòng ${i + 1}`}
-                    type="time"
-                    className="h-11 w-32"
+                    className="w-32"
                     value={row.arrivalTime ?? ''}
-                    onChange={(e) => setRow(i, { arrivalTime: e.target.value })}
+                    onChange={(v) => setRow(i, { arrivalTime: v })}
                   />
-                  <Input
+                  <TimeField
                     aria-label={`Giờ về dòng ${i + 1}`}
-                    type="time"
-                    className="h-11 w-32"
+                    className="w-32"
                     value={row.departureTime ?? ''}
-                    onChange={(e) => setRow(i, { departureTime: e.target.value })}
+                    onChange={(v) => setRow(i, { departureTime: v })}
                   />
                   <Button
                     variant="ghost"

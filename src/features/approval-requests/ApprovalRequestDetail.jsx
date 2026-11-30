@@ -27,7 +27,7 @@ import { problemOf } from '@/common/problem'
 import { formatDate, formatDateTime } from '@/common/dateTime'
 import { ChangeContent } from '@/features/admissions/ChangeParts'
 import { DisposalContent } from '@/features/belongings/DisposalContent'
-import { ACTION_LABELS, actorLabel, statusLabel, typeLabel } from './approvalStatus'
+import { ACTION_LABELS, BALANCE_TRANSACTION_LABELS, actorLabel, statusLabel, typeLabel } from './approvalStatus'
 import { useRequestSubject } from './requestSubject'
 
 // Chi tiết một yêu cầu phê duyệt (000 T097; US5; FR-031 → FR-040). Nút theo `allowedCommands` backend trả;
@@ -94,6 +94,31 @@ function Timeline({ request }) {
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+const MONEY = new Intl.NumberFormat('vi-VN')
+
+// Góp ý demo BF-10 (2026-11-29): nội dung giao dịch số dư (api-017 NewBalanceTransaction) bằng tiếng Việt; số tiền ghi
+// dương (hoàn ghi âm vào sổ), người cao tuổi đã hiện ở trên
+function BalanceTransactionContent({ content }) {
+  const rows = [
+    ['Loại giao dịch', BALANCE_TRANSACTION_LABELS[content.type] ?? content.type],
+    ['Số tiền', typeof content.amount === 'number' ? `${MONEY.format(Math.abs(content.amount))} đồng` : null],
+    ['Mã giao dịch', content.transactionId],
+  ].filter(([, value]) => value !== null && value !== undefined && value !== '')
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="type-caption text-muted-foreground">Nội dung</h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   )
 }
@@ -282,6 +307,8 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
         </div>
       ) : request.type === 'M12.UNCLAIMED_BELONGING_DISPOSAL' ? (
         <DisposalContent content={request.content ?? {}} />
+      ) : request.type === 'M11.BALANCE_TRANSACTION' ? (
+        <BalanceTransactionContent content={request.content ?? {}} />
       ) : (
         content.length > 0 && (
           <section className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-2xs">

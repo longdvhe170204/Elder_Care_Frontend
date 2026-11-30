@@ -7,7 +7,6 @@ import {
   postResidentsByIdTreatmentWishDraftDiscard,
   postResidentsByIdTreatmentWishDraftVerify,
   postResidentsByIdTreatmentWishes,
-  putResidentsByIdTreatmentWishDraft,
 } from '@/api'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -31,7 +30,7 @@ import { POSITIVE_INTEGER, uploadProblem, toRequestOpinion } from './wishUtils'
 import { FamilyMemberSelect } from '@/common/FamilyMemberSelect'
 import { memberNameOf, useFamilyMembers } from '@/common/useFamilyMembers'
 import { OpinionEditor, OpinionList } from './Opinions'
-import { DiscardDraftForm, DraftCard } from './WishDraft'
+import { DiscardDraftForm } from './WishDraft'
 import { useWishDraft } from './useWishDraft'
 import { WishSheet } from './WishSheet'
 import {
@@ -132,12 +131,10 @@ function TreatmentDetails({ wish, residentId, draft = false }) {
 
 const FORM_TITLES = {
   record: 'Ghi phiếu nguyện vọng khi điều trị',
-  draft: 'Bản Nháp phiếu nguyện vọng khi điều trị',
   verify: 'Kiểm chứng phiếu nguyện vọng khi điều trị',
 }
 
 function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial = null, onDiscardDraft }) {
-  const draftMode = mode === 'draft'
   // Demo 2026-11-25: người cần báo, người trả lời chọn theo tên thay cho ô nhập mã
   const members = useFamilyMembers(residentId)
   const [hospitals, setHospitals] = useState(() =>
@@ -184,13 +181,13 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
 
   function validate() {
     const next = {}
-    if (!draftMode && (!hospitals[0].name.trim() || !hospitals[0].address.trim())) {
+    if (!hospitals[0].name.trim() || !hospitals[0].address.trim()) {
       next.hospital1 = WISH_ERRORS.PREFERRED_HOSPITAL_REQUIRED[1]
     }
     if (hospitals[1] && (!hospitals[1].name.trim() || !hospitals[1].address.trim())) {
       next.hospital2 = 'Nhập đủ tên và địa chỉ bệnh viện thứ hai hoặc bỏ bệnh viện này'
     }
-    if (!draftMode && !escort) next.escort = 'Chọn người đi kèm'
+    if (!escort) next.escort = 'Chọn người đi kèm'
     if (!respondentType) next.respondentType = 'Chọn người trả lời'
     if (insurance.expiry.trim() && !isoDate(insurance.expiry)) next.insuranceExpiry = 'Nhập hạn thẻ dạng DD/MM/YYYY'
     if (respondentType === 'FAMILY_MEMBER' && !POSITIVE_INTEGER.test(respondentId.trim())) {
@@ -217,7 +214,6 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
       const hasInsurance = hasInsuranceValue
       const save = {
         record: postResidentsByIdTreatmentWishes,
-        draft: putResidentsByIdTreatmentWishDraft,
         verify: postResidentsByIdTreatmentWishDraftVerify,
       }[mode]
       const { data } = await save({
@@ -225,7 +221,6 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
         headers: { 'Idempotency-Key': key },
         body: {
           preferredHospitals: hospitals
-            .filter((h) => !draftMode || h.name.trim() || h.address.trim())
             .map((h) => ({ name: h.name.trim(), address: h.address.trim() })),
           healthInsurance: hasInsurance
             ? {
@@ -263,7 +258,7 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
     <div key={index} className="flex flex-col gap-3">
       <Field data-invalid={!!errors[`hospital${index + 1}`] || undefined}>
         <FieldLabel htmlFor={`tw-hospital-${index}-name`}>
-          {`Tên bệnh viện ${index + 1}`} {index === 0 && !draftMode && <Required />}
+          {`Tên bệnh viện ${index + 1}`} {index === 0 && <Required />}
         </FieldLabel>
         <Input
           id={`tw-hospital-${index}-name`}
@@ -276,7 +271,7 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
       </Field>
       <Field data-invalid={!!errors[`hospital${index + 1}`] || undefined}>
         <FieldLabel htmlFor={`tw-hospital-${index}-address`}>
-          {`Địa chỉ bệnh viện ${index + 1}`} {index === 0 && !draftMode && <Required />}
+          {`Địa chỉ bệnh viện ${index + 1}`} {index === 0 && <Required />}
         </FieldLabel>
         <Input
           id={`tw-hospital-${index}-address`}
@@ -368,7 +363,7 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
 
       <Field data-invalid={!!errors.escort || undefined}>
         <span className="type-label" id="tw-escort-label">
-          Người đi kèm {!draftMode && <Required />}
+          Người đi kèm <Required />
         </span>
         <div role="radiogroup" aria-labelledby="tw-escort-label" className="flex flex-wrap gap-2">
           {Object.entries(ESCORT_LABELS).map(([value, label]) => (
@@ -453,52 +448,6 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
     </>
   )
 
-  // Hành chính ghi Nháp ngay trong tab như trước
-  if (draftMode) {
-    return (
-      <form
-        onSubmit={submit}
-        noValidate
-        aria-label={FORM_TITLES[mode]}
-        className="flex flex-col gap-4 rounded-lg border bg-muted/30 p-4"
-      >
-        <h3 className="type-card-title">{FORM_TITLES[mode]}</h3>
-        {hospitalFields}
-        {hospitals.length === 1 && (
-          <Button
-            type="button"
-            variant="link"
-            className="h-auto self-start p-0"
-            onClick={touched(() => setHospitals([...hospitals, { name: '', address: '' }]))}
-          >
-            + Thêm bệnh viện thứ hai
-          </Button>
-        )}
-        {insuranceFields}
-        {transferFields}
-        {respondentFields}
-        {opinionFields}
-        <FilePick
-          id="tw-signed-copy"
-          label="Bản ký đã scan"
-          required={false}
-          file={signedCopy}
-          onPick={touched(setSignedCopy)}
-          error={errors.signedCopy}
-        />
-        <ProblemAlert problem={failure} />
-        <div className="flex flex-wrap gap-3">
-          <Button type="submit" className="h-11" disabled={busy}>
-            Lưu bản Nháp
-          </Button>
-          <Button type="button" variant="outline" className="h-11" onClick={onCancel}>
-            Thôi
-          </Button>
-        </div>
-      </form>
-    )
-  }
-
   const opinionsShown = opinionsOpen || opinions.length > 0
   const opinionsCollapsible = (label) => (
     <Collapsible open={opinionsShown} onOpenChange={setOpinionsOpen} className="flex flex-col gap-4">
@@ -510,9 +459,9 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
     </Collapsible>
   )
 
-  // Kiểm chứng ngay trong thẻ Nháp (chủ dự án duyệt 2026-11-26): nội dung gia đình khai chỉ đọc ("Sửa nội dung" thì sửa
-  // tại chỗ); phần cần ghi chỉ gồm ô bắt buộc bản Nháp còn thiếu (bệnh viện ưu tiên, người đi kèm, người trả lời); đủ rồi
-  // thì chỉ còn hai nút. "Không duyệt" là Hủy nháp kèm lý do.
+  // Kiểm chứng bản Nháp cũ ngay trong thẻ Nháp (chủ dự án duyệt 2026-11-26): nội dung gia đình khai chỉ đọc ("Sửa nội
+  // dung" thì sửa tại chỗ); phần cần ghi chỉ gồm ô bắt buộc bản Nháp còn thiếu; đủ rồi thì chỉ còn hai nút. "Không duyệt"
+  // là Hủy nháp kèm lý do.
   if (mode === 'verify') {
     const firstHospital = initial?.preferredHospitals?.[0]
     const missingHospital = !(firstHospital?.name && firstHospital?.address)
@@ -707,15 +656,11 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
   const [formOpen, setFormOpen] = useState(false)
   const [done, setDone] = useState(null)
   const [warnings, setWarnings] = useState([])
-  // bản Nháp tự khai (Q-412): Hành chính lập khi Đang tiếp nhận; Bác sĩ, Điều dưỡng kiểm chứng hoặc Hủy nháp
-  const [draftMode, setDraftMode] = useState(null)
-  const canDraft = allowedCommands.includes('DRAFT_TREATMENT_WISH') && !FINAL_STATUSES.includes(status)
+  // Q-476: Hành chính ghi phiếu như Bác sĩ, Điều dưỡng (phiếu có hiệu lực ngay); bản Nháp tự khai lập trước ngày đó chỉ
+  // Bác sĩ, Điều dưỡng kiểm chứng hoặc Hủy nháp (Hành chính không có lệnh loại trừ mục sức khỏe)
   const canRecord = allowedCommands.includes('RECORD_TREATMENT_WISH') && !FINAL_STATUSES.includes(status)
-  const {
-    draft,
-    setDraft,
-    reload: reloadDraft,
-  } = useWishDraft(getResidentsByIdTreatmentWishDraft, residentId, canDraft || canRecord)
+  const canVerify = canRecord && allowedCommands.includes('EXCLUDE_HEALTH_ITEM')
+  const { draft, reload: reloadDraft } = useWishDraft(getResidentsByIdTreatmentWishDraft, residentId, canVerify)
 
   const load = useCallback(async () => {
     try {
@@ -739,7 +684,6 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
 
   async function finished(result) {
     setFormOpen(false)
-    setDraftMode(null)
     setDone(
       draft
         ? 'Đã kiểm chứng phiếu nguyện vọng khi điều trị; phiếu có hiệu lực.'
@@ -751,66 +695,22 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
     onChanged?.()
   }
 
-  async function draftSaved(data) {
-    setDraftMode(null)
-    setDraft(data)
-    setDone('Đã lưu bản Nháp tự khai.')
-  }
-
   async function discard(reason) {
     await postResidentsByIdTreatmentWishDraftDiscard({
       path: { id: residentId },
       headers: { 'Idempotency-Key': crypto.randomUUID() },
       body: { reason },
     })
-    setDraftMode(null)
     setDone('Đã hủy bản Nháp tự khai.')
     await reloadDraft()
   }
 
-  // Hành chính: khối Nháp của mình (không xem phiếu Hiệu lực, FR-023m, FR-023q)
-  const officeDraft = canDraft && (
-    <div className="flex flex-col gap-3">
-      {draft && draftMode !== 'edit' && (
-        <DraftCard id="tw-draft-title" title="Bản Nháp tự khai" draft={draft}>
-          <TreatmentDetails wish={draft} residentId={residentId} draft />
-        </DraftCard>
-      )}
-      {draftMode === 'edit' ? (
-        <TreatmentForm
-          residentId={residentId}
-          mode="draft"
-          initial={draft}
-          onCancel={() => setDraftMode(null)}
-          onDone={draftSaved}
-        />
-      ) : (
-        <Button
-          type="button"
-          variant={draft ? 'outline' : 'default'}
-          className="h-11 self-start"
-          onClick={() => {
-            setDone(null)
-            setDraftMode('edit')
-          }}
-        >
-          {draft ? 'Sửa bản Nháp' : 'Lập bản Nháp tự khai'}
-        </Button>
-      )}
-      {done && (
-        <p role="status" className="type-body-sm rounded-lg border bg-muted/30 p-3">
-          {done}
-        </p>
-      )}
-    </div>
-  )
-
   // Tình trạng phiếu cho chip của tab Nguyện vọng: chờ kiểm chứng, Hiệu lực, chưa có (chủ dự án duyệt 2026-11-26)
   const wishStatus =
     state === 'ready'
-      ? draft && canRecord
+      ? draft && canVerify
         ? 'draft'
-        : summary?.active
+        : summary?.active || ((summary?.hiddenFields ?? []).includes('active') && hasWish)
           ? 'active'
           : 'none'
       : state === 'forbidden'
@@ -835,13 +735,12 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
   }
   if (state === 'forbidden') {
     // Kế toán không có cờ (hasWish rỗng): không hiện khối này (FR-023m)
-    if (hasWish == null && !canDraft) return null
+    if (hasWish == null) return null
     return (
       <section aria-label="Nguyện vọng khi điều trị" className="flex flex-col gap-3">
         <p className="type-body-sm">
           {hasWish ? 'Đã có phiếu nguyện vọng khi điều trị.' : 'Chưa có phiếu nguyện vọng khi điều trị.'}
         </p>
-        {officeDraft}
       </section>
     )
   }
@@ -856,8 +755,12 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
     )
   }
 
-  const current = summary.active
-  const past = summary.history.filter((w) => w.status !== 'ACTIVE')
+  // Q-476: Hành chính ghi được phiếu nhưng không xem nội dung nhóm nguyện vọng: backend trả 200 kèm hiddenFields (không
+  // có active, history); đã có phiếu hay chưa lấy theo cờ của hồ sơ
+  const hidden = (summary.hiddenFields ?? []).includes('active')
+  const current = summary.active ?? null
+  const exists = hidden ? !!hasWish : !!current
+  const past = (summary.history ?? []).filter((w) => w.status !== 'ACTIVE')
   // còn Nháp thì không ghi thẳng phiên bản mới, phải kiểm chứng hoặc Hủy nháp (FR-023p)
   const canRecordNew = canRecord && !draft
 
@@ -876,14 +779,14 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
             </>
           ) : (
             <p className="type-body-sm text-muted-foreground">
-              Chưa có phiếu
-              {FINAL_STATUSES.includes(status) && '; hồ sơ ở trạng thái cuối nên không ghi phiếu mới được'}
+              {exists ? 'Đã có phiếu nguyện vọng khi điều trị.' : 'Chưa có phiếu'}
+              {!exists && FINAL_STATUSES.includes(status) && '; hồ sơ ở trạng thái cuối nên không ghi phiếu mới được'}
             </p>
           )}
           {canRecordNew && (
             <Button
               type="button"
-              variant={current ? 'outline' : 'default'}
+              variant={exists ? 'outline' : 'default'}
               className="h-11 self-start"
               aria-pressed={formOpen}
               onClick={() => {
@@ -892,7 +795,7 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
                 setFormOpen(true)
               }}
             >
-              {current ? 'Ghi phiếu mới' : 'Ghi phiếu nguyện vọng'}
+              {exists ? 'Ghi phiếu mới' : 'Ghi phiếu nguyện vọng'}
             </Button>
           )}
         </section>
@@ -912,7 +815,7 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
       {formOpen && canRecordNew && (
         <TreatmentForm residentId={residentId} onCancel={() => setFormOpen(false)} onDone={finished} />
       )}
-      {canRecord && draft && (
+      {canVerify && draft && (
         <TreatmentForm
           key={draft.id ?? 'draft'}
           residentId={residentId}

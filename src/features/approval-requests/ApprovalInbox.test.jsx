@@ -77,6 +77,10 @@ describe('ApprovalInbox', () => {
     const panel = await screen.findByRole('dialog')
     expect(await within(panel).findByRole('heading', { name: 'Hoàn số dư' })).toBeInTheDocument()
     expect(within(panel).getByText(/YC-2026-000007/)).toBeInTheDocument()
+    // Góp ý demo BF-10 (2026-11-29): nội dung bằng tiếng Việt, số tiền dạng đồng, không hiện tên trường kỹ thuật
+    expect(within(panel).getByText('Số tiền')).toBeInTheDocument()
+    expect(within(panel).getByText('7.916.675 đồng')).toBeInTheDocument()
+    expect(within(panel).queryByText(/amount|transactionId|REFUND/)).toBeNull()
   })
 
   // Demo 2026-11-26: mở từ thông báo (Xử lý) thì hiện ngay chi tiết yêu cầu đó

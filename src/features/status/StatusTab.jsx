@@ -43,6 +43,7 @@ import {
   commandEffect,
   reasonField,
 } from './statusLabels'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Tab "Trạng thái" trong khung chi tiết hồ sơ (001 T052; US4; FR-044 → FR-047b; bố cục do B giao cho Claude quyết định
 // 2026-10-23): thẻ trạng thái hiện tại kèm nút lệnh theo allowedCommands, form lệnh mở ngay dưới thẻ (xem trước điều kiện
@@ -300,9 +301,8 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
       {command === 'END_RESIDENCY' && (
         <Field data-invalid={!!errors.endAt || undefined}>
           <FieldLabel htmlFor="status-end-at">Thời điểm kết thúc (bắt buộc)</FieldLabel>
-          <Input
+          <DateTimeField
             id="status-end-at"
-            type="datetime-local"
             className="h-11"
             value={endAt}
             onChange={(e) => setEndAt(e.target.value)}

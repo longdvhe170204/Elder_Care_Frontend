@@ -8,7 +8,8 @@ import { displayDate, isoDate, maskDate } from './dateText'
 // "/", thêm số 0, dateText.js). Nút lịch mở bảng chọn ngày của trình duyệt qua một ô date ẩn (không thêm thư viện lịch);
 // chọn xong ghi lại dạng DD/MM/YYYY. Ô không tự điền sẵn (Q-307).
 // value: chữ DD/MM/YYYY; onChange(text). min, max: yyyy-mm-dd, giới hạn ngày trong bảng chọn (kiểm thật ở form).
-export function DateField({ id, value, onChange, min, max, invalid = false, ...inputProps }) {
+// onRaw(text): xem chữ gõ, dán trước khi định dạng; trả true nếu đã xử lý (DateTimeField nhận chuỗi yyyy-MM-ddTHH:mm).
+export function DateField({ id, value, onChange, onRaw, min, max, invalid = false, ...inputProps }) {
   const picker = useRef(null)
 
   function openPicker() {
@@ -29,7 +30,7 @@ export function DateField({ id, value, onChange, min, max, invalid = false, ...i
         autoComplete="off"
         className="h-11 pr-11 tabular-nums"
         value={value}
-        onChange={(event) => onChange(maskDate(event.target.value, value))}
+        onChange={(event) => onRaw?.(event.target.value) || onChange(maskDate(event.target.value, value))}
         aria-invalid={invalid || undefined}
         {...inputProps}
       />

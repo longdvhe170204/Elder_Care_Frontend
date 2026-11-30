@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
 import {
-  ApiError,
   getResidentsById,
   getResidentsByIdAssessments,
-  getResidentsByIdEndOfLifeWishDraft,
-  getResidentsByIdHealthItems,
-  getResidentsByIdInitialHealthRecord,
-  getResidentsByIdTreatmentWishDraft,
+  getResidentsByResidentIdMedicationReconciliations,
   postResidentsByIdAssessments,
 } from '@/api'
 import { Button } from '@/components/ui/button'
@@ -15,80 +11,48 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { formatDate } from '@/common/dateTime'
+import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { AssessmentSheet } from '../assessments/AssessmentForm'
-import { InitialHealthSheet } from './InitialHealthSheet'
-import { ResidentPartSheet } from './ResidentDetail'
+import { pickAdmissionReconciliation, reconciliationStatus } from '../admissions/admissionProgress'
 import { CARE_LEVEL_LABELS } from '../assessments/assessmentLabels'
 import { GENDER_LABELS, STATUS_LABELS, ageOf } from './residentLabels'
 
 // Việc tiếp nhận của Bác sĩ, Điều dưỡng (chủ dự án duyệt 2026-11-26; DESIGN.md 5.3): mở từ tab Đang tiếp nhận của màn
 // Người cao tuổi, cùng kiểu dòng với Hồ sơ tiếp nhận (dấu trạng thái, tên bước, cột thao tác). Bác sĩ không đọc được lượt
-// đăng ký, hợp đồng (api-004, 403) nên chỉ dùng api-001: hồ sơ sức khỏe ban đầu, mục tự khai chưa kiểm chứng (Q-400), phiếu
-// nguyện vọng (Nháp của Hành chính, Q-412), đánh giá đầu vào (bắt buộc, ADM_A). Nút theo allowedCommands; bấm mở đúng khung
-// đã có, đóng thì nạp lại. Chỉ hiển thị, không tự tạo việc (Q-307).
+// đăng ký, hợp đồng (api-004, 403). Từ Q-476 (mục 10 việc để sau BF-01) chỉ còn hai việc: đánh giá đầu vào (bắt buộc,
+// ADM_A) và đối chiếu thuốc (BF-01 bước 12, phiếu "tiếp nhận"); bỏ xác nhận sức khỏe ban đầu, kiểm chứng mục tự khai, phiếu
+// nguyện vọng. Popup giữa màn như các form bước của Hồ sơ tiếp nhận. Chỉ hiển thị, không tự tạo việc (Q-307).
 
 const DONE = 'done'
 
 const found = (result) => result.status === 'fulfilled'
-const missing = (result) =>
-  result.status === 'rejected' && result.reason instanceof ApiError && result.reason.status === 404
 
 async function loadState(residentId) {
-  const [profile, record, items, assessments, eolDraft, treatmentDraft] = await Promise.allSettled([
+  const [profile, assessments, reconciliations] = await Promise.allSettled([
     getResidentsById({ path: { id: residentId } }),
-    getResidentsByIdInitialHealthRecord({ path: { id: residentId } }),
-    getResidentsByIdHealthItems({ path: { id: residentId }, query: { status: 'ACTIVE' } }),
     getResidentsByIdAssessments({ path: { id: residentId } }),
-    getResidentsByIdEndOfLifeWishDraft({ path: { id: residentId } }),
-    getResidentsByIdTreatmentWishDraft({ path: { id: residentId } }),
+    getResidentsByResidentIdMedicationReconciliations({ path: { residentId } }),
   ])
   if (!found(profile)) throw profile.reason
-  if (!found(record) && !missing(record)) throw record.reason
   return {
     profile: profile.value.data,
-    record: found(record) ? record.value.data : null,
-    unverified: found(items) ? items.value.data.filter((i) => i.unverified).length : 0,
     assessments: found(assessments) ? assessments.value.data : [],
-    wishDrafts: [eolDraft, treatmentDraft].filter(found).length,
+    // Không đọc được phiếu (403, lỗi) thì undefined: bước ghi "Không có quyền xem"
+    reconciliation: pickAdmissionReconciliation(found(reconciliations) ? reconciliations.value.data : undefined),
   }
 }
 
-// Các bước và trạng thái; open: khung cần mở khi bấm nút
-function stepsOf({ profile, record, unverified, assessments, wishDrafts }) {
+// Các bước và trạng thái; open: khung cần mở khi bấm nút, navigate: màn sở hữu cần mở
+function stepsOf({ profile, assessments, reconciliation }, can) {
   const commands = profile.allowedCommands ?? []
-  const can = (...names) => names.some((n) => commands.includes(n))
+  const has = (...names) => names.some((n) => commands.includes(n))
   const initialConfirmed = assessments.some((a) => a.type === 'INITIAL' && a.status === 'CONFIRMED')
   const draft = assessments.find((a) => a.status === 'DRAFT')
-  const bothWishes = profile.hasEndOfLifeWish && profile.hasTreatmentWish
+  const medication = reconciliationStatus(reconciliation)
+  const confirming = reconciliation?.status === 'PENDING_CONFIRMATION'
   return [
-    {
-      key: 'health',
-      label: 'Hồ sơ sức khỏe ban đầu',
-      state: record?.confirmed ? DONE : null,
-      note: record ? (record.confirmed ? null : 'Bản nháp') : 'Chưa lập',
-      action: record
-        ? can('CONFIRM_INITIAL_HEALTH_RECORD') && { label: 'Xác nhận sức khỏe ban đầu', open: 'health-sheet' }
-        : can('WRITE_INITIAL_HEALTH_RECORD') && { label: 'Ghi sức khỏe ban đầu', open: 'health-sheet' },
-      who: 'Bác sĩ',
-    },
-    {
-      key: 'items',
-      label: 'Dị ứng, bệnh nền tự khai',
-      state: unverified === 0 ? DONE : null,
-      note: unverified > 0 ? `${unverified} mục chưa kiểm chứng` : null,
-      action: can('VERIFY_HEALTH_ITEM') && { label: 'Kiểm chứng', open: 'health' },
-      who: 'Bác sĩ, Điều dưỡng',
-    },
-    {
-      key: 'wishes',
-      label: 'Nguyện vọng cuối đời, khi điều trị',
-      state: bothWishes ? DONE : null,
-      note: wishDrafts > 0 ? 'Hành chính đã ghi bản Nháp' : 'Chưa có phiếu',
-      action: can('RECORD_END_OF_LIFE_WISH', 'RECORD_TREATMENT_WISH') && { label: 'Mở nguyện vọng', open: 'wishes' },
-      who: 'Bác sĩ, Điều dưỡng',
-    },
     {
       key: 'assessment',
       label: 'Đánh giá đầu vào và mức chăm sóc',
@@ -97,13 +61,29 @@ function stepsOf({ profile, record, unverified, assessments, wishDrafts }) {
       note: draft ? 'Có phiếu nháp' : 'Chưa lập phiếu',
       action: draft
         ? { label: 'Mở phiếu', open: 'assessment', draftId: draft.id }
-        : can('CREATE_ASSESSMENT') && { label: 'Lập đánh giá', open: 'create-assessment' },
+        : has('CREATE_ASSESSMENT') && { label: 'Lập đánh giá', open: 'create-assessment' },
       who: 'Bác sĩ',
+    },
+    {
+      // BF-01 bước 12 (Q-411, Q-461): không chặn Hoàn tất tiếp nhận, không có dấu *
+      key: 'reconciliation',
+      label: 'Đối chiếu thuốc',
+      state: medication.state === 'done' ? DONE : null,
+      closedLabel: medication.closedLabel,
+      note: medication.detail,
+      urgent: medication.urgent,
+      action: medication.state === 'pending' &&
+        can('MEDICATION_RECONCILIATION', confirming ? 'CONFIRM' : 'CREATE') && {
+          label: 'Mở đối chiếu thuốc',
+          navigate: ['medication', { residentId: profile.id, mode: 'reconciliation' }],
+        },
+      who: confirming ? 'Bác sĩ' : 'Bác sĩ, Điều dưỡng',
     },
   ]
 }
 
-export function AdmissionTasksSheet({ residentId, onClose, onOpenProfile, onChanged }) {
+export function AdmissionTasksSheet({ residentId, onClose, onOpenProfile, onChanged, onNavigate }) {
+  const { can } = usePermissions()
   const [data, setData] = useState(null)
   const [failure, setFailure] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -132,6 +112,7 @@ export function AdmissionTasksSheet({ residentId, onClose, onOpenProfile, onChan
 
   async function run(action) {
     setNotice(null)
+    if (action.navigate) return onNavigate?.(...action.navigate)
     if (action.open !== 'create-assessment') return setOpened(action)
     setFailure(null)
     setBusy(true)
@@ -152,7 +133,7 @@ export function AdmissionTasksSheet({ residentId, onClose, onOpenProfile, onChan
 
   const profile = data?.profile
   const info = profile?.personalInfo
-  const steps = data ? stepsOf(data) : []
+  const steps = data ? stepsOf(data, can) : []
   const doneCount = steps.filter((s) => s.state === DONE).length
   // Nút chính: việc đầu tiên của bạn, bước bắt buộc trước, không bắt buộc sau (như Hồ sơ tiếp nhận, DESIGN.md 5.3)
   const open = steps.filter((s) => s.state !== DONE && s.action)
@@ -163,7 +144,7 @@ export function AdmissionTasksSheet({ residentId, onClose, onOpenProfile, onChan
     <>
       {/* Khung việc luôn mở; khung của từng việc mở chồng lên, đóng thì về đây */}
       <Sheet open onOpenChange={(next) => !next && !opened && onClose()}>
-        <SheetContent className="gap-0 p-0 sm:max-w-xl">
+        <SheetContent side="center" className="gap-0 p-0 sm:max-w-xl">
           <div className="flex h-full min-h-0 flex-col">
             <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-6 pb-4 pr-12">
               <SheetTitle className="type-title">
@@ -212,6 +193,7 @@ export function AdmissionTasksSheet({ residentId, onClose, onOpenProfile, onChan
                     return (
                       <li
                         key={step.key}
+                        aria-label={step.label}
                         className={cn(
                           'grid grid-cols-[1.5rem_minmax(0,1fr)_11rem] items-center gap-3 border-b px-6 py-3',
                           primary && 'bg-accent/60',
@@ -238,7 +220,9 @@ export function AdmissionTasksSheet({ residentId, onClose, onOpenProfile, onChan
                             )}
                           </span>
                           {!done && step.note && (
-                            <span className="type-caption text-muted-foreground">{step.note}</span>
+                            <span className={cn('type-caption', step.urgent ? 'text-destructive' : 'text-muted-foreground')}>
+                              {step.note}
+                            </span>
                           )}
                         </div>
                         <div className="flex justify-end">
@@ -255,7 +239,9 @@ export function AdmissionTasksSheet({ residentId, onClose, onOpenProfile, onChan
                               {step.action.label}
                             </Button>
                           ) : (
-                            <span className="type-body-sm text-muted-foreground">{`Chờ ${step.who}`}</span>
+                            <span className="type-body-sm text-muted-foreground">
+                              {step.closedLabel ?? `Chờ ${step.who}`}
+                            </span>
                           )}
                         </div>
                       </li>
@@ -274,18 +260,6 @@ export function AdmissionTasksSheet({ residentId, onClose, onOpenProfile, onChan
         </SheetContent>
       </Sheet>
 
-      {opened?.open === 'health-sheet' && (
-        <InitialHealthSheet
-          residentId={residentId}
-          residentName={info?.fullName}
-          allowedCommands={profile?.allowedCommands ?? []}
-          onClose={closeInner}
-          onDone={closeInner}
-        />
-      )}
-      {(opened?.open === 'health' || opened?.open === 'wishes') && (
-        <ResidentPartSheet residentId={residentId} part={opened.open} onClose={closeInner} onChanged={load} />
-      )}
       {opened?.open === 'assessment' && (
         <AssessmentSheet
           assessmentId={opened.draftId}

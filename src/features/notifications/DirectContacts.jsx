@@ -4,7 +4,6 @@ import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -15,6 +14,7 @@ import { StatusBadge } from '@/common/StatusBadge'
 import { problemOf } from '@/common/problem'
 import { formatDateTime } from '@/common/dateTime'
 import { CONTACT_STATUS_LABELS, label } from './notificationLabels'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Liên hệ trực tiếp (009 T028; FR-021, FR-031): Hành chính ghi kết quả, Quản lý viện chỉ xem (bảng FR-039). Kết quả là
 // trạng thái cuối; sửa qua đính chính của 000 (`M13.DIRECT_CONTACT_RESULT`).
@@ -216,9 +216,8 @@ function ContactResultForm({ contact, onSaved, onFinal }) {
           </Field>
           <Field>
             <FieldLabel htmlFor="contact-occurred-at">Thời điểm liên hệ</FieldLabel>
-            <Input
+            <DateTimeField
               id="contact-occurred-at"
-              type="datetime-local"
               className="h-11"
               value={occurredAt}
               onChange={(e) => setOccurredAt(e.target.value)}

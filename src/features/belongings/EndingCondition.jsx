@@ -14,6 +14,7 @@ import { problemOf } from '@/common/problem'
 import { FilesField, MemberField, SelectField } from './BelongingFields'
 import { useFamilyContacts } from './useFamilyContacts'
 import { CHANNEL_OPTIONS, amountText, nowLocal, statusLabel, toOffsetIso } from './belongingLabels'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Điều kiện (b) kết thúc lưu trú phần đồ gửi và mục "xử lý đồ gửi" sau qua đời (013 T026, US5; FR-025, FR-026,
 // BR-M12-03; api-013 GET /residents/{residentId}/belongings/ending-condition), kèm đề nghị xử lý đồ không người nhận qua
@@ -152,9 +153,8 @@ function DisposalForm({ residentId, belongings, onDone }) {
               />
               <Field>
                 <FieldLabel htmlFor={`attempt-at-${i}`}>Thời điểm (lần {i + 1})</FieldLabel>
-                <Input
+                <DateTimeField
                   id={`attempt-at-${i}`}
-                  type="datetime-local"
                   className="h-11 tabular-nums"
                   value={a.at}
                   onChange={(e) => setAttempt(i, { at: e.target.value })}

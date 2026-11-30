@@ -221,7 +221,9 @@ function StaffWorkspace() {
           <SheetHeader>
             <SheetTitle>{selected?.fullName ?? 'Thêm nhân viên'}</SheetTitle>
             <SheetDescription>
-              {selected ? 'Thông tin được hiển thị theo quyền hiện hành.' : 'Tạo hồ sơ nhân viên; chưa tạo tài khoản.'}
+              {selected
+                ? 'Thông tin được hiển thị theo quyền hiện hành.'
+                : 'Tạo hồ sơ nhân viên. Chức danh dùng hệ thống thì tạo được luôn tài khoản.'}
             </SheetDescription>
           </SheetHeader>
           <div className="flex min-w-0 flex-col gap-5 p-4">

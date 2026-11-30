@@ -42,6 +42,7 @@ import {
   itemErrors,
   itemsBody,
 } from './reconciliationView'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Phiếu đối chiếu thuốc của một người cao tuổi (spec 006 User Story 4; FR-034 → FR-039; 006 T072). Bác sĩ hoặc Điều
 // dưỡng lập phiếu, tự thêm từng dòng và quyết định; hệ thống không tạo sẵn dòng, không có nút chép từ hồ sơ (Q-306,
@@ -956,8 +957,7 @@ function NurseReconciliationLines({
                         {isHospitalReturn && (
                           <>
                             <span className="text-muted-foreground">Liều cuối BV:</span>
-                            <Input
-                              type="datetime-local"
+                            <DateTimeField
                               aria-label={`Liều cuối tại BV dòng ${idx + 1}`}
                               value={r.lastHospitalDoseAt ?? ''}
                               onChange={(e) => onPatchRow(idx, { lastHospitalDoseAt: e.target.value })}

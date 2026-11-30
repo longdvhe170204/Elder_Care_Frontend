@@ -1,3 +1,4 @@
+import { DateTimeField } from '@/common/DateTimeField'
 import { useId } from 'react'
 import { FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -54,6 +55,8 @@ export function CareField({
           rows={compactTextarea ? 1 : undefined}
           className={compactTextarea ? 'min-h-11' : undefined}
         />
+      ) : type === 'datetime-local' ? (
+        <DateTimeField {...props} min={min} />
       ) : (
         <Input {...props} className="h-11" type={type} maxLength={maxLength} min={min} />
       )}

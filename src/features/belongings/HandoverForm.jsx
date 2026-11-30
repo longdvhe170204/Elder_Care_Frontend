@@ -12,6 +12,7 @@ import { problemOf } from '@/common/problem'
 import { FilesField, SelectField } from './BelongingFields'
 import { activeOptions, commandsFor, kindLabel, nowLocal, toOffsetIso } from './belongingLabels'
 import { MoneyInput } from '@/common/MoneyInput'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Lệnh bàn giao trên một đồ (013 T015, US2; FR-011 → FR-015, FR-021, FR-024; api-013 HandoverCommand). Lệnh hiện theo
 // trạng thái đồ như bảng chuyển của data-model mục 3; số lượng nhỏ hơn hiện có thì backend tách đồ (FR-012); số đếm
@@ -305,9 +306,8 @@ export function HandoverForm({ belonging, levels, locations, valuable = false, l
         </Field>
         <Field>
           <FieldLabel htmlFor="handover-at">Thời điểm bàn giao</FieldLabel>
-          <Input
+          <DateTimeField
             id="handover-at"
-            type="datetime-local"
             className="h-11 tabular-nums"
             value={v.at}
             onChange={(e) => set('at')(e.target.value)}

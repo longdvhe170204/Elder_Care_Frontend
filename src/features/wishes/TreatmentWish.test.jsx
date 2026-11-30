@@ -138,6 +138,15 @@ describe('TreatmentWish', () => {
     expect(within(history).getByText('Bệnh viện Cũ · 1 Nguyễn Huệ')).toBeInTheDocument()
   })
 
+  // Q-476: Hành chính ghi được phiếu nhưng không xem nội dung; backend trả hiddenFields, không 403
+  it('Q_476_noiDungBiAn_khongLoi_vanGhiPhieuDuoc', async () => {
+    api.on('GET', '/residents/5/treatment-wishes', json(200, { hiddenFields: ['active', 'history'] }))
+    open({ allowedCommands: ['RECORD_TREATMENT_WISH'], hasWish: true })
+
+    expect(await screen.findByText('Đã có phiếu nguyện vọng khi điều trị.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ghi phiếu mới' })).toBeInTheDocument()
+  })
+
   it('nút ghi phiếu chỉ hiện theo allowedCommands và hồ sơ chưa ở trạng thái cuối', async () => {
     routes()
     const view = open({ allowedCommands: ['RECORD_TREATMENT_WISH'] })

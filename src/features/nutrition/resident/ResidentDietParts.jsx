@@ -32,6 +32,7 @@ import {
   familyFoodCommands,
   label,
 } from '../nutritionView'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Bản gán chế độ ăn (011 FR-010 → FR-017, BR-M08-03: Bác sĩ lập, áp dụng; lý do chuyên môn khi FR-013; cảnh báo xung đột
 // phải xác nhận đã xem) và đồ ăn gia đình (FR-052 → FR-057, BR-M08-04: Bác sĩ, Điều dưỡng). Lệnh theo trạng thái; backend
@@ -231,9 +232,8 @@ export function ProposeSheet({ resident, diets, allergens, notices, onClose, onD
               )}
               <Field data-invalid={!!show('effectiveFrom') || undefined}>
                 <FieldLabel htmlFor="assignment-from">Áp dụng từ</FieldLabel>
-                <Input
+                <DateTimeField
                   id="assignment-from"
-                  type="datetime-local"
                   className="h-11"
                   value={form.effectiveFrom}
                   onChange={(e) => set({ effectiveFrom: e.target.value })}
@@ -399,14 +399,23 @@ export function FamilyFoodSheet({ resident, allergens, onClose, onDone }) {
   const field = (key, text, type = 'text') => (
     <Field data-invalid={!!show(key) || undefined}>
       <FieldLabel htmlFor={`family-food-${key}`}>{text}</FieldLabel>
-      <Input
-        id={`family-food-${key}`}
-        type={type}
-        className="h-11"
-        value={form[key]}
-        onChange={(e) => set({ [key]: e.target.value })}
-        aria-invalid={!!show(key) || undefined}
-      />
+      {type === 'datetime-local' ? (
+        <DateTimeField
+          id={`family-food-${key}`}
+          value={form[key]}
+          onChange={(e) => set({ [key]: e.target.value })}
+          aria-invalid={!!show(key) || undefined}
+        />
+      ) : (
+        <Input
+          id={`family-food-${key}`}
+          type={type}
+          className="h-11"
+          value={form[key]}
+          onChange={(e) => set({ [key]: e.target.value })}
+          aria-invalid={!!show(key) || undefined}
+        />
+      )}
       {show(key) && <FieldError>{show(key)}</FieldError>}
     </Field>
   )

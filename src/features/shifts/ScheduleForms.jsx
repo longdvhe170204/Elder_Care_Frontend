@@ -9,6 +9,7 @@ import { problemOf } from '@/common/problem'
 import { Choice, WarningConfirmation } from './ShiftForm'
 import { PlaceField } from './PlaceField'
 import { SCOPES, versionHeader } from './shiftLabels'
+import { TimeField } from '@/common/TimeField'
 
 // places: tên tầng, khu từ ShiftsPage để chọn phạm vi theo tên (demo 2026-11-25)
 export function ScheduleForm({ month, places = {}, onDone }) {
@@ -112,11 +113,11 @@ export function TemplateForm({ template, onDone, onStale }) {
       <div className="grid grid-cols-2 gap-3">
         <Field>
           <FieldLabel htmlFor="template-start">Giờ bắt đầu</FieldLabel>
-          <Input id="template-start" type="time" required value={start} onChange={(e) => setStart(e.target.value)} />
+          <TimeField id="template-start" required value={start} onChange={setStart} />
         </Field>
         <Field>
           <FieldLabel htmlFor="template-end">Giờ kết thúc</FieldLabel>
-          <Input id="template-end" type="time" required value={end} onChange={(e) => setEnd(e.target.value)} />
+          <TimeField id="template-end" required value={end} onChange={setEnd} />
         </Field>
       </div>
       <Choice id="template-scope" label="Loại phạm vi" value={scope} onChange={(e) => setScope(e.target.value)}>

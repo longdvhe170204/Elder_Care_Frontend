@@ -19,6 +19,7 @@ import {
   label,
   recipientLabel,
 } from './notificationLabels'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Lịch sử gửi (009 T035; FR-037): Quản lý viện toàn viện, Trưởng tầng các tầng được giao (backend lọc). Lượt nhắc gọi
 // hiện khi có 009 US1. Chi tiết mở trong DetailLayout của màn Thông báo (DESIGN.md 5): onOpen nhận
@@ -72,11 +73,11 @@ export function NotificationHistory({ openedKey, onOpen }) {
       >
         <Field>
           <FieldLabel htmlFor="history-from">Từ</FieldLabel>
-          <Input id="history-from" type="datetime-local" value={filter.from} onChange={set('from')} />
+          <DateTimeField id="history-from" value={filter.from} onChange={set('from')} />
         </Field>
         <Field>
           <FieldLabel htmlFor="history-to">Đến</FieldLabel>
-          <Input id="history-to" type="datetime-local" value={filter.to} onChange={set('to')} />
+          <DateTimeField id="history-to" value={filter.to} onChange={set('to')} />
         </Field>
         <Field>
           <FieldLabel htmlFor="history-source-type">Loại bản ghi nguồn</FieldLabel>
