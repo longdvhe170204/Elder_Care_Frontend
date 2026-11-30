@@ -4,28 +4,27 @@ import { json, mockRoutes } from '@/test/fetchRoutes'
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('FR_004_clientSinhChoKeHoachGuiIfMatchVaIdempotencyKey', async () => {
-  expect(client.putCarePlansByIdItems).toBeTypeOf('function')
+it('Q477_clientLuuKeHoachGuiIdempotencyKey', async () => {
+  expect(client.putResidentsByResidentIdCarePlan).toBeTypeOf('function')
   const routes = mockRoutes()
-  routes.on('PUT', '/care-plans/7/items', json(200, null))
-  await client.putCarePlansByIdItems({
-    path: { id: 7 },
-    body: [],
-    headers: { 'If-Match': '"3"', 'Idempotency-Key': 'care-test' },
+  routes.on('PUT', '/residents/7/care-plan', json(200, { id: 9 }))
+  await client.putResidentsByResidentIdCarePlan({
+    path: { residentId: 7 },
+    body: { basePlanId: 3, items: [] },
+    headers: { 'Idempotency-Key': 'care-test' },
   })
-  const [, options] = routes.calls('PUT', '/care-plans/7/items')[0]
-  expect(options.headers['If-Match']).toBe('"3"')
+  const [, options] = routes.calls('PUT', '/residents/7/care-plan')[0]
   expect(options.headers['Idempotency-Key']).toBe('care-test')
-  expect(options.body).toBe('[]')
+  expect(JSON.parse(options.body)).toEqual({ basePlanId: 3, items: [] })
 })
 
 it('T017_chiCongBoClientCacOperation005DaDichVaDuyet', () => {
   for (const name of [
     'getResidentsByResidentIdCarePlans',
-    'postResidentsByResidentIdCarePlans',
+    'putResidentsByResidentIdCarePlan',
+    'getResidentsByResidentIdCarePlanTemplate',
     'getCarePlansById',
     'getCarePlansCompare',
-    'postCarePlansByIdIssue',
     'putCarePlansByIdRiskAgreements',
     'getTaskTypes',
     'putTaskTypesById',
@@ -37,4 +36,7 @@ it('T017_chiCongBoClientCacOperation005DaDichVaDuyet', () => {
   expect(client.getThoiKhoaBieu).toBeUndefined()
   // Q-447: bỏ Thu hồi duyệt
   expect(client.postCarePlansByIdWithdrawApproval).toBeUndefined()
+  // Q-477: bỏ bản Nháp
+  for (const name of ['postResidentsByResidentIdCarePlans', 'putCarePlansByIdItems', 'postCarePlansByIdIssue', 'postCarePlansByIdCancel'])
+    expect(client[name], name).toBeUndefined()
 })

@@ -6,23 +6,17 @@ import { request } from './client.js'
 /** Lịch sử phiên bản kế hoạch của một người cao tuổi (FR-007, FR-008, FR-009) */
 export const getResidentsByResidentIdCarePlans = (params) => request('GET', '/residents/{residentId}/care-plans', params)
 
-/** Lập phiên bản Nháp (Bác sĩ; V002_96, BF-01 bước 16, sửa 2026-11-29) (FR-001, FR-003, FR-004) */
-export const postResidentsByResidentIdCarePlans = (params) => request('POST', '/residents/{residentId}/care-plans', params)
+/** Lưu kế hoạch chăm sóc (Bác sĩ; Q-477, không còn bản Nháp) (FR-002, FR-003, FR-004, BR-M04-19) */
+export const putResidentsByResidentIdCarePlan = (params) => request('PUT', '/residents/{residentId}/care-plan', params)
+
+/** Mẫu mặc định cho kế hoạch đầu tiên, không lưu gì (Q-475 điểm 4, Q-477) (FR-002, FR-056) */
+export const getResidentsByResidentIdCarePlanTemplate = (params) => request('GET', '/residents/{residentId}/care-plan-template', params)
 
 /** Xem phiên bản kèm mục (FR-001, FR-002, FR-007) */
 export const getCarePlansById = (params) => request('GET', '/care-plans/{id}', params)
 
-/** Thay toàn bộ danh sách mục của bản Nháp (FR-002, FR-003, FR-004, BR-M04-19) */
-export const putCarePlansByIdItems = (params) => request('PUT', '/care-plans/{id}/items', params)
-
 /** Thay toàn bộ danh sách thỏa thuận lựa chọn có rủi ro của bản Nháp (bổ sung 2026-10-18) (FR-002a, FR-004, BR-M04-19, BR-M01-14, BR-M01-15) */
 export const putCarePlansByIdRiskAgreements = (params) => request('PUT', '/care-plans/{id}/risk-agreements', params)
-
-/** Ban hành (Bác sĩ; Q-475, không qua duyệt) (FR-003, FR-004, BR-M04-19) */
-export const postCarePlansByIdIssue = (params) => request('POST', '/care-plans/{id}/issue', params)
-
-/** Hủy bản Nháp (Bác sĩ; Q-475) (FR-003) */
-export const postCarePlansByIdCancel = (params) => request('POST', '/care-plans/{id}/cancel', params)
 
 /** Hàng chờ cần lập hoặc sửa kế hoạch theo phạm vi xem, chờ lâu nhất trước (Q-457) (FR-009, FR-059) */
 export const getCarePlanReviewsQueue = (params) => request('GET', '/care-plan-reviews/queue', params)

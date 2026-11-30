@@ -1,74 +1,32 @@
 import { useEffect, useState } from 'react'
-import {
-  getCarePlansById,
-  getCarePlansCompare,
-  getTaskTypes,
-  putCarePlansByIdItems,
-  postCarePlansByIdIssue,
-  postCarePlansByIdCancel,
-} from '@/api'
+import { getResidentsByResidentIdCarePlanTemplate, getTaskTypes, putResidentsByResidentIdCarePlan } from '@/api'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { SectionTabs } from '@/common/SectionTabs'
 import { ProblemAlert } from '@/common/ProblemAlert'
-import { PermissionDeniedState } from '@/common/PageState'
-import { StatusBadge } from '@/common/StatusBadge'
-import { formatDate, formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
-import { isAllowed } from '@/common/permissions/permissions'
 import { AssessmentBasis } from './AssessmentBasis'
-import { CareField } from './CareField'
-import { CarePlanComparison } from './CarePlanComparison'
 import { CarePlanItemsForm } from './CarePlanItemsForm'
 import { CarePlanLinkedSchedule } from './CarePlanLinkedSchedule'
-import { CARE_ROLES, IMPORTANCE, PLAN_STATUS, frequencyText, planLabel } from './carePlanLabels'
 
-// Q-475: bỏ duyệt; Bác sĩ Ban hành. Còn lại chỉ lệnh bỏ bản Nháp.
-// Q-449: người lập tự bỏ bản Nháp của mình (discardDraft) không cần lý do; bỏ bản khác (cancel) vẫn bắt buộc lý do
-const LABELS = {
-  discardDraft: 'Bỏ bản nháp',
-  cancel: 'Bỏ bản sửa',
-}
-
-// currentPlanId, currentEffectiveFrom: kế hoạch đang áp dụng, để hiện thay đổi và dải báo bản nháp (FR-008, Q-447)
+// Q-477: một kế hoạch, không còn bản Nháp. Bác sĩ sửa thẳng kế hoạch đang mở (base: bản chờ áp dụng nếu có, không thì
+// bản đang áp dụng; null khi người cao tuổi chưa có kế hoạch) rồi bấm Lưu. Chưa có kế hoạch thì biểu mẫu điền sẵn mẫu
+// mặc định từ mốc sinh hoạt (Q-475 điểm 4). Lưu lần đầu có hiệu lực ngay; sửa thì áp dụng từ ngày mai.
 // resident: dòng "Họ tên · Mã hồ sơ" ở đầu hộp thoại; onDirtyChange: báo còn thay đổi chưa lưu (hỏi trước khi đóng)
 export function CarePlanDetail({
-  planId,
-  currentPlanId,
-  currentEffectiveFrom,
+  residentId,
+  base,
   resident,
-  onChanged,
-  onDiscarded,
+  onSaved,
+  onReload,
   onDirtyChange,
   Title = 'h2',
   Description = 'p',
 }) {
-  const [cancelOpen, setCancelOpen] = useState(false)
-  const [cancelMode, setCancelMode] = useState('cancel')
-  const [cancelReason, setCancelReason] = useState('')
-  const [cancelError, setCancelError] = useState(false)
-  const [itemsDirty, setItemsDirty] = useState(false)
-  const [tab, setTab] = useState(null)
-  const [resource, setResource] = useState(null)
+  const [items, setItems] = useState(base ? (base.items ?? []) : null)
   const [taskTypes, setTaskTypes] = useState([])
-  const [loadFailure, setLoadFailure] = useState(null)
   const [problem, setProblem] = useState(null)
-  const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-  const [comparison, setComparison] = useState(null)
   useEffect(() => {
     let cancelled = false
-    getCarePlansById({ path: { id: planId } })
-      .then((value) => {
-        if (!cancelled) {
-          setResource(value)
-          setLoadFailure(null)
-        }
-      })
-      .catch((error) => {
-        if (!cancelled) setLoadFailure(problemOf(error))
-      })
     getTaskTypes()
       .then(({ data }) => {
         if (!cancelled) setTaskTypes(data)
@@ -76,305 +34,78 @@ export function CarePlanDetail({
       .catch((error) => {
         if (!cancelled) setProblem(problemOf(error))
       })
+    if (!base)
+      getResidentsByResidentIdCarePlanTemplate({ path: { residentId } })
+        .then(({ data }) => {
+          if (!cancelled) setItems(data)
+        })
+        .catch(() => {
+          if (!cancelled) setItems([])
+        })
     return () => {
       cancelled = true
     }
-  }, [planId, reload])
-  const inProgress = resource?.data.status === 'DRAFT'
-  useEffect(() => {
-    onDirtyChange?.(itemsDirty)
-  }, [itemsDirty, onDirtyChange])
-  useEffect(() => {
-    if (!inProgress || !currentPlanId) return undefined
-    let cancelled = false
-    getCarePlansCompare({ query: { from: currentPlanId, to: planId } })
-      .then(({ data }) => {
-        if (!cancelled) setComparison(data)
+  }, [residentId, base])
+  async function save(rows) {
+    setBusy(true)
+    setProblem(null)
+    try {
+      const { data } = await putResidentsByResidentIdCarePlan({
+        path: { residentId },
+        body: { basePlanId: base?.id ?? null, items: rows },
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
       })
-      .catch((error) => {
-        if (!cancelled) setProblem(problemOf(error))
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [inProgress, currentPlanId, planId, reload])
-  function refresh() {
-    setResource(null)
-    setProblem(null)
-    setComparison(null)
-    setItemsDirty(false)
-    setReload((value) => value + 1)
-    onChanged?.()
-  }
-  function failed(error) {
-    const value = problemOf(error)
-    setProblem(value)
-    if (value.errorCode === 'ALREADY_PROCESSED') {
-      setMessage('Yêu cầu đã được xử lý. Đã tải lại kế hoạch.')
-      refresh()
-    }
-  }
-  const request = (body, match = false) => ({
-    path: { id: planId },
-    body,
-    headers: { 'Idempotency-Key': crypto.randomUUID(), ...(match && { 'If-Match': resource.etag }) },
-  })
-  async function command(operation, body, match = false) {
-    setBusy(true)
-    setProblem(null)
-    try {
-      await operation(request(body, match))
-      setMessage('Đã lưu thay đổi.')
-      refresh()
+      onDirtyChange?.(false)
+      onSaved?.(data)
     } catch (error) {
-      failed(error)
+      setProblem(problemOf(error))
     } finally {
       setBusy(false)
     }
   }
-  // "Ban hành" (Q-475): lưu mục rồi ban hành, không qua duyệt; ngày hiệu lực do hệ thống đặt
-  async function issue(items) {
-    setBusy(true)
-    setProblem(null)
-    try {
-      await putCarePlansByIdItems(request(items, true))
-      // Lưu mục làm tăng phiên bản dữ liệu: lấy ETag mới để lần ban hành lại không bị 412
-      setResource(await getCarePlansById({ path: { id: planId } }))
-      await postCarePlansByIdIssue(request({}))
-      setMessage(hasPlan ? 'Đã ban hành. Kế hoạch mới áp dụng từ ngày mai.' : 'Đã ban hành. Kế hoạch có hiệu lực ngay.')
-      refresh()
-    } catch (error) {
-      failed(error)
-    } finally {
-      setBusy(false)
-    }
-  }
-  function confirmCancel() {
-    const withoutReason = cancelMode === 'discardDraft'
-    if (!withoutReason && !cancelReason.trim()) {
-      setCancelError(true)
-      return
-    }
-    setCancelOpen(false)
-    discardPlan(withoutReason ? {} : { reason: cancelReason.trim() })
-  }
-  // Bỏ bản nháp xong thì đóng hộp thoại: bản đã hủy không còn gì để xem, để lại dễ tưởng kế hoạch đã áp dụng
-  async function discardPlan(body) {
-    setBusy(true)
-    setProblem(null)
-    try {
-      await postCarePlansByIdCancel(request(body))
-      if (onDiscarded) onDiscarded()
-      else {
-        setMessage('Đã bỏ bản nháp. Kế hoạch đang áp dụng giữ nguyên.')
-        refresh()
-      }
-    } catch (error) {
-      failed(error)
-    } finally {
-      setBusy(false)
-    }
-  }
-  function discard(name) {
-    setCancelMode(name)
-    setCancelReason('')
-    setCancelError(false)
-    setCancelOpen(true)
-  }
-  if (loadFailure?.status === 403) return <PermissionDeniedState label="kế hoạch chăm sóc" />
-  if (loadFailure) return <ProblemAlert problem={loadFailure} />
-  if (!resource)
-    return (
-      <p role="status" className="p-6">
-        Đang tải kế hoạch…
-      </p>
-    )
-  const plan = resource.data
-  const editable = isAllowed(plan, 'replaceItems')
-  const hasPlan = !plan.noEffectivePlan || Boolean(currentPlanId)
-  const commands = Object.keys(LABELS).filter((name) => isAllowed(plan, name))
-  const showChanges = inProgress && Boolean(currentPlanId)
-  const changesTab = ['changes', 'Thay đổi so với kế hoạch đang áp dụng']
-  const tabs = !showChanges ? [['items', 'Mục công việc']] : [['items', 'Mục công việc'], changesTab]
-  const heading = inProgress ? (hasPlan ? 'Bản nháp sửa kế hoạch' : 'Bản nháp kế hoạch') : 'Kế hoạch chăm sóc'
-  const activeTab = tabs.some(([key]) => key === tab) ? tab : tabs[0][0]
-  const names = Object.fromEntries(taskTypes.map((type) => [String(type.id), type.name]))
-  const commandButtons = () =>
-    commands.map((name) => (
-      <Button key={name} variant="destructive" disabled={busy || problem?.status === 412} onClick={() => discard(name)}>
-        {LABELS[name]}
-      </Button>
-    ))
+  const editing = Boolean(base)
+  const changed = problem?.errorCode === 'PLAN_CHANGED'
   return (
-    <div className="flex min-h-full min-w-0 flex-col" aria-busy={busy}>
-      <header className="flex flex-col gap-3 border-b bg-card px-6 pt-5 pr-14">
+    <div className="flex min-h-full min-w-0 flex-col" aria-busy={busy || items === null}>
+      <header className="flex flex-col gap-3 border-b bg-card px-6 pt-5 pr-14 pb-4">
         {resident && <p className="type-body-sm text-muted-foreground">{resident}</p>}
-        <div className="flex flex-wrap items-center gap-3">
-          <Title>
-            {/* SheetTitle có sẵn text-base; cỡ chữ đặt ở phần chữ bên trong */}
-            <span className="type-section">{heading}</span>
-          </Title>
-          <StatusBadge status={planLabel(plan, hasPlan)} />
-        </div>
-        <Description className="sr-only">
-          {editable ? 'Soạn mục công việc rồi ban hành' : 'Nội dung kế hoạch'}
+        <Title>
+          {/* SheetTitle có sẵn text-base; cỡ chữ đặt ở phần chữ bên trong */}
+          <span className="type-section">{editing ? 'Sửa kế hoạch chăm sóc' : 'Lập kế hoạch chăm sóc'}</span>
+        </Title>
+        <Description className="type-body-sm text-muted-foreground">
+          {editing
+            ? 'Lưu xong, phần sửa áp dụng từ ngày mai; hôm nay vẫn theo kế hoạch đang áp dụng.'
+            : 'Lưu xong, kế hoạch có hiệu lực ngay.'}
         </Description>
-        {/* Chủ dự án bỏ phần thỏa thuận rủi ro khỏi màn này (2026-11-26); một phần thì không cần tab */}
-        {tabs.length > 1 ? (
-          <SectionTabs label="Phần của kế hoạch" tabs={tabs} value={activeTab} onChange={setTab} />
-        ) : (
-          <div className="pb-1" />
-        )}
       </header>
       <div className="flex flex-1 flex-col gap-5 bg-background px-6 py-5">
-        {inProgress && (
-          <p className="rounded-xl border border-(--warning-foreground)/30 bg-warning px-4 py-3 type-body-sm text-warning-foreground">
-            <strong>Bản nháp – chưa áp dụng.</strong> Do{' '}
-            {plan.createdBy} lập.{' '}
-            {currentEffectiveFrom
-              ? `Kế hoạch đang áp dụng vẫn là bản hiệu lực từ ${formatDate(currentEffectiveFrom)}.`
-              : hasPlan
-                ? 'Kế hoạch đang áp dụng giữ nguyên.'
-                : 'Người cao tuổi chưa có kế hoạch đang áp dụng.'}{' '}
-            {hasPlan
-              ? 'Ban hành xong, bản sửa áp dụng từ ngày mai.'
-              : 'Ban hành xong, kế hoạch có hiệu lực ngay.'}
-          </p>
-        )}
-        {/* Q-448: căn cứ để Điều dưỡng biết lập mục nào, ngay trong hộp thoại vì hộp thoại che màn phía sau */}
-        {inProgress && plan.residentId && (
-          <AssessmentBasis residentId={plan.residentId} title="Căn cứ: đánh giá của Bác sĩ" />
-        )}
-        <section className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2" aria-label="Thông tin kế hoạch">
-          <div>
-            <p className="type-caption text-muted-foreground">Người lập</p>
-            <p className="type-body font-semibold">{plan.createdBy}</p>
-          </div>
-          <div>
-            <p className="type-caption text-muted-foreground">Người ban hành</p>
-            <p className="type-body">{plan.approvedBy ?? 'Chưa ban hành'}</p>
-            {plan.approvedAt && (
-              <p className="type-caption text-muted-foreground">Ban hành lúc {formatDateTime(plan.approvedAt)}</p>
-            )}
-          </div>
-          {plan.effectiveFrom && (
-            <p className="type-body-sm text-muted-foreground sm:col-span-2">
-              Hiệu lực từ {formatDate(plan.effectiveFrom)}
-              {plan.effectiveTo ? ` đến ${formatDate(plan.effectiveTo)}` : ''}
-            </p>
-          )}
-          <div className="flex flex-col gap-1 sm:col-span-2">
-            {/* Q-450: bỏ ô "Lý do sửa" khi soạn; hệ thống ghi lý do từ các yêu cầu xem xét lúc ban hành */}
-            {!editable && plan.changeReason && (
-              <>
-                <p className="type-caption text-muted-foreground">Lý do sửa</p>
-                <p className="type-body">{plan.changeReason}</p>
-              </>
-            )}
-          </div>
-        </section>
-        <p role="status" className="type-body-sm empty:hidden">
-          {message}
-        </p>
+        {/* Q-448: căn cứ để biết lập mục nào, ngay trong hộp thoại vì hộp thoại che màn phía sau */}
+        <AssessmentBasis residentId={residentId} title="Căn cứ: đánh giá của Bác sĩ" />
+        <CarePlanLinkedSchedule residentId={residentId} />
         <ProblemAlert problem={problem}>
-          {problem?.status === 412 && (
+          {changed && (
             <>
-              <p>Trạng thái mới: {PLAN_STATUS[problem.currentValue?.status] ?? 'Có cập nhật từ người khác'}</p>
-              <Button type="button" variant="outline" onClick={refresh}>
+              <p>Kế hoạch vừa được người khác lưu. Tải lại để sửa tiếp trên bản mới nhất.</p>
+              <Button type="button" variant="outline" onClick={onReload}>
                 Tải lại kế hoạch
               </Button>
             </>
           )}
         </ProblemAlert>
-        {activeTab === 'changes' &&
-          (comparison ? (
-            <CarePlanComparison value={comparison} taskTypes={taskTypes} />
-          ) : (
-            <p role="status">Đang tải thay đổi…</p>
-          ))}
-        {activeTab === 'items' && plan.residentId && <CarePlanLinkedSchedule residentId={plan.residentId} />}
-        {activeTab === 'items' &&
-          (editable ? (
-            <CarePlanItemsForm
-              key={`items-${reload}`}
-              items={plan.items ?? []}
-              taskTypes={taskTypes}
-              busy={busy || problem?.status === 412}
-              onSave={(items) => command(putCarePlansByIdItems, items, true)}
-              onIssue={isAllowed(plan, 'issue') ? issue : undefined}
-              leading={commandButtons()}
-              onDirtyChange={setItemsDirty}
-            />
-          ) : (
-            <section className="flex flex-col gap-3">
-              <div className="flex items-baseline justify-between gap-3">
-                <h3 className="type-title">Mục công việc</h3>
-                <span className="type-body-sm text-muted-foreground">{(plan.items ?? []).length} mục</span>
-              </div>
-              {(plan.items ?? []).map((item, index) => {
-                const { main, sub } = frequencyText(item)
-                return (
-                  <article key={item.id} className="flex flex-col gap-1 rounded-xl border bg-card p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <h4 className="type-card-title">
-                        Mục {index + 1} · {names[String(item.taskTypeId)] ?? `Loại công việc mã ${item.taskTypeId}`}
-                      </h4>
-                      {item.importance && <StatusBadge status={IMPORTANCE[item.importance]} />}
-                    </div>
-                    <p className="type-body-sm text-muted-foreground">{item.content}</p>
-                    <p className="type-body-sm">
-                      {[main, sub, CARE_ROLES[item.performerRole]].filter(Boolean).join(' · ')}
-                    </p>
-                    {item.waterTargetMl != null && (
-                      <p className="type-body-sm font-semibold text-primary">
-                        Mục tiêu nước {Number(item.waterTargetMl).toLocaleString('vi-VN')} ml/ngày
-                      </p>
-                    )}
-                  </article>
-                )
-              })}
-            </section>
-          ))}
+        {items === null ? (
+          <p role="status">Đang tải kế hoạch…</p>
+        ) : (
+          <CarePlanItemsForm
+            items={items}
+            taskTypes={taskTypes}
+            busy={busy || changed}
+            requireChange={editing}
+            onSave={save}
+            onDirtyChange={onDirtyChange}
+          />
+        )}
       </div>
-      {!editable && commands.length > 0 && (
-        <footer className="sticky bottom-0 flex flex-wrap justify-end gap-3 border-t bg-card px-6 py-4">
-          {commandButtons()}
-        </footer>
-      )}
-      <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
-        <DialogContent role="alertdialog" className="sm:max-w-md">
-          <DialogTitle className="type-title">
-            {cancelMode === 'discardDraft' ? 'Bỏ bản nháp này?' : 'Bỏ bản sửa này?'}
-          </DialogTitle>
-          <DialogDescription>
-            {cancelMode === 'discardDraft'
-              ? 'Kế hoạch đang áp dụng giữ nguyên. Phần đã soạn trong bản nháp sẽ bị bỏ.'
-              : 'Kế hoạch đang áp dụng giữ nguyên. Mọi phần đã soạn trong bản này, kể cả phần người khác đã lưu, sẽ bị bỏ.'}
-          </DialogDescription>
-          {cancelMode !== 'discardDraft' && (
-            <CareField
-              label="Lý do bỏ bản sửa"
-              value={cancelReason}
-              onChange={setCancelReason}
-              type="textarea"
-              maxLength={2000}
-            />
-          )}
-          {cancelError && (
-            <p role="alert" className="type-body-sm text-destructive">
-              Nhập lý do bỏ bản sửa.
-            </p>
-          )}
-          <div className="flex justify-end gap-3">
-            <Button variant="outline" onClick={() => setCancelOpen(false)}>
-              Quay lại
-            </Button>
-            <Button variant="destructive" disabled={busy} onClick={confirmCancel}>
-              {LABELS[cancelMode]}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }
