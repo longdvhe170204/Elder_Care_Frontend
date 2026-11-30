@@ -589,7 +589,6 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
             residenceType: application.desiredResidenceType,
             // Đã có giường thì ngày bắt đầu theo ngày vào của giường (FR-021), chưa có thì ngày muốn vào của lượt đăng ký
             startDate: allocated.bed?.startDate ?? application.desiredAdmissionDate,
-            careLevel: resident.currentCareLevel ?? application.expectedCareLevel,
             roomTypeId: allocated.bed?.roomTypeId,
           }}
           onClose={() => setSheet(null)}

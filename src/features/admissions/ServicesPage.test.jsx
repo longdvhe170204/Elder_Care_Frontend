@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { PermissionsProvider } from '@/common/permissions/permissions'
 import { ServicesPage } from './ServicesPage'
+import { ServiceDetail, ServiceSheet } from './ServiceParts'
 
 // 004 T068 (US9; FR-034 → FR-036, DBR-08, Q-297): danh mục dịch vụ, phiên bản đơn giá (không sửa phiên bản đã tham chiếu),
 // hợp đồng lệch giá (chỉ Quản lý viện), ngừng hiệu lực kèm lý do và If-Match theo version.
@@ -163,5 +164,41 @@ describe('ServicesPage', () => {
     api.on('GET', '/services', problem(403, 'PERMISSION_DENIED'))
     renderPage()
     expect(await screen.findByText(/Bạn không có quyền xem/)).toBeInTheDocument()
+  })
+
+  // Mục 15 việc để sau BF-01 (Q-469): dịch vụ chăm sóc theo mức ghi danh sách việc của mức, mỗi dòng một việc; chỉ để hiển
+  // thị ở phiếu đánh giá đầu vào và form hợp đồng
+  it('Q_469_suaDanhSachViecCuaMuc_guiIncludedTasks', async () => {
+    api.on('PUT', '/services/3', json(200, CARE))
+    render(<ServiceSheet service={{ ...CARE, includedTasks: 'Hỗ trợ tắm rửa' }} onClose={() => {}} onDone={() => {}} />)
+    const dialog = await screen.findByRole('dialog')
+    const tasks = within(dialog).getByLabelText(/^Danh sách việc của mức/)
+    expect(tasks).toHaveValue('Hỗ trợ tắm rửa')
+    fireEvent.change(tasks, { target: { value: 'Hỗ trợ tắm rửa\nNhắc uống thuốc' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu dịch vụ' }))
+
+    await waitFor(() => expect(api.calls('PUT', '/services/3')).toHaveLength(1))
+    expect(JSON.parse(api.calls('PUT', '/services/3')[0][1].body).includedTasks).toBe('Hỗ trợ tắm rửa\nNhắc uống thuốc')
+  })
+
+  it('Q_469_dichVuKhacChamSoc_khongCoODanhSachViec', async () => {
+    render(<ServiceSheet service={MEAL} onClose={() => {}} onDone={() => {}} />)
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByLabelText(/^Danh sách việc của mức/)).toBeNull()
+  })
+
+  it('Q_469_chiTiet_hienDanhSachViec', async () => {
+    render(
+      <ServiceDetail
+        service={{ ...CARE, includedTasks: 'Hỗ trợ tắm rửa\nNhắc uống thuốc' }}
+        canUpdate
+        onChanged={() => {}}
+        onEdit={() => {}}
+        Title="h2"
+        Description="p"
+      />,
+    )
+    const list = await screen.findByRole('list', { name: 'Danh sách việc của mức' })
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Hỗ trợ tắm rửa', 'Nhắc uống thuốc'])
   })
 })

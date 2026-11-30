@@ -683,7 +683,7 @@ describe('AdmissionWorkspacePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Lập hợp đồng' }))
     goOnIfReminded()
     const dialog = await screen.findByRole('dialog')
-    // Điền sẵn từ lượt đăng ký: loại lưu trú, ngày muốn vào, mức dự kiến
+    // Điền sẵn từ lượt đăng ký: loại lưu trú, ngày muốn vào; mức là mức hiện hành (Q-470)
     expect(within(dialog).getByRole('button', { name: 'Nội trú dài hạn' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.change(within(dialog).getByLabelText(/^Ngày bắt đầu/), { target: { value: '25/11/2026' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Theo tháng' }))
@@ -692,7 +692,6 @@ describe('AdmissionWorkspacePage', () => {
         name: 'Phòng đôi',
       }),
     )
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Không yêu cầu đặt cọc' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu hợp đồng nháp' }))
 
     expect(await screen.findByRole('heading', { name: 'Chọn giường cho hợp đồng vừa lập' })).toBeInTheDocument()

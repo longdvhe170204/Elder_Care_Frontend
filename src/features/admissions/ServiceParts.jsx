@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
@@ -29,7 +30,15 @@ import { Choices, Info, ReasonField } from './FormParts'
 import { MoneyInput } from '@/common/MoneyInput'
 
 // Khung chi tiết và form của dịch vụ, đơn giá (004 T068; US9, FR-034 → FR-036, DBR-08, Q-297). Phiên bản đơn giá không có
-// lệnh sửa; ngừng hiệu lực và sửa dịch vụ gửi If-Match theo version.
+// lệnh sửa; ngừng hiệu lực và sửa dịch vụ gửi If-Match theo version. Mục 15 việc để sau BF-01 (Q-469): dịch vụ chăm sóc
+// theo mức có "Danh sách việc của mức" (includedTasks, mỗi dòng một việc, tối đa 2000 ký tự), chỉ để hiển thị.
+
+const TASKS_MAX = 2000
+const taskLines = (text) =>
+  (text ?? '')
+    .split(/\r?\n/)
+    .map((t) => t.trim())
+    .filter(Boolean)
 
 const etagOf = (service) => `"${service.version}"`
 
@@ -148,6 +157,18 @@ export function ServiceDetail({ service, canUpdate, onChanged, onEdit, Title, De
         <Info label="Kỳ tính">{labelOf(SERVICE_BILLING_PERIODS, service.billingPeriod)}</Info>
         {service.careLevelCode && <Info label="Mức chăm sóc">{labelOf(CARE_LEVELS, service.careLevelCode)}</Info>}
       </div>
+      {service.type === 'CARE' && taskLines(service.includedTasks).length > 0 && (
+        <section className="flex flex-col gap-1">
+          <h3 id="service-tasks" className="type-label">
+            Danh sách việc của mức
+          </h3>
+          <ul aria-labelledby="service-tasks" className="flex list-disc flex-col pl-5 type-body-sm">
+            {taskLines(service.includedTasks).map((task) => (
+              <li key={task}>{task}</li>
+            ))}
+          </ul>
+        </section>
+      )}
       <ProblemAlert problem={failure} />
 
       <section className="flex flex-col gap-2">
@@ -242,6 +263,7 @@ export function ServiceSheet({ service, onClose, onDone }) {
   const [unit, setUnit] = useState(service?.unit ?? '')
   const [period, setPeriod] = useState(service?.billingPeriod ?? '')
   const [level, setLevel] = useState(service?.careLevelCode ?? '')
+  const [tasks, setTasks] = useState(service?.includedTasks ?? '')
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
@@ -252,6 +274,7 @@ export function ServiceSheet({ service, onClose, onDone }) {
     unit: !unit.trim() && 'Nhập đơn vị',
     period: !period && 'Chọn kỳ tính',
     level: type === 'CARE' && !level && 'Chọn mức chăm sóc của dịch vụ chăm sóc',
+    tasks: type === 'CARE' && tasks.length > TASKS_MAX && `Danh sách việc tối đa ${TASKS_MAX} ký tự`,
   }
   const shown = (key) => (submitted ? errors[key] : null)
 
@@ -266,6 +289,7 @@ export function ServiceSheet({ service, onClose, onDone }) {
       unit: unit.trim(),
       billingPeriod: period,
       ...(type === 'CARE' && { careLevelCode: level }),
+      ...(type === 'CARE' && tasks.trim() && { includedTasks: taskLines(tasks).join('\n') }),
     }
     try {
       if (editing) {
@@ -327,6 +351,22 @@ export function ServiceSheet({ service, onClose, onDone }) {
               onChange={setLevel}
               error={shown('level')}
             />
+          )}
+          {type === 'CARE' && (
+            <Field data-invalid={!!shown('tasks') || undefined}>
+              <FieldLabel htmlFor="service-tasks-input">Danh sách việc của mức</FieldLabel>
+              <Textarea
+                id="service-tasks-input"
+                rows={5}
+                value={tasks}
+                onChange={(e) => setTasks(e.target.value)}
+                aria-describedby="service-tasks-hint"
+              />
+              <p id="service-tasks-hint" className="type-caption text-muted-foreground">
+                Mỗi dòng một việc; hiện ở phiếu đánh giá đầu vào và form hợp đồng.
+              </p>
+              {shown('tasks') && <FieldError>{shown('tasks')}</FieldError>}
+            </Field>
           )}
         </FieldGroup>
         <div className="mt-4">
