@@ -36,4 +36,24 @@ describe('validateChange kỳ tính phí khi đổi loại lưu trú', () => {
     })
     expect(errors.residencyFeeBillingPeriod).toBeUndefined()
   })
+
+  it('NOT_INPATIENT_banTruKhongDoiGiuong', () => {
+    const errors = validateChange({
+      types: ['BED'],
+      date: '2026-12-01',
+      contract: dayCare,
+      value: { newBedId: 5 },
+    })
+    expect(errors.newBedId).toBe('Người cao tuổi đang ở diện bán trú, không có giường nội trú để thay đổi giường')
+  })
+
+  it('NOT_DAY_CARE_noiTruKhongCoLichDen', () => {
+    const errors = validateChange({
+      types: ['ARRIVAL_SCHEDULE'],
+      date: '2026-12-01',
+      contract: { residenceType: 'LONG_TERM_RESIDENTIAL', startDate: '2026-01-01' },
+      value: { arrivalSchedule: [{ dayOfWeek: 1, arrivalTime: '07:30', departureTime: '17:00' }] },
+    })
+    expect(errors.arrivalSchedule).toBe('Chỉ hợp đồng bán trú có lịch đến (BR-M02-16)')
+  })
 })

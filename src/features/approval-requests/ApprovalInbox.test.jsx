@@ -143,18 +143,18 @@ describe('ApprovalInbox', () => {
   it('US5_5_tuChoiKhongYKien_baoTaiO_khongGoiApi', async () => {
     api.on('GET', isList('AWAITING_MY_APPROVAL'), json(200, PAGE))
     const panel = await openDetail()
+    expect(within(panel).queryByLabelText('Ý kiến')).not.toBeInTheDocument()
 
     fireEvent.click(await within(panel).findByRole('button', { name: 'Từ chối' }))
-    expect(within(panel).getByText('Nhập ý kiến khi từ chối')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận' }))
+    expect(await screen.findByText('Nhập ý kiến khi từ chối')).toBeInTheDocument()
     expect(api.calls('POST', '/approval-requests/7/reject')).toHaveLength(0)
 
     api.on('POST', '/approval-requests/7/reject', () =>
       json(200, request({ status: 'REJECTED', allowedCommands: [], version: 2 }), { ETag: '"2"' }),
     )
-    fireEvent.change(within(panel).getByLabelText('Ý kiến'), { target: { value: 'Thiếu chứng từ' } })
-    fireEvent.click(within(panel).getByRole('button', { name: 'Từ chối' }))
-    expect(api.calls('POST', '/approval-requests/7/reject')).toHaveLength(0)
-    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận' }))
+    fireEvent.change(screen.getByLabelText('Ý kiến'), { target: { value: 'Thiếu chứng từ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }))
     await waitFor(() => expect(api.calls('POST', '/approval-requests/7/reject')).toHaveLength(1))
     const [, init] = api.calls('POST', '/approval-requests/7/reject')[0]
     expect(init.headers['If-Match']).toBe('"1"')
@@ -199,8 +199,8 @@ describe('ApprovalInbox', () => {
 
     fireEvent.click(await within(panel).findByRole('button', { name: 'Duyệt' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận' }))
-    expect(await within(panel).findByText('Tự duyệt phải ghi ý kiến')).toBeInTheDocument()
-    expect(within(panel).getByLabelText('Ý kiến')).toHaveAttribute('aria-invalid', 'true')
+    expect(await screen.findByText('Tự duyệt phải ghi ý kiến')).toBeInTheDocument()
+    expect(screen.getByLabelText('Ý kiến')).toHaveAttribute('aria-invalid', 'true')
   })
 
   it('FR_040_409_daXuLy_baoVaTaiLaiChiTiet', async () => {
@@ -302,7 +302,8 @@ describe('ApprovalInbox', () => {
     api.on('GET', isList('AWAITING_MY_APPROVAL'), json(200, { items: [change], nextCursor: null }))
     api.on('GET', '/contracts/3', json(200, { id: 3, residentId: 5, contractNumber: 'HD-2026-000003' }))
     api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Đặng Văn Long' } }))
-    render(<ApprovalInbox />)
+    const onNavigate = vi.fn()
+    render(<ApprovalInbox onNavigate={onNavigate} />)
     expect((await screen.findAllByRole('row'))[1]).toHaveTextContent('Điều chỉnh hợp đồng')
     await waitFor(() => expect(screen.getAllByRole('row')[1]).toHaveTextContent('Đặng Văn Long · HĐ HD-2026-000003'))
 
@@ -312,11 +313,14 @@ describe('ApprovalInbox', () => {
 
     expect(await within(panel).findByText('Trước: Cơ bản; sau: Đặc biệt')).toBeInTheDocument()
     expect(within(panel).getByText('Mức chăm sóc')).toBeInTheDocument()
-    expect(within(panel).getByText(/Dịch vụ chăm sóc: 3\.000\.000 đ → 9\.000\.000 đ/)).toBeInTheDocument()
+    expect(within(panel).getByText('Dịch vụ chăm sóc:')).toBeInTheDocument()
+    expect(within(panel).getByText('3.000.000 đ → 9.000.000 đ')).toBeInTheDocument()
     expect(await within(panel).findByText('Đặng Văn Long')).toBeInTheDocument()
     expect(within(panel).getByText('HD-2026-000003')).toBeInTheDocument()
     expect(panel).not.toHaveTextContent('{"careLevel"')
     expect(panel).not.toHaveTextContent('CARE_SERVICE')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xem chi tiết điều chỉnh hợp đồng' }))
+    expect(onNavigate).toHaveBeenCalledWith('residency-changes', { id: 7 })
   })
 
   // Hoàn thiện BF-14 (2026-11-23): đề nghị xử lý đồ không người nhận hiện nội dung đọc được, mở được biên bản

@@ -110,8 +110,9 @@ describe('ChangeRequestsPage', () => {
     expect(screen.getByText(/Đặc biệt/)).toBeInTheDocument()
     expect(screen.getByText(/5\.000\.000/)).toBeInTheDocument()
     expect(screen.getByText(/8\.000\.000/)).toBeInTheDocument()
-    // một ở cột Trạng thái của bảng, một ở chi tiết
-    expect(screen.getAllByText('Chưa xác nhận với người đại diện')).toHaveLength(2)
+    // ở cột Trạng thái của bảng; trong chi tiết hiện nhãn trạng thái ở đầu khối
+    expect(screen.getAllByText('Chưa xác nhận với người đại diện')).toHaveLength(1)
+    expect(screen.getByText('Chưa xác nhận')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Gửi duyệt' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ghi xác nhận trực tiếp' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Gửi người đại diện xác nhận' })).toBeInTheDocument()
@@ -319,7 +320,9 @@ describe('ChangeRequestsPage', () => {
     renderPage()
     await openRequest()
 
-    expect(screen.getByText(/Gọi điện, ngày 19\/11\/2026, ghi bởi Lê Hành Chính/)).toBeInTheDocument()
+    // Xác nhận với người đại diện: mỗi thông tin một dòng (góp ý test BF-08 2026-11-30)
+    expect(screen.getByText('Cách xác nhận')).toBeInTheDocument()
+    expect(screen.getByText('Lê Hành Chính, lúc 19/11/2026 10:00')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Xem bằng chứng' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Gửi duyệt' }))
     // Khung gửi duyệt (FR-043h): không có cảnh báo thì gửi ngay ở khung
@@ -338,6 +341,7 @@ describe('ChangeRequestsPage', () => {
     )
     renderPage()
     await openRequest()
+    expect(screen.queryByText(/Gửi người đại diện xác nhận trên ứng dụng/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Gửi người đại diện xác nhận' }))
 
     await waitFor(() => expect(api.calls('POST', '/residency-change-requests/12/send-for-confirmation')).toHaveLength(1))
@@ -623,9 +627,8 @@ describe('ChangeRequestsPage: giao diện danh sách và khung chi tiết', () =
     renderPage()
     await openRequest()
     const panel = screen.getByRole('dialog')
-    const alert = within(panel).getByRole('alert')
-    expect(alert.className).toMatch(/bg-warning/)
-    expect(within(alert).getByText('Chưa xác nhận với người đại diện')).toBeInTheDocument()
+    const badge = within(panel).getByText('Chưa xác nhận')
+    expect(badge.className).toMatch(/bg-warning/)
     expect(panel.innerHTML).not.toMatch(/text-destructive/)
   })
 

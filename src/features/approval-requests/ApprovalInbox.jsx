@@ -7,7 +7,7 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { DetailLayout } from '@/common/DetailLayout'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { PageHeader } from '@/common/PageHeader'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate } from '@/common/dateTime'
@@ -37,7 +37,7 @@ function toQuery({ inbox, status, type }, cursor) {
 }
 
 // requestId (demo 2026-11-26): mở từ nút Xử lý của thông báo, hiện ngay chi tiết yêu cầu đó
-export function ApprovalInbox({ requestId = null } = {}) {
+export function ApprovalInbox({ requestId = null, onNavigate = null } = {}) {
   const [filter, setFilter] = useState({ inbox: 'AWAITING_MY_APPROVAL', status: '', type: '' })
   const [state, setState] = useState({ status: 'loading', items: [], nextCursor: null })
   const [awaitingCount, setAwaitingCount] = useState(null)
@@ -76,13 +76,21 @@ export function ApprovalInbox({ requestId = null } = {}) {
   }, [])
 
   return (
-    <DetailLayout
-      open={opened !== null}
-      detailKey={opened}
-      onClose={() => setOpened(null)}
-      label="Chi tiết yêu cầu phê duyệt"
-      renderDetail={(titles) => <ApprovalRequestDetail key={opened} id={opened} onChanged={replaceRow} {...titles} />}
-    >
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
+      <Dialog open={opened !== null} onOpenChange={(next) => !next && setOpened(null)}>
+        <DialogContent aria-label="Chi tiết yêu cầu phê duyệt" className="max-h-[90vh] overflow-y-auto p-6 sm:max-w-2xl">
+          {opened !== null && (
+            <ApprovalRequestDetail
+              key={opened}
+              id={opened}
+              onChanged={replaceRow}
+              onNavigate={onNavigate}
+              Title={DialogTitle}
+              Description={DialogDescription}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
       <PageHeader title="Yêu cầu phê duyệt" subtitle="Yêu cầu chờ bạn duyệt, yêu cầu bạn lập và yêu cầu trong phạm vi.">
         <ToggleGroup
           variant="outline"
@@ -218,6 +226,6 @@ export function ApprovalInbox({ requestId = null } = {}) {
           </>
         )}
       </section>
-    </DetailLayout>
+    </div>
   )
 }

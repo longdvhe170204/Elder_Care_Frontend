@@ -81,16 +81,16 @@ function Timeline({ request }) {
 
   if (!items || items.length === 0) return null
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className="type-caption text-muted-foreground">Diễn biến</h3>
+    <section className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
+      <h3 className="type-card-title font-bold text-foreground">Diễn biến</h3>
       <ul aria-label="Diễn biến" className="flex flex-col gap-2 border-l-2 pl-3">
         {items.map((entry) => (
           <li key={entry.id} className="flex flex-col">
-            <span>{ACTION_LABELS[entry.action] ?? entry.action}</span>
+            <span className="font-semibold text-foreground">{ACTION_LABELS[entry.action] ?? entry.action}</span>
             <span className="type-caption text-muted-foreground tabular-nums">
               {formatDateTime(entry.occurredAt)}, {actorLabel(entry.actor)}
             </span>
-            {entry.reason && <span className="type-caption">{entry.reason}</span>}
+            {entry.reason && <span className="type-caption text-foreground">{entry.reason}</span>}
           </li>
         ))}
       </ul>
@@ -98,7 +98,7 @@ function Timeline({ request }) {
   )
 }
 
-export function ApprovalRequestDetail({ id, onChanged, Title = 'h2', Description = 'p' }) {
+export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2', Description = 'p' }) {
   const [state, setState] = useState({ status: 'loading' })
   const [comment, setComment] = useState('')
   const [cancelling, setCancelling] = useState(false)
@@ -161,12 +161,14 @@ export function ApprovalRequestDetail({ id, onChanged, Title = 'h2', Description
       setComment('')
       setCancelReason('')
       setCancelling(false)
+      setConfirming(null)
       onChanged(data)
     } catch (error) {
       const p = problemOf(error)
       if (error instanceof ApiError && error.status === 422 && field) {
         setErrors({ [field]: p.detail || p.title })
       } else {
+        setConfirming(null)
         setFailure(p)
         // Người khác đã xử lý (409 ALREADY_PROCESSED) hoặc đã đổi (412): tải lại để thấy trạng thái mới
         if (error instanceof ApiError && (error.status === 409 || error.status === 412)) load(false)
@@ -176,24 +178,22 @@ export function ApprovalRequestDetail({ id, onChanged, Title = 'h2', Description
     }
   }
 
-  // Bấm nút: kiểm ý kiến bắt buộc rồi mở hộp xác nhận; lệnh chỉ gửi khi bấm Xác nhận
+  // Bấm nút: mở hộp xác nhận kèm ô nhập ý kiến (bắt buộc khi từ chối, trả về nháp hoặc tự duyệt)
   function ask(command) {
-    if (command === 'reject' && !comment.trim()) {
-      setErrors({ comment: 'Nhập ý kiến khi từ chối' })
-      return
-    }
-    // Trả về nháp để người lập sửa, bắt buộc lý do (000 FR-041a, Q-419); dùng ô Ý kiến làm lý do
-    if (command === 'return-to-draft' && !comment.trim()) {
-      setErrors({ comment: 'Nhập lý do trả về nháp' })
-      return
-    }
     setErrors({})
     setConfirming(command)
   }
 
   function confirmed() {
     const command = confirming
-    setConfirming(null)
+    if (command === 'reject' && !comment.trim()) {
+      setErrors({ comment: 'Nhập ý kiến khi từ chối' })
+      return
+    }
+    if (command === 'return-to-draft' && !comment.trim()) {
+      setErrors({ comment: 'Nhập lý do trả về nháp' })
+      return
+    }
     if (command === 'approve') run(postApprovalRequestsByIdApprove, comment.trim() ? { comment } : {}, 'comment')
     else if (command === 'reject') run(postApprovalRequestsByIdReject, { comment }, 'comment')
     else if (command === 'return-to-draft') run(postApprovalRequestsByIdReturnToDraft, { reason: comment }, 'comment')
@@ -210,73 +210,87 @@ export function ApprovalRequestDetail({ id, onChanged, Title = 'h2', Description
   const content = Object.entries(request.content ?? {})
 
   return (
-    <div className="flex flex-col gap-5 type-body-sm">
-      <div className="flex flex-col gap-1">
-        {/* Demo 2026-11-26 (E): tiêu đề là tên chức năng, mã yêu cầu ở dòng mô tả */}
-        <Title className="type-title">{typeLabel(request.type, request.content)}</Title>
+    <div className="flex flex-col gap-4 type-body-sm">
+      <div className="flex flex-col gap-1.5 border-b border-border/60 pb-3 pr-8">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Demo 2026-11-26 (E): tiêu đề là tên chức năng, mã yêu cầu ở dòng mô tả */}
+          <Title className="type-title font-bold text-foreground">{typeLabel(request.type, request.content)}</Title>
+          <StatusBadge status={statusLabel(request.status)} />
+        </div>
         <Description className="type-body-sm tabular-nums text-muted-foreground">{request.displayCode}</Description>
-      </div>
-      <div className="flex flex-col gap-2">
-        <StatusBadge status={statusLabel(request.status)} className="self-start" />
         <EffectiveLine request={request} />
-        {request.closingReason && <p>{`Lý do đóng: ${request.closingReason}`}</p>}
+        {request.closingReason && <p className="text-foreground">{`Lý do đóng: ${request.closingReason}`}</p>}
       </div>
 
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-        {subject?.residentName && (
-          <>
-            <dt className="text-muted-foreground">Người cao tuổi</dt>
-            <dd>{subject.residentName}</dd>
-          </>
-        )}
-        {subject?.contractNumber && (
-          <>
-            <dt className="text-muted-foreground">Hợp đồng</dt>
-            <dd className="tabular-nums">{subject.contractNumber}</dd>
-          </>
-        )}
-        <dt className="text-muted-foreground">Người yêu cầu</dt>
-        <dd>{actorLabel(request.requester)}</dd>
-        <dt className="text-muted-foreground">Lập lúc</dt>
-        <dd className="tabular-nums">{formatDateTime(request.createdAt)}</dd>
-        <dt className="text-muted-foreground">Hiệu lực đề nghị</dt>
-        <dd className="tabular-nums">{formatDate(request.requestedEffectiveDate)}</dd>
-        <dt className="text-muted-foreground">Lý do</dt>
-        <dd>{request.reason}</dd>
-        {request.decidedAt && (
-          <>
-            <dt className="text-muted-foreground">Quyết định</dt>
-            <dd>
-              {actorLabel(request.decidedBy)}, {formatDateTime(request.decidedAt)}
-              {request.selfApproved && ' (tự duyệt)'}
-            </dd>
-          </>
-        )}
-        {request.decisionComment && (
-          <>
-            <dt className="text-muted-foreground">Ý kiến</dt>
-            <dd>{request.decisionComment}</dd>
-          </>
-        )}
-      </dl>
+      <section className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
+        <h3 className="type-card-title font-bold text-foreground">Thông tin chung</h3>
+        <dl className="grid grid-cols-[minmax(140px,auto)_1fr] gap-x-4 gap-y-2">
+          {subject?.residentName && (
+            <>
+              <dt className="font-semibold text-foreground">Người cao tuổi</dt>
+              <dd className="text-foreground">{subject.residentName}</dd>
+            </>
+          )}
+          {subject?.contractNumber && (
+            <>
+              <dt className="font-semibold text-foreground">Hợp đồng</dt>
+              <dd className="tabular-nums text-foreground">{subject.contractNumber}</dd>
+            </>
+          )}
+          <dt className="font-semibold text-foreground">Người yêu cầu</dt>
+          <dd className="text-foreground">{actorLabel(request.requester)}</dd>
+          <dt className="font-semibold text-foreground">Lập lúc</dt>
+          <dd className="tabular-nums text-foreground">{formatDateTime(request.createdAt)}</dd>
+          <dt className="font-semibold text-foreground">Hiệu lực đề nghị</dt>
+          <dd className="tabular-nums text-foreground">{formatDate(request.requestedEffectiveDate)}</dd>
+          <dt className="font-semibold text-foreground">Lý do</dt>
+          <dd className="text-foreground break-words">{request.reason}</dd>
+          {request.decidedAt && (
+            <>
+              <dt className="font-semibold text-foreground">Quyết định</dt>
+              <dd className="text-foreground">
+                {actorLabel(request.decidedBy)}, {formatDateTime(request.decidedAt)}
+                {request.selfApproved && ' (tự duyệt)'}
+              </dd>
+            </>
+          )}
+          {request.decisionComment && (
+            <>
+              <dt className="font-semibold text-foreground">Ý kiến</dt>
+              <dd className="text-foreground break-words">{request.decisionComment}</dd>
+            </>
+          )}
+        </dl>
+      </section>
 
       {request.type === 'M02.RESIDENCY_CHANGE' ? (
-        <>
+        <div className="flex flex-col gap-4">
           <ChangeContent
             content={{ ...request.content, residentId: subject?.residentId ?? request.content?.residentId }}
-            headingClassName="type-caption text-muted-foreground"
+            compact
+            boxed
           />
-        </>
+          {onNavigate && (
+            <Button
+              variant="outline"
+              className="h-10 self-start rounded-lg font-semibold"
+              onClick={() => onNavigate('residency-changes', { id: request.id })}
+            >
+              Xem chi tiết điều chỉnh hợp đồng
+            </Button>
+          )}
+        </div>
       ) : request.type === 'M12.UNCLAIMED_BELONGING_DISPOSAL' ? (
         <DisposalContent content={request.content ?? {}} />
       ) : (
         content.length > 0 && (
-          <section className="flex flex-col gap-2">
-            <h3 className="type-caption text-muted-foreground">Nội dung</h3>
-            <ul className="flex flex-col gap-1">
+          <section className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
+            <h3 className="type-card-title font-bold text-foreground">Nội dung</h3>
+            <ul className="flex flex-col gap-1.5">
               {content.map(([field, value]) => (
                 <li key={field} className="break-words">
-                  <span className="text-muted-foreground">{field}:</span> <span>{valueText(value)}</span>
+                  <span className="font-semibold text-foreground">{field}:</span>{' '}
+                  <span className="text-foreground">{valueText(value)}</span>
                 </li>
               ))}
             </ul>
@@ -287,38 +301,25 @@ export function ApprovalRequestDetail({ id, onChanged, Title = 'h2', Description
       <ProblemAlert problem={failure} />
 
       {canDecide && (
-        <section className="flex flex-col gap-3">
-          <Field data-invalid={!!errors.comment || undefined}>
-            <FieldLabel htmlFor="approval-comment">Ý kiến</FieldLabel>
-            <Textarea
-              id="approval-comment"
-              rows={3}
-              maxLength={TEXT_MAX}
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              aria-invalid={!!errors.comment || undefined}
-            />
-            {errors.comment ? (
-              <FieldError>{errors.comment}</FieldError>
-            ) : (
-              <FieldDescription>
-                Bắt buộc khi từ chối, trả về nháp, hoặc khi duyệt yêu cầu do chính mình lập.
-              </FieldDescription>
-            )}
-          </Field>
+        <section className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
           <div className="flex flex-wrap gap-2">
             {allowed.includes('approve') && (
-              <Button className="h-11" disabled={busy} onClick={() => ask('approve')}>
+              <Button className="h-10 px-5 font-semibold" disabled={busy} onClick={() => ask('approve')}>
                 Duyệt
               </Button>
             )}
             {allowed.includes('reject') && (
-              <Button variant="outline" className="h-11" disabled={busy} onClick={() => ask('reject')}>
+              <Button variant="outline" className="h-10 px-4 font-semibold" disabled={busy} onClick={() => ask('reject')}>
                 Từ chối
               </Button>
             )}
             {allowed.includes('return-to-draft') && (
-              <Button variant="outline" className="h-11" disabled={busy} onClick={() => ask('return-to-draft')}>
+              <Button
+                variant="outline"
+                className="h-10 px-4 font-semibold"
+                disabled={busy}
+                onClick={() => ask('return-to-draft')}
+              >
                 Trả về nháp
               </Button>
             )}
@@ -332,14 +333,37 @@ export function ApprovalRequestDetail({ id, onChanged, Title = 'h2', Description
             <DialogTitle>{CONFIRM_TITLES[confirming] ?? ''}</DialogTitle>
             <DialogDescription>
               {[typeLabel(request.type, request.content), subject?.residentName, request.displayCode].filter(Boolean).join(' · ')}
-              {comment.trim() ? `. Ý kiến: ${comment.trim()}` : ''}
             </DialogDescription>
           </DialogHeader>
+          <Field data-invalid={!!errors.comment || undefined}>
+            <FieldLabel htmlFor="approval-comment" className="font-semibold text-foreground">
+              Ý kiến
+            </FieldLabel>
+            <Textarea
+              id="approval-comment"
+              rows={3}
+              maxLength={TEXT_MAX}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              aria-invalid={!!errors.comment || undefined}
+            />
+            {errors.comment ? (
+              <FieldError>{errors.comment}</FieldError>
+            ) : (
+              <FieldDescription>
+                {confirming === 'reject'
+                  ? 'Bắt buộc khi từ chối.'
+                  : confirming === 'return-to-draft'
+                    ? 'Bắt buộc khi trả về nháp.'
+                    : 'Không bắt buộc (bắt buộc khi duyệt yêu cầu do chính mình lập).'}
+              </FieldDescription>
+            )}
+          </Field>
           <DialogFooter>
-            <Button variant="outline" className="h-11" onClick={() => setConfirming(null)}>
+            <Button variant="outline" className="h-10" onClick={() => setConfirming(null)}>
               Hủy
             </Button>
-            <Button className="h-11" disabled={busy} onClick={confirmed}>
+            <Button className="h-10" disabled={busy} onClick={confirmed}>
               Xác nhận
             </Button>
           </DialogFooter>
@@ -364,7 +388,9 @@ export function ApprovalRequestDetail({ id, onChanged, Title = 'h2', Description
       {cancelling && (
         <section className="flex flex-col gap-3 rounded-xl border p-3">
           <Field data-invalid={!!errors.cancelReason || undefined}>
-            <FieldLabel htmlFor="approval-cancel-reason">Lý do hủy</FieldLabel>
+            <FieldLabel htmlFor="approval-cancel-reason" className="font-semibold text-foreground">
+              Lý do hủy
+            </FieldLabel>
             <Textarea
               id="approval-cancel-reason"
               rows={3}

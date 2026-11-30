@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { getResidents } from '@/api'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ChoiceTray } from '@/common/ChoiceTray'
 import { ResidentCombobox } from '@/common/ResidentCombobox'
+import { cn } from '@/lib/utils'
 
 // Thành phần form dùng chung trong features/admissions (004): chọn một trong vài giá trị, dòng thông tin, ô lý do,
 // chọn người cao tuổi. Không dùng chung với feature khác (frontend/README mục 4 điều 1).
@@ -13,7 +15,7 @@ import { ResidentCombobox } from '@/common/ResidentCombobox'
 export function Choices({ label, options, value, onChange, error, required = false }) {
   return (
     <Field data-invalid={!!error || undefined}>
-      <FieldLabel>
+      <FieldLabel className="font-semibold text-foreground">
         {label}
         {required && (
           <span aria-hidden="true" className="text-destructive">
@@ -59,7 +61,9 @@ export function ReasonField({ id, value, onChange, error, label = 'Lý do', show
     )
   return (
     <Field data-invalid={!!error || undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id} className="font-semibold text-foreground">
+        {label}
+      </FieldLabel>
       <Textarea
         id={id}
         rows={showCount ? 4 : 2}
@@ -110,5 +114,73 @@ export function ResidentSelect({ id, label = 'Người cao tuổi', statuses, va
       error={error}
       loading={residents === null}
     />
+  )
+}
+
+// Khung mục thông tin đồng nhất cho các màn và form điều chỉnh hợp đồng: mọi mục đều có thẻ bọc, tiêu đề rõ ràng.
+export function SectionCard({ title, badge, action, children, className, ...props }) {
+  return (
+    <section
+      className={cn('flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-2xs', className)}
+      {...props}
+    >
+      {(title || badge || action) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {title && <h3 className="type-card-title font-bold text-foreground">{title}</h3>}
+            {badge}
+          </div>
+          {action}
+        </div>
+      )}
+      {children}
+    </section>
+  )
+}
+
+// Danh sách thông tin dạng cặp Nhãn – Giá trị, mỗi thông tin một dòng riêng, bôi đậm tên trường.
+export function InfoRows({ rows, className }) {
+  const list = rows.filter(Boolean)
+  if (list.length === 0) return null
+  return (
+    <dl className={cn('grid grid-cols-[minmax(140px,auto)_1fr] gap-x-4 gap-y-2 type-body-sm', className)}>
+      {list.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="font-semibold text-foreground">{label}</dt>
+          <dd className="text-foreground tabular-nums break-words">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+// Hộp thoại 3 phần đồng nhất (Header cố định / Body cuộn / Footer cố định) cho các form trong luồng điều chỉnh.
+export function DialogShell({ title, description, icon: Icon, maxWidth = 'sm:max-w-lg', onClose, children, footer }) {
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className={cn('flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 [&_svg]:stroke-[2.5]', maxWidth)}>
+        <div className="shrink-0 flex flex-col gap-1.5 border-b border-border/60 p-6 pb-4">
+          <div className="flex items-center gap-3 pr-10">
+            {Icon && (
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm">
+                <Icon aria-hidden className="size-5" />
+              </span>
+            )}
+            <DialogTitle className="type-title text-primary">{title}</DialogTitle>
+          </div>
+          {description && (
+            <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
+              {description}
+            </DialogDescription>
+          )}
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">{children}</div>
+        {footer && (
+          <div className="shrink-0 sticky bottom-0 flex items-center justify-end gap-2.5 border-t border-border/60 bg-card px-6 py-3.5 mt-auto">
+            {footer}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
