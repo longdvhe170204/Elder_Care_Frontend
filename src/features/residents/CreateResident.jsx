@@ -9,6 +9,7 @@ import { SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet
 import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { SearchSelect } from '@/common/SearchSelect'
+import { provinceOptionsOf, useAdministrativeUnits, wardOptionsOf } from '@/common/useAdministrativeUnits'
 import { problemOf } from '@/common/problem'
 import { GENDER_LABELS, STATUS_LABELS } from './residentLabels'
 import { VN_PHONE, normalizePhone } from './vnPhone'
@@ -53,24 +54,6 @@ function blank(value) {
 const cleanName = (value) => value.normalize('NFC').trim().replace(/\s+/g, ' ')
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
 
-// Danh mục 34 tỉnh, 3.321 xã/phường (Quyết định 19/2025/QĐ-TTg, áp dụng từ 01/7/2025), rút gọn từ
-// github.com/ThangLeQuoc/vietnamese-provinces-database (MIT, tải 2026-11-26) vào src/common/administrativeUnits.json:
-// [{ code, name, wards: [[code, name]] }]. Tải khi mở form (import động); chưa tải xong thì danh sách rỗng
-// Lọc theo tên riêng, bỏ tiền tố cấp hành chính: gõ "ha" không khớp mọi "Thành phố", "Phường"
-const withoutUnitPrefix = (name) => name.replace(/^(Thành phố|Tỉnh|Phường|Xã|Đặc khu)\s+/i, '')
-
-function useAdministrativeUnits() {
-  const [units, setUnits] = useState([])
-  useEffect(() => {
-    let live = true
-    import('@/common/administrativeUnits.json').then(({ default: data }) => live && setUnits(data))
-    return () => {
-      live = false
-    }
-  }, [])
-  return units
-}
-
 function citizenIdError(number) {
   if (!number) return 'Nhập số căn cước'
   if (!CITIZEN_ID.test(number)) return 'Số căn cước gồm đúng 12 chữ số'
@@ -100,12 +83,11 @@ export function CreateResident({ onCreated, onClose, onOpenProfile, onDirtyChang
   const province = units.find((p) => p.code === form.provinceCode) ?? null
   const ward = province?.wards.find(([code]) => code === form.wardCode) ?? null
   const provinceOptions = useMemo(
-    () => units.map((p) => ({ value: p.code, label: p.name, search: withoutUnitPrefix(p.name) })),
+    () => provinceOptionsOf(units),
     [units],
   )
   const wardOptions = useMemo(
-    () =>
-      (province?.wards ?? []).map(([code, name]) => ({ value: code, label: name, search: withoutUnitPrefix(name) })),
+    () => wardOptionsOf(province),
     [province],
   )
 

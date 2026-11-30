@@ -129,7 +129,7 @@ function AddItem({ residentId, catalogs, selfReport, onRecorded, onDirtyChange }
   function validate() {
     const next = {}
     if (!type) next.type = 'Chọn loại mục'
-    else if (allergy && !text.trim()) next.content = 'Nhập tên dị nguyên'
+    else if (allergy && !text.trim()) next.content = 'Nhập tên chất gây dị ứng'
     else if (!allergy && !freeText) next.content = 'Chọn hoặc nhập nội dung'
     if (allergy && !severityId) next.severityId = 'Chọn mức độ'
     if (!sourceId) next.sourceId = 'Chọn nguồn'
@@ -184,13 +184,13 @@ function AddItem({ residentId, catalogs, selfReport, onRecorded, onDirtyChange }
           id="health-allergen"
           label={
             <>
-              Dị nguyên <span className="text-destructive">*</span>
+              Chất gây dị ứng <span className="text-destructive">*</span>
             </>
           }
           value={text}
           onChange={setText}
           options={catalogs.allergens.map((a) => a.name)}
-          placeholder="Gõ tên dị nguyên: thuốc, thực phẩm…"
+          placeholder="Gõ tên chất gây dị ứng: thuốc, thực phẩm…"
           error={errors.content}
           hint={
             text.trim() &&

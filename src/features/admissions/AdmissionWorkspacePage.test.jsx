@@ -243,7 +243,7 @@ describe('AdmissionWorkspacePage', () => {
   it.each([
     ['Ghi bản đồng ý', 'Bản đồng ý của Lê Thị Cúc'],
     ['Ghi sức khỏe ban đầu', 'Sức khỏe ban đầu của Lê Thị Cúc'],
-    ['Ghi nguyện vọng', 'Nguyện vọng: Lê Thị Cúc'],
+    ['Ghi nguyện vọng', 'Ghi nguyện vọng: Lê Thị Cúc'],
     ['Đánh giá đầu vào', 'Đánh giá: Lê Thị Cúc'],
   ])('buoc_%s_moPopupTaiCho_dongThiVeManTiepNhan', async (button, title) => {
     api.on(
@@ -286,6 +286,69 @@ describe('AdmissionWorkspacePage', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.getByRole('heading', { level: 1, name: 'Tiếp nhận Lê Thị Cúc' })).toBeInTheDocument()
+  })
+
+  // Ghi nguyện vọng: popup giữa màn có hai chip, chọn sẵn phiếu còn thiếu (chủ dự án yêu cầu 2026-11-30)
+  it('ghiNguyenVong_popupHaiChip_daCoCuoiDoi_chonSanKhiDieuTri', async () => {
+    api.on(
+      'GET',
+      '/residents/5',
+      json(200, {
+        ...RESIDENT,
+        hasEndOfLifeWish: true,
+        hasTreatmentWish: false,
+        allowedCommands: ['COMPLETE_ADMISSION', 'RECORD_END_OF_LIFE_WISH', 'RECORD_TREATMENT_WISH'],
+      }),
+    )
+    api.on(
+      'GET',
+      '/admission-applications/7/admission-conditions',
+      json(200, { ...CONDITIONS, warnings: [{ code: 'MISSING_TREATMENT_WISH', description: 'Chưa có nguyện vọng khi điều trị' }] }),
+    )
+    renderPage()
+    await heading()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nguyện vọng' }))
+    goOnIfReminded()
+    const dialog = await screen.findByRole('dialog', { name: 'Ghi nguyện vọng: Lê Thị Cúc' })
+    const tabs = within(dialog).getByRole('tablist', { name: 'Phiếu nguyện vọng' })
+    expect(within(tabs).getByRole('tab', { name: /Khi điều trị/ })).toHaveAttribute('aria-selected', 'true')
+    expect(within(tabs).getByRole('tab', { name: /Cuối đời/ })).toHaveAttribute('aria-selected', 'false')
+  })
+
+  // Form ghi phiếu nằm ngay trong popup: chưa có phiếu thì hiện sẵn, không qua nút "Ghi phiếu nguyện vọng" (2026-11-30)
+  it('ghiNguyenVong_chuaCoPhieu_formNamNgayTrongPopup', async () => {
+    api.on(
+      'GET',
+      '/residents/5',
+      json(200, {
+        ...RESIDENT,
+        hasEndOfLifeWish: false,
+        hasTreatmentWish: false,
+        allowedCommands: ['COMPLETE_ADMISSION', 'RECORD_END_OF_LIFE_WISH', 'RECORD_TREATMENT_WISH'],
+      }),
+    )
+    api.on(
+      'GET',
+      '/admission-applications/7/admission-conditions',
+      json(200, { ...CONDITIONS, warnings: [{ code: 'MISSING_END_OF_LIFE_WISH', description: 'Chưa có nguyện vọng cuối đời' }] }),
+    )
+    api.on('GET', '/residents/5/end-of-life-wishes', json(200, { hasEndOfLifeWish: false, current: null, history: [], hiddenFields: [] }))
+    api.on('GET', '/residents/5/treatment-wishes', json(200, { active: null, history: [], hiddenFields: [] }))
+    api.on('GET', '/residents/5/family-contacts', json(200, []))
+    renderPage()
+    await heading()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nguyện vọng' }))
+    goOnIfReminded()
+    const dialog = await screen.findByRole('dialog', { name: 'Ghi nguyện vọng: Lê Thị Cúc' })
+    const eol = within(dialog).getByRole('tabpanel', { name: 'Nguyện vọng cuối đời' })
+    expect(await within(eol).findByRole('form', { name: 'Ghi phiếu nguyện vọng cuối đời' })).toBeInTheDocument()
+    expect(within(eol).getByRole('button', { name: 'Lưu phiếu' })).toBeInTheDocument()
+    expect(within(eol).queryByRole('button', { name: 'Ghi phiếu nguyện vọng' })).toBeNull()
+    expect(within(eol).queryByRole('button', { name: 'Hủy' })).toBeNull()
+    // không mở thêm khung thứ hai
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
   })
 
   // Đủ bước bắt buộc thì chân màn có nút Hoàn tất tiếp nhận, mở popup tại chỗ xem trước điều kiện (audit 2026-11-27)

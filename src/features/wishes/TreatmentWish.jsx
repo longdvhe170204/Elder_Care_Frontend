@@ -28,6 +28,8 @@ import { FilePick } from '../consents/ConsentRecordSheet'
 import { Row } from '../consents/ConsentTab'
 import { POSITIVE_INTEGER, uploadProblem, toRequestOpinion } from './wishUtils'
 import { FamilyMemberSelect } from '@/common/FamilyMemberSelect'
+import { SearchSelect } from '@/common/SearchSelect'
+import { provinceOptionsOf, useAdministrativeUnits, wardOptionsOf } from '@/common/useAdministrativeUnits'
 import { memberNameOf, useFamilyMembers } from '@/common/useFamilyMembers'
 import { OpinionEditor, OpinionList } from './Opinions'
 import { DiscardDraftForm } from './WishDraft'
@@ -57,7 +59,7 @@ const RELATIONSHIP_LABELS = {
 }
 
 const WARNINGS = {
-  NO_FAMILY_MEMBER_TO_NOTIFY: 'Phiếu yêu cầu hỏi gia đình trước nhưng chưa chọn người thân cần báo.',
+  NO_FAMILY_MEMBER_TO_NOTIFY: 'Phiếu ghi phải hỏi ý kiến gia đình trước nhưng chưa chọn người thân cần báo.',
 }
 
 function Required() {
@@ -80,8 +82,8 @@ function TreatmentDetails({ wish, residentId, draft = false }) {
             <Row label={`Bệnh viện ưu tiên ${index + 1}`}>{`${hospital.name} · ${hospital.address}`}</Row>
           </div>
         ))}
-        <Row label="Hỏi gia đình trước khi chuyển viện không khẩn cấp">
-          {wish.askFamilyFirst == null ? 'Chưa ghi' : wish.askFamilyFirst ? 'Có' : 'Không'}
+        <Row label="Khi cần đưa đi bệnh viện (không phải cấp cứu)">
+          {wish.askFamilyFirst == null ? 'Chưa ghi' : ASK_LABELS[wish.askFamilyFirst]}
         </Row>
         <Row label="Người đi kèm">{ESCORT_LABELS[wish.accompaniedBy] ?? 'Chưa ghi'}</Row>
         <div className="col-span-2">
@@ -134,20 +136,101 @@ const FORM_TITLES = {
   verify: 'Kiểm chứng phiếu nguyện vọng khi điều trị',
 }
 
-function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial = null, onDiscardDraft }) {
+// Hỏi gia đình trước khi chuyển viện không khẩn cấp (BR-M01-16): Có / Không, viện tự quyết rồi báo sau
+const ASK_LABELS = {
+  true: 'Hỏi ý kiến gia đình trước, gia đình đồng ý mới đưa đi',
+  false: 'Viện tự quyết đưa đi, báo gia đình sau',
+}
+const ASK_OPTIONS = [
+  [true, ASK_LABELS.true],
+  [false, ASK_LABELS.false],
+]
+
+// Địa chỉ bệnh viện nhập như địa chỉ hồ sơ người cao tuổi: Tỉnh/Thành phố, Phường/Xã chọn từ danh mục, địa chỉ chi tiết
+// gõ; gửi một chuỗi "chi tiết, Phường/Xã, Tỉnh/Thành phố" (api-001 chỉ có address; chủ dự án yêu cầu 2026-11-30). Bản Nháp
+// cũ chỉ có chuỗi địa chỉ: giữ chuỗi đó ở ô chi tiết (legacy) cho tới khi người ghi chọn Tỉnh/Thành phố.
+const EMPTY_HOSPITAL = { name: '', provinceCode: '', wardCode: '', street: '', legacy: false }
+
+function hospitalAddress(h, units) {
+  const province = units.find((p) => p.code === h.provinceCode)
+  if (!province) return h.legacy ? h.street.trim() : ''
+  const ward = province.wards.find(([code]) => code === h.wardCode)
+  return [h.street.trim(), ward?.[1], province.name].filter(Boolean).join(', ')
+}
+
+function HospitalAddress({ index, hospital, units, error, onChange }) {
+  const province = units.find((p) => p.code === hospital.provinceCode) ?? null
+  const id = `tw-hospital-${index}`
+  const required = index === 0 && <Required />
+  return (
+    <>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field data-invalid={!!error || undefined}>
+          <FieldLabel htmlFor={`${id}-province`}>
+            {`Tỉnh/Thành phố bệnh viện ${index + 1}`} {required}
+          </FieldLabel>
+          <SearchSelect
+            id={`${id}-province`}
+            options={provinceOptionsOf(units)}
+            value={hospital.provinceCode}
+            onChange={(value) => onChange('provinceCode', value)}
+            placeholder={units.length ? 'Chọn hoặc tìm Tỉnh/Thành phố' : 'Đang tải danh mục…'}
+            invalid={!!error}
+          />
+        </Field>
+        <Field data-invalid={!!error || undefined}>
+          <FieldLabel htmlFor={`${id}-ward`}>
+            {`Phường/Xã bệnh viện ${index + 1}`} {required}
+          </FieldLabel>
+          <SearchSelect
+            id={`${id}-ward`}
+            options={wardOptionsOf(province)}
+            value={hospital.wardCode}
+            onChange={(value) => onChange('wardCode', value)}
+            disabled={!province}
+            placeholder={province ? 'Chọn hoặc tìm Phường/Xã' : 'Chọn Tỉnh/Thành phố trước'}
+            invalid={!!error}
+          />
+        </Field>
+      </div>
+      <Field data-invalid={!!error || undefined}>
+        <FieldLabel htmlFor={`${id}-address`}>{`Địa chỉ chi tiết bệnh viện ${index + 1}`}</FieldLabel>
+        <Input
+          id={`${id}-address`}
+          className="h-11"
+          placeholder="Số nhà, đường..."
+          value={hospital.street}
+          onChange={(e) => onChange('street', e.target.value)}
+          aria-invalid={!!error || undefined}
+        />
+        {error && <FieldError>{error}</FieldError>}
+      </Field>
+    </>
+  )
+}
+
+const hospitalComplete = (h) => !!h.name.trim() && (h.provinceCode ? !!h.wardCode : h.legacy && !!h.street.trim())
+
+function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial = null, onDiscardDraft, inline = false }) {
   // Demo 2026-11-25: người cần báo, người trả lời chọn theo tên thay cho ô nhập mã
   const members = useFamilyMembers(residentId)
+  const units = useAdministrativeUnits()
   const [hospitals, setHospitals] = useState(() =>
     initial?.preferredHospitals?.length
-      ? initial.preferredHospitals.map((h) => ({ name: h.name ?? '', address: h.address ?? '' }))
-      : [{ name: '', address: '' }],
+      ? initial.preferredHospitals.map((h) => ({
+          ...EMPTY_HOSPITAL,
+          name: h.name ?? '',
+          street: h.address ?? '',
+          legacy: !!h.address,
+        }))
+      : [EMPTY_HOSPITAL],
   )
   const [insurance, setInsurance] = useState({
     place: initial?.healthInsurance?.initialRegistrationPlace ?? '',
     number: initial?.healthInsurance?.cardNumber ?? '',
     expiry: displayDate(initial?.healthInsurance?.cardExpiry ?? ''),
   })
-  const [ask, setAsk] = useState(initial?.askFamilyFirst ?? false)
+  const [ask, setAsk] = useState(initial?.askFamilyFirst ?? null)
   const [ids, setIds] = useState(() => (initial?.notifyFamilyMembers ?? []).map((m) => m.familyMemberId))
   const [escort, setEscort] = useState(initial?.accompaniedBy ?? null)
   const [note, setNote] = useState(initial?.note ?? '')
@@ -176,17 +259,26 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
 
   function setHospital(index, field, value) {
     setDirty(true)
-    setHospitals((current) => current.map((h, i) => (i === index ? { ...h, [field]: value } : h)))
+    setHospitals((current) =>
+      current.map((h, i) =>
+        i !== index
+          ? h
+          : field === 'provinceCode'
+            ? { ...h, provinceCode: value, wardCode: '' }
+            : { ...h, [field]: value },
+      ),
+    )
   }
 
   function validate() {
     const next = {}
-    if (!hospitals[0].name.trim() || !hospitals[0].address.trim()) {
-      next.hospital1 = WISH_ERRORS.PREFERRED_HOSPITAL_REQUIRED[1]
+    if (!hospitalComplete(hospitals[0])) {
+      next.hospital1 = 'Nhập tên bệnh viện ưu tiên, chọn Tỉnh/Thành phố và Phường/Xã'
     }
-    if (hospitals[1] && (!hospitals[1].name.trim() || !hospitals[1].address.trim())) {
-      next.hospital2 = 'Nhập đủ tên và địa chỉ bệnh viện thứ hai hoặc bỏ bệnh viện này'
+    if (hospitals[1] && !hospitalComplete(hospitals[1])) {
+      next.hospital2 = 'Nhập đủ tên, Tỉnh/Thành phố, Phường/Xã của bệnh viện thứ hai hoặc bỏ bệnh viện này'
     }
+    if (ask === null) next.ask = 'Chọn hỏi ý kiến gia đình trước hay viện tự quyết'
     if (!escort) next.escort = 'Chọn người đi kèm'
     if (!respondentType) next.respondentType = 'Chọn người trả lời'
     if (insurance.expiry.trim() && !isoDate(insurance.expiry)) next.insuranceExpiry = 'Nhập hạn thẻ dạng DD/MM/YYYY'
@@ -220,8 +312,7 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
         path: { id: residentId },
         headers: { 'Idempotency-Key': key },
         body: {
-          preferredHospitals: hospitals
-            .map((h) => ({ name: h.name.trim(), address: h.address.trim() })),
+          preferredHospitals: hospitals.map((h) => ({ name: h.name.trim(), address: hospitalAddress(h, units) })),
           healthInsurance: hasInsurance
             ? {
                 initialRegistrationPlace: insurance.place.trim() || undefined,
@@ -269,20 +360,13 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
           aria-invalid={!!errors[`hospital${index + 1}`] || undefined}
         />
       </Field>
-      <Field data-invalid={!!errors[`hospital${index + 1}`] || undefined}>
-        <FieldLabel htmlFor={`tw-hospital-${index}-address`}>
-          {`Địa chỉ bệnh viện ${index + 1}`} {index === 0 && <Required />}
-        </FieldLabel>
-        <Input
-          id={`tw-hospital-${index}-address`}
-          className="h-11"
-          placeholder="78 Giải Phóng, Đống Đa, Hà Nội"
-          value={hospital.address}
-          onChange={(e) => setHospital(index, 'address', e.target.value)}
-          aria-invalid={!!errors[`hospital${index + 1}`] || undefined}
-        />
-        {errors[`hospital${index + 1}`] && <FieldError>{errors[`hospital${index + 1}`]}</FieldError>}
-      </Field>
+      <HospitalAddress
+        index={index}
+        hospital={hospital}
+        units={units}
+        error={errors[`hospital${index + 1}`]}
+        onChange={(field, value) => setHospital(index, field, value)}
+      />
       {index === 1 && (
         <Button
           type="button"
@@ -331,19 +415,46 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
     </>
   )
 
+  // Hai lựa chọn bắt buộc, không chọn sẵn (BR-M01-16, Q-307; chủ dự án duyệt 2026-11-30, thay ô tick ngầm là "Không")
+  const askField = (
+    <Field data-invalid={!!errors.ask || undefined}>
+      <span className="type-label" id="tw-ask-label">
+        Khi cần đưa đi bệnh viện (không phải cấp cứu) <Required />
+      </span>
+      <div role="radiogroup" aria-labelledby="tw-ask-label" className="flex flex-col gap-2">
+        {ASK_OPTIONS.map(([value, label]) => (
+          <Button
+            key={String(value)}
+            type="button"
+            role="radio"
+            aria-checked={ask === value}
+            variant={ask === value ? 'default' : 'outline'}
+            className="h-auto min-h-11 justify-start whitespace-normal text-left"
+            onClick={() => touched(setAsk)(value)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      {errors.ask ? (
+        <FieldError>{errors.ask}</FieldError>
+      ) : (
+        <p className="type-caption text-muted-foreground">
+          Cấp cứu: viện đưa đi ngay và báo gia đình bằng thông báo khẩn cấp.
+        </p>
+      )}
+    </Field>
+  )
+
   const transferFields = (
     <>
-      <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3">
-        <Checkbox
-          checked={ask}
-          onCheckedChange={touched(setAsk)}
-          aria-label="Hỏi gia đình trước khi chuyển viện không khẩn cấp"
-        />
-        <span className="type-body-sm">Hỏi gia đình trước khi chuyển viện không khẩn cấp</span>
-      </label>
+      {askField}
 
       <fieldset className="flex flex-col gap-2">
         <legend className="type-label mb-2">Người thân cần báo</legend>
+        {ask === true && members.length > 0 && ids.length === 0 && (
+          <p className="type-caption text-muted-foreground">Chọn người thân viện sẽ hỏi ý kiến trước khi đưa đi</p>
+        )}
         {members.length === 0 ? (
           <p className="type-body-sm text-muted-foreground">Hồ sơ chưa có người thân có quan hệ Hiệu lực</p>
         ) : (
@@ -467,7 +578,9 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
     const missingHospital = !(firstHospital?.name && firstHospital?.address)
     const missingEscort = !initial?.accompaniedBy
     const missingRespondent = !initial?.respondent?.type
-    const missing = missingHospital || missingEscort || missingRespondent
+    // Nháp chưa ghi hỏi gia đình trước hay không: người kiểm chứng chọn (không còn ngầm là "Không", 2026-11-30)
+    const missingAsk = initial?.askFamilyFirst == null
+    const missing = missingHospital || missingAsk || missingEscort || missingRespondent
     return (
       <section aria-labelledby="tw-verify-title" className="flex flex-col gap-4 rounded-lg border p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -501,7 +614,7 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
                   type="button"
                   variant="link"
                   className="h-auto self-start p-0"
-                  onClick={touched(() => setHospitals([...hospitals, { name: '', address: '' }]))}
+                  onClick={touched(() => setHospitals([...hospitals, EMPTY_HOSPITAL]))}
                 >
                   + Thêm bệnh viện thứ hai
                 </Button>
@@ -517,6 +630,7 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
                 <div className="flex flex-col gap-5 border-t pt-4">
                   <h5 className="type-label">Phần cần ghi khi kiểm chứng</h5>
                   {missingHospital && hospitalFields[0]}
+                  {missingAsk && askField}
                   {missingEscort && (
                     <Field data-invalid={!!errors.escort || undefined}>
                       <span className="type-label" id="tw-verify-escort-label">
@@ -579,6 +693,7 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
       busy={busy}
       submitLabel="Lưu phiếu"
       onClose={onCancel}
+      inline={inline}
     >
       <form
         id="tw-wish-form"
@@ -596,7 +711,7 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
                 type="button"
                 variant="link"
                 className="h-auto self-start p-0"
-                onClick={touched(() => setHospitals([...hospitals, { name: '', address: '' }]))}
+                onClick={touched(() => setHospitals([...hospitals, EMPTY_HOSPITAL]))}
               >
                 + Thêm bệnh viện thứ hai
               </Button>
@@ -649,7 +764,7 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
   )
 }
 
-export function TreatmentWish({ residentId, status, allowedCommands = [], hasWish, onChanged, onStatus }) {
+export function TreatmentWish({ residentId, status, allowedCommands = [], hasWish, onChanged, onStatus, inline = false }) {
   const [state, setState] = useState('loading')
   const [summary, setSummary] = useState(null)
   const [failure, setFailure] = useState(null)
@@ -763,11 +878,13 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
   const past = (summary.history ?? []).filter((w) => w.status !== 'ACTIVE')
   // còn Nháp thì không ghi thẳng phiên bản mới, phải kiểm chứng hoặc Hủy nháp (FR-023p)
   const canRecordNew = canRecord && !draft
+  // Trong popup Ghi nguyện vọng: chưa có phiếu thì form hiện sẵn, không qua nút (chủ dự án yêu cầu 2026-11-30)
+  const autoForm = inline && canRecordNew && !exists
 
   return (
     <div className="flex flex-col gap-4">
       {/* Một thẻ mỗi chip: phiếu Hiệu lực, hoặc thẻ kiểm chứng Nháp, hoặc một dòng "Chưa có phiếu" (2026-11-26) */}
-      {(current || !draft) && (
+      {(current || !draft) && !autoForm && (
         <section
           aria-label="Nguyện vọng khi điều trị"
           className={current ? 'flex flex-col gap-3 rounded-lg border p-4' : 'flex flex-col gap-3'}
@@ -812,8 +929,13 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
           <AlertDescription>{WARNINGS[w.code] ?? w.description}</AlertDescription>
         </Alert>
       ))}
-      {formOpen && canRecordNew && (
-        <TreatmentForm residentId={residentId} onCancel={() => setFormOpen(false)} onDone={finished} />
+      {(formOpen || autoForm) && canRecordNew && (
+        <TreatmentForm
+          residentId={residentId}
+          inline={inline}
+          onCancel={autoForm ? null : () => setFormOpen(false)}
+          onDone={finished}
+        />
       )}
       {canVerify && draft && (
         <TreatmentForm

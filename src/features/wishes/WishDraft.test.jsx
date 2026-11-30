@@ -149,11 +149,17 @@ describe('Nháp phiếu nguyện vọng khi điều trị (lập trước Q-476)
     expect(within(form).getByText('Bệnh viện X · 12 Lê Lợi')).toBeInTheDocument()
     expect(within(form).queryByLabelText(/^Tên bệnh viện 1/)).toBeNull()
     fireEvent.click(within(form).getByRole('radio', { name: 'Gia đình' }))
+    // Nháp chưa ghi hỏi gia đình trước: bắt chọn, không ngầm là "Không" (2026-11-30)
+    fireEvent.click(within(card).getByRole('button', { name: 'Xác nhận kiểm chứng' }))
+    expect(await within(form).findByText('Chọn hỏi ý kiến gia đình trước hay viện tự quyết')).toBeInTheDocument()
+    expect(api.calls('POST', '/residents/5/treatment-wish-draft/verify')).toHaveLength(0)
+    fireEvent.click(within(form).getByRole('radio', { name: 'Hỏi ý kiến gia đình trước, gia đình đồng ý mới đưa đi' }))
     fireEvent.click(within(card).getByRole('button', { name: 'Xác nhận kiểm chứng' }))
 
     await waitFor(() => expect(api.calls('POST', '/residents/5/treatment-wish-draft/verify')).toHaveLength(1))
     expect(JSON.parse(api.calls('POST', '/residents/5/treatment-wish-draft/verify')[0][1].body)).toMatchObject({
       preferredHospitals: [{ name: 'Bệnh viện X', address: '12 Lê Lợi' }],
+      askFamilyFirst: true,
       accompaniedBy: 'FAMILY',
     })
   })

@@ -5,7 +5,7 @@ export const FUNCTION_LABELS = {
   RESIDENT_PROFILE: 'Hồ sơ người cao tuổi',
   DATA_SHARING_CONSENT: 'Bản đồng ý chia sẻ dữ liệu',
   ALLERGY_CONDITION: 'Dị ứng, bệnh nền',
-  HEALTH_CATALOGS: 'Danh mục dị nguyên, mức độ dị ứng, nguồn thông tin, nhu cầu chăm sóc',
+  HEALTH_CATALOGS: 'Danh mục chất gây dị ứng, mức độ dị ứng, nguồn thông tin, nhu cầu chăm sóc',
   ASSESSMENT_CARE_LEVEL: 'Đánh giá, mức chăm sóc',
   ADMISSION_CONTRACT_DEPOSIT: 'Tiếp nhận, hợp đồng, đặt cọc',
   WAITING_LIST: 'Danh sách chờ, dấu ưu tiên',

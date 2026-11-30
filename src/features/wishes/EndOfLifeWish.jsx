@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { DateField } from '@/common/DateField'
-import { isoDate } from '@/common/dateText'
+import { isoDate, todayIso } from '@/common/dateText'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate, formatDateTime } from '@/common/dateTime'
@@ -26,6 +26,8 @@ import { FilePick } from '../consents/ConsentRecordSheet'
 import { Row } from '../consents/ConsentTab'
 import { POSITIVE_INTEGER, uploadProblem, toRequestOpinion } from './wishUtils'
 import { FamilyMemberSelect } from '@/common/FamilyMemberSelect'
+import { SuggestField } from '@/common/SuggestField'
+import { RELATIONSHIP_LABELS } from '../relatives/relationshipLabels'
 import { useFamilyMembers } from '@/common/useFamilyMembers'
 import { OpinionEditor, OpinionList } from './Opinions'
 import { DiscardDraftForm } from './WishDraft'
@@ -149,10 +151,16 @@ function TextField({ id, label, value, onChange, error, hint, inputMode, type, r
   )
 }
 
+// Một dòng gợi ý người cần liên hệ: "Họ tên (quan hệ) · số điện thoại"
+function contactText(m) {
+  const relation = m.relationship ? ` (${(RELATIONSHIP_LABELS[m.relationship] ?? m.relationship).toLowerCase()})` : ''
+  return [`${m.fullName}${relation}`, m.phoneNumber].filter(Boolean).join(' · ')
+}
+
 // Ghi phiếu mới trong khung riêng, kiểm chứng bản Nháp cũ ngay trong thẻ Nháp (chủ dự án duyệt 2026-11-26): 01 Lựa chọn và
 // người liên hệ, 02 Người ký và bản ký; ý kiến khác gập lại (Q-476 bỏ phần Nhận định của Bác sĩ). Ngày gõ DD/MM/YYYY, không
 // điền sẵn (Q-307). canSelf: người cao tuổi tự ký (true) hay người khác ký thay (false), người ghi chọn theo người trả lời.
-function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = null, onDiscardDraft }) {
+function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = null, onDiscardDraft, inline = false }) {
   const verify = mode === 'verify'
   // Demo 2026-11-25: người ký, Bác sĩ nhận định chọn theo tên thay cho ô nhập mã
   const members = useFamilyMembers(residentId)
@@ -161,20 +169,14 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
     firstContact: initial?.firstContact ?? '',
     note: initial?.note ?? '',
     canSelf: null,
-    signerType: null,
     signerId: '',
     relationship: '',
-    selection: null,
-    courtNumber: '',
-    courtDate: '',
-    courtName: '',
     signedAt: '',
     source: null,
   })
   const [opinions, setOpinionsState] = useState([])
   const [opinionsOpen, setOpinionsOpen] = useState(false)
   const [signedCopy, setSignedCopyState] = useState(null)
-  const [courtFile, setCourtFileState] = useState(null)
   const [dirty, setDirty] = useState(false)
   const [editing, setEditing] = useState(false)
   const [discarding, setDiscarding] = useState(false)
@@ -189,9 +191,14 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
     fn(value)
   }
   const set = (name) => touched((value) => setV((current) => ({ ...current, [name]: value })))
+  // Chọn người thân ký thay thì ô Quan hệ lấy theo quan hệ đã ghi của người đó, vẫn sửa được (chủ dự án duyệt 2026-11-30)
+  const pickSigner = touched((signerId) => {
+    const member = members.find((m) => String(m.id) === String(signerId))
+    const relation = member?.relationship && (RELATIONSHIP_LABELS[member.relationship] ?? member.relationship)
+    setV((current) => ({ ...current, signerId, relationship: relation || current.relationship }))
+  })
   const setOpinions = touched(setOpinionsState)
   const setSignedCopy = touched(setSignedCopyState)
-  const setCourtFile = touched(setCourtFileState)
 
   async function upload(file) {
     if (!uploaded.current.has(file)) uploaded.current.set(file, await uploadFile(file))
@@ -199,10 +206,10 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
   }
 
   const canSelf = v.canSelf === true
-  const legal = v.signerType === 'LEGAL_REPRESENTATIVE'
-  const patientRep = v.signerType === 'PATIENT_REPRESENTATIVE'
-  const signedIso = isoDate(v.signedAt)
-  const courtIso = isoDate(v.courtDate)
+  // Phiếu ghi khi tiếp nhận được ký ngay lúc tiếp nhận: không hỏi ngày ký, lấy ngày hôm nay; phiên bản theo yêu cầu gia đình
+  // (có thể ký ở nhà) và kiểm chứng Nháp cũ vẫn nhập ngày ký (chủ dự án chọn 2026-11-30, ghi ở plan 001)
+  const signedToday = !verify && v.source === 'ADMISSION'
+  const signedIso = signedToday ? todayIso() : isoDate(v.signedAt)
 
   function validate() {
     const next = {}
@@ -210,16 +217,8 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
     if (!v.firstContact.trim()) next.firstContact = WISH_ERRORS.FIRST_CONTACT_REQUIRED[1]
     if (v.canSelf === null) next.canSelf = 'Chọn người ký phiếu'
     if (v.canSelf === false) {
-      if (!v.signerType) next.signerType = 'Chọn người ký thay'
       if (!POSITIVE_INTEGER.test(v.signerId.trim())) next.signerId = 'Chọn người thân là người ký'
       if (!v.relationship.trim()) next.relationship = 'Nhập quan hệ với người cao tuổi'
-      if (patientRep && !v.selection) next.selection = WISH_ERRORS.REPRESENTATIVE_SELECTION_REQUIRED[1]
-      if (legal) {
-        if (!v.courtNumber.trim()) next.courtNumber = 'Nhập số quyết định'
-        if (!courtIso) next.courtDate = 'Nhập ngày quyết định dạng DD/MM/YYYY'
-        if (!v.courtName.trim()) next.courtName = 'Nhập tên Tòa án'
-        if (!courtFile) next.courtFile = 'Chọn tệp quyết định của Tòa án'
-      }
     }
     if (!signedCopy) next.signedCopy = WISH_ERRORS.EVIDENCE_REQUIRED[1]
     if (!signedIso) next.signedAt = 'Nhập ngày ký dạng DD/MM/YYYY'
@@ -237,18 +236,10 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
     let step = 'signedCopy'
     try {
       const signedCopyFileId = await upload(signedCopy)
-      let courtDecision
-      if (canSelf === false && legal) {
-        step = 'courtFile'
-        courtDecision = {
-          number: v.courtNumber.trim(),
-          date: courtIso,
-          court: v.courtName.trim(),
-          fileId: await upload(courtFile),
-        }
-      }
       step = 'save'
-      const signer = canSelf ? 'RESIDENT' : v.signerType
+      // Ký thay chỉ là người đại diện của người bệnh (BR-M01-15 tầng 2); bỏ người đại diện theo pháp luật và câu hỏi cách
+      // được chọn, cách chọn theo hồ sơ người thân (chủ dự án 2026-11-30, lệch FR-023c ghi ở plan 001)
+      const signer = canSelf ? 'RESIDENT' : 'PATIENT_REPRESENTATIVE'
       const save = verify ? postResidentsByIdEndOfLifeWishDraftVerify : postResidentsByIdEndOfLifeWishes
       const { data } = await save({
         path: { id: residentId },
@@ -262,8 +253,6 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
           relationship: canSelf ? undefined : v.relationship.trim(),
           signerType: signer,
           signerFamilyMemberId: canSelf ? undefined : Number(v.signerId.trim()),
-          representativeSelection: patientRep && !canSelf ? v.selection : undefined,
-          courtDecision,
           otherOpinions: opinions.map(toRequestOpinion),
           signedAt: new Date(`${signedIso}T00:00:00+07:00`).toISOString(),
           signedCopyFileId,
@@ -304,12 +293,18 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
         onChange={set('choice')}
         error={errors.choice}
       />
-      <TextField
+      {/* Gợi ý người thân có quan hệ Hiệu lực (họ tên, quan hệ, số điện thoại); vẫn gõ tự do được (chủ dự án yêu cầu 2026-11-30) */}
+      <SuggestField
         id="eol-first-contact"
-        required
-        label="Người cần liên hệ trước khi thực hiện"
+        label={
+          <>
+            Người cần liên hệ trước khi thực hiện <Required />
+          </>
+        }
         value={v.firstContact}
         onChange={set('firstContact')}
+        options={members.map(contactText)}
+        placeholder="Chọn người thân hoặc gõ tên, số điện thoại"
         error={errors.firstContact}
       />
       <Field>
@@ -349,25 +344,13 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
       />
       {v.canSelf === false && (
         <>
-          <RadioRow
-            label="Người ký thay"
-            labelId="eol-signer-type"
-            required
-            options={[
-              ['PATIENT_REPRESENTATIVE', SIGNER_LABELS.PATIENT_REPRESENTATIVE],
-              ['LEGAL_REPRESENTATIVE', SIGNER_LABELS.LEGAL_REPRESENTATIVE],
-            ]}
-            value={v.signerType}
-            onChange={set('signerType')}
-            error={errors.signerType}
-          />
           <div className="grid gap-4 sm:grid-cols-2">
             <FamilyMemberSelect
               id="eol-signer-id"
               label="Người thân là người ký"
               members={members}
               value={v.signerId}
-              onChange={set('signerId')}
+              onChange={pickSigner}
               error={errors.signerId}
             />
             <TextField
@@ -378,44 +361,6 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
               error={errors.relationship}
             />
           </div>
-          {patientRep && (
-            <RadioRow
-              label="Người đại diện được chọn theo cách nào"
-              labelId="eol-selection"
-              options={Object.entries(SELECTION_LABELS)}
-              value={v.selection}
-              onChange={set('selection')}
-              error={errors.selection}
-            />
-          )}
-          {legal && (
-            <>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextField
-                  id="eol-court-number"
-                  label="Số quyết định"
-                  value={v.courtNumber}
-                  onChange={set('courtNumber')}
-                  error={errors.courtNumber}
-                />
-                <TextField
-                  id="eol-court-name"
-                  label="Tòa án"
-                  value={v.courtName}
-                  onChange={set('courtName')}
-                  error={errors.courtName}
-                />
-              </div>
-              {dateField('eol-court-date', 'Ngày quyết định', 'courtDate')}
-              <FilePick
-                id="eol-court-file"
-                label="Bản scan quyết định của Tòa án"
-                file={courtFile}
-                onPick={setCourtFile}
-                error={errors.courtFile}
-              />
-            </>
-          )}
         </>
       )}
       <FilePick
@@ -425,7 +370,11 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
         onPick={setSignedCopy}
         error={errors.signedCopy}
       />
-      {dateField('eol-signed-at', 'Ngày ký', 'signedAt')}
+      {signedToday ? (
+        <p className="type-body-sm text-muted-foreground">Ngày ký: hôm nay (phiếu ký cùng lúc tiếp nhận)</p>
+      ) : (
+        dateField('eol-signed-at', 'Ngày ký', 'signedAt')
+      )}
       <Collapsible
         open={opinionsOpen || opinions.length > 0}
         onOpenChange={setOpinionsOpen}
@@ -516,6 +465,7 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
       busy={busy}
       submitLabel="Lưu phiếu"
       onClose={onCancel}
+      inline={inline}
     >
       <form
         id="eol-wish-form"
@@ -568,7 +518,7 @@ function DraftDetails({ draft, residentId }) {
   )
 }
 
-export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWish, onChanged, onStatus }) {
+export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWish, onChanged, onStatus, inline = false }) {
   const [state, setState] = useState('loading')
   const [summary, setSummary] = useState(null)
   const [failure, setFailure] = useState(null)
@@ -677,11 +627,13 @@ export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWis
   const past = (summary.history ?? []).filter((w) => w.status !== 'ACTIVE')
   // còn Nháp thì không ghi thẳng phiên bản mới, phải kiểm chứng hoặc Hủy nháp (FR-023p)
   const canRecordNew = canRecord && !draft
+  // Trong popup Ghi nguyện vọng: chưa có phiếu thì form hiện sẵn, không qua nút (chủ dự án yêu cầu 2026-11-30)
+  const autoForm = inline && canRecordNew && !exists
 
   return (
     <div className="flex flex-col gap-4">
       {/* Một thẻ mỗi chip: phiếu Hiệu lực, hoặc thẻ kiểm chứng Nháp, hoặc một dòng "Chưa có phiếu" (2026-11-26) */}
-      {(current || !draft) && (
+      {(current || !draft) && !autoForm && (
         <section
           aria-label="Nguyện vọng cuối đời"
           className={current ? 'flex flex-col gap-3 rounded-lg border p-4' : 'flex flex-col gap-3'}
@@ -719,8 +671,13 @@ export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWis
           {done}
         </p>
       )}
-      {formOpen && canRecordNew && (
-        <WishForm residentId={residentId} onCancel={() => setFormOpen(false)} onDone={finished} />
+      {(formOpen || autoForm) && canRecordNew && (
+        <WishForm
+          residentId={residentId}
+          inline={inline}
+          onCancel={autoForm ? null : () => setFormOpen(false)}
+          onDone={finished}
+        />
       )}
       {canVerify && draft && (
         <WishForm
