@@ -16,7 +16,7 @@ import { BedAllocationsPanel } from './BedAllocationsPanel'
 import { LocationHistoryPanel } from './LocationHistoryPanel'
 import { DayCarePanel } from './DayCarePanel'
 import { IsolationWorkspace } from './IsolationWorkspace'
-import { catalogs, bedStates } from './bedCatalog'
+import { catalogs, bedStates, careLevelLabel } from './bedCatalog'
 
 async function fetchCatalogs() {
   const { data: permissions } = await getMePermissions()
@@ -241,6 +241,9 @@ export function BedsPage() {
                     <section key={floor.id}>
                       <div className="flex flex-wrap items-center gap-3">
                         <h3 className="type-title-sm">{floor.name}</h3>
+                        <span className="text-muted-foreground">
+                          {careLevelLabel(floor.careLevel) ?? 'Chưa gắn mức chăm sóc'}
+                        </span>
                         {status(floor)}
                         {controls('floors', floor)}
                         {canCreate && (

@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { getBedAllocationsSuitableBeds, getContracts, getRoomTypes, getRooms, postBedAllocations } from '@/api'
+import {
+  getBedAllocationsSuitableBeds,
+  getContracts,
+  getFloors,
+  getRoomTypes,
+  getRooms,
+  postBedAllocations,
+} from '@/api'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,6 +19,7 @@ import { problemOf } from '@/common/problem'
 import { formatDate, formatDateTime } from '@/common/dateTime'
 import { displayDate, isoDate } from '@/common/dateText'
 import { cn } from '@/lib/utils'
+import { careLevels } from './bedCatalog'
 
 // T028: người dùng tự chọn giường; đổi thời điểm hoặc tải lại luôn bỏ lựa chọn cũ. Audit BF-01 2026-11-26 (chủ dự án duyệt
 // bản phác): giường gom theo khu – tầng, mỗi phòng một dòng (tên, loại phòng), giường chọn được là chip tách rời; không xếp
@@ -22,6 +30,8 @@ import { cn } from '@/lib/utils'
 // Mục 9 việc để sau BF-01 (chủ dự án duyệt bản phác 2026-11-30): (a) dòng "Theo hợp đồng: <loại phòng> · bắt đầu <ngày>",
 // (c) ô tìm phòng, giường, (d) nhóm khu – tầng gập được kèm "n giường trống", (e) giường chưa sẵn sàng là chip nét đứt,
 // (f) chân dính "Đã chọn: …" kèm Lý do phân bổ. Vẫn không chọn sẵn giường (Q-307).
+// Q-480 (chủ dự án chốt 2026-11-30): mỗi tầng một mức chăm sóc; người dùng chọn mức trước, tầng, phòng, giường lọc theo mức.
+// Không chọn sẵn mức. Tầng chưa gắn mức thì giường theo mức được phép của phòng; không giường nào ở tầng có mức thì bỏ bước này.
 
 const TIME_PATTERN = /^([01]?\d|2[0-3]):([0-5]\d)$/
 
@@ -150,6 +160,7 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
                 name: typeById[r.roomTypeId]?.name,
                 beds: typeById[r.roomTypeId]?.standardBeds,
                 gender: r.genderPolicy,
+                levels: r.allowedCareLevels ?? [],
               },
             ]),
           ),
@@ -172,10 +183,32 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
       current = false
     }
   }, [resident.id])
+  // Q-480: mức của tầng; tải riêng để lỗi tải tầng không làm mất bộ lọc loại phòng
+  const [floorLevelOf, setFloorLevelOf] = useState({})
+  const [pickedLevel, setPickedLevel] = useState(null)
+  useEffect(() => {
+    let current = true
+    getFloors({ query: {} })
+      .then(({ data }) => current && setFloorLevelOf(Object.fromEntries(data.map((f) => [f.id, f.careLevel]))))
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [])
+  const levelsOf = (bed) => {
+    const level = floorLevelOf[bed.location.floorId]
+    return level ? [level] : (roomTypeOf[bed.location.roomId]?.levels ?? [])
+  }
+  const byLevel = options.beds.some((bed) => floorLevelOf[bed.location.floorId])
+  const levelBeds = !byLevel
+    ? options.beds
+    : pickedLevel
+      ? options.beds.filter((bed) => levelsOf(bed).includes(pickedLevel))
+      : []
   const typeOf = (bed) => roomTypeOf[bed.location.roomId]
   const types = [
     ...new Map(
-      options.beds
+      levelBeds
         .map(typeOf)
         .filter((t) => t?.id != null)
         .map((t) => [String(t.id), t]),
@@ -184,7 +217,7 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
     .sort(([, a], [, b]) => (a.beds ?? 99) - (b.beds ?? 99) || (a.name ?? '').localeCompare(b.name ?? '', 'vi'))
     .map(([id, t]) => [id, shortType(t.name), t.name])
   const beds = (
-    typeFilter === 'all' ? options.beds : options.beds.filter((bed) => String(typeOf(bed)?.id) === typeFilter)
+    typeFilter === 'all' ? levelBeds : levelBeds.filter((bed) => String(typeOf(bed)?.id) === typeFilter)
   ).filter((bed) => matches(bed, query))
   const groups = groupBeds(beds)
   const chosen = options.beds.find((bed) => String(bed.location.bedId) === bedId)
@@ -289,6 +322,31 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
             .join(' · ')}
         </p>
       )}
+      {byLevel && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span id="bed-allocation-level" className="type-label">
+            Mức chăm sóc
+            <Required />
+          </span>
+          <div role="radiogroup" aria-labelledby="bed-allocation-level" className="flex flex-wrap gap-1.5">
+            {careLevels.map((level) => {
+              const count = options.beds.filter((bed) => levelsOf(bed).includes(level.code)).length
+              return chip(
+                level.code,
+                `${level.label} · ${count}`,
+                pickedLevel === level.code,
+                () => {
+                  setPickedLevel(level.code)
+                  setPickedType(null)
+                  setBedId('')
+                },
+                `${level.label}, ${count} giường phù hợp`,
+                SMALL_CHIP,
+              )
+            })}
+          </div>
+        </div>
+      )}
       {types.length > 1 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span id="bed-allocation-type" className="type-label">
@@ -329,7 +387,10 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
             Đang tải giường phù hợp…
           </p>
         )}
-        {!options.loading && !error && !beds.length && (
+        {!options.loading && byLevel && !pickedLevel && (
+          <p className="type-body-sm text-muted-foreground">Chọn mức chăm sóc để xem tầng, phòng, giường.</p>
+        )}
+        {!options.loading && !error && !beds.length && (!byLevel || pickedLevel) && (
           <div className="flex flex-col items-start gap-1 type-body-sm">
             <p>Chưa có giường phù hợp tại thời điểm này.</p>
             {onOpenWaitingList && (

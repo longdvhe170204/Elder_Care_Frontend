@@ -316,3 +316,94 @@ it('muc9f_chanDinh_daChonVaLyDo', async () => {
   fireEvent.click(screen.getByRole('radio', { name: 'Khu A – P201 – G2' }))
   expect(within(footer).getByText('Đã chọn: Khu A – P201 – G2')).toBeInTheDocument()
 })
+
+// Q-480 (chủ dự án chốt 2026-11-30): mỗi tầng một mức chăm sóc; chọn mức trước, không chọn sẵn; tầng, phòng, giường lọc theo
+// mức; tầng chưa gắn mức thì theo mức được phép của phòng
+it('Q480_chonMucChamSocTruoc_locTangPhongGiuongTheoMuc', async () => {
+  api.on(
+    'GET',
+    '/bed-allocations/suitable-beds',
+    json(200, [
+      {
+        location: {
+          bedId: 6,
+          roomId: 1,
+          floorId: 1,
+          area: 'Khu A',
+          floor: 'Tầng 1',
+          room: 'P101',
+          bed: 'G1',
+          label: 'A – T1 – P101 – G1',
+        },
+        state: 'EMPTY',
+      },
+      {
+        location: {
+          bedId: 7,
+          roomId: 2,
+          floorId: 2,
+          area: 'Khu A',
+          floor: 'Tầng 2',
+          room: 'P201',
+          bed: 'G1',
+          label: 'A – T2 – P201 – G1',
+        },
+        state: 'EMPTY',
+      },
+      {
+        location: {
+          bedId: 8,
+          roomId: 3,
+          floorId: 3,
+          area: 'Khu A',
+          floor: 'Tầng 3',
+          room: 'P301',
+          bed: 'G1',
+          label: 'A – T3 – P301 – G1',
+        },
+        state: 'EMPTY',
+      },
+    ]),
+  )
+  api.on(
+    'GET',
+    '/floors',
+    json(200, [
+      { id: 1, name: 'Tầng 1', careLevel: 'SPECIAL', status: 'ACTIVE' },
+      { id: 2, name: 'Tầng 2', careLevel: 'BASIC', status: 'ACTIVE' },
+      { id: 3, name: 'Tầng 3', status: 'ACTIVE' },
+    ]),
+  )
+  api.on(
+    'GET',
+    '/rooms',
+    json(200, [
+      { id: 1, roomTypeId: 101, allowedCareLevels: ['SPECIAL'] },
+      { id: 2, roomTypeId: 101, allowedCareLevels: ['BASIC'] },
+      { id: 3, roomTypeId: 101, allowedCareLevels: ['BASIC', 'SPECIAL'] },
+    ]),
+  )
+  api.on('GET', '/room-types', json(200, [{ id: 101, name: 'Phòng 2 giường', standardBeds: 2 }]))
+  open()
+
+  const levels = await screen.findByRole('radiogroup', { name: /Mức chăm sóc/ })
+  expect(
+    within(levels)
+      .getAllByRole('radio')
+      .some((radio) => radio.checked),
+  ).toBe(false)
+  expect(screen.getByText('Chọn mức chăm sóc để xem tầng, phòng, giường.')).toBeInTheDocument()
+  expect(screen.queryByRole('radio', { name: 'A – T1 – P101 – G1' })).toBeNull()
+
+  await waitFor(() =>
+    expect(within(levels).getByRole('radio', { name: 'Chăm sóc đặc biệt, 2 giường phù hợp' })).toBeInTheDocument(),
+  )
+  fireEvent.click(within(levels).getByRole('radio', { name: 'Chăm sóc đặc biệt, 2 giường phù hợp' }))
+  expect(await screen.findByRole('radio', { name: 'A – T1 – P101 – G1' })).toBeInTheDocument()
+  expect(screen.getByRole('radio', { name: 'A – T3 – P301 – G1' })).toBeInTheDocument()
+  expect(screen.queryByRole('radio', { name: 'A – T2 – P201 – G1' })).toBeNull()
+
+  fireEvent.click(within(levels).getByRole('radio', { name: 'Chăm sóc cơ bản, 2 giường phù hợp' }))
+  expect(await screen.findByRole('radio', { name: 'A – T2 – P201 – G1' })).toBeInTheDocument()
+  expect(screen.queryByRole('radio', { name: 'A – T1 – P101 – G1' })).toBeNull()
+})
