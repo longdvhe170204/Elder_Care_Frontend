@@ -77,6 +77,7 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
   const [dirty, setDirty] = useState(false)
   const [askClose, setAskClose] = useState(false)
   const [changes, setChanges] = useState({ key: null, count: null })
+  const [notice, setNotice] = useState('')
   useEffect(() => {
     getTaskTypes()
       .then(({ data }) => setTaskTypes(data))
@@ -117,6 +118,7 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
     }
   }
   function choose(next) {
+    setNotice('')
     setResident(next)
     setPlans(null)
     setSelected(null)
@@ -164,6 +166,9 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
   return (
     <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
       <PageHeader title="Kế hoạch chăm sóc" subtitle="Bác sĩ lập và sửa kế hoạch chăm sóc" />
+      <p role="status" className="type-body-sm empty:hidden">
+        {notice}
+      </p>
       <ResidentSearch key={searchKey} onChange={choose} />
       {failure?.status === 403 ? (
         <PermissionDeniedState label="kế hoạch chăm sóc" />
@@ -258,6 +263,11 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
               Description={DialogDescription}
               onDirtyChange={setDirty}
               onChanged={() => setReload((value) => value + 1)}
+              onDiscarded={() => {
+                close()
+                setNotice('Đã bỏ bản nháp. Kế hoạch đang áp dụng giữ nguyên.')
+                setReload((value) => value + 1)
+              }}
             />
           )}
         </DialogContent>

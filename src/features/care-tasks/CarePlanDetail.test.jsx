@@ -191,6 +191,22 @@ it('Q449_nguoiLapBoBanNhapCuaMinh_khongHoiLyDo', async () => {
   expect(JSON.parse(api.calls('POST', '/care-plans/17/cancel')[0][1].body)).toEqual({})
 })
 
+it('Q475_boBanNhap_dongHopThoaiVaBaoDaBo', async () => {
+  api.on(
+    'GET',
+    '/care-plans/17',
+    json(200, { ...plan, allowedCommands: ['issue', 'replaceItems', 'discardDraft'] }, { ETag: '"4"' }),
+  )
+  api.on('POST', '/care-plans/17/cancel', json(200, null))
+  const onDiscarded = vi.fn()
+  render(<CarePlanDetail planId={17} onChanged={vi.fn()} onDiscarded={onDiscarded} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Bỏ bản nháp' }))
+  const dialog = await screen.findByRole('alertdialog')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Bỏ bản nháp' }))
+  await waitFor(() => expect(onDiscarded).toHaveBeenCalledTimes(1))
+  expect(screen.queryByText('Đã lưu thay đổi.')).not.toBeInTheDocument()
+})
+
 it('Q449_boBanCuaNguoiKhac_vanBatBuocLyDo', async () => {
   api.on(
     'GET',

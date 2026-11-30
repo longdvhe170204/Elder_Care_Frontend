@@ -38,6 +38,7 @@ export function CarePlanDetail({
   currentEffectiveFrom,
   resident,
   onChanged,
+  onDiscarded,
   onDirtyChange,
   Title = 'h2',
   Description = 'p',
@@ -155,7 +156,24 @@ export function CarePlanDetail({
       return
     }
     setCancelOpen(false)
-    command(postCarePlansByIdCancel, withoutReason ? {} : { reason: cancelReason.trim() })
+    discardPlan(withoutReason ? {} : { reason: cancelReason.trim() })
+  }
+  // Bỏ bản nháp xong thì đóng hộp thoại: bản đã hủy không còn gì để xem, để lại dễ tưởng kế hoạch đã áp dụng
+  async function discardPlan(body) {
+    setBusy(true)
+    setProblem(null)
+    try {
+      await postCarePlansByIdCancel(request(body))
+      if (onDiscarded) onDiscarded()
+      else {
+        setMessage('Đã bỏ bản nháp. Kế hoạch đang áp dụng giữ nguyên.')
+        refresh()
+      }
+    } catch (error) {
+      failed(error)
+    } finally {
+      setBusy(false)
+    }
   }
   function discard(name) {
     setCancelMode(name)
