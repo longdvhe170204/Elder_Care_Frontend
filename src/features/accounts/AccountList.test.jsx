@@ -194,7 +194,6 @@ describe('AccountList', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Tạo tài khoản nhân viên' }))
     const sheet = await screen.findByRole('dialog')
     fireEvent.change(within(sheet).getByLabelText('Mã hồ sơ nhân viên'), { target: { value: '110' } })
-    fireEvent.change(within(sheet).getByLabelText('Tên đăng nhập'), { target: { value: ' nv-10 ' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Tạo tài khoản' }))
     expect(await within(sheet).findByText('Chọn ít nhất một vai trò')).toBeInTheDocument()
 
@@ -202,9 +201,11 @@ describe('AccountList', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Tạo tài khoản' }))
 
     expect(await within(sheet).findByTestId('temporary-password')).toHaveTextContent('Moi98765wxyz')
+    // Q-493: tên đăng nhập do hệ thống sinh, hiện kèm mật khẩu tạm; form không có ô nhập
+    expect(within(sheet).getByText(`Đã tạo tài khoản. Tên đăng nhập: ${account(10).username}.`)).toBeInTheDocument()
     const [, init] = api.calls('POST', '/accounts')[0]
     expect(init.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(JSON.parse(init.body)).toEqual({ staffId: 110, username: 'nv-10', roles: ['AC-05'] })
+    expect(JSON.parse(init.body)).toEqual({ staffId: 110, roles: ['AC-05'] })
   })
 
   it('FR_012_khongConQuanLyVien_409_hienDieuKienChuaThoa', async () => {
@@ -248,7 +249,6 @@ describe('AccountList: chọn nhân viên theo tên', () => {
     await within(sheet).findByRole('option', { name: 'Ngô Văn Mới (Nhân viên chăm sóc)' })
     expect(within(sheet).queryByRole('option', { name: /Đã Có Tài Khoản/ })).toBeNull()
     fireEvent.change(within(sheet).getByLabelText('Nhân viên'), { target: { value: '110' } })
-    fireEvent.change(within(sheet).getByLabelText('Tên đăng nhập'), { target: { value: 'nv-10' } })
     fireEvent.click(within(sheet).getByRole('checkbox', { name: 'Nhân viên chăm sóc' }))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Tạo tài khoản' }))
     await within(sheet).findByTestId('temporary-password')

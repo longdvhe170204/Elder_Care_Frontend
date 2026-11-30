@@ -34,13 +34,15 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
     [account, setAccount] = useState(null),
     // Q-474: ô chọn chức danh; "Khác" mở ô gõ tay cho chức danh ngoài danh sách
     [option, setOption] = useState(positionOption(person?.position)),
-    [sendSms, setSendSms] = useState(true)
+    [sendSms, setSendSms] = useState(true),
+    [createAccount, setCreateAccount] = useState(true)
   const change = (key, next) => setValue((v) => ({ ...v, [key]: next }))
   const smsAvailable = useSmsChannel()
-  // Q-473: thêm mới với chức danh dùng hệ thống thì nhập được tên đăng nhập để tạo luôn tài khoản
+  // Q-473: thêm mới với chức danh dùng hệ thống thì tạo luôn được tài khoản; tên đăng nhập, mật khẩu tạm do hệ thống
+  // sinh (Q-493: số điện thoại trong hồ sơ, không có số thì nv-<id>)
   const withAccount = !person && usesSystem(value.position)
-  const username = withAccount ? (value.username ?? '').trim() : ''
-  const smsRequested = Boolean(username) && smsAvailable && sendSms
+  const creating = withAccount && createAccount
+  const smsRequested = creating && smsAvailable && sendSms
   function choosePosition(next) {
     setOption(next)
     change('position', next === OTHER ? '' : next)
@@ -69,7 +71,7 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
           value[k] || undefined,
         ]),
       )
-      if (username) body.username = username
+      if (creating) body.createAccount = true
       if (!person) body.sendSms = smsRequested
       const headers = { 'Idempotency-Key': crypto.randomUUID(), ...(person && { 'If-Match': match }) }
       const { data } = await (person ? putStaffById : postStaff)({ path: { id: person?.id }, headers, body })
@@ -85,7 +87,7 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
     return (
       <div className="flex flex-col gap-4">
         <p role="status">
-          Đã tạo hồ sơ {value.fullName} và tài khoản {account.username}.
+          Đã tạo hồ sơ {value.fullName} và tài khoản. Tên đăng nhập: {account.username}.
         </p>
         <TemporaryPasswordNotice password={account.temporaryPassword} />
         {account.smsRequested &&
@@ -155,7 +157,7 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
         <Choice
           label="Bộ phận"
           id="staff-department"
-          required={Boolean(username) && !isManagerPosition(value.position)}
+          required={creating && !isManagerPosition(value.position)}
           value={value.departmentId ?? ''}
           onChange={(e) => change('departmentId', e.target.value ? Number(e.target.value) : null)}
         >
@@ -170,22 +172,20 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
         </Choice>
       )}
       {withAccount && (
-        <Field>
-          <FieldLabel htmlFor="staff-username">Tên đăng nhập</FieldLabel>
-          <Input
-            id="staff-username"
-            autoComplete="off"
-            maxLength={100}
-            value={value.username ?? ''}
-            onChange={(e) => change('username', e.target.value)}
+        <Field orientation="horizontal">
+          <Checkbox
+            id="staff-create-account"
+            checked={createAccount}
+            onCheckedChange={(checked) => setCreateAccount(checked === true)}
           />
+          <FieldLabel htmlFor="staff-create-account">Tạo tài khoản</FieldLabel>
           <FieldDescription>
-            Không bắt buộc. Có tên đăng nhập thì tạo luôn tài khoản với vai trò theo chức danh
-            {isManagerPosition(value.position) ? '' : ', cần chọn bộ phận'}; để trống thì chỉ tạo hồ sơ.
+            Vai trò theo chức danh{isManagerPosition(value.position) ? '' : ', cần chọn bộ phận'}. Tên đăng nhập là số
+            điện thoại; hệ thống tự tạo mật khẩu tạm.
           </FieldDescription>
         </Field>
       )}
-      {username && smsAvailable && (
+      {creating && smsAvailable && (
         <Field orientation="horizontal">
           <Checkbox id="staff-send-sms" checked={sendSms} onCheckedChange={(checked) => setSendSms(checked === true)} />
           <FieldLabel htmlFor="staff-send-sms">Gửi tài khoản qua tin nhắn</FieldLabel>
@@ -193,7 +193,7 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
         </Field>
       )}
       <Button type="submit" disabled={busy || failure?.status === 412}>
-        {busy ? 'Đang lưu…' : username ? 'Lưu hồ sơ và tạo tài khoản' : 'Lưu hồ sơ'}
+        {busy ? 'Đang lưu…' : creating ? 'Lưu hồ sơ và tạo tài khoản' : 'Lưu hồ sơ'}
       </Button>
     </form>
   )
@@ -242,12 +242,7 @@ export function StaffCommandForm({ kind, person, staff, departments, onDone }) {
           </p>
           <Field>
             <FieldLabel htmlFor="employment-at">Hiệu lực từ</FieldLabel>
-            <DateTimeField
-              id="employment-at"
-              required
-              value={at}
-              onChange={(e) => setAt(e.target.value)}
-            />
+            <DateTimeField id="employment-at" required value={at} onChange={(e) => setAt(e.target.value)} />
           </Field>
         </>
       )}

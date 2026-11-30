@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ApiError, getFamilyMembers, postFamilyAccounts } from '@/api'
+import { getFamilyMembers, postFamilyAccounts } from '@/api'
 import { Button } from '@/components/ui/button'
 import {
   Field,
@@ -19,18 +19,19 @@ import { TemporaryPasswordNotice } from './TemporaryPasswordNotice'
 // Tạo tài khoản người thân (002 US6; FR-050 → FR-052; hợp đồng POST /family-accounts; chủ dự án yêu cầu 2026-11-17).
 // Hành chính, Quản lý viện tìm hồ sơ người thân (GET /family-members của 012), xác minh danh tính theo FR-052 rồi tạo;
 // tài khoản chỉ có vai trò Người thân. Backend kiểm quan hệ còn hiệu lực (RELATIONSHIP_ENDED) và xác minh
-// (INVALID_VERIFICATION). Mật khẩu tạm hiện một lần. Idempotency-Key giữ suốt form.
+// (INVALID_VERIFICATION). Tên đăng nhập (số điện thoại đã đăng ký) và mật khẩu tạm do hệ thống sinh, mật khẩu hiện một
+// lần (Q-493, FR-001a). Idempotency-Key giữ suốt form.
+// member ({ id, fullName, phoneNumber }): người thân chọn sẵn khi mở từ Hoàn tất tiếp nhận (Q-493); không có thì tìm.
 
 const METHODS = [
   ['IN_PERSON_ID_DOCUMENT', 'Có mặt, đối chiếu giấy tờ tùy thân'],
   ['CALLBACK_REGISTERED_NUMBER', 'Gọi lại số đã đăng ký'],
 ]
 
-export function CreateFamilyAccount({ onCreated, onClose }) {
+export function CreateFamilyAccount({ member: preset, onCreated, onClose }) {
   const [query, setQuery] = useState('')
-  const [found, setFound] = useState(null)
-  const [memberId, setMemberId] = useState('')
-  const [username, setUsername] = useState('')
+  const [found, setFound] = useState(preset ? [preset] : null)
+  const [memberId, setMemberId] = useState(preset ? String(preset.id) : '')
   const [method, setMethod] = useState('')
   const [proof, setProof] = useState('')
   const [errors, setErrors] = useState({})
@@ -55,7 +56,6 @@ export function CreateFamilyAccount({ onCreated, onClose }) {
     setFailure(null)
     const next = {}
     if (!memberId) next.member = 'Chọn một hồ sơ người thân'
-    if (!username.trim()) next.username = 'Nhập tên đăng nhập'
     if (!method) next.method = 'Chọn cách xác minh danh tính'
     else if (!proof.trim())
       next.proof = method === 'IN_PERSON_ID_DOCUMENT' ? 'Nhập số giấy tờ đã đối chiếu' : 'Nhập số đã gọi lại'
@@ -70,14 +70,12 @@ export function CreateFamilyAccount({ onCreated, onClose }) {
           : { method, calledPhoneNumber: proof.trim() }
       const { data } = await postFamilyAccounts({
         headers: { 'Idempotency-Key': key },
-        body: { familyMemberId: Number(memberId), username: username.trim(), verification },
+        body: { familyMemberId: Number(memberId), verification },
       })
       setCreated(data)
       onCreated(data)
     } catch (error) {
-      const p = problemOf(error)
-      if (error instanceof ApiError && error.status === 422) setErrors({ username: p.detail || p.title })
-      else setFailure(p)
+      setFailure(problemOf(error))
     } finally {
       setSaving(false)
     }
@@ -97,8 +95,9 @@ export function CreateFamilyAccount({ onCreated, onClose }) {
         {created ? (
           <div className="flex flex-col gap-3">
             <p className="type-body-sm">
-              Đã tạo tài khoản {created.username}
-              {member ? ` cho ${member.fullName}` : ''}. Người thân đăng nhập cổng người thân và đổi mật khẩu ở lần đầu.
+              {created.linkedToExistingAccount
+                ? `Đã gắn hồ sơ${member ? ` của ${member.fullName}` : ''} vào tài khoản ${created.username} có sẵn của người này; người dùng đăng nhập bằng mật khẩu đang dùng.`
+                : `Đã tạo tài khoản${member ? ` cho ${member.fullName}` : ''}. Tên đăng nhập: ${created.username}. Người thân đăng nhập cổng người thân và đổi mật khẩu ở lần đầu.`}
             </p>
             {created.temporaryPassword && <TemporaryPasswordNotice password={created.temporaryPassword} />}
             <Button variant="outline" className="self-start" onClick={onClose}>
@@ -108,71 +107,71 @@ export function CreateFamilyAccount({ onCreated, onClose }) {
         ) : (
           <form onSubmit={submit} noValidate className="flex flex-col gap-4">
             <FieldGroup>
-              <Field data-invalid={!!errors.member || undefined}>
-                <FieldLabel htmlFor="create-family-account-query">Tìm người thân</FieldLabel>
-                <div className="flex gap-2">
-                  <Input
-                    id="create-family-account-query"
-                    autoComplete="off"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        search()
-                      }
-                    }}
-                    className="h-10"
-                  />
-                  <Button type="button" variant="outline" className="h-10" onClick={search}>
-                    Tìm
-                  </Button>
-                </div>
-                {errors.member ? (
-                  <FieldError>{errors.member}</FieldError>
-                ) : (
-                  <FieldDescription>Họ tên, số điện thoại hoặc số giấy tờ trong hồ sơ người thân.</FieldDescription>
-                )}
-              </Field>
-              {found && (
-                <FieldSet>
-                  <FieldLegend variant="label">Hồ sơ người thân</FieldLegend>
-                  {found.length === 0 ? (
-                    <p className="type-body-sm text-muted-foreground">Không có hồ sơ khớp.</p>
-                  ) : (
-                    <div className="flex flex-col gap-2">
-                      {found.map((m) => (
-                        <label key={m.id} className="flex items-center gap-2 type-body-sm">
-                          <input
-                            type="radio"
-                            name="create-family-account-member"
-                            value={m.id}
-                            checked={memberId === String(m.id)}
-                            onChange={() => setMemberId(String(m.id))}
-                            className="size-4"
-                          />
-                          <span>
-                            {m.fullName}
-                            {m.phoneNumber ? ` · ${m.phoneNumber}` : ''}
-                          </span>
-                        </label>
-                      ))}
+              {preset ? (
+                <p className="type-body-sm">
+                  <span className="text-muted-foreground">Người thân: </span>
+                  {[preset.fullName, preset.phoneNumber].filter(Boolean).join(' · ')}
+                </p>
+              ) : (
+                <>
+                  <Field data-invalid={!!errors.member || undefined}>
+                    <FieldLabel htmlFor="create-family-account-query">Tìm người thân</FieldLabel>
+                    <div className="flex gap-2">
+                      <Input
+                        id="create-family-account-query"
+                        autoComplete="off"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            search()
+                          }
+                        }}
+                        className="h-10"
+                      />
+                      <Button type="button" variant="outline" className="h-10" onClick={search}>
+                        Tìm
+                      </Button>
                     </div>
+                    {errors.member ? (
+                      <FieldError>{errors.member}</FieldError>
+                    ) : (
+                      <FieldDescription>Họ tên, số điện thoại hoặc số giấy tờ trong hồ sơ người thân.</FieldDescription>
+                    )}
+                  </Field>
+                  {found && (
+                    <FieldSet>
+                      <FieldLegend variant="label">Hồ sơ người thân</FieldLegend>
+                      {found.length === 0 ? (
+                        <p className="type-body-sm text-muted-foreground">Không có hồ sơ khớp.</p>
+                      ) : (
+                        <div className="flex flex-col gap-2">
+                          {found.map((m) => (
+                            <label key={m.id} className="flex items-center gap-2 type-body-sm">
+                              <input
+                                type="radio"
+                                name="create-family-account-member"
+                                value={m.id}
+                                checked={memberId === String(m.id)}
+                                onChange={() => setMemberId(String(m.id))}
+                                className="size-4"
+                              />
+                              <span>
+                                {m.fullName}
+                                {m.phoneNumber ? ` · ${m.phoneNumber}` : ''}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                    </FieldSet>
                   )}
-                </FieldSet>
+                </>
               )}
-              <Field data-invalid={!!errors.username || undefined}>
-                <FieldLabel htmlFor="create-family-account-username">Tên đăng nhập</FieldLabel>
-                <Input
-                  id="create-family-account-username"
-                  autoComplete="off"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  aria-invalid={!!errors.username || undefined}
-                  className="h-10"
-                />
-                {errors.username && <FieldError>{errors.username}</FieldError>}
-              </Field>
+              <p className="type-caption text-muted-foreground">
+                Tên đăng nhập là số điện thoại đã đăng ký; hệ thống tự tạo mật khẩu tạm.
+              </p>
               <FieldSet data-invalid={!!errors.method || undefined}>
                 <FieldLegend variant="label">Xác minh danh tính</FieldLegend>
                 <div className="flex flex-col gap-2">

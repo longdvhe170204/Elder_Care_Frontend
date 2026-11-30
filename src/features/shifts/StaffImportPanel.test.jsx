@@ -84,21 +84,20 @@ it('FR_001b_xacNhan409HienLaiBangLoi_vaKhongBaoThanhCong', async () => {
   expect((await screen.findAllByText(/vừa được sử dụng/))[0]).toBeVisible()
   expect(screen.getByRole('button', { name: 'Xác nhận nhập' })).toBeDisabled()
 })
-it('Q_473_xemTruocHienTenDangNhapVaBoPhan', async () => {
+it('Q_473_xemTruocHienBoPhan_khongCoCotTenDangNhap', async () => {
   api.on(
     'POST',
     '/staff/import/preview',
     json(200, {
       ...PREVIEW,
-      rows: [{ ...PREVIEW.rows[0], username: '0901234567', department: 'Y tế', departmentId: 2, createsAccount: true }],
+      rows: [{ ...PREVIEW.rows[0], department: 'Y tế', departmentId: 2, createsAccount: true }],
     }),
   )
   render(<StaffImportPanel />)
   await preview()
-  expect(screen.getByRole('columnheader', { name: 'Tên đăng nhập' })).toBeVisible()
+  // Q-493: tên đăng nhập do hệ thống sinh khi xác nhận, xem trước không có cột này
+  expect(screen.queryByRole('columnheader', { name: 'Tên đăng nhập' })).toBeNull()
   expect(screen.getByRole('columnheader', { name: 'Bộ phận' })).toBeVisible()
-  // số điện thoại và tên đăng nhập (lấy theo số điện thoại) cùng hiện
-  expect(screen.getAllByText('0901234567', { selector: 'td span' })).toHaveLength(2)
   expect(screen.getByText('Y tế')).toBeVisible()
 })
 it('Q_473_xacNhanHienMatKhauTamMotLan_vaTaiDanhSach', async () => {

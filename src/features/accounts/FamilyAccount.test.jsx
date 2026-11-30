@@ -51,15 +51,14 @@ describe('Tài khoản người thân', () => {
     const dialog = await openForm()
 
     await pickRang(dialog)
-    fireEvent.change(within(dialog).getByLabelText('Tên đăng nhập'), { target: { value: ' nt-rang ' } })
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Gọi lại số đã đăng ký' }))
     fireEvent.change(within(dialog).getByLabelText('Số đã gọi lại'), { target: { value: '0911000001' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo tài khoản' }))
 
     expect(await within(dialog).findByTestId('temporary-password')).toHaveTextContent('Tam-1234')
+    expect(within(dialog).getByText(/Tên đăng nhập: nt-rang./)).toBeInTheDocument()
     expect(bodyOf('POST', '/family-accounts')).toEqual({
       familyMemberId: 9001,
-      username: 'nt-rang',
       verification: { method: 'CALLBACK_REGISTERED_NUMBER', calledPhoneNumber: '0911000001' },
     })
     expect(api.calls('POST', '/family-accounts')[0][1].headers['Idempotency-Key']).toBeTruthy()
@@ -70,7 +69,6 @@ describe('Tài khoản người thân', () => {
     const dialog = await openForm()
 
     await pickRang(dialog)
-    fireEvent.change(within(dialog).getByLabelText('Tên đăng nhập'), { target: { value: 'nt-rang' } })
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Có mặt, đối chiếu giấy tờ tùy thân' }))
     fireEvent.change(within(dialog).getByLabelText('Số giấy tờ đã đối chiếu'), { target: { value: '001080000001' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo tài khoản' }))
@@ -88,7 +86,7 @@ describe('Tài khoản người thân', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo tài khoản' }))
 
     expect(await within(dialog).findByText('Chọn một hồ sơ người thân')).toBeTruthy()
-    expect(within(dialog).getByText('Nhập tên đăng nhập')).toBeTruthy()
+    expect(within(dialog).queryByLabelText('Tên đăng nhập')).toBeNull()
     expect(within(dialog).getByText('Chọn cách xác minh danh tính')).toBeTruthy()
     expect(api.calls('POST', '/family-accounts')).toHaveLength(0)
   })
@@ -98,7 +96,6 @@ describe('Tài khoản người thân', () => {
     const dialog = await openForm()
 
     await pickRang(dialog)
-    fireEvent.change(within(dialog).getByLabelText('Tên đăng nhập'), { target: { value: 'nt-rang' } })
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Gọi lại số đã đăng ký' }))
     fireEvent.change(within(dialog).getByLabelText('Số đã gọi lại'), { target: { value: '0900000000' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo tài khoản' }))

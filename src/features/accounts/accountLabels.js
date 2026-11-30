@@ -44,7 +44,10 @@ export const LOCK_CAUSE_LABELS = {
 export const CONSENT_METHOD_LABELS = { REQUESTED: 'Tự yêu cầu', AGREED: 'Đồng ý' }
 
 // Căn cứ khóa tài khoản người cao tuổi (FR-072 (b), (c))
-export const RESIDENT_LOCK_BASIS_LABELS = { RESIDENT_REQUESTED: 'Người cao tuổi tự yêu cầu', WITH_REASON: 'Có lý do khác' }
+export const RESIDENT_LOCK_BASIS_LABELS = {
+  RESIDENT_REQUESTED: 'Người cao tuổi tự yêu cầu',
+  WITH_REASON: 'Có lý do khác',
+}
 
 // Lệnh trên tài khoản người cao tuổi theo allowedCommands (002 T095): nhãn nút mở form, nhãn nút gửi
 export const RESIDENT_COMMANDS = {
@@ -72,6 +75,10 @@ export function profileLabel(account) {
   if (account.residentId) return `Người cao tuổi #${account.residentId}`
   return 'Chưa có họ tên'
 }
+
+// Mật khẩu tạm của tài khoản người cao tuổi (tạo mới Q-493, cấp lại FR-051a): đăng nhập QR làm nó hết hiệu lực (FR-006)
+export const RESIDENT_PASSWORD_HINT =
+  'Chỉ hiện một lần. Giao trực tiếp cho người cao tuổi; đăng nhập bằng mật khẩu này phải đổi. Nếu quét mã QR trước khi dùng thì mật khẩu này hết hiệu lực.'
 
 export function roleNames(codes = []) {
   return codes.map((code) => ROLE_LABELS[code] ?? code).join(', ')
