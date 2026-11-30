@@ -3,12 +3,23 @@ import { getResidents } from '@/api'
 
 // Danh sách người cao tuổi trong phạm vi quyền (GET /residents của api-001) để chọn, tìm theo tên thay cho ô nhập mã
 // (demo 2026-11-25). null: đang tải; rỗng: không đọc được thì màn quay về ô nhập mã như trước.
+// Góp ý demo BF-10 (2026-12-01): các ô mở cùng lúc dùng chung lần gọi đang chạy; xong thì lần mở sau gọi lại.
+let pending = null
+function loadResidents() {
+  pending ??= getResidents({ query: {} })
+    .then(({ data }) => data?.items ?? [])
+    .finally(() => {
+      pending = null
+    })
+  return pending
+}
+
 export function useResidentDirectory() {
   const [residents, setResidents] = useState(null)
   useEffect(() => {
     let live = true
-    getResidents({ query: {} })
-      .then(({ data }) => live && setResidents(data?.items ?? []))
+    loadResidents()
+      .then((items) => live && setResidents(items))
       .catch(() => live && setResidents([]))
     return () => {
       live = false
