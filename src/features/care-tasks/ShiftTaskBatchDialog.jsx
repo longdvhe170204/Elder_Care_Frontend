@@ -99,8 +99,13 @@ function checkRow(row, resident, shift, typeById, assignments) {
   else if (!inShift(shift, row.time)) errors.time = `Nhập giờ từ ${timeOf(shift.startsAt)} đến trước ${timeOf(shift.endsAt)}.`
   const level = importanceOf(row, resident, shift, typeById)
   if (level.choose && !level.value) errors.importance = 'Chọn mức quan trọng của việc này.'
-  if (!row.performer) errors.performer = 'Chọn người thực hiện hoặc Việc chung của tầng.'
-  else if (row.performer !== 'SHARED' && !assignments.some((a) => String(a.staffId) === row.performer))
+  // Q-475: việc của người cao tuổi không chọn người thì hệ thống tự giao theo vai trò cho người được phân công trong ca
+  if (!row.performer) {
+    if (floor) errors.performer = 'Chọn người thực hiện.'
+  } else if (
+    !['SHARED', 'AUTO'].includes(row.performer) &&
+    !assignments.some((a) => String(a.staffId) === row.performer)
+  )
     errors.performer = 'Chọn người có vai trò phù hợp với công việc.'
   if (canEditWindow(row, typeById[row.taskTypeId])) {
     for (const [field] of WINDOW_FIELDS) {
@@ -350,6 +355,7 @@ export function ShiftTaskBatchDialog({
       const basis = floor ? typeById[r.taskTypeId].group : match.basis
       const [type, id] = basis.split(':')
       const shared = r.performer === 'SHARED'
+      const auto = !floor && (!r.performer || r.performer === 'AUTO')
       return {
         residentId: floor ? undefined : Number(r.residentId),
         location: floor ? { type: 'FLOOR', id: shift.floorAreaId } : undefined,
@@ -360,7 +366,7 @@ export function ShiftTaskBatchDialog({
         ...(canEditWindow(r, typeById[r.taskTypeId]) &&
           Object.fromEntries(WINDOW_FIELDS.filter(([field]) => hasMinutes(r[field])).map(([field]) => [field, Number(r[field])]))),
         importance: importanceOf(r, residentsById[r.residentId], shift, typeById).value,
-        performerId: shared ? undefined : Number(r.performer),
+        performerId: shared || auto ? undefined : Number(r.performer),
         shared,
       }
     })
@@ -516,6 +522,7 @@ export function ShiftTaskBatchDialog({
                 )
               const assignments = candidateAssignments(r)
               const performerOptions = [
+                ...(!floor ? [['AUTO', 'Tự giao theo phân công']] : []),
                 ...assignments.map((a) => [String(a.staffId), staffName(a)]),
                 ...(!floor ? [['SHARED', 'Việc chung của tầng']] : []),
               ]
@@ -661,7 +668,7 @@ export function ShiftTaskBatchDialog({
                         <Select
                           {...p}
                           name="performer"
-                          required
+                          required={floor}
                           disabled={!floor && !(current && r.taskTypeId && r.time)}
                           options={performerOptions}
                           value={r.performer}

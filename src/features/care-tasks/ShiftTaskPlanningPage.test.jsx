@@ -827,3 +827,18 @@ it('FR_020_moTuThongBao_nguoiChuaCoOTrangHoSoDau_taiRiengDeHienTen', async () =>
     await screen.findByText(/\[Người mới vào tầng\] không có trong ca .*, chọn ca khác khi lập/),
   ).toBeInTheDocument()
 })
+
+it('Q475_khongChonNguoi_tuGiaoTheoPhanCong', async () => {
+  api.on('POST', '/shifts/5/care-tasks/plan', json(201, []))
+  view()
+  const dialog = await openBatch()
+  const row = await enterRow(dialog, null)
+  expect(within(within(row).getByLabelText('Phân công')).getByRole('option', { name: 'Tự giao theo phân công' })).toBeInTheDocument()
+  fireEvent.change(within(row).getByLabelText('Phân công'), { target: { value: 'AUTO' } })
+  fireEvent.change(within(row).getByLabelText('Mức quan trọng'), { target: { value: 'NORMAL' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }))
+  await waitFor(() => expect(api.calls('POST', '/shifts/5/care-tasks/plan')).toHaveLength(1))
+  const body = JSON.parse(api.calls('POST', '/shifts/5/care-tasks/plan')[0][1].body)[0]
+  expect(body.performerId).toBeUndefined()
+  expect(body.shared).toBe(false)
+})
