@@ -324,9 +324,14 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   }
 
   // Gửi lô xong: về trang đầu, bỏ lọc để thấy ngay các việc vừa lập (lịch sử xếp việc lập gần nhất trước)
-  async function saved(created, count) {
+  async function saved(created, count, week = { created: 0, failed: false }) {
     closeBatch()
-    setSuccess(`Đã lập ${count} công việc của ca.`)
+    const weekText = week.failed
+      ? ' Chưa lập được hết các ca khác trong tuần, mở ca đó để lập tiếp.'
+      : week.created
+        ? ` Lập thêm ${week.created} công việc ở các ca khác trong tuần.`
+        : ''
+    setSuccess(`Đã lập ${count} công việc của ca.${weekText}`)
     setFresh(created.map((t) => t.id))
     setFilter(NO_FILTER)
     setPage(0)
@@ -338,7 +343,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
       const missing = source.residents.map((r) => needsOf(r, source.shift, data, []).todo).filter(Boolean)
       if (missing.length)
         setSuccess(
-          `Đã lập ${count} công việc của ca. Ca còn ${missing.reduce((a, b) => a + b, 0)} việc theo nguồn chưa lập (${missing.length} người).`,
+          `Đã lập ${count} công việc của ca.${weekText} Ca còn ${missing.reduce((a, b) => a + b, 0)} việc theo nguồn chưa lập (${missing.length} người).`,
         )
     } catch (error) {
       setFailure(problemOf(error))

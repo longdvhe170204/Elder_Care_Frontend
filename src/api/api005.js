@@ -6,7 +6,7 @@ import { request } from './client.js'
 /** Lịch sử phiên bản kế hoạch của một người cao tuổi (FR-007, FR-008, FR-009) */
 export const getResidentsByResidentIdCarePlans = (params) => request('GET', '/residents/{residentId}/care-plans', params)
 
-/** Lập phiên bản Nháp (Điều dưỡng) (FR-001, FR-003, FR-004) */
+/** Lập phiên bản Nháp (Bác sĩ; V002_96, BF-01 bước 16, sửa 2026-11-29) (FR-001, FR-003, FR-004) */
 export const postResidentsByResidentIdCarePlans = (params) => request('POST', '/residents/{residentId}/care-plans', params)
 
 /** Xem phiên bản kèm mục (FR-001, FR-002, FR-007) */
@@ -158,6 +158,9 @@ export const postCareTasksMonthDraftsPublish = (params) => request('POST', '/car
 
 /** Bỏ một công việc Nháp (Trưởng tầng; Q-453) */
 export const postCareTasksMonthDraftsByIdDiscard = (params) => request('POST', '/care-tasks/month-drafts/{id}/discard', params)
+
+/** Lập một mục kế hoạch cho cả tuần chứa ca (Trưởng tầng; chủ dự án 2026-11-30) */
+export const postShiftsByShiftIdCareTasksPlanWeek = (params) => request('POST', '/shifts/{shiftId}/care-tasks/plan-week', params)
 
 /** Lập công việc của ca theo lô (FR-002, FR-006, FR-017, FR-018, FR-021, FR-023, FR-024, FR-029, BR-M04-01, BR-M04-02, BR-M04-24, BR-M04-26, BR-M04-28, BR-M09-01) */
 export const postShiftsByShiftIdCareTasksPlan = (params) => request('POST', '/shifts/{shiftId}/care-tasks/plan', params)

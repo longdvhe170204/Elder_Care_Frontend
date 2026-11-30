@@ -408,6 +408,42 @@ it('FR_017_hangChoHienNguoiConMocKeHoachVaMoDungDongLapViec', async () => {
   expect(within(queue).queryByRole('row', { name: /\[Họ tên kiểm thử\]/ })).not.toBeInTheDocument()
 })
 
+it('lapCaTuan_luuCaRoiLapMucKeHoachChoCacCaKhacTrongTuan', async () => {
+  const created = {
+    id: 200,
+    residentId: 77,
+    status: 'NOT_YET_DUE',
+    basis: { type: 'CARE_PLAN_ITEM', id: 90 },
+    plannedAt: '2026-11-01T01:00:00Z',
+  }
+  api.on('GET', '/shifts/5/care-tasks', json(200, []))
+  api.on('POST', '/shifts/5/care-tasks/plan', json(201, [created]))
+  api.on('POST', '/shifts/5/care-tasks/plan-week', json(200, { created: 4, skipped: 1, shifts: 6 }))
+  view()
+  const queue = await screen.findByRole('region', { name: 'Kế hoạch còn việc chưa lập' })
+  const pending = await within(queue).findByRole('row', { name: /\[Họ tên kiểm thử\]/ })
+  fireEvent.click(within(pending).getByRole('button', { name: 'Lập việc cho [Họ tên kiểm thử]' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Lập công việc cho ca' })
+  const row = within(dialog).getByRole('group', { name: 'Dòng 01' })
+  expect(within(row).queryByRole('checkbox', { name: /Lập cả tuần theo kế hoạch/ })).not.toBeInTheDocument()
+  fireEvent.click(within(row).getByRole('button', { name: 'Chọn mốc 08:00 cho Mục kế hoạch kiểm thử' }))
+  fireEvent.change(within(row).getByLabelText('Phân công'), { target: { value: '22' } })
+  fireEvent.click(within(row).getByRole('checkbox', { name: /Lập cả tuần theo kế hoạch/ }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }))
+
+  expect(await screen.findByText(/Lập thêm 4 công việc ở các ca khác trong tuần./)).toBeInTheDocument()
+  const calls = api.calls('POST', '/shifts/5/care-tasks/plan-week')
+  expect(calls).toHaveLength(1)
+  expect(JSON.parse(calls[0][1].body)).toEqual({
+    residentId: 77,
+    planItemId: 90,
+    plannedAt: '2026-11-01T01:00:00Z',
+    performerId: 22,
+  })
+  // Lô của ca gửi trước, lập cả tuần sau
+  expect(api.calls('POST', '/shifts/5/care-tasks/plan')).toHaveLength(1)
+})
+
 it('FR_017_hangChoPhanTrangNamNguoiVaVeTrangDauKhiDoiCa', async () => {
   const firstShift = { ...SHIFT, status: 'PUBLISHED', startsAt: '2030-01-10T00:00:00Z', endsAt: '2030-01-10T08:00:00Z' }
   const nextShift = { ...firstShift, id: 6, startsAt: '2030-01-10T08:00:00Z', endsAt: '2030-01-10T16:00:00Z' }

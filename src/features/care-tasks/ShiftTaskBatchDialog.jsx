@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { AlertTriangleIcon, ChevronRightIcon } from 'lucide-react'
-import { getStaffById, postShiftsByShiftIdCareTasksPlan } from '@/api'
+import { getStaffById, postShiftsByShiftIdCareTasksPlan, postShiftsByShiftIdCareTasksPlanWeek } from '@/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -376,7 +377,29 @@ export function ShiftTaskBatchDialog({
       })
       attempt.current = null
       setChecked(false)
-      onSaved(Array.isArray(data) ? data : [], rows.length)
+      // Lập cả tuần (chủ dự án 2026-11-30): sau khi lô của ca đã lưu, lập tiếp mục kế hoạch ở các ca khác trong tuần
+      let week = { created: 0, failed: false }
+      for (const [index, r] of rows.entries()) {
+        if (!r.wholeWeek) continue
+        const [type, id] = resolve(r, residentsById[r.residentId], shift).basis.split(':')
+        if (type !== 'CARE_PLAN_ITEM') continue
+        try {
+          const { data: copied } = await postShiftsByShiftIdCareTasksPlanWeek({
+            path: { shiftId },
+            body: {
+              residentId: Number(r.residentId),
+              planItemId: Number(id),
+              plannedAt: body[index].plannedAt,
+              performerId: body[index].performerId ?? null,
+            },
+            headers: { 'Idempotency-Key': crypto.randomUUID() },
+          })
+          week = { ...week, created: week.created + (copied?.created ?? 0) }
+        } catch {
+          week = { ...week, failed: true }
+        }
+      }
+      onSaved(Array.isArray(data) ? data : [], rows.length, week)
     } catch (error) {
       const errors = error.problem?.rowErrors || []
       setRowErrors(errors)
@@ -711,6 +734,22 @@ export function ShiftTaskBatchDialog({
                         />
                       )}
                     </RowField>
+                    {match?.plan && match.basis?.startsWith('CARE_PLAN_ITEM:') && (
+                      <div className="flex items-start gap-3 md:col-span-3">
+                        <Checkbox
+                          id={`planning-row-${number}-week`}
+                          checked={!!r.wholeWeek}
+                          onCheckedChange={(checked) => set('wholeWeek')(checked === true)}
+                        />
+                        <label htmlFor={`planning-row-${number}-week`} className="flex flex-col gap-0.5">
+                          <span className="type-label">Lập cả tuần theo kế hoạch</span>
+                          <span className="type-body-sm text-muted-foreground">
+                            Lập mốc giờ này cho các ca đã công bố khác trong tuần (thứ Hai → Chủ nhật), vào những ngày Bác
+                            sĩ đã đặt. Mốc đã có công việc được bỏ qua.
+                          </span>
+                        </label>
+                      </div>
+                    )}
                   </div>
                 </fieldset>
               )
