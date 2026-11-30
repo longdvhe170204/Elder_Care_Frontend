@@ -12,6 +12,7 @@ import { CHOICE_LABELS } from '@/features/wishes/wishLabels'
 import { HandoverStaffField } from './HandoverStaffField'
 import { vietnamIso, vietnamNowLocal } from './incidentView'
 import { loadTransferDocument, loadTransferInfo, submitTransferOut } from './transferOut'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Chuyển viện từ sự cố (007 T105; FR-049, FR-050; BR-M05-14, Q-383, Q-384): đơn vị nhận, thời điểm, người đi cùng; hỏi
 // người liên hệ chính trước khi phiếu điều trị có yêu cầu hỏi trước, chưa hỏi được thì ghi lý do (trừ sự cố Khẩn cấp).
@@ -276,9 +277,8 @@ export function TransferOutPanel({ incidentId, residentId = null, onDone, onCanc
                   </ToggleGroupItem>
                 </ToggleGroup>
                 {!atNow && (
-                  <Input
+                  <DateTimeField
                     id="transfer-at"
-                    type="datetime-local"
                     aria-label="Giờ chuyển"
                     value={at}
                     onChange={(e) => setAt(e.target.value)}
@@ -288,9 +288,8 @@ export function TransferOutPanel({ incidentId, residentId = null, onDone, onCanc
               </Field>
               <Field>
                 <FieldLabel htmlFor="transfer-return">Dự kiến về (nếu có)</FieldLabel>
-                <Input
+                <DateTimeField
                   id="transfer-return"
-                  type="datetime-local"
                   value={returnAt}
                   min={atNow ? vietnamNowLocal() : at}
                   onChange={(e) => setReturnAt(e.target.value)}

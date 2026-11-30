@@ -4,7 +4,6 @@ import { getTaskTypes, postCareTasksAdHoc } from '@/api/api005'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { StaffSelectField } from '@/common/StaffSelectField'
@@ -13,6 +12,7 @@ import { problemOf } from '@/common/problem'
 import { CaseBlock, CaseDialog } from './CasePage'
 import { FOLLOW_UP_OPEN } from './incidentView'
 import { vietnamIso } from './incidentView'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Việc tiếp theo của sự cố (007 FR-045b): công việc chăm sóc (005) có căn cứ là sự cố này, kèm người làm, hạn, kết quả. Lập
 // bằng lệnh công việc phát sinh của 005 (Trưởng tầng, Điều dưỡng); ca nào có thời điểm dự kiến thì việc vào checklist ca đó,
@@ -123,9 +123,8 @@ export function FollowUpForm({ incidentId, residentId, onClose, onSaved }) {
           </Field>
           <Field data-invalid={(submitted && missing.at) || undefined}>
             <FieldLabel htmlFor="follow-up-at">Làm lúc</FieldLabel>
-            <Input
+            <DateTimeField
               id="follow-up-at"
-              type="datetime-local"
               className="h-11"
               value={at}
               onChange={(e) => setAt(e.target.value)}

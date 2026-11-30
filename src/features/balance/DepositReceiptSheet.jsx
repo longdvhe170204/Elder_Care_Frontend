@@ -28,6 +28,7 @@ import { formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { Choices } from '@/features/admissions/FormParts'
 import { LEDGER, TRANSACTION_TYPE } from './amounts'
+import { TimeField } from '@/common/TimeField'
 
 // Ghi thu tiền cọc tại chỗ từ bước Đặt cọc của Hồ sơ tiếp nhận (audit BF-01 2026-11-27, chủ dự án duyệt bản phác; 017 FR-005
 // → FR-007, 6.5, Q-225). Dải ba số: khoản cần đặt cọc (hợp đồng), đã thu (sổ cọc), còn thiếu; số tiền điền sẵn bằng số còn
@@ -338,17 +339,12 @@ export function DepositReceiptSheet({ residentId, residentName, residentCode, re
                           Giờ
                           <Required />
                         </FieldLabel>
-                        <Input
+                        <TimeField
                           id="deposit-receipt-time"
-                          inputMode="numeric"
-                          placeholder="HH:MM"
-                          maxLength={5}
-                          autoComplete="off"
-                          className="h-11 tabular-nums"
                           value={timeText}
-                          onChange={(e) => setTimeText(e.target.value)}
+                          onChange={setTimeText}
                           aria-required="true"
-                          aria-invalid={!!shown('time') || undefined}
+                          invalid={!!shown('time')}
                         />
                         {shown('time') && <FieldError>{shown('time')}</FieldError>}
                       </Field>

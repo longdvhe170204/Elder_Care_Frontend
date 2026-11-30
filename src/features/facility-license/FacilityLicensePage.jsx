@@ -15,6 +15,7 @@ import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { formatDate, formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { changeContact, loadExaminations, loadFacility, recordExamination, saveLicense } from './facility'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Màn Giấy phép và khám (spec 007 User Story 9, FR-070 → FR-075; T057 phần web): giấy phép cơ sở và lịch sử (Quản
 // lý viện, Bác sĩ xem; Quản lý viện lưu bản mới thay bản cũ), số liên hệ của viện (đổi gửi If-Match), bản ghi khám và
@@ -334,9 +335,8 @@ function ExaminationForm({ resident, onSaved, onCancel }) {
       )}
       <Field data-invalid={(submitted && errors.performedAt) || undefined}>
         <FieldLabel htmlFor="exam-at">Thời điểm</FieldLabel>
-        <Input
+        <DateTimeField
           id="exam-at"
-          type="datetime-local"
           className="h-11"
           value={performedAt}
           onChange={(e) => setPerformedAt(e.target.value)}

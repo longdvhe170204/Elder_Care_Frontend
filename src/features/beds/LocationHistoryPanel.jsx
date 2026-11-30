@@ -16,6 +16,7 @@ import { CorrectionHistorySheet } from '@/common/correction/CorrectionHistoryShe
 import { formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { AllocationCorrectionForm } from './AllocationCorrectionForm'
+import { DateTimeField } from '@/common/DateTimeField'
 
 const absenceLabels = {
   TEMPORARILY_ABSENT: 'Tạm vắng',
@@ -211,7 +212,7 @@ export function LocationHistoryPanel({ catalogs = {}, canCorrectAllocation = fal
         {mode !== 'roommates' && timeMode === 'point' ? (
           <label className="flex flex-col gap-2">
             Thời điểm
-            <Input type="datetime-local" value={at} onChange={(event) => change(setAt, event.target.value)} required />
+            <DateTimeField value={at} onChange={(event) => change(setAt, event.target.value)} required />
           </label>
         ) : mode === 'beds' ? (
           <label className="flex flex-col gap-2">
@@ -222,8 +223,7 @@ export function LocationHistoryPanel({ catalogs = {}, canCorrectAllocation = fal
           <>
             <label className="flex flex-col gap-2">
               Từ
-              <Input
-                type="datetime-local"
+              <DateTimeField
                 value={from}
                 onChange={(event) => change(setFrom, event.target.value)}
                 required
@@ -231,8 +231,7 @@ export function LocationHistoryPanel({ catalogs = {}, canCorrectAllocation = fal
             </label>
             <label className="flex flex-col gap-2">
               Đến
-              <Input
-                type="datetime-local"
+              <DateTimeField
                 value={to}
                 min={from}
                 onChange={(event) => change(setTo, event.target.value)}

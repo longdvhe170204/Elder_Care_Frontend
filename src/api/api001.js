@@ -63,11 +63,8 @@ export const postConsentsByIdWithdraw = (params) => request('POST', '/consents/{
 /** Hồ sơ sức khỏe ban đầu (kèm đính chính hiện hành) (FR-017) */
 export const getResidentsByIdInitialHealthRecord = (params) => request('GET', '/residents/{id}/initial-health-record', params)
 
-/** Lập hoặc sửa bản nháp (Bác sĩ, Điều dưỡng; Hành chính chỉ lập, sửa bản Nháp của chính mình khi Đang tiếp nhận, Q-400); If-Match khi sửa (FR-017) */
+/** Lập hoặc sửa hồ sơ (Bác sĩ, Điều dưỡng; Hành chính chỉ lập, sửa hồ sơ của chính mình khi Đang tiếp nhận, Q-400); If-Match khi sửa (FR-017) */
 export const putResidentsByIdInitialHealthRecord = (params) => request('PUT', '/residents/{id}/initial-health-record', params)
-
-/** Bác sĩ xác nhận hồ sơ sức khỏe ban đầu (FR-017) */
-export const postResidentsByIdInitialHealthRecordConfirm = (params) => request('POST', '/residents/{id}/initial-health-record/confirm', params)
 
 /** Đính chính (chuyển tới CorrectionApi của 000; trạng thái cuối luôn qua phê duyệt) (FR-017, FR-049a) */
 export const postInitialHealthRecordsByIdCorrect = (params) => request('POST', '/initial-health-records/{id}/correct', params)
@@ -75,32 +72,26 @@ export const postInitialHealthRecordsByIdCorrect = (params) => request('POST', '
 /** Danh sách mục sức khỏe (người thân chỉ thấy mục Hiệu lực, FR-022) (FR-018, FR-022) */
 export const getResidentsByIdHealthItems = (params) => request('GET', '/residents/{id}/health-items', params)
 
-/** Ghi nhận mục dị ứng, bệnh nền, tiền sử bệnh (Bác sĩ, Điều dưỡng; Hành chính ghi tự khai của gia đình khi Đang tiếp nhận, mục mang unverified=true, Q-400) (FR-018, FR-018a, FR-019, FR-020, FR-021, BR-M01-07, BR-M01-11, BR-M01-12) */
+/** Ghi nhận mục dị ứng, bệnh nền, tiền sử bệnh (Bác sĩ, Điều dưỡng; Hành chính ghi tự khai của gia đình khi Đang tiếp nhận, Q-400; có hiệu lực ngay, không cần kiểm chứng, Q-476) (FR-018, FR-018a, FR-019, FR-020, FR-021, BR-M01-07, BR-M01-11, BR-M01-12) */
 export const postResidentsByIdHealthItems = (params) => request('POST', '/residents/{id}/health-items', params)
 
 /** Loại trừ mục (Bác sĩ, Điều dưỡng); không có lệnh sửa hay xóa (DBR-04) (FR-019, FR-020, BR-M01-07) */
 export const postHealthItemsByIdExclude = (params) => request('POST', '/health-items/{id}/exclude', params)
 
-/** Kiểm chứng mục tự khai của gia đình do Hành chính ghi (Bác sĩ, Điều dưỡng; Q-400, BR-M01-17); một chiều, 409 ALREADY_VERIFIED nếu đã kiểm chứng (FR-018b, BR-M01-17) */
-export const postHealthItemsByIdVerify = (params) => request('POST', '/health-items/{id}/verify', params)
-
 /** Phiên bản Hiệu lực và lịch sử; Hành chính, Kế toán chỉ nhận hasEndOfLifeWish (FR-023e) (FR-023b, FR-023e) */
 export const getResidentsByIdEndOfLifeWishes = (params) => request('GET', '/residents/{id}/end-of-life-wishes', params)
 
-/** Ghi phiên bản mới (Bác sĩ, Điều dưỡng); phiên bản cũ chuyển Được thay thế (FR-023a, FR-023b, FR-023c, FR-023g, FR-023h) */
+/** Ghi phiên bản mới (Bác sĩ, Điều dưỡng; Hành chính khi Đang tiếp nhận, Q-476); phiên bản cũ chuyển Được thay thế (FR-023a, FR-023b, FR-023c, FR-023g, FR-023n) */
 export const postResidentsByIdEndOfLifeWishes = (params) => request('POST', '/residents/{id}/end-of-life-wishes', params)
 
 /** Phiếu nguyện vọng khi điều trị — phiên bản Hiệu lực và lịch sử (bổ sung 2026-10-22) (FR-023k, FR-023m, BR-M01-16) */
 export const getResidentsByIdTreatmentWishes = (params) => request('GET', '/residents/{id}/treatment-wishes', params)
 
-/** Ghi phiên bản mới (Bác sĩ, Điều dưỡng); phiên bản cũ chuyển Hết hiệu lực (bổ sung 2026-10-22) (FR-023j, FR-023k, FR-023g, BR-M01-16, BR-M01-14) */
+/** Ghi phiên bản mới (Bác sĩ, Điều dưỡng; Hành chính khi Đang tiếp nhận, Q-476); phiên bản cũ chuyển Hết hiệu lực (bổ sung 2026-10-22) (FR-023j, FR-023k, FR-023g, BR-M01-16, BR-M01-14) */
 export const postResidentsByIdTreatmentWishes = (params) => request('POST', '/residents/{id}/treatment-wishes', params)
 
 /** Bản Nháp tự khai của phiếu nguyện vọng cuối đời (bổ sung 2026-11-17, Q-412) (FR-023n, FR-023o, FR-023q, BR-M01-18) */
 export const getResidentsByIdEndOfLifeWishDraft = (params) => request('GET', '/residents/{id}/end-of-life-wish-draft', params)
-
-/** Lập hoặc sửa bản Nháp tự khai (Hành chính, khi Đang tiếp nhận; bổ sung 2026-11-17, Q-412) (FR-023n, FR-023q, BR-M01-18, BR-M01-14) */
-export const putResidentsByIdEndOfLifeWishDraft = (params) => request('PUT', '/residents/{id}/end-of-life-wish-draft', params)
 
 /** Kiểm chứng bản Nháp (Bác sĩ, Điều dưỡng; bổ sung 2026-11-17, Q-412) (FR-023p, BR-M01-18, BR-M01-15) */
 export const postResidentsByIdEndOfLifeWishDraftVerify = (params) => request('POST', '/residents/{id}/end-of-life-wish-draft/verify', params)
@@ -111,20 +102,11 @@ export const postResidentsByIdEndOfLifeWishDraftDiscard = (params) => request('P
 /** Bản Nháp tự khai của phiếu nguyện vọng khi điều trị (bổ sung 2026-11-17, Q-412) (FR-023n, FR-023o, FR-023q, BR-M01-18) */
 export const getResidentsByIdTreatmentWishDraft = (params) => request('GET', '/residents/{id}/treatment-wish-draft', params)
 
-/** Lập hoặc sửa bản Nháp tự khai (Hành chính, khi Đang tiếp nhận; bổ sung 2026-11-17, Q-412) (FR-023n, FR-023q, BR-M01-18, BR-M01-14) */
-export const putResidentsByIdTreatmentWishDraft = (params) => request('PUT', '/residents/{id}/treatment-wish-draft', params)
-
 /** Kiểm chứng bản Nháp (Bác sĩ, Điều dưỡng; bổ sung 2026-11-17, Q-412) (FR-023p, BR-M01-18, BR-M01-16) */
 export const postResidentsByIdTreatmentWishDraftVerify = (params) => request('POST', '/residents/{id}/treatment-wish-draft/verify', params)
 
 /** Hủy nháp kèm lý do (Bác sĩ, Điều dưỡng; Hành chính 403; bổ sung 2026-11-17, Q-412) (FR-023p, BR-M01-18) */
 export const postResidentsByIdTreatmentWishDraftDiscard = (params) => request('POST', '/residents/{id}/treatment-wish-draft/discard', params)
-
-/** Phần "Gia đình khai" của lần đánh giá đầu vào Nháp đang mở (Hành chính khi Đang tiếp nhận; bổ sung 2026-11-17, Q-412) (FR-025a, BR-M01-18) */
-export const getResidentsByIdInitialAssessmentFamilyDeclared = (params) => request('GET', '/residents/{id}/initial-assessment/family-declared', params)
-
-/** Ghi phần "Gia đình khai" (chỉ Hành chính, khi Đang tiếp nhận; bổ sung 2026-11-17, Q-412) (FR-025a, BR-M01-18, BR-M01-13, BR-M01-14) */
-export const putResidentsByIdInitialAssessmentFamilyDeclared = (params) => request('PUT', '/residents/{id}/initial-assessment/family-declared', params)
 
 /** Lịch sử đánh giá (chỉ vai trò có quyền xem Đánh giá; Nhân viên chăm sóc 403) (FR-008, FR-025) */
 export const getResidentsByIdAssessments = (params) => request('GET', '/residents/{id}/assessments', params)

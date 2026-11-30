@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { json, mockRoutes, problem } from '@/test/fetchRoutes'
+import { json, mockRoutes } from '@/test/fetchRoutes'
 import { MyWork } from './MyWork'
 
 // Việc của tôi (000 FR-073 → FR-076, T118; chủ dự án duyệt 2026-11-29): thẻ đầu Tổng quan, thay "Cần chú ý". Trên là việc
@@ -162,18 +162,15 @@ describe('MyWork', () => {
     expect(await within(card).findByText('Không có việc chờ bạn.')).toBeInTheDocument()
   })
 
-  it('thongBaoChuaXem_duoiViecChoBan', async () => {
-    api.on('GET', '/me/work-items', problem(403, 'PERMISSION_DENIED'))
-    const inbox = {
-      unreadCount: 1,
-      items: [{ id: 41, title: 'Nhắc việc', content: [{ content: 'Hợp đồng sắp hết hạn' }], sourceRecord: null }],
-    }
-    const onNavigate = vi.fn()
-    render(<MyWork inbox={inbox} onNavigate={onNavigate} />)
+  // Chủ dự án 2026-11-29: thẻ chỉ gồm việc cần xử lý (000 FR-073 → FR-076); thông báo xem ở mục menu Thông báo
+  it('chiViecCanXuLy_khongLietKeThongBao', async () => {
+    api.on('GET', '/me/work-items', json(200, { total: 0, items: [] }))
+    render(<MyWork onNavigate={vi.fn()} />)
 
     const card = await screen.findByRole('region', { name: 'Việc của tôi' })
-    expect(within(card).getByText('Thông báo chưa xem (1)')).toBeInTheDocument()
-    fireEvent.click(within(card).getByRole('button', { name: /Xử lý/ }))
-    expect(onNavigate).toHaveBeenCalledWith('notifications', { notificationId: 41 })
+    expect(await within(card).findByText('Không có việc chờ bạn.')).toBeInTheDocument()
+    expect(within(card).queryByText(/Thông báo chưa xem/)).toBeNull()
+    expect(within(card).queryByRole('button', { name: /Xử lý/ })).toBeNull()
+    expect(api.calls('GET', '/me/notifications')).toHaveLength(0)
   })
 })

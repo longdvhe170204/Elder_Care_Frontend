@@ -9,6 +9,8 @@ import { formatDateTime } from '@/common/dateTime'
 // cảnh báo của lệnh Hoàn tất tiếp nhận; lượt đã đóng không tải cảnh báo, nên lượt Đã tiếp nhận đọc từ hồ sơ (recorded,
 // undefined khi không đọc được), lượt Đã hủy ghi "Không còn kiểm".
 // mine(ctx): vai trò đang đăng nhập làm được bước này; who: ai làm, ghi "Chờ <who>" ở dòng bước.
+// Thứ tự 13 bước (mục 1 việc để sau BF-01, chủ dự án chốt 2026-11-30): hồ sơ, người thân, ý kiến, đồng ý, sức khỏe,
+// nguyện vọng, đánh giá, giường, hợp đồng, đặt cọc, đối chiếu thuốc, khai báo cư trú, kế hoạch chăm sóc.
 // view (danh sách bước một cột, chủ dự án duyệt 2026-11-26, DESIGN.md 5.3): done, mine (bước chưa xong của vai trò đang
 // đăng nhập), wait (bước chưa xong của vai trò khác), missing (lượt đã đóng, bước chưa ghi mà vai trò không làm được: không
 // còn ai chờ), after, closed. required: bước là điều kiện Hoàn tất tiếp nhận (dấu *).
@@ -41,12 +43,18 @@ export function pickCarePlan(list) {
   const live = list.filter((p) => ['EFFECTIVE', 'PENDING_EFFECT'].includes(p.status))
   return latest(live.length ? live : list.filter((p) => ['DRAFT', 'PENDING_APPROVAL'].includes(p.status)))
 }
+// Bước Đối chiếu thuốc theo phiếu "tiếp nhận" (dùng chung với khung Việc tiếp nhận của Bác sĩ); undefined là không đọc được
+export function reconciliationStatus(r) {
+  if (r === undefined) return UNREADABLE
+  if (!r) return { state: 'pending' }
+  if (r.status === 'CONFIRMED')
+    return { state: 'done', detail: r.items?.length ? `${r.items.length} thuốc` : 'Không dùng thuốc' }
+  const base = r.status === 'PENDING_CONFIRMATION' ? 'Chờ xác nhận' : 'Đang lập'
+  return { state: 'pending', detail: base + dueText(r.deadlineAt), urgent: !!r.overdue }
+}
+
 const hasCommand = (ctx, ...commands) => commands.some((c) => ctx.residentCommands.includes(c))
 const hasWarning = (ctx, ...codes) => codes.some((code) => ctx.warnings.some((w) => w.code === code))
-// Mỗi phiếu nguyện vọng đã có phiếu hoặc có bản Nháp chờ kiểm chứng
-const bothWishesDrafted = (ctx) =>
-  (!hasWarning(ctx, 'MISSING_END_OF_LIFE_WISH') || hasWarning(ctx, 'UNVERIFIED_END_OF_LIFE_WISH_DRAFT')) &&
-  (!hasWarning(ctx, 'MISSING_TREATMENT_WISH') || hasWarning(ctx, 'UNVERIFIED_TREATMENT_WISH_DRAFT'))
 
 // action: resident (hồ sơ người cao tuổi, mở sẵn phần `part` nếu có), opinion, bed, contract, hoặc màn sở hữu ở `page`
 export const PHASES = [
@@ -56,6 +64,15 @@ export const PHASES = [
     steps: [
       { key: 'profile', label: 'Hồ sơ người cao tuổi và lượt đăng ký', action: 'resident', done: () => true },
       {
+        key: 'contacts',
+        label: 'Người thân: liên hệ chính, người đại diện',
+        condition: 'ADM_F_CONTACTS',
+        page: ['family-members', 'Mở Người thân và quyền', 'resident', { openAdd: true }],
+        doLabel: 'Ghi người thân',
+        mine: (ctx) => ctx.can('FAMILY_MEMBER_PERMISSION', 'CREATE'),
+        who: 'Hành chính',
+      },
+      {
         key: 'opinion',
         label: 'Ý kiến của người cao tuổi về việc vào ở',
         action: 'opinion',
@@ -63,15 +80,6 @@ export const PHASES = [
         doLabel: 'Ghi ý kiến',
         // Lệnh ghi ý kiến kiểm quyền Tạo hợp đồng, đặt cọc (AdmissionOpinionService.record)
         mine: (ctx) => ctx.can('ADMISSION_CONTRACT_DEPOSIT', 'CREATE'),
-        who: 'Hành chính',
-      },
-      {
-        key: 'contacts',
-        label: 'Người thân: liên hệ chính, người đại diện',
-        condition: 'ADM_F_CONTACTS',
-        page: ['family-members', 'Mở Người thân và quyền', 'resident', { openAdd: true }],
-        doLabel: 'Ghi người thân',
-        mine: (ctx) => ctx.can('FAMILY_MEMBER_PERMISSION', 'CREATE'),
         who: 'Hành chính',
       },
       {
@@ -98,39 +106,13 @@ export const PHASES = [
         action: 'resident',
         part: 'health',
         fromWarnings: true,
-        recorded: (r) => r.healthConfirmed,
-        done: (ctx) => !hasWarning(ctx, 'UNCONFIRMED_HEALTH_RECORD'),
+        // Q-476: hồ sơ sức khỏe ban đầu có hiệu lực ngay khi lưu, không còn bước Bác sĩ xác nhận; bước xong khi đã có hồ sơ
+        // (healthRecorded: undefined khi không đọc được)
+        recorded: (r) => r.health,
+        done: (ctx) => ctx.healthRecorded === true,
         doLabel: 'Ghi sức khỏe ban đầu',
-        // Đã có bản Nháp thì bước chỉ còn chờ Bác sĩ xác nhận (chủ dự án duyệt 2026-11-26)
-        mine: (ctx) =>
-          ctx.healthDraft
-            ? hasCommand(ctx, 'CONFIRM_INITIAL_HEALTH_RECORD')
-            : hasCommand(ctx, 'WRITE_INITIAL_HEALTH_RECORD', 'CONFIRM_INITIAL_HEALTH_RECORD', 'RECORD_HEALTH_ITEM'),
-        who: (ctx) => (ctx.healthDraft ? 'Bác sĩ' : 'Hành chính, Bác sĩ'),
-      },
-      {
-        // BF-01 bước 12 (Q-411, Q-461): người có thuốc và người không mang thuốc đều cần phiếu "tiếp nhận" được xác nhận;
-        // không chặn Hoàn tất tiếp nhận, chưa xác nhận thì hạn đối chiếu tính từ lúc hoàn tất (Q-57, BR-M07-09)
-        key: 'reconciliation',
-        label: 'Đối chiếu thuốc',
-        page: ['medication', 'Mở đối chiếu thuốc', 'resident'],
-        params: { mode: 'reconciliation' },
-        track: (ctx, lot) => {
-          const r = ctx.reconciliation
-          if (lot.closed && !lot.admitted) return { state: 'closed' }
-          if (r === undefined) return UNREADABLE
-          if (!r) return { state: 'pending' }
-          if (r.status === 'CONFIRMED')
-            return { state: 'done', detail: r.items?.length ? `${r.items.length} thuốc` : 'Không dùng thuốc' }
-          const base = r.status === 'PENDING_CONFIRMATION' ? 'Chờ xác nhận' : 'Đang lập'
-          return { state: 'pending', detail: base + dueText(r.deadlineAt), urgent: !!r.overdue }
-        },
-        mine: (ctx) =>
-          !!ctx.can?.(
-            'MEDICATION_RECONCILIATION',
-            ctx.reconciliation?.status === 'PENDING_CONFIRMATION' ? 'CONFIRM' : 'CREATE',
-          ),
-        who: (ctx) => (ctx.reconciliation?.status === 'PENDING_CONFIRMATION' ? 'Bác sĩ' : 'Bác sĩ, Điều dưỡng'),
+        mine: (ctx) => hasCommand(ctx, 'WRITE_INITIAL_HEALTH_RECORD', 'RECORD_HEALTH_ITEM'),
+        who: 'Hành chính, Bác sĩ',
       },
       {
         key: 'wishes',
@@ -140,26 +122,10 @@ export const PHASES = [
         fromWarnings: true,
         recorded: (r) => (r.endOfLifeWish === undefined || r.treatmentWish === undefined ? undefined : r.endOfLifeWish && r.treatmentWish),
         doLabel: 'Ghi nguyện vọng',
-        done: (ctx) =>
-          !hasWarning(
-            ctx,
-            'MISSING_END_OF_LIFE_WISH',
-            'MISSING_TREATMENT_WISH',
-            'UNVERIFIED_END_OF_LIFE_WISH_DRAFT',
-            'UNVERIFIED_TREATMENT_WISH_DRAFT',
-          ),
-        // Đủ hai phiếu (Nháp hoặc đã có) thì chỉ còn chờ Bác sĩ, Điều dưỡng kiểm chứng (chủ dự án duyệt 2026-11-26)
-        mine: (ctx) =>
-          bothWishesDrafted(ctx)
-            ? hasCommand(ctx, 'RECORD_END_OF_LIFE_WISH', 'RECORD_TREATMENT_WISH')
-            : hasCommand(
-                ctx,
-                'RECORD_END_OF_LIFE_WISH',
-                'RECORD_TREATMENT_WISH',
-                'DRAFT_END_OF_LIFE_WISH',
-                'DRAFT_TREATMENT_WISH',
-              ),
-        who: 'Bác sĩ, Điều dưỡng',
+        done: (ctx) => !hasWarning(ctx, 'MISSING_END_OF_LIFE_WISH', 'MISSING_TREATMENT_WISH'),
+        // Q-476: Hành chính ghi thẳng phiếu có hiệu lực khi Đang tiếp nhận, không còn bản Nháp chờ kiểm chứng
+        mine: (ctx) => hasCommand(ctx, 'RECORD_END_OF_LIFE_WISH', 'RECORD_TREATMENT_WISH'),
+        who: 'Hành chính, Bác sĩ, Điều dưỡng',
       },
       {
         key: 'assessment',
@@ -174,7 +140,7 @@ export const PHASES = [
     ],
   },
   {
-    title: 'Giường, hợp đồng, đặt cọc',
+    title: 'Giường, hợp đồng, đặt cọc, thuốc',
     short: 'Giường, hợp đồng',
     steps: [
       {
@@ -205,6 +171,24 @@ export const PHASES = [
         doLabel: 'Ghi thu tiền cọc',
         mine: (ctx) => ctx.can('BALANCE_LEDGER', 'CREATE'),
         who: 'Kế toán',
+      },
+      {
+        // BF-01 bước 12 (Q-411, Q-461): người có thuốc và người không mang thuốc đều cần phiếu "tiếp nhận" được xác nhận;
+        // không chặn Hoàn tất tiếp nhận, chưa xác nhận thì hạn đối chiếu tính từ lúc hoàn tất (Q-57, BR-M07-09)
+        key: 'reconciliation',
+        label: 'Đối chiếu thuốc',
+        page: ['medication', 'Mở đối chiếu thuốc', 'resident'],
+        params: { mode: 'reconciliation' },
+        track: (ctx, lot) => {
+          if (lot.closed && !lot.admitted) return { state: 'closed' }
+          return reconciliationStatus(ctx.reconciliation)
+        },
+        mine: (ctx) =>
+          !!ctx.can?.(
+            'MEDICATION_RECONCILIATION',
+            ctx.reconciliation?.status === 'PENDING_CONFIRMATION' ? 'CONFIRM' : 'CREATE',
+          ),
+        who: (ctx) => (ctx.reconciliation?.status === 'PENDING_CONFIRMATION' ? 'Bác sĩ' : 'Bác sĩ, Điều dưỡng'),
       },
     ],
   },
@@ -261,13 +245,6 @@ export const PHASES = [
 // mã cố định; nên bước tìm theo mã, không thấy thì theo module của dòng (AdmissionConditionService, FR-004).
 const CONDITION_MODULE = { ADM_A_ASSESSMENT: 'M01', ADM_D_BED: 'M03', ADM_F_CONTACTS: 'M10' }
 
-// Có bản Nháp nguyện vọng cuối đời chờ kiểm chứng thì không hiện thêm cảnh báo "chưa có nguyện vọng cuối đời" (hai câu
-// cùng nói phiếu chưa có hiệu lực, đọc như mâu thuẫn)
-export function visibleWarnings(warnings = []) {
-  const hasDraft = warnings.some((w) => w.code === 'UNVERIFIED_END_OF_LIFE_WISH_DRAFT')
-  return hasDraft ? warnings.filter((w) => w.code !== 'MISSING_END_OF_LIFE_WISH') : warnings
-}
-
 export function conditionFinder(lines) {
   return (code) =>
     lines.find((c) => c.code === code) ??
@@ -284,10 +261,11 @@ export function admissionProgress({
   closed,
   // Lượt Đã tiếp nhận: Hoàn tất tiếp nhận chỉ làm được khi mọi điều kiện đạt
   admitted = false,
-  healthDraft = false,
+  // Đã có hồ sơ sức khỏe ban đầu (undefined khi không đọc được)
+  healthRecorded,
   // Mã điều kiện web biết đã đạt dù backend chưa tính (ADM_C_DEPOSIT khi hợp đồng còn Chờ ký mà đã thu đủ cọc)
   metConditions = [],
-  // Lượt Đã tiếp nhận: bản đồng ý, sức khỏe ban đầu, nguyện vọng đọc từ hồ sơ (consent, healthConfirmed, endOfLifeWish,
+  // Lượt Đã tiếp nhận: bản đồng ý, sức khỏe ban đầu, nguyện vọng đọc từ hồ sơ (consent, health, endOfLifeWish,
   // treatmentWish; undefined khi không đọc được)
   records = {},
   // Bản ghi của bước theo module khác (track): undefined là không đọc được, null là chưa có
@@ -305,7 +283,7 @@ export function admissionProgress({
     residentCommands,
     hasContract,
     can,
-    healthDraft,
+    healthRecorded,
     warnings: conditions?.warnings ?? [],
     reconciliation,
     registration,
@@ -376,26 +354,24 @@ export function admissionProgress({
     }
   })
 
+  // Mục 1 việc để sau BF-01 (chủ dự án chốt 2026-11-30): đánh số 1 → 13 theo thứ tự làm
   const ordered = phases.flatMap((p) => p.steps)
+  ordered.forEach((row, i) => {
+    row.number = i + 1
+  })
   const open = (state) => ordered.filter((s) => s.state === state)
   let next = null
   if (!closed) {
     next = open('todo').find((s) => s.isMine) ?? open('optional').find((s) => s.isMine) ?? null
     if (!next && canComplete && open('todo').length === 0) next = { key: 'complete', label: 'Hoàn tất tiếp nhận' }
   }
-  const waiting = closed ? [] : [...open('todo'), ...open('optional')].filter((s) => !s.isMine && s.who)
-
-  // Số đếm của bộ lọc: Việc của bạn, Bắt buộc chưa xong (bước là điều kiện chưa xong), Chờ người khác, Tất cả
-  const counts = {
-    mine: ordered.filter((s) => s.view === 'mine').length,
-    required: open('todo').length,
-    wait: ordered.filter((s) => s.view === 'wait').length,
-    all: ordered.length,
-  }
   const requiredSteps = ordered.filter((s) => s.required)
 
-  // total: số bước của thanh tiến độ đầu màn, như tổng giai đoạn (bỏ bước "Không còn kiểm")
-  const total = phases.reduce((sum, p) => sum + p.total, 0)
+  // Mục 14: bước chưa xong đứng trước bước `key` (để hộp nhắc "Vẫn tiếp tục"); chỉ nhắc, không chặn
+  const pendingBefore = (key) => {
+    const index = ordered.findIndex((s) => s.key === key)
+    return ordered.slice(0, Math.max(index, 0)).filter((s) => s.state === 'todo' || s.state === 'optional')
+  }
 
-  return { steps, phases, next, waiting, counts, requiredSteps, done: open('done').length, total, conditionOf }
+  return { steps, phases, next, requiredSteps, requiredLeft: open('todo').length, pendingBefore, conditionOf }
 }

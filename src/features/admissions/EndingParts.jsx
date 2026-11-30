@@ -26,6 +26,7 @@ import { formatDate, formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { CONDITION_STATUS, END_CASES, ENDING_STATUS, SELECT, labelOf, newKey, vietnamIso } from './admissionLabels'
 import { Choices, Info, ReasonField, ResidentSelect } from './FormParts'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Hồ sơ kết thúc lưu trú (004 T061, T107; US7, FR-062 → FR-067, Q-379). Điều kiện (a) → (h); (h) có hai ý (quyết toán số dư,
 // tiền cọc và Kế toán đã xác nhận quyết toán). Demo 2026-11-25 (chủ dự án chốt): bỏ xin ngoại lệ; nút Xác nhận kết thúc mở
@@ -249,9 +250,8 @@ function ConfirmEndForm({ ending, onDone, onCancel }) {
         )}
         <Field data-invalid={!!shown('at') || undefined}>
           <FieldLabel htmlFor="handover-at">Thời điểm bàn giao, kết thúc</FieldLabel>
-          <Input
+          <DateTimeField
             id="handover-at"
-            type="datetime-local"
             className="h-11"
             value={at}
             onChange={(e) => setAt(e.target.value)}

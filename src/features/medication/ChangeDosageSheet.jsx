@@ -13,6 +13,7 @@ import { hhmm } from './doseRoundView'
 import { IssueConfirmations } from './IssueConfirmations'
 import { changeDosage, idempotencyKeys } from './prescriptions'
 import { changeDosageBody, parseSlots } from './prescriptionView'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Khung Đổi liều (BR-M07-07, DBR-14): không sửa đè đơn cũ; một lệnh ngừng đơn cũ và tạo đơn thay thế, bắt buộc lý do.
 // Thuốc, loại đơn, nguồn, người kê giữ nguyên theo đơn cũ. Đơn thay thế qua kiểm tra trùng hoạt chất, dị ứng (FR-007).
@@ -110,7 +111,7 @@ function ChangeDosageForm({ prescription, onClose, onDone }) {
             )}
             <div className="flex flex-col gap-1.5">
               <FieldLabel htmlFor="effectiveFromInput">Áp dụng từ</FieldLabel>
-              <Input id="effectiveFromInput" type="datetime-local" value={form.effectiveFrom} onChange={(e) => set({ effectiveFrom: e.target.value })} className="h-11 w-fit" />
+              <DateTimeField id="effectiveFromInput" value={form.effectiveFrom} onChange={(e) => set({ effectiveFrom: e.target.value })} className="h-11 w-fit" />
             </div>
           </div>
 

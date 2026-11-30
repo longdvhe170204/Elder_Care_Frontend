@@ -4,7 +4,7 @@ import { EndOfLifeWish } from './EndOfLifeWish'
 import { TreatmentWish } from './TreatmentWish'
 
 // Tab "Nguyện vọng" trong khung chi tiết hồ sơ (001 T070, T080; US7). Từ 2026-11-26 (chủ dự án duyệt) hai phiếu là hai chip
-// tách rời "Cuối đời", "Khi điều trị" như khung Nháp của Hành chính (WishDraftSheet); chip ghi tình trạng phiếu (chờ kiểm
+// tách rời "Cuối đời", "Khi điều trị"; chip ghi tình trạng phiếu (chờ kiểm
 // chứng, Hiệu lực), mở màn thì hiện chip có phiếu chờ kiểm chứng trước. Hai khối vẫn cùng nạp, chip ẩn giữ trạng thái đang
 // nhập. Cờ hasEndOfLifeWish, hasTreatmentWish lấy từ hồ sơ để vai trò không xem được nội dung (Hành chính, Kế toán) vẫn
 // biết đã có phiếu hay chưa (FR-023e, FR-023m); Kế toán không có cờ phiếu khi điều trị thì không có chip đó.
@@ -17,7 +17,7 @@ const STATUS = {
 export function WishTab({ residentId, status, allowedCommands = [], profile, onChanged }) {
   const [tab, setTab] = useState(null)
   const [statuses, setStatuses] = useState({})
-  const showTreatment = profile?.hasTreatmentWish != null || allowedCommands.includes('DRAFT_TREATMENT_WISH')
+  const showTreatment = profile?.hasTreatmentWish != null || allowedCommands.includes('RECORD_TREATMENT_WISH')
 
   const reportEol = useCallback((value) => setStatuses((s) => (s.eol === value ? s : { ...s, eol: value })), [])
   const reportTr = useCallback((value) => setStatuses((s) => (s.tr === value ? s : { ...s, tr: value })), [])

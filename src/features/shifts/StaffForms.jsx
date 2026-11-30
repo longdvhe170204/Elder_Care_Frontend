@@ -16,6 +16,7 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { TemporaryPasswordNotice } from '@/features/accounts/TemporaryPasswordNotice'
 import { Choice } from './ShiftForm'
+import { DateTimeField } from '@/common/DateTimeField'
 import {
   OTHER,
   OTHER_POSITIONS,
@@ -241,10 +242,9 @@ export function StaffCommandForm({ kind, person, staff, departments, onDone }) {
           </p>
           <Field>
             <FieldLabel htmlFor="employment-at">Hiệu lực từ</FieldLabel>
-            <Input
+            <DateTimeField
               id="employment-at"
               required
-              type="datetime-local"
               value={at}
               onChange={(e) => setAt(e.target.value)}
             />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronRight, Pause, Play, RefreshCw } from 'lucide-react'
-import { ApiError, getAlerts, getDashboard, getFloors, getMeNotifications, getMetricCatalog } from '@/api'
+import { ApiError, getAlerts, getDashboard, getFloors, getMetricCatalog } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -221,7 +221,6 @@ export function DashboardPage({ role, onNavigate }) {
   const [paused, setPaused] = useState(false)
   const [openGroups, setOpenGroups] = useState(readOpenGroups)
   const [catalogFailed, setCatalogFailed] = useState(false)
-  const [inbox, setInbox] = useState(null)
   const etag = useRef(null)
   const catalogs = useRef({ metrics: false })
   const canViewFloors = usePermissions().can('ROOM_BED_CONFIGURATION', 'VIEW')
@@ -283,17 +282,8 @@ export function DashboardPage({ role, onNavigate }) {
     load()
   }, [load])
 
-  // Việc gửi tới bạn: thông báo chưa xem, tải lại cùng nhịp với tổng quan (asOf đổi); lỗi thì không hiện phần này
+  // Việc của tôi tải lại cùng nhịp với tổng quan (asOf đổi)
   const asOfKey = state.dashboard?.asOf
-  useEffect(() => {
-    let active = true
-    getMeNotifications({ query: { unread: true } })
-      .then(({ data }) => active && setInbox({ unreadCount: data?.unreadCount, items: data?.items ?? [] }))
-      .catch(() => active && setInbox(null))
-    return () => {
-      active = false
-    }
-  }, [asOfKey])
 
   useEffect(() => {
     // làm mới định kỳ (FR-021) trừ khi người dùng tạm dừng
@@ -384,7 +374,7 @@ export function DashboardPage({ role, onNavigate }) {
         </section>
       )}
       {state.status === 'ready' && dashboard.blocks.length === 0 && (
-        <MyWork inbox={inbox} onNavigate={onNavigate} reloadKey={asOfKey} />
+        <MyWork onNavigate={onNavigate} reloadKey={asOfKey} />
       )}
       {state.status === 'ready' && dashboard.blocks.length === 0 && (
         <section className="rounded-2xl border bg-card p-4 md:p-5">
@@ -400,7 +390,7 @@ export function DashboardPage({ role, onNavigate }) {
         <>
           {catalogFailed && <MetricCatalogNotice onRetry={loadMetricCatalog} />}
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-            <MyWork inbox={inbox} onNavigate={onNavigate} reloadKey={asOfKey} />
+            <MyWork onNavigate={onNavigate} reloadKey={asOfKey} />
             <Card role="region" aria-labelledby="dashboard-situation">
               <CardHeader>
                 <CardTitle id="dashboard-situation" className="type-card-title">

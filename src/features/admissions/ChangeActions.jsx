@@ -17,7 +17,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { FileInput } from '@/common/FileInput'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { formatDate } from '@/common/dateTime'
-import { uploadFile } from '@/common/files'
+import { openFile, uploadFile } from '@/common/files'
+import { FilePick } from '../consents/ConsentRecordSheet'
 import { problemOf } from '@/common/problem'
 import { useHandoverStaff } from '@/common/useHandoverStaff'
 import { SELECT, labelOf, newKey } from './admissionLabels'
@@ -221,14 +222,28 @@ export function SignatureSheet({ request, etag, onClose, onDone }) {
 // Nhãn nguồn ý kiến ở danh sách đã ghi (ý kiến không sửa, xóa: DESIGN.md 2.2); nhãn ở form chọn nguồn là OPINION_SOURCES
 const OPINION_SOURCE_BADGES = { RESIDENT: 'Theo lời người cao tuổi', STAFF_OBSERVATION: 'Nhân viên quan sát' }
 
+// Mục 4 việc để sau BF-01 (Q-475 áp cho ý kiến ở yêu cầu điều chỉnh, như form Ý kiến vào ở): chọn Ý kiến mới hiện ô tệp;
+// người cao tuổi tự nói Đồng ý, Không đồng ý thì bắt buộc tệp bản ký hoặc điểm chỉ; nhân viên ghi nhận hoặc Chưa nói được thì
+// bắt buộc hoàn cảnh ghi nhận, người chứng kiến, tệp không bắt buộc. Lỗi 422 của backend hiện tại ô.
+const OPINION_FIELD_ERRORS = { OPINION_EVIDENCE_REQUIRED: 'evidence', OPINION_NOTE_REQUIRED: 'note' }
+
 export function ResidentOpinions({ request, canRecord, onChanged }) {
   const [items, setItems] = useState(null)
   const [opinion, setOpinion] = useState('')
   const [source, setSource] = useState('RESIDENT')
   const [note, setNote] = useState('')
+  const [evidence, setEvidence] = useState(null)
+  const [submitted, setSubmitted] = useState(false)
+  const [serverErrors, setServerErrors] = useState({})
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
+  const selfStated = source === 'RESIDENT' && opinion !== 'UNABLE_TO_EXPRESS'
+  const errors = {
+    evidence: !!opinion && selfStated && !evidence && 'Chọn tệp bản ký hoặc điểm chỉ',
+    note: !!opinion && !selfStated && !note.trim() && 'Ghi hoàn cảnh ghi nhận và người chứng kiến',
+  }
+  const shown = (key) => (submitted && errors[key]) || serverErrors[key] || null
   const open = request.status === 'DRAFT' || request.status === 'PENDING_APPROVAL'
 
   useEffect(() => {
@@ -243,21 +258,35 @@ export function ResidentOpinions({ request, canRecord, onChanged }) {
 
   async function save() {
     if (!opinion) return
+    setSubmitted(true)
+    setServerErrors({})
+    if (Object.values(errors).some(Boolean)) return
     setBusy(true)
     setFailure(null)
     try {
+      const evidenceFileId = evidence ? await uploadFile(evidence) : null
       const { data } = await postResidencyChangeRequestsByIdResidentOpinions({
         path: { id: request.approvalRequestId },
         headers: newKey(),
-        body: { opinion, source, ...(note.trim() ? { note: note.trim() } : {}) },
+        body: {
+          opinion,
+          source,
+          ...(note.trim() ? { note: note.trim() } : {}),
+          ...(evidenceFileId && { evidenceFileId }),
+        },
       })
       setItems(data ?? [])
       setAdding(false)
       setOpinion('')
       setNote('')
+      setEvidence(null)
+      setSubmitted(false)
       onChanged?.()
     } catch (e) {
-      setFailure(problemOf(e))
+      const problem = problemOf(e)
+      const field = OPINION_FIELD_ERRORS[problem.errorCode]
+      if (field) setServerErrors({ [field]: problem.detail ?? errors[field] })
+      else setFailure(problem)
     } finally {
       setBusy(false)
     }
@@ -284,6 +313,15 @@ export function ResidentOpinions({ request, canRecord, onChanged }) {
               <span className="type-caption text-muted-foreground">
                 {`Ghi ${o.recordedBy ? `bởi ${o.recordedBy}, ` : ''}${formatDate(o.recordedAt)}${o.note ? `. ${o.note}` : ''}`}
               </span>
+              {o.evidenceFileId && (
+                <Button
+                  variant="link"
+                  className="h-auto self-start p-0 type-caption"
+                  onClick={() => openFile(o.evidenceFileId)}
+                >
+                  Xem tệp bằng chứng
+                </Button>
+              )}
               {o.outdated && i === 0 && (
                 <span className="type-caption font-semibold text-warning-foreground">Ghi trước khi nội dung thay đổi; nên ghi lại.</span>
               )}
@@ -361,17 +399,44 @@ export function ResidentOpinions({ request, canRecord, onChanged }) {
             </div>
           </Field>
 
-          <Field>
-            <FieldLabel htmlFor="opinion-note">Ghi chú (nếu có)</FieldLabel>
+          {opinion && (
+            <FilePick
+              id="change-opinion-evidence"
+              label={selfStated ? 'Bản ký hoặc điểm chỉ của người cao tuổi' : 'Tệp bằng chứng'}
+              file={evidence}
+              onPick={(file) => {
+                setEvidence(file)
+                setServerErrors((e) => ({ ...e, evidence: undefined }))
+              }}
+              error={shown('evidence')}
+              required={selfStated}
+            />
+          )}
+
+          <Field data-invalid={!!shown('note') || undefined}>
+            <FieldLabel htmlFor="opinion-note">
+              {opinion && !selfStated ? (
+                <>
+                  Hoàn cảnh ghi nhận, người chứng kiến <span aria-hidden="true" className="text-destructive">*</span>
+                </>
+              ) : (
+                'Ghi chú (nếu có)'
+              )}
+            </FieldLabel>
             <Input
               id="opinion-note"
               type="text"
               placeholder="Nhập ghi chú ngắn..."
               maxLength={1000}
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => {
+                setNote(e.target.value)
+                setServerErrors((current) => ({ ...current, note: undefined }))
+              }}
+              aria-invalid={!!shown('note') || undefined}
               className="h-10 bg-card border-border/80"
             />
+            {shown('note') && <FieldError>{shown('note')}</FieldError>}
           </Field>
           <ProblemAlert problem={failure} />
           <div className="flex items-center justify-end gap-2 pt-1 border-t border-border/60">

@@ -8,6 +8,7 @@ import { formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { loadFamilyNotice, recordFamilyNotice } from './incidents'
 import { FAMILY_METHODS, vietnamIso, vietnamNowLocal } from './incidentView'
+import { DateTimeField } from '@/common/DateTimeField'
 
 const METHOD_LABEL = Object.fromEntries(FAMILY_METHODS)
 
@@ -106,9 +107,8 @@ export function FamilyNoticePanel({ incidentId, canRecord, children }) {
             </div>
             <Field>
               <FieldLabel htmlFor="family-notice-at">Báo lúc</FieldLabel>
-              <Input
+              <DateTimeField
                 id="family-notice-at"
-                type="datetime-local"
                 className="h-11"
                 value={at}
                 onChange={(event) => setAt(event.target.value)}
