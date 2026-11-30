@@ -4,7 +4,6 @@ import {
   getCatalogsByType,
   getResidentsByIdHealthItems,
   postHealthItemsByIdExclude,
-  postHealthItemsByIdVerify,
   postResidentsByIdHealthItems,
 } from '@/api'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -23,9 +22,10 @@ import { problemOf } from '@/common/problem'
 import { CATALOG_TYPES, HEALTH_TYPE_LABELS, HEALTH_TYPE_ORDER } from './healthLabels'
 
 // Dị ứng, bệnh nền, tiền sử bệnh (001 T033; US2; FR-018 → FR-022; DBR-04; hợp đồng GET, POST
-// /residents/{id}/health-items, POST /health-items/{id}/exclude, POST /health-items/{id}/verify). Mỗi mục chỉ ghi nhận và
-// loại trừ có lý do: không có nút Sửa, Xóa. Mục Hành chính ghi theo lời gia đình mang nhãn "Tự khai, chưa được Bác sĩ kiểm chứng"
-// (001 T106; Q-400, BR-M01-17), Bác sĩ, Điều dưỡng bấm "Kiểm chứng"; Hành chính chọn sẵn nguồn "Người thân". Dị ứng luôn hiện thành khối riêng tông attention (DESIGN.md 7.2). Nút theo allowedCommands.
+// /residents/{id}/health-items, POST /health-items/{id}/exclude). Mỗi mục chỉ ghi nhận và loại trừ có lý do: không có nút
+// Sửa, Xóa. Mục Hành chính ghi theo lời gia đình có hiệu lực ngay, không có nhãn hay nút kiểm chứng (Q-468, chủ dự án chốt
+// 2026-11-30); Hành chính chọn sẵn nguồn "Người thân". Dị ứng luôn hiện thành khối riêng tông attention (DESIGN.md 7.2). Nút
+// theo allowedCommands.
 
 const STATUS_FILTERS = [
   { value: 'ACTIVE', label: 'Hiệu lực' },
@@ -123,26 +123,8 @@ function ExcludeForm({ item, onDone, onCancel }) {
   )
 }
 
-function ItemRow({ item, canExclude, canVerify, excluding, onExclude, onCancel, onExcluded, onVerified }) {
+function ItemRow({ item, canExclude, excluding, onExclude, onCancel, onExcluded }) {
   const excluded = item.status === 'EXCLUDED'
-  const [verifying, setVerifying] = useState(false)
-  const [failure, setFailure] = useState(null)
-
-  async function verify() {
-    setVerifying(true)
-    setFailure(null)
-    try {
-      await postHealthItemsByIdVerify({
-        path: { id: item.id },
-        headers: { 'Idempotency-Key': crypto.randomUUID() },
-      })
-      onVerified()
-    } catch (e) {
-      setFailure(problemOf(e))
-    } finally {
-      setVerifying(false)
-    }
-  }
 
   return (
     <li className="flex flex-col gap-1 rounded-lg border p-3">
@@ -152,28 +134,16 @@ function ItemRow({ item, canExclude, canVerify, excluding, onExclude, onCancel, 
           <span className="type-body-sm text-muted-foreground">Mức độ: {item.severity}</span>
         )}
         {excluded && <StatusBadge status="Đã loại trừ" />}
-        {item.unverified && !excluded && <Badge variant="attention">Tự khai, chưa được Bác sĩ kiểm chứng</Badge>}
         {item.notAutoChecked && <Badge variant="attention">Không kiểm tra tự động</Badge>}
         {item.pendingCheck && !excluded && <Badge variant="neutral">Chờ kiểm tra thuốc và chế độ ăn</Badge>}
       </div>
       <p className="type-caption text-muted-foreground">
         Nguồn: {item.source}. Ghi bởi {item.recordedBy}, {formatDate(item.at)}
       </p>
-      {item.verifiedBy && (
-        <p className="type-caption text-muted-foreground">
-          Kiểm chứng bởi {item.verifiedBy}, {formatDate(item.verifiedAt)}
-        </p>
-      )}
       {excluded && item.exclusion && (
         <p className="type-caption text-muted-foreground">
           Loại trừ bởi {item.exclusion.by}, {formatDate(item.exclusion.at)}. Lý do: {item.exclusion.reason}
         </p>
-      )}
-      <ProblemAlert problem={failure} />
-      {!excluded && item.unverified && canVerify && (
-        <Button type="button" variant="outline" size="sm" className="self-start" disabled={verifying} onClick={verify}>
-          Kiểm chứng
-        </Button>
       )}
       {!excluded && canExclude && !excluding && (
         <Button type="button" variant="outline" size="sm" className="self-start" onClick={onExclude}>
@@ -398,7 +368,6 @@ export function HealthItems({ residentId, allowedCommands }) {
 
   const canRecord = allowedCommands.includes('RECORD_HEALTH_ITEM')
   const canExclude = allowedCommands.includes('EXCLUDE_HEALTH_ITEM')
-  const canVerify = allowedCommands.includes('VERIFY_HEALTH_ITEM')
 
   const load = useCallback(
     async (status) => {
@@ -442,7 +411,7 @@ export function HealthItems({ residentId, allowedCommands }) {
       {recording && (
         <RecordItemForm
           residentId={residentId}
-          selfReport={canRecord && !canVerify}
+          selfReport={canRecord && !canExclude}
           onCancel={() => setRecording(false)}
           onRecorded={(next) => {
             setRecording(false)
@@ -513,7 +482,6 @@ export function HealthItems({ residentId, allowedCommands }) {
                     key={item.id}
                     item={item}
                     canExclude={canExclude}
-                    canVerify={canVerify}
                     excluding={excludingId === item.id}
                     onExclude={() => setExcludingId(item.id)}
                     onCancel={() => setExcludingId(null)}
@@ -521,7 +489,6 @@ export function HealthItems({ residentId, allowedCommands }) {
                       setExcludingId(null)
                       load(filter)
                     }}
-                    onVerified={() => load(filter)}
                   />
                 ))}
               </ul>

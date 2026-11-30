@@ -27,7 +27,6 @@ import { ApplicationSheet, OpinionSheet } from './ApplicationParts'
 import { ContractDetail, ContractSheet } from './ContractParts'
 import { ConsentRecordSheet } from '../consents/ConsentRecordSheet'
 import { InitialHealthSheet } from '../residents/InitialHealthSheet'
-import { WishDraftSheet } from '../wishes/WishDraftSheet'
 import { admissionProgress, pickAdmissionReconciliation, pickCarePlan, pickRegistration } from './admissionProgress'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
 import { useContractDepositStatus, useDepositCollected } from './useDepositCollected'
@@ -662,16 +661,6 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
           residentCode={resident.profileCode}
           onClose={() => setSheet(null)}
           onDone={changed}
-        />
-      )}
-      {sheet?.kind === 'wishes' && (
-        <WishDraftSheet
-          residentId={resident.id}
-          residentName={name}
-          hasEndOfLifeWish={resident.hasEndOfLifeWish}
-          hasTreatmentWish={resident.hasTreatmentWish}
-          onClose={() => setSheet(null)}
-          onDone={() => changed('Đã lưu bản Nháp nguyện vọng')}
         />
       )}
       {sheet?.kind === 'health' && (

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { json, mockRoutes, problem } from '@/test/fetchRoutes'
-import { typeChoice } from '@/test/choiceTray'
+import { json, mockRoutes } from '@/test/fetchRoutes'
 import { EndOfLifeWish } from './EndOfLifeWish'
 import { TreatmentWish } from './TreatmentWish'
 
@@ -54,40 +53,11 @@ const TREATMENT_DRAFT = {
   status: 'DRAFT',
 }
 
-describe('Nháp phiếu nguyện vọng cuối đời', () => {
-  it('Hành chính chưa có Nháp: lập bản Nháp không có nhận định, gửi PUT rồi hiện nhãn tự khai', async () => {
-    api.on('GET', '/residents/5/end-of-life-wishes', problem(403, 'PERMISSION_DENIED'))
-    api.on('GET', '/residents/5/end-of-life-wish-draft', problem(404, 'NO_DRAFT'))
-    api.on('PUT', '/residents/5/end-of-life-wish-draft', () => {
-      api.on('GET', '/residents/5/end-of-life-wish-draft', json(200, DRAFT))
-      return json(201, DRAFT)
-    })
-    render(
-      <EndOfLifeWish
-        residentId={5}
-        status="ADMISSION_IN_PROGRESS"
-        allowedCommands={['DRAFT_END_OF_LIFE_WISH']}
-        hasWish={false}
-      />,
-    )
+// Bác sĩ, Điều dưỡng có lệnh loại trừ mục sức khỏe; Hành chính thì không (dùng để biết ai kiểm chứng được Nháp cũ)
+const CLINICIAN_EOL = ['RECORD_END_OF_LIFE_WISH', 'EXCLUDE_HEALTH_ITEM']
+const CLINICIAN_TREATMENT = ['RECORD_TREATMENT_WISH', 'EXCLUDE_HEALTH_ITEM']
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Lập bản Nháp tự khai' }))
-    const form = screen.getByRole('form', { name: 'Bản Nháp phiếu nguyện vọng cuối đời' })
-    expect(within(form).queryByLabelText('Bác sĩ nhận định')).toBeNull()
-    fireEvent.click(within(form).getByRole('radio', { name: 'Ở lại viện chăm sóc giảm nhẹ' }))
-    fireEvent.change(within(form).getByLabelText('Người cần liên hệ trước khi thực hiện'), {
-      target: { value: 'Con trai 0901' },
-    })
-    fireEvent.click(within(form).getByRole('button', { name: 'Lưu bản Nháp' }))
-
-    await waitFor(() => expect(api.calls('PUT', '/residents/5/end-of-life-wish-draft')).toHaveLength(1))
-    const body = JSON.parse(api.calls('PUT', '/residents/5/end-of-life-wish-draft')[0][1].body)
-    expect(body).toMatchObject({ choice: 'STAY_PALLIATIVE', firstContact: 'Con trai 0901', respondentType: 'RESIDENT' })
-    expect(body.selfDeterminationAssessment).toBeUndefined()
-    expect(await screen.findByText('Tự khai, chưa được Bác sĩ kiểm chứng')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Sửa bản Nháp' })).toBeInTheDocument()
-  })
-
+describe('Nháp phiếu nguyện vọng cuối đời (lập trước Q-468)', () => {
   // Rà soát 2026-11-26 (chủ dự án duyệt): kiểm chứng ngay trong thẻ Nháp; nội dung gia đình khai chỉ đọc, dưới là phần cần
   // ghi khi kiểm chứng; "Không duyệt" là Hủy nháp kèm lý do
   it('Bác sĩ thấy Nháp chờ kiểm chứng: không có nút ghi phiếu mới; Kiểm chứng gửi đủ nội dung, không có nguồn', async () => {
@@ -98,10 +68,9 @@ describe('Nháp phiếu nguyện vọng cuối đời', () => {
     )
     api.on('GET', '/residents/5/end-of-life-wish-draft', json(200, DRAFT))
     api.on('POST', '/files', json(201, { fileId: 77 }))
-    api.on('GET', '/staff', json(200, [{ id: 2, accountId: 8, fullName: 'Phạm Văn Bác', position: 'Bác sĩ' }]))
     api.on('POST', '/residents/5/end-of-life-wish-draft/verify', json(200, { ...DRAFT, status: 'ACTIVE' }))
     render(
-      <EndOfLifeWish residentId={5} status="ADMISSION_IN_PROGRESS" allowedCommands={['RECORD_END_OF_LIFE_WISH']} />,
+      <EndOfLifeWish residentId={5} status="ADMISSION_IN_PROGRESS" allowedCommands={CLINICIAN_EOL} />,
     )
 
     const card = await screen.findByRole('region', { name: 'Bản Nháp tự khai · chờ kiểm chứng' })
@@ -112,15 +81,13 @@ describe('Nháp phiếu nguyện vọng cuối đời', () => {
     // Nội dung gia đình khai chỉ đọc
     expect(within(form).getByText('Con trai 0901')).toBeInTheDocument()
     expect(within(form).queryByRole('textbox', { name: /Người cần liên hệ/ })).toBeNull()
-    const doctor = within(form).getByRole('combobox', { name: /^Bác sĩ nhận định/ })
-    await waitFor(() => expect(doctor).toHaveAttribute('placeholder', 'Gõ tên Bác sĩ'))
-    fireEvent.click(within(doctor.parentElement).getByRole('button', { name: 'Mở danh sách' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'Phạm Văn Bác' }))
-    typeChoice('Đã giúp người cao tuổi hiểu lựa chọn bằng cách nào', 'Giải thích bằng lời', form)
+    // Q-468: không có nhận định của Bác sĩ, chỉ chọn người ký
+    expect(within(form).queryByRole('combobox', { name: /^Bác sĩ nhận định/ })).toBeNull()
     fireEvent.click(
-      within(within(form).getByRole('radiogroup', { name: /tự quyết được/ })).getByRole('radio', { name: 'Có' }),
+      within(within(form).getByRole('radiogroup', { name: /Người ký phiếu/ })).getByRole('radio', {
+        name: 'Người cao tuổi tự ký',
+      }),
     )
-    fireEvent.change(within(form).getByLabelText(/^Ngày xem lại nhận định/), { target: { value: '01/01/2099' } })
     fireEvent.change(within(form).getByLabelText(/^Bản ký đã scan/), {
       target: { files: [new File(['%PDF-1.4'], 'ky.pdf', { type: 'application/pdf' })] },
     })
@@ -132,11 +99,10 @@ describe('Nháp phiếu nguyện vọng cuối đời', () => {
     expect(body).toMatchObject({
       choice: 'STAY_PALLIATIVE',
       firstContact: 'Con trai 0901',
-      assessingDoctorId: 8,
       signedCopyFileId: 77,
-      selfDeterminationAssessment: { canSelfDetermine: true, supportMethod: 'Giải thích bằng lời' },
     })
     expect(body.source).toBeUndefined()
+    expect(body.selfDeterminationAssessment).toBeUndefined()
   })
 
   it('Không duyệt: Hủy nháp bắt buộc lý do rồi gửi lý do', async () => {
@@ -148,7 +114,7 @@ describe('Nháp phiếu nguyện vọng cuối đời', () => {
     api.on('GET', '/residents/5/end-of-life-wish-draft', json(200, DRAFT))
     api.on('POST', '/residents/5/end-of-life-wish-draft/discard', json(200, { ...DRAFT, status: 'DISCARDED' }))
     render(
-      <EndOfLifeWish residentId={5} status="ADMISSION_IN_PROGRESS" allowedCommands={['RECORD_END_OF_LIFE_WISH']} />,
+      <EndOfLifeWish residentId={5} status="ADMISSION_IN_PROGRESS" allowedCommands={CLINICIAN_EOL} />,
     )
 
     fireEvent.click(await screen.findByRole('button', { name: 'Không duyệt' }))
@@ -165,45 +131,7 @@ describe('Nháp phiếu nguyện vọng cuối đời', () => {
   })
 })
 
-describe('Nháp phiếu nguyện vọng khi điều trị', () => {
-  it('Hành chính lập Nháp chỉ với người trả lời và một bệnh viện, không bắt buộc người đi kèm', async () => {
-    api.on('GET', '/residents/5/treatment-wishes', problem(403, 'PERMISSION_DENIED'))
-    api.on('GET', '/residents/5/treatment-wish-draft', problem(404, 'NO_DRAFT'))
-    api.on('PUT', '/residents/5/treatment-wish-draft', json(201, TREATMENT_DRAFT))
-    render(
-      <TreatmentWish
-        residentId={5}
-        status="ADMISSION_IN_PROGRESS"
-        allowedCommands={['DRAFT_TREATMENT_WISH']}
-        hasWish={false}
-      />,
-    )
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Lập bản Nháp tự khai' }))
-    const form = screen.getByRole('form', { name: 'Bản Nháp phiếu nguyện vọng khi điều trị' })
-    fireEvent.change(within(form).getByLabelText('Tên bệnh viện 1'), { target: { value: 'Bệnh viện X' } })
-    fireEvent.change(within(form).getByLabelText('Địa chỉ bệnh viện 1'), { target: { value: '12 Lê Lợi' } })
-    // Người trả lời không chọn sẵn (Q-307; rà soát 2026-11-26)
-    fireEvent.click(within(form).getByRole('button', { name: 'Lưu bản Nháp' }))
-    expect(await within(form).findByText('Chọn người trả lời')).toBeInTheDocument()
-    expect(api.calls('PUT', '/residents/5/treatment-wish-draft')).toHaveLength(0)
-    fireEvent.click(
-      within(within(form).getByRole('radiogroup', { name: /^Người trả lời/ })).getByRole('radio', {
-        name: 'Người cao tuổi',
-      }),
-    )
-    fireEvent.click(within(form).getByRole('button', { name: 'Lưu bản Nháp' }))
-
-    await waitFor(() => expect(api.calls('PUT', '/residents/5/treatment-wish-draft')).toHaveLength(1))
-    const body = JSON.parse(api.calls('PUT', '/residents/5/treatment-wish-draft')[0][1].body)
-    expect(body).toMatchObject({
-      preferredHospitals: [{ name: 'Bệnh viện X', address: '12 Lê Lợi' }],
-      respondent: { type: 'RESIDENT' },
-    })
-    expect(body.accompaniedBy).toBeUndefined()
-    expect(await screen.findByText('Tự khai, chưa được Bác sĩ kiểm chứng')).toBeInTheDocument()
-  })
-
+describe('Nháp phiếu nguyện vọng khi điều trị (lập trước Q-468)', () => {
   it('Điều dưỡng kiểm chứng Nháp bằng biểu mẫu điền sẵn, gửi tới đường dẫn kiểm chứng', async () => {
     api.on('GET', '/residents/5/treatment-wishes', json(200, { active: null, history: [], hiddenFields: [] }))
     api.on('GET', '/residents/5/treatment-wish-draft', json(200, TREATMENT_DRAFT))
@@ -212,7 +140,7 @@ describe('Nháp phiếu nguyện vọng khi điều trị', () => {
       '/residents/5/treatment-wish-draft/verify',
       json(200, { wish: { ...TREATMENT_DRAFT, status: 'ACTIVE' }, warnings: [] }),
     )
-    render(<TreatmentWish residentId={5} status="IN_RESIDENCE" allowedCommands={['RECORD_TREATMENT_WISH']} />)
+    render(<TreatmentWish residentId={5} status="IN_RESIDENCE" allowedCommands={CLINICIAN_TREATMENT} />)
 
     // Kiểm chứng ngay trong thẻ Nháp: nội dung chỉ đọc, chỉ ghi ô bắt buộc Nháp còn thiếu (ở đây là người đi kèm)
     const card = await screen.findByRole('region', { name: 'Bản Nháp tự khai · chờ kiểm chứng' })

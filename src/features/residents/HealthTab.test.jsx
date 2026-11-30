@@ -20,7 +20,6 @@ const ALL_COMMANDS = [
   'RECORD_HEALTH_ITEM',
   'EXCLUDE_HEALTH_ITEM',
   'WRITE_INITIAL_HEALTH_RECORD',
-  'CONFIRM_INITIAL_HEALTH_RECORD',
 ]
 
 function record(overrides = {}) {
@@ -117,14 +116,16 @@ describe('HealthTab, hồ sơ sức khỏe ban đầu', () => {
     fireEvent.change(screen.getByLabelText('Thuốc đang sử dụng khi tiếp nhận'), {
       target: { value: 'Amlodipine 5mg' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
 
     await waitFor(() => expect(api.calls('PUT', '/residents/7/initial-health-record')).toHaveLength(1))
     const [, init] = api.calls('PUT', '/residents/7/initial-health-record')[0]
     expect(init.headers['If-Match']).toBeUndefined()
     expect(JSON.parse(init.body)).toMatchObject({ bloodType: 'O+', currentMedications: 'Amlodipine 5mg' })
-    expect(await screen.findByText('Bản nháp')).toBeTruthy()
-    expect(screen.getByText('Amlodipine 5mg')).toBeTruthy()
+    expect(await screen.findByText('Amlodipine 5mg')).toBeTruthy()
+    // Q-468: không còn trạng thái Bản nháp, không có nút xác nhận
+    expect(screen.queryByText('Bản nháp')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Xác nhận hồ sơ' })).toBeNull()
   })
 
   it('FR_017_suaBanNhap_guiIfMatchTheoETag', async () => {
@@ -136,11 +137,11 @@ describe('HealthTab, hồ sơ sức khỏe ban đầu', () => {
     )
 
     open()
-    fireEvent.click(await screen.findByRole('button', { name: 'Sửa bản nháp' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa' }))
     fireEvent.change(screen.getByLabelText('Thuốc đang sử dụng khi tiếp nhận'), {
       target: { value: 'Amlodipine 10mg' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
 
     await waitFor(() => expect(api.calls('PUT', '/residents/7/initial-health-record')).toHaveLength(1))
     expect(api.calls('PUT', '/residents/7/initial-health-record')[0][1].headers['If-Match']).toBe('"1"')
@@ -152,44 +153,21 @@ describe('HealthTab, hồ sơ sức khỏe ban đầu', () => {
     api.on('PUT', '/residents/7/initial-health-record', problem(412, 'PRECONDITION_FAILED'))
 
     open()
-    fireEvent.click(await screen.findByRole('button', { name: 'Sửa bản nháp' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
 
     expect(await screen.findByText('Dữ liệu đã thay đổi')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Xem giá trị mới' })).toBeTruthy()
   })
 
-  it('FR_017_chiBacSiXacNhan_nutXacNhanTheoLenhDuocPhep', async () => {
-    routes({ items: [] })
-
-    open(['WRITE_INITIAL_HEALTH_RECORD'])
-
-    await screen.findByText('Bản nháp')
-    expect(screen.queryByRole('button', { name: 'Xác nhận hồ sơ' })).toBeNull()
-  })
-
-  it('FR_017_xacNhan_guiIfMatch_roiKhongConSuaDuoc', async () => {
-    routes({ items: [] })
-    api.on('POST', '/residents/7/initial-health-record/confirm', () => {
-      api.on(
-        'GET',
-        '/residents/7/initial-health-record',
-        json(200, record({ confirmed: true, confirmedBy: 'Bác sĩ Lê' }), { ETag: '"2"' }),
-      )
-      return json(200, record({ confirmed: true, confirmedBy: 'Bác sĩ Lê' }), { ETag: '"2"' })
-    })
+  // Q-468: hồ sơ xác nhận trước 2026-11-30 không sửa trực tiếp, chỉ đính chính
+  it('Q_468_hoSoDaXacNhanTruocDo_chiDinhChinh', async () => {
+    routes({ initial: record({ confirmed: true, confirmedBy: 'Bác sĩ Lê' }), items: [] })
 
     open()
-    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận hồ sơ' }))
-    // Xác nhận hỏi lại vì sau đó chỉ đính chính
-    const ask = await screen.findByRole('dialog', { name: 'Xác nhận hồ sơ sức khỏe ban đầu' })
-    expect(api.calls('POST', '/residents/7/initial-health-record/confirm')).toHaveLength(0)
-    fireEvent.click(within(ask).getByRole('button', { name: 'Xác nhận' }))
 
-    await waitFor(() => expect(api.calls('POST', '/residents/7/initial-health-record/confirm')).toHaveLength(1))
-    expect(api.calls('POST', '/residents/7/initial-health-record/confirm')[0][1].headers['If-Match']).toBe('"1"')
     expect(await screen.findByText('Đã xác nhận')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Sửa bản nháp' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Sửa' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Đính chính' })).toBeTruthy()
   })
 

@@ -7,7 +7,6 @@ import {
   postResidentsByIdEndOfLifeWishDraftDiscard,
   postResidentsByIdEndOfLifeWishDraftVerify,
   postResidentsByIdEndOfLifeWishes,
-  putResidentsByIdEndOfLifeWishDraft,
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -15,8 +14,6 @@ import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet 
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
-import { ChoiceTray } from '@/common/ChoiceTray'
-import { SUPPORT_METHOD_CHOICES } from '@/common/quickChoices'
 import { DateField } from '@/common/DateField'
 import { isoDate } from '@/common/dateText'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -26,14 +23,14 @@ import { uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { FilePick } from '../consents/ConsentRecordSheet'
-import { FileField, Row } from '../consents/ConsentTab'
-import { POSITIVE_INTEGER, today, uploadProblem, toRequestOpinion } from './wishUtils'
+import { Row } from '../consents/ConsentTab'
+import { POSITIVE_INTEGER, uploadProblem, toRequestOpinion } from './wishUtils'
 import { FamilyMemberSelect } from '@/common/FamilyMemberSelect'
 import { useFamilyMembers } from '@/common/useFamilyMembers'
 import { OpinionEditor, OpinionList } from './Opinions'
-import { DiscardDraftForm, DraftCard } from './WishDraft'
+import { DiscardDraftForm } from './WishDraft'
 import { useWishDraft } from './useWishDraft'
-import { DoctorSelect, WishSheet } from './WishSheet'
+import { WishSheet } from './WishSheet'
 import {
   CHOICE_LABELS,
   END_OF_LIFE_STATUS_LABELS,
@@ -45,10 +42,10 @@ import {
 } from './wishLabels'
 
 // Khối "Nguyện vọng cuối đời" của tab Nguyện vọng (001 T070; US7; FR-023a → FR-023i; bố cục đề xuất 2026-10-23). Thẻ phiếu
-// hiện hành kèm nút theo allowedCommands, form ghi phiên bản mới mở ngay dưới thẻ, lịch sử các phiên bản. Nhận định "tự
-// quyết được" chỉ hiện bên trong chính phiếu (FR-023h), kèm dòng "Người quyết định". Hành chính, Kế toán không xem được
-// nội dung: chỉ thấy "Đã có phiếu" hoặc "Chưa có phiếu" (FR-023e). Tạm thời: mã Bác sĩ nhận định và mã người thân nhập
-// tay vì chưa có danh sách (feature 008, 012); backend kiểm vai trò Bác sĩ và quan hệ Hiệu lực.
+// hiện hành kèm nút theo allowedCommands, form ghi phiên bản mới mở ngay dưới thẻ, lịch sử các phiên bản. Q-468 (chủ dự án
+// chốt 2026-11-30): phiếu không có nhận định tự quyết của Bác sĩ; người ghi chọn người ký (người cao tuổi tự ký hoặc người
+// ký thay); Hành chính ghi phiếu khi người cao tuổi còn Đang tiếp nhận, phiếu có hiệu lực ngay, chỉ thấy phiếu mình ghi.
+// Phiếu cũ còn nhận định thì vẫn hiện phần nhận định. Kế toán chỉ thấy "Đã có phiếu" hoặc "Chưa có phiếu" (FR-023e).
 // Rà soát cho Bác sĩ 2026-11-26 (chủ dự án duyệt): ghi, kiểm chứng phiếu mở khung riêng (WishSheet); chưa có phiếu Hiệu
 // lực chỉ ghi một dòng; ẩn lịch sử khi trống; ý kiến khác ghi tên người thân.
 
@@ -88,17 +85,20 @@ function WishDetails({ wish, residentId }) {
         )}
         <Row label="Ngày ký">{formatDate(wish.signedAt)}</Row>
       </dl>
-      <section aria-label="Nhận định của Bác sĩ cho phiếu này" className="flex flex-col gap-2 rounded-lg border p-3">
-        <h4 className="type-label">Nhận định của Bác sĩ cho phiếu này</h4>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-          <Row label="Tự quyết được việc chọn này">{yesNo(assessment.canSelfDetermine)}</Row>
-          <Row label="Ghi lúc">{formatDateTime(assessment.at)}</Row>
-          <div className="col-span-2">
-            <Row label="Cách đã hỗ trợ hiểu thông tin">{assessment.supportMethod}</Row>
-          </div>
-          <Row label="Ngày xem lại nhận định">{formatDate(assessment.reviewDate)}</Row>
-        </dl>
-      </section>
+      {/* Chỉ phiếu ghi trước Q-468 còn nhận định của Bác sĩ */}
+      {assessment && (
+        <section aria-label="Nhận định của Bác sĩ cho phiếu này" className="flex flex-col gap-2 rounded-lg border p-3">
+          <h4 className="type-label">Nhận định của Bác sĩ cho phiếu này</h4>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+            <Row label="Tự quyết được việc chọn này">{yesNo(assessment.canSelfDetermine)}</Row>
+            <Row label="Ghi lúc">{formatDateTime(assessment.at)}</Row>
+            <div className="col-span-2">
+              <Row label="Cách đã hỗ trợ hiểu thông tin">{assessment.supportMethod}</Row>
+            </div>
+            <Row label="Ngày xem lại nhận định">{formatDate(assessment.reviewDate)}</Row>
+          </dl>
+        </section>
+      )}
       <OpinionList opinions={wish.otherOpinions} residentId={residentId} />
     </>
   )
@@ -149,8 +149,9 @@ function TextField({ id, label, value, onChange, error, hint, inputMode, type, r
   )
 }
 
-// Ghi phiếu mới trong khung riêng, kiểm chứng ngay trong thẻ Nháp (chủ dự án duyệt 2026-11-26): 01 Lựa chọn và người liên
-// hệ, 02 Nhận định của Bác sĩ, 03 Người quyết định và bản ký; ý kiến khác gập lại. Ngày gõ DD/MM/YYYY, không điền sẵn (Q-307).
+// Ghi phiếu mới trong khung riêng, kiểm chứng bản Nháp cũ ngay trong thẻ Nháp (chủ dự án duyệt 2026-11-26): 01 Lựa chọn và
+// người liên hệ, 02 Người ký và bản ký; ý kiến khác gập lại (Q-468 bỏ phần Nhận định của Bác sĩ). Ngày gõ DD/MM/YYYY, không
+// điền sẵn (Q-307). canSelf: người cao tuổi tự ký (true) hay người khác ký thay (false), người ghi chọn theo người trả lời.
 function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = null, onDiscardDraft }) {
   const verify = mode === 'verify'
   // Demo 2026-11-25: người ký, Bác sĩ nhận định chọn theo tên thay cho ô nhập mã
@@ -159,10 +160,7 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
     choice: initial?.choice ?? null,
     firstContact: initial?.firstContact ?? '',
     note: initial?.note ?? '',
-    doctorId: '',
     canSelf: null,
-    supportMethod: '',
-    reviewDate: '',
     signerType: null,
     signerId: '',
     relationship: '',
@@ -203,7 +201,6 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
   const canSelf = v.canSelf === true
   const legal = v.signerType === 'LEGAL_REPRESENTATIVE'
   const patientRep = v.signerType === 'PATIENT_REPRESENTATIVE'
-  const reviewIso = isoDate(v.reviewDate)
   const signedIso = isoDate(v.signedAt)
   const courtIso = isoDate(v.courtDate)
 
@@ -211,11 +208,7 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
     const next = {}
     if (!v.choice) next.choice = 'Chọn một lựa chọn'
     if (!v.firstContact.trim()) next.firstContact = WISH_ERRORS.FIRST_CONTACT_REQUIRED[1]
-    if (!POSITIVE_INTEGER.test(v.doctorId.trim())) next.doctorId = 'Chọn Bác sĩ nhận định'
-    if (v.canSelf === null) next.canSelf = 'Chọn nhận định của Bác sĩ'
-    if (!v.supportMethod.trim()) next.supportMethod = 'Nhập cách đã hỗ trợ người cao tuổi hiểu thông tin'
-    if (!reviewIso) next.reviewDate = 'Nhập ngày xem lại dạng DD/MM/YYYY'
-    else if (reviewIso < today()) next.reviewDate = WISH_ERRORS.INVALID_REVIEW_DATE[1]
+    if (v.canSelf === null) next.canSelf = 'Chọn người ký phiếu'
     if (v.canSelf === false) {
       if (!v.signerType) next.signerType = 'Chọn người ký thay'
       if (!POSITIVE_INTEGER.test(v.signerId.trim())) next.signerId = 'Chọn người thân là người ký'
@@ -267,12 +260,6 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
           respondentType: signer,
           respondentFamilyMemberId: canSelf ? undefined : Number(v.signerId.trim()),
           relationship: canSelf ? undefined : v.relationship.trim(),
-          assessingDoctorId: Number(v.doctorId.trim()),
-          selfDeterminationAssessment: {
-            canSelfDetermine: canSelf,
-            supportMethod: v.supportMethod.trim(),
-            reviewDate: reviewIso,
-          },
           signerType: signer,
           signerFamilyMemberId: canSelf ? undefined : Number(v.signerId.trim()),
           representativeSelection: patientRep && !canSelf ? v.selection : undefined,
@@ -346,43 +333,20 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
     </div>
   )
 
-  const group02 = (
+  const group03 = (
     <div className="flex flex-col gap-5">
-      <DoctorSelect id="eol-doctor" value={v.doctorId} onChange={set('doctorId')} error={errors.doctorId} />
-      {/* Giúp hiểu trước, nhận định sau (Q-348; chủ dự án yêu cầu 2026-11-26 cho dễ hiểu): ô chọn nhanh có "Khác" */}
-      <Field data-invalid={!!errors.supportMethod || undefined}>
-        <ChoiceTray
-          id="eol-support"
-          label="Đã giúp người cao tuổi hiểu lựa chọn bằng cách nào"
-          required
-          options={SUPPORT_METHOD_CHOICES}
-          multiple
-          value={v.supportMethod}
-          onChange={set('supportMethod')}
-          invalid={!!errors.supportMethod}
-          placeholder="Bấm để chọn hoặc gõ"
-        />
-        {errors.supportMethod && <FieldError>{errors.supportMethod}</FieldError>}
-      </Field>
       <RadioRow
-        label="Sau khi được giải thích, người cao tuổi có tự quyết được lựa chọn này không"
+        label="Người ký phiếu"
         labelId="eol-can-self"
         required
         options={[
-          [true, 'Có'],
-          [false, 'Không'],
+          [true, 'Người cao tuổi tự ký'],
+          [false, 'Người khác ký thay'],
         ]}
         value={v.canSelf}
         onChange={set('canSelf')}
         error={errors.canSelf}
       />
-      {dateField('eol-review-date', 'Ngày xem lại nhận định', 'reviewDate')}
-    </div>
-  )
-
-  const group03 = (
-    <div className="flex flex-col gap-5">
-      {v.canSelf === true && <p className="type-body-sm">Người quyết định: Người cao tuổi</p>}
       {v.canSelf === false && (
         <>
           <RadioRow
@@ -518,7 +482,6 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
           {editing ? group01 : <DraftDetails draft={initial} residentId={residentId} />}
           <div className="flex flex-col gap-5 border-t pt-4">
             <h5 className="type-label">Phần cần ghi khi kiểm chứng</h5>
-            {group02}
             {group03}
           </div>
           <ProblemAlert problem={failure} />
@@ -566,11 +529,7 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
           {group01}
         </FieldSet>
         <FieldSet className="py-6">
-          <FieldLegend className="type-label mb-4">02 · Nhận định của Bác sĩ</FieldLegend>
-          {group02}
-        </FieldSet>
-        <FieldSet className="py-6">
-          <FieldLegend className="type-label mb-4">03 · Người quyết định và bản ký</FieldLegend>
+          <FieldLegend className="type-label mb-4">02 · Người ký và bản ký</FieldLegend>
           {group03}
         </FieldSet>
         {failure && (
@@ -609,167 +568,17 @@ function DraftDetails({ draft, residentId }) {
   )
 }
 
-// Hành chính lập, sửa bản Nháp tự khai khi Đang tiếp nhận (Q-412, FR-023n): không có nhận định tự quyết (chỉ Bác sĩ,
-// BR-M01-15); người trả lời là người cao tuổi hoặc người đại diện; bản ký nếu đã có. Hợp đồng không trả người trả lời của
-// Nháp nên sửa Nháp phải chọn lại người trả lời.
-function EndOfLifeDraftForm({ residentId, initial, onCancel, onDone }) {
-  const members = useFamilyMembers(residentId)
-  const [v, setV] = useState({
-    choice: initial?.choice ?? null,
-    firstContact: initial?.firstContact ?? '',
-    note: initial?.note ?? '',
-    respondent: 'RESIDENT',
-    respondentId: '',
-    relationship: '',
-  })
-  const [opinions, setOpinions] = useState([])
-  const [signedCopy, setSignedCopy] = useState(null)
-  const [errors, setErrors] = useState({})
-  const [failure, setFailure] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const [key] = useState(() => crypto.randomUUID())
-  const set = (name) => (value) => setV((current) => ({ ...current, [name]: value }))
-  const representative = v.respondent !== 'RESIDENT'
-
-  async function submit(event) {
-    event.preventDefault()
-    const next = {}
-    if (representative && !POSITIVE_INTEGER.test(v.respondentId.trim())) next.respondentId = 'Chọn người thân trả lời'
-    if (representative && !v.relationship.trim()) next.relationship = 'Nhập quan hệ với người cao tuổi'
-    setErrors(next)
-    if (Object.keys(next).length > 0) return
-    setFailure(null)
-    setBusy(true)
-    let uploading = true
-    try {
-      const signedCopyFileId = signedCopy ? await uploadFile(signedCopy) : undefined
-      uploading = false
-      const { data, status } = await putResidentsByIdEndOfLifeWishDraft({
-        path: { id: residentId },
-        headers: { 'Idempotency-Key': key },
-        body: {
-          choice: v.choice ?? undefined,
-          firstContact: v.firstContact.trim() || undefined,
-          note: v.note.trim() || undefined,
-          respondentType: v.respondent,
-          respondentFamilyMemberId: representative ? Number(v.respondentId.trim()) : undefined,
-          relationship: representative ? v.relationship.trim() : undefined,
-          otherOpinions: opinions.map(toRequestOpinion),
-          signedCopyFileId,
-        },
-      })
-      onDone(data, status)
-    } catch (error) {
-      const problem = problemOf(error)
-      const fileMessage = uploading ? uploadProblem(problem) : null
-      const mapped = error instanceof ApiError ? WISH_ERRORS[problem.errorCode] : null
-      if (fileMessage) setErrors({ signedCopy: fileMessage })
-      else if (mapped) setErrors({ [mapped[0]]: mapped[1] })
-      else setFailure(problem)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <form
-      onSubmit={submit}
-      noValidate
-      aria-label="Bản Nháp phiếu nguyện vọng cuối đời"
-      className="flex flex-col gap-4 rounded-lg border bg-muted/30 p-4"
-    >
-      <h3 className="type-card-title">Bản Nháp tự khai phiếu nguyện vọng cuối đời</h3>
-      <p className="type-body-sm text-muted-foreground">
-        Ghi theo lời người cao tuổi hoặc gia đình. Bản Nháp chưa có hiệu lực tới khi Bác sĩ hoặc Điều dưỡng kiểm chứng;
-        nhận định người cao tuổi có tự quyết được hay không do Bác sĩ ghi khi kiểm chứng.
-      </p>
-      <RadioRow
-        label="Lựa chọn khi nguy kịch"
-        labelId="eol-draft-choice"
-        options={Object.entries(CHOICE_LABELS)}
-        value={v.choice}
-        onChange={set('choice')}
-      />
-      <TextField
-        id="eol-draft-first-contact"
-        label="Người cần liên hệ trước khi thực hiện"
-        value={v.firstContact}
-        onChange={set('firstContact')}
-      />
-      <Field>
-        <FieldLabel htmlFor="eol-draft-note">Ghi chú</FieldLabel>
-        <Textarea id="eol-draft-note" rows={2} value={v.note} onChange={(e) => set('note')(e.target.value)} />
-      </Field>
-      <RadioRow
-        label="Người trả lời"
-        labelId="eol-draft-respondent"
-        options={[
-          ['RESIDENT', SIGNER_LABELS.RESIDENT],
-          ['PATIENT_REPRESENTATIVE', SIGNER_LABELS.PATIENT_REPRESENTATIVE],
-        ]}
-        value={v.respondent}
-        onChange={set('respondent')}
-      />
-      {representative && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FamilyMemberSelect
-            id="eol-draft-respondent-id"
-            label="Người thân trả lời"
-            members={members}
-            value={v.respondentId}
-            onChange={set('respondentId')}
-            error={errors.respondentId}
-          />
-          <TextField
-            id="eol-draft-relationship"
-            label="Quan hệ với người cao tuổi"
-            value={v.relationship}
-            onChange={set('relationship')}
-            error={errors.relationship}
-          />
-        </div>
-      )}
-      <OpinionEditor
-        idPrefix="eol-draft"
-        residentId={residentId}
-        items={opinions}
-        onChange={setOpinions}
-        error={errors.opinions}
-      />
-      <FileField
-        id="eol-draft-signed-copy"
-        label="Bản ký đã scan (nếu đã có)"
-        error={errors.signedCopy}
-        onPick={setSignedCopy}
-      />
-      <ProblemAlert problem={failure} />
-      <div className="flex flex-wrap gap-3">
-        <Button type="submit" className="h-11" disabled={busy}>
-          Lưu bản Nháp
-        </Button>
-        <Button type="button" variant="outline" className="h-11" onClick={onCancel}>
-          Thôi
-        </Button>
-      </div>
-    </form>
-  )
-}
-
 export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWish, onChanged, onStatus }) {
   const [state, setState] = useState('loading')
   const [summary, setSummary] = useState(null)
   const [failure, setFailure] = useState(null)
   const [formOpen, setFormOpen] = useState(false)
   const [done, setDone] = useState(null)
-  // bản Nháp tự khai (Q-412): Hành chính lập khi Đang tiếp nhận; Bác sĩ, Điều dưỡng kiểm chứng hoặc Hủy nháp
-  const [draftMode, setDraftMode] = useState(null)
-  const canDraft = allowedCommands.includes('DRAFT_END_OF_LIFE_WISH') && !FINAL_STATUSES.includes(status)
+  // Q-468: Hành chính ghi phiếu như Bác sĩ, Điều dưỡng (phiếu có hiệu lực ngay); bản Nháp tự khai lập trước ngày đó chỉ
+  // Bác sĩ, Điều dưỡng kiểm chứng hoặc Hủy nháp. Lệnh loại trừ mục sức khỏe chỉ có ở Bác sĩ, Điều dưỡng (Hành chính không)
   const canRecord = allowedCommands.includes('RECORD_END_OF_LIFE_WISH') && !FINAL_STATUSES.includes(status)
-  const {
-    draft,
-    setDraft,
-    reload: reloadDraft,
-  } = useWishDraft(getResidentsByIdEndOfLifeWishDraft, residentId, canDraft || canRecord)
+  const canVerify = canRecord && allowedCommands.includes('EXCLUDE_HEALTH_ITEM')
+  const { draft, reload: reloadDraft } = useWishDraft(getResidentsByIdEndOfLifeWishDraft, residentId, canVerify)
 
   const load = useCallback(async () => {
     try {
@@ -793,7 +602,6 @@ export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWis
 
   async function finished() {
     setFormOpen(false)
-    setDraftMode(null)
     setDone(
       draft ? 'Đã kiểm chứng phiếu nguyện vọng cuối đời; phiếu có hiệu lực.' : 'Đã ghi phiếu nguyện vọng cuối đời.',
     )
@@ -802,63 +610,20 @@ export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWis
     onChanged?.()
   }
 
-  async function draftSaved(data) {
-    setDraftMode(null)
-    setDraft(data)
-    setDone('Đã lưu bản Nháp tự khai.')
-  }
-
   async function discard(reason) {
     await postResidentsByIdEndOfLifeWishDraftDiscard({
       path: { id: residentId },
       headers: { 'Idempotency-Key': crypto.randomUUID() },
       body: { reason },
     })
-    setDraftMode(null)
     setDone('Đã hủy bản Nháp tự khai.')
     await reloadDraft()
   }
 
-  // Hành chính: khối Nháp của mình (không xem phiếu Hiệu lực, FR-023e, FR-023q)
-  const officeDraft = canDraft && (
-    <div className="flex flex-col gap-3">
-      {draft && draftMode !== 'edit' && (
-        <DraftCard id="eol-draft-title" title="Bản Nháp tự khai" draft={draft}>
-          <DraftDetails draft={draft} residentId={residentId} />
-        </DraftCard>
-      )}
-      {draftMode === 'edit' ? (
-        <EndOfLifeDraftForm
-          residentId={residentId}
-          initial={draft}
-          onCancel={() => setDraftMode(null)}
-          onDone={draftSaved}
-        />
-      ) : (
-        <Button
-          type="button"
-          variant={draft ? 'outline' : 'default'}
-          className="h-11 self-start"
-          onClick={() => {
-            setDone(null)
-            setDraftMode('edit')
-          }}
-        >
-          {draft ? 'Sửa bản Nháp' : 'Lập bản Nháp tự khai'}
-        </Button>
-      )}
-      {done && (
-        <p role="status" className="type-body-sm rounded-lg border bg-muted/30 p-3">
-          {done}
-        </p>
-      )}
-    </div>
-  )
-
   // Tình trạng phiếu cho chip của tab Nguyện vọng: chờ kiểm chứng, Hiệu lực, chưa có (chủ dự án duyệt 2026-11-26)
   const wishStatus =
     state === 'ready'
-      ? draft && canRecord
+      ? draft && canVerify
         ? 'draft'
         : summary?.current
           ? 'active'
@@ -889,7 +654,6 @@ export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWis
         <p className="type-body-sm">
           {hasWish ? 'Đã có phiếu nguyện vọng cuối đời.' : 'Chưa có phiếu nguyện vọng cuối đời.'}
         </p>
-        {officeDraft}
       </section>
     )
   }
@@ -953,7 +717,7 @@ export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWis
       {formOpen && canRecordNew && (
         <WishForm residentId={residentId} onCancel={() => setFormOpen(false)} onDone={finished} />
       )}
-      {canRecord && draft && (
+      {canVerify && draft && (
         <WishForm
           key={draft.id ?? 'draft'}
           residentId={residentId}

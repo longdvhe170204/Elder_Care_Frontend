@@ -5,19 +5,18 @@ import {
   getResidentsByIdHealthItems,
   getResidentsByIdInitialHealthRecord,
   postResidentsByIdHealthItems,
-  postResidentsByIdInitialHealthRecordConfirm,
   putResidentsByIdInitialHealthRecord,
 } from '@/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
+import { Field, FieldError, FieldLegend, FieldSet } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { ChoiceTray } from '@/common/ChoiceTray'
 import { DiscardChangesDialog } from '@/common/DiscardChangesDialog'
 import { ProblemAlert } from '@/common/ProblemAlert'
-import { SearchSelect } from '@/common/SearchSelect'
 import { StatusBadge } from '@/common/StatusBadge'
+import { SuggestField } from '@/common/SuggestField'
 import { problemOf } from '@/common/problem'
 import { CHRONIC_CONDITION_CHOICES, HEALTH_RECORD_CHOICES, MEDICAL_HISTORY_CHOICES } from '@/common/quickChoices'
 import { cn } from '@/lib/utils'
@@ -25,11 +24,13 @@ import { Choices } from '../admissions/FormParts'
 import { CATALOG_TYPES, HEALTH_RECORD_FIELDS, HEALTH_TYPE_LABELS, HEALTH_TYPE_ORDER } from './healthLabels'
 
 // Sức khỏe ban đầu mở từ Hồ sơ tiếp nhận (001 FR-017 → FR-018b; Q-400, BR-M01-17; chủ dự án duyệt bố cục 2026-11-26):
-// khung xl, đầu, chân cố định; 01 Tình trạng hiện tại, 02 Nhu cầu và thuốc lưu bằng "Lưu bản nháp" (PUT, If-Match khi sửa);
+// khung xl, đầu, chân cố định; 01 Tình trạng hiện tại, 02 Nhu cầu và thuốc lưu bằng "Lưu" (PUT, If-Match khi sửa);
 // 03 Dị ứng, bệnh nền, tiền sử bệnh ghi từng mục bằng lệnh riêng, ghi xong vẫn mở để ghi tiếp. Mỗi ô có khay chọn nhanh
-// (ChoiceTray, chọn nhiều, kèm Khác), không chọn sẵn (Q-307). Hành chính (ghi được mục nhưng không kiểm chứng) chỉ chọn
-// nguồn Người cao tuổi, Người thân (BR-M01-17). Tab Sức khỏe của hồ sơ giữ nguyên cho Bác sĩ, Điều dưỡng kiểm chứng,
-// loại trừ. Không có dòng giải thích, trừ câu bắt buộc của FR-018a cho dị ứng nhập tay.
+// (ChoiceTray, chọn nhiều, kèm Khác), không chọn sẵn (Q-307). Q-468 (chủ dự án chốt 2026-11-30): phần gia đình khai có hiệu
+// lực ngay, không có nút xác nhận, không có nhãn "chưa kiểm chứng"; hồ sơ xác nhận trước ngày đó chỉ xem (sửa bằng đính
+// chính); gộp "Nhu cầu phục hồi chức năng" vào ô ghi chú nhu cầu. Hành chính chỉ chọn nguồn Người cao tuổi, Người thân
+// (BR-M01-17). Ô Dị nguyên (chủ dự án yêu cầu 2026-11-30): một ô gõ tự do kèm gợi ý từ danh mục; trùng tên một mục thì gửi
+// allergenId (kiểm tự động BR-M01-07), không trùng thì gửi freeText và hiện câu bắt buộc của FR-018a ngay dưới ô.
 
 const FORM_ID = 'initial-health-form'
 const BLOOD_GROUPS = ['A', 'B', 'AB', 'O', 'Chưa rõ']
@@ -37,7 +38,7 @@ const RH = ['Rh+', 'Rh−']
 const FAMILY_SOURCES = ['Người cao tuổi', 'Người thân']
 const OTHER = '__other__'
 const GROUP_01 = ['mobility', 'selfCareAbility', 'cognition']
-const GROUP_02 = ['initialNeedsNote', 'nutritionNeeds', 'currentMedications', 'rehabilitationNeeds']
+const GROUP_02 = ['initialNeedsNote', 'nutritionNeeds', 'currentMedications']
 const PLACEHOLDERS = { currentMedications: 'Tên thuốc, liều, giờ dùng' }
 const labelOf = (name) => HEALTH_RECORD_FIELDS.find((f) => f.name === name).label
 
@@ -86,7 +87,6 @@ function ItemList({ items }) {
                 .join(', ')}
             </span>
           </span>
-          {item.unverified && <Badge variant="attention">Chưa kiểm chứng</Badge>}
           {item.notAutoChecked && <Badge variant="attention">Không kiểm tra tự động</Badge>}
         </li>
       ))}
@@ -96,8 +96,6 @@ function ItemList({ items }) {
 
 function AddItem({ residentId, catalogs, selfReport, onRecorded, onDirtyChange }) {
   const [type, setType] = useState('')
-  const [allergenId, setAllergenId] = useState('')
-  const [manual, setManual] = useState(false)
   const [choice, setChoice] = useState('')
   const [text, setText] = useState('')
   const [severityId, setSeverityId] = useState('')
@@ -110,15 +108,17 @@ function AddItem({ residentId, catalogs, selfReport, onRecorded, onDirtyChange }
   const allergy = type === 'ALLERGY'
   const choices = type === 'CHRONIC_CONDITION' ? CHRONIC_CONDITION_CHOICES : MEDICAL_HISTORY_CHOICES
   const sources = selfReport ? catalogs.sources.filter((s) => FAMILY_SOURCES.includes(s.name)) : catalogs.sources
-  const freeText = allergy ? (manual ? text.trim() : '') : choice === OTHER ? text.trim() : choice
+  // Dị nguyên: chữ gõ trùng tên một mục danh mục (không phân biệt hoa thường) là chọn mục đó
+  const allergen = allergy
+    ? catalogs.allergens.find((a) => a.name.trim().toLowerCase() === text.trim().toLowerCase())
+    : undefined
+  const freeText = allergy ? (allergen ? '' : text.trim()) : choice === OTHER ? text.trim() : choice
 
   useEffect(() => {
-    onDirtyChange(!!(type || allergenId || text.trim() || choice || severityId || sourceId))
-  }, [type, allergenId, text, choice, severityId, sourceId, onDirtyChange])
+    onDirtyChange(!!(type || text.trim() || choice || severityId || sourceId))
+  }, [type, text, choice, severityId, sourceId, onDirtyChange])
 
   function reset() {
-    setAllergenId('')
-    setManual(false)
     setChoice('')
     setText('')
     setSeverityId('')
@@ -129,9 +129,8 @@ function AddItem({ residentId, catalogs, selfReport, onRecorded, onDirtyChange }
   function validate() {
     const next = {}
     if (!type) next.type = 'Chọn loại mục'
-    else if (allergy && !manual && !allergenId) next.content = 'Chọn dị nguyên'
-    else if (!freeText && !(allergy && !manual))
-      next.content = allergy ? 'Nhập tên dị nguyên' : 'Chọn hoặc nhập nội dung'
+    else if (allergy && !text.trim()) next.content = 'Nhập tên dị nguyên'
+    else if (!allergy && !freeText) next.content = 'Chọn hoặc nhập nội dung'
     if (allergy && !severityId) next.severityId = 'Chọn mức độ'
     if (!sourceId) next.sourceId = 'Chọn nguồn'
     return next
@@ -145,7 +144,7 @@ function AddItem({ residentId, catalogs, selfReport, onRecorded, onDirtyChange }
     setBusy(true)
     try {
       const body = { type, sourceId: Number(sourceId) }
-      if (allergy && !manual) body.allergenId = Number(allergenId)
+      if (allergen) body.allergenId = allergen.id
       else body.freeText = freeText
       if (allergy) body.severityId = Number(severityId)
       const { data } = await postResidentsByIdHealthItems({
@@ -181,40 +180,25 @@ function AddItem({ residentId, catalogs, selfReport, onRecorded, onDirtyChange }
         error={errors.type}
       />
       {allergy && (
-        <Field data-invalid={!!errors.content || undefined}>
-          <FieldLabel htmlFor="health-allergen">
-            Dị nguyên <span className="text-destructive">*</span>
-          </FieldLabel>
-          {manual ? (
+        <SuggestField
+          id="health-allergen"
+          label={
             <>
-              <Input
-                id="health-allergen"
-                className="h-11"
-                maxLength={1000}
-                placeholder="Tên dị nguyên"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                aria-invalid={!!errors.content || undefined}
-              />
-              <span className="type-caption text-warning-foreground">Không kiểm tra tự động với thuốc và món ăn</span>
+              Dị nguyên <span className="text-destructive">*</span>
             </>
-          ) : (
-            <div className="flex gap-2">
-              <SearchSelect
-                id="health-allergen"
-                options={catalogs.allergens.map((a) => ({ value: String(a.id), label: a.name }))}
-                value={allergenId}
-                onChange={setAllergenId}
-                placeholder="Tìm dị nguyên: thuốc, thực phẩm…"
-                invalid={!!errors.content}
-              />
-              <Button type="button" variant="outline" className="h-11 shrink-0" onClick={() => setManual(true)}>
-                Nhập tay
-              </Button>
-            </div>
-          )}
-          {errors.content && <FieldError>{errors.content}</FieldError>}
-        </Field>
+          }
+          value={text}
+          onChange={setText}
+          options={catalogs.allergens.map((a) => a.name)}
+          placeholder="Gõ tên dị nguyên: thuốc, thực phẩm…"
+          error={errors.content}
+          hint={
+            text.trim() &&
+            !allergen && (
+              <span className="text-warning-foreground">Không kiểm tra tự động với thuốc và món ăn</span>
+            )
+          }
+        />
       )}
       {type && !allergy && (
         <Field data-invalid={!!errors.content || undefined}>
@@ -299,9 +283,10 @@ export function InitialHealthSheet({ residentId, residentName, allowedCommands =
   const [changed, setChanged] = useState(false)
 
   const canWrite = allowedCommands.includes('WRITE_INITIAL_HEALTH_RECORD')
-  const canConfirm = allowedCommands.includes('CONFIRM_INITIAL_HEALTH_RECORD')
   const canRecord = allowedCommands.includes('RECORD_HEALTH_ITEM')
-  const canVerify = allowedCommands.includes('VERIFY_HEALTH_ITEM')
+  // Hành chính không loại trừ mục; dùng lệnh này để biết người đang ghi là Bác sĩ, Điều dưỡng (chọn được mọi nguồn)
+  const clinician = allowedCommands.includes('EXCLUDE_HEALTH_ITEM')
+  // Chỉ hồ sơ được xác nhận trước Q-468: không sửa trực tiếp, sửa bằng đính chính
   const confirmed = !!record?.confirmed
   const editable = canWrite && !confirmed
 
@@ -377,20 +362,7 @@ export function InitialHealthSheet({ residentId, residentName, allowedCommands =
       setEtag(tag)
       setForm(formOf(data))
       setChanged(true)
-      onDone('Đã lưu bản nháp hồ sơ sức khỏe ban đầu')
-    } catch (error) {
-      setFailure(problemOf(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function confirm() {
-    setFailure(null)
-    setBusy(true)
-    try {
-      await postResidentsByIdInitialHealthRecordConfirm({ path: { id: residentId }, headers: { 'If-Match': etag } })
-      onDone('Đã xác nhận hồ sơ sức khỏe ban đầu')
+      onDone('Đã lưu hồ sơ sức khỏe ban đầu')
     } catch (error) {
       setFailure(problemOf(error))
     } finally {
@@ -417,7 +389,7 @@ export function InitialHealthSheet({ residentId, residentName, allowedCommands =
         <div className="flex h-full min-h-0 flex-col">
           <div className="flex shrink-0 items-center gap-3 border-b px-6 pt-6 pb-4 pr-12">
             <SheetTitle className="type-title">{`Sức khỏe ban đầu của ${residentName}`}</SheetTitle>
-            {record && <StatusBadge status={confirmed ? 'Đã xác nhận' : 'Bản nháp'} />}
+            {confirmed && <StatusBadge status="Đã xác nhận" />}
           </div>
 
           <form
@@ -483,7 +455,7 @@ export function InitialHealthSheet({ residentId, residentName, allowedCommands =
                     <AddItem
                       residentId={residentId}
                       catalogs={catalogs}
-                      selfReport={!canVerify}
+                      selfReport={!clinician}
                       onDirtyChange={setItemDirty}
                       onRecorded={(next) => {
                         setWarnings(next)
@@ -507,14 +479,9 @@ export function InitialHealthSheet({ residentId, residentName, allowedCommands =
             <Button type="button" variant="outline" className="h-11" onClick={requestClose}>
               {editable ? 'Hủy' : 'Đóng'}
             </Button>
-            {record && !confirmed && canConfirm && !recordDirty && (
-              <Button type="button" variant="outline" className="h-11" disabled={busy} onClick={confirm}>
-                Xác nhận hồ sơ
-              </Button>
-            )}
             {editable && (
               <Button type="submit" form={FORM_ID} className="h-11" disabled={busy || record === undefined}>
-                {busy ? 'Đang lưu…' : 'Lưu bản nháp'}
+                {busy ? 'Đang lưu…' : 'Lưu'}
               </Button>
             )}
           </div>
