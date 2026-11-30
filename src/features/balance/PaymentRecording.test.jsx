@@ -112,7 +112,8 @@ describe('PaymentRecording', () => {
     await find()
     fireEvent.click(screen.getByRole('button', { name: 'Tiền mặt' }))
     type('Số tiền', '0')
-    type('Người nộp', 'Lê Văn Hải')
+    expect(screen.getByLabelText('Người nộp')).toHaveValue('OTHER')
+    type('Họ tên người nộp', 'Lê Văn Hải')
     fireEvent.click(screen.getByRole('button', { name: 'Ghi nhận tiền mặt' }))
     expect(await screen.findByText('Nhập số tiền lớn hơn 0')).toBeInTheDocument()
     expect(api.calls('POST', '/residents/41/cash-payments')).toHaveLength(0)
@@ -128,6 +129,32 @@ describe('PaymentRecording', () => {
       payerName: 'Lê Văn Hải',
       note: 'PT 0123',
     })
+  })
+
+  // Góp ý demo BF-10 (2026-12-01, E): người nộp chọn từ người đại diện của sổ, người khác mới gõ tên
+  it('nguoiNop_chonNguoiDaiDien_macDinh_hoacGoTenNguoiKhac', async () => {
+    api.on(
+      'GET',
+      '/balances/by-payment-code',
+      json(200, { ...BALANCE, representative: { familyMemberId: 7, fullName: 'Phạm Thị Dịu' } }),
+    )
+    api.on('POST', '/residents/41/cash-payments', json(201, { transactions: [], balance: BALANCE }))
+    await find()
+    fireEvent.click(screen.getByRole('button', { name: 'Tiền mặt' }))
+    const payer = screen.getByLabelText('Người nộp')
+    expect(within(payer).getByRole('option', { name: 'Phạm Thị Dịu (người đại diện)' }).selected).toBe(true)
+    expect(screen.queryByLabelText('Họ tên người nộp')).toBeNull()
+    type('Số tiền', '80645')
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi nhận tiền mặt' }))
+    await waitFor(() => expect(api.calls('POST', '/residents/41/cash-payments')).toHaveLength(1))
+    expect(body(api.calls('POST', '/residents/41/cash-payments')[0]).payerName).toBe('Phạm Thị Dịu')
+
+    fireEvent.change(payer, { target: { value: 'OTHER' } })
+    type('Họ tên người nộp', 'Lê Văn Hải')
+    type('Số tiền', '1000')
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi nhận tiền mặt' }))
+    await waitFor(() => expect(api.calls('POST', '/residents/41/cash-payments')).toHaveLength(2))
+    expect(body(api.calls('POST', '/residents/41/cash-payments')[1]).payerName).toBe('Lê Văn Hải')
   })
 
   it('FR_007_maSai_baoKhongTimThay', async () => {

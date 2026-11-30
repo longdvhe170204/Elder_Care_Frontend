@@ -23,6 +23,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { MoneyInput } from '@/common/MoneyInput'
+import { SelectField } from './BalanceFields'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
@@ -88,6 +89,7 @@ export function PaymentRecording({ residentId: presetResidentId = null } = {}) {
     cashLedger: 'BALANCE',
     cashAmount: '',
     receivedAt: nowLocal(),
+    payerChoice: '',
     payer: '',
     note: '',
   })
@@ -121,6 +123,11 @@ export function PaymentRecording({ residentId: presetResidentId = null } = {}) {
   }, [presetResidentId])
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
+  // Góp ý demo BF-10 (2026-12-01, E): người nộp chọn người đại diện của sổ (Kế toán chỉ thấy người này, api-017
+  // Balance.representative), người khác thì gõ họ tên; API vẫn nhận payerName dạng chữ
+  const representative = found?.balance?.representative ?? null
+  const payerChoice = form.payerChoice || (representative ? 'REPRESENTATIVE' : 'OTHER')
+  const payerName = payerChoice === 'REPRESENTATIVE' ? (representative?.fullName ?? '') : form.payer.trim()
   const setMoney = (key) => (value) => setForm((f) => ({ ...f, [key]: value }))
 
   async function search(event) {
@@ -168,7 +175,7 @@ export function PaymentRecording({ residentId: presetResidentId = null } = {}) {
                 ],
                 receivedOn: form.receivedOn,
                 bankTransactionCode: form.bankCode.trim(),
-                payerName: form.payer.trim() || undefined,
+                payerName: payerName || undefined,
                 note: form.note.trim() || undefined,
                 confirmDuplicateCode,
               },
@@ -179,7 +186,7 @@ export function PaymentRecording({ residentId: presetResidentId = null } = {}) {
               body: {
                 ledger: form.cashLedger,
                 amount: amountOf(form.cashAmount),
-                payerName: form.payer.trim(),
+                payerName,
                 receivedAt: new Date(form.receivedAt).toISOString(),
                 note: form.note.trim() || undefined,
               },
@@ -215,7 +222,7 @@ export function PaymentRecording({ residentId: presetResidentId = null } = {}) {
       if (!form.receivedOn) next.receivedOn = 'Chọn ngày nhận'
     } else {
       if (!amountOf(form.cashAmount)) next.cashAmount = 'Nhập số tiền lớn hơn 0'
-      if (!form.payer.trim()) next.payer = 'Nhập người nộp'
+      if (!payerName) next.payer = 'Nhập người nộp'
       if (!form.receivedAt) next.receivedAt = 'Chọn thời điểm thu'
     }
     setErrors(next)
@@ -336,16 +343,31 @@ export function PaymentRecording({ residentId: presetResidentId = null } = {}) {
                     </div>
                   </>
                 )}
-                <Field data-invalid={!!errors.payer || undefined}>
-                  <FieldLabel htmlFor="payer">Người nộp</FieldLabel>
-                  <Input
-                    id="payer"
-                    value={form.payer}
-                    onChange={set('payer')}
-                    aria-invalid={!!errors.payer || undefined}
-                  />
-                  {errors.payer && <FieldError>{errors.payer}</FieldError>}
-                </Field>
+                <SelectField
+                  id="payer-choice"
+                  label="Người nộp"
+                  value={payerChoice}
+                  onChange={(value) => setForm((f) => ({ ...f, payerChoice: value }))}
+                  options={[
+                    ...(representative
+                      ? [{ value: 'REPRESENTATIVE', label: `${representative.fullName} (người đại diện)` }]
+                      : []),
+                    { value: 'OTHER', label: 'Người khác' },
+                  ]}
+                  error={payerChoice === 'REPRESENTATIVE' ? errors.payer : undefined}
+                />
+                {payerChoice === 'OTHER' && (
+                  <Field data-invalid={!!errors.payer || undefined}>
+                    <FieldLabel htmlFor="payer">Họ tên người nộp</FieldLabel>
+                    <Input
+                      id="payer"
+                      value={form.payer}
+                      onChange={set('payer')}
+                      aria-invalid={!!errors.payer || undefined}
+                    />
+                    {errors.payer && <FieldError>{errors.payer}</FieldError>}
+                  </Field>
+                )}
                 <Field data-invalid={!!errors.form || undefined}>
                   <FieldLabel htmlFor="payment-note">Ghi chú</FieldLabel>
                   <Textarea id="payment-note" value={form.note} onChange={set('note')} rows={2} />
