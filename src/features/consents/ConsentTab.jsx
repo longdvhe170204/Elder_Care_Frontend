@@ -131,7 +131,7 @@ function ConsentDetails({ consent, members = [], onDownloadFailure }) {
             : 'Không ai'}
         </Row>
         <Row label="Đồng ý dùng hình ảnh">{yesNo(consent.photoConsent)}</Row>
-        <Row label="Nhận thông báo không khẩn về người cao tuổi">{yesNo(consent.notificationConsent)}</Row>
+        <Row label="Người thân nhận tin thường ngày về người cao tuổi">{yesNo(consent.notificationConsent)}</Row>
         {court && (
           <div className="col-span-2">
             <Row label="Quyết định của Tòa án">{`${court.number}, ngày ${court.date}, ${court.court}`}</Row>
