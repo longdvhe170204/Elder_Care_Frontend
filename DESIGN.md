@@ -1,6 +1,6 @@
 ---
 name: Elder_Care
-version: 6.46.0
+version: 6.47.0
 status: Đã duyệt (chủ dự án, 2026-10-16; mục 2.2 duyệt 2026-10-18; mục 15 duyệt 2026-10-18; mục 15.6 duyệt 2026-10-19; 6.0.0 hướng "Dòng thời gian ca" duyệt 2026-10-28)
 platforms: { web: frontend/, mobile: mobile/ }
 updated: 2026-11-29
@@ -506,7 +506,7 @@ Nút bo tròn, cao 40px (nhỏ 32px, lớn 44px); nút trong form ghi nhận cao
 | Công thức | Component | Quy định |
 | --- | --- | --- |
 | `page-header` | `PageHeader` | Mục 5 |
-| `file-input` | `FileInput` (`src/common/FileInput.jsx`) | 6.15.0 (chủ dự án yêu cầu 2026-11-17): mọi ô chọn tệp dùng component này, không viết `input type="file"` riêng. Khung viền nét đứt màu `--input`, nền `muted` nhạt, bo 10px, cao tối thiểu 44px; nút chọn tệp bên trong bo tròn, viền `--border`, nền `background`, chữ 14/500. Ô nhìn khác hẳn chữ mô tả (`FieldDescription`) ngay dưới. Vẫn là ô nhập thật: nhãn qua `htmlFor`, focus viền 2px `--ring` (9.1); chữ "chọn tệp", "chưa chọn tệp" theo ngôn ngữ trình duyệt |
+| `file-input` | `FileInput` (`src/common/FileInput.jsx`) | 6.15.0 (chủ dự án yêu cầu 2026-11-17): mọi ô chọn tệp dùng component này, không viết `input type="file"` riêng. Khung viền nét đứt màu `--input`, nền `muted` nhạt, bo 10px, cao tối thiểu 44px; nút chọn tệp bên trong bo tròn, viền `--border`, nền `background`, chữ 14/500. Ô nhìn khác hẳn chữ mô tả (`FieldDescription`) ngay dưới. Vẫn là ô nhập thật: nhãn qua `htmlFor`, focus viền 2px `--ring` (9.1). *(6.47.0)* Chữ "Chọn tệp", "Chưa chọn tệp" (chọn xong thì tên tệp) luôn tiếng Việt: ô thật ẩn khỏi mắt nhìn (`sr-only`), khung vẽ nút và tên tệp bằng CSS (`data-text`) để không lẫn vào tên nhãn bọc ngoài |
 | `now-strip` | `NowStrip` (`src/common/NowStrip.jsx`) | Mục 5. Bề mặt trắng bo 12px, cao tối thiểu 48px; nhãn đỏ `label` "Cần làm ngay (n)", rồi các mục `body-sm` là nút bấm mở khung chi tiết; bên phải chữ phụ tóm tắt việc sắp tới ("4 việc đến hạn trước 10:30") |
 | `status-pill` | `Badge` + biến thể tông | Chữ màu 12/500, không nền, không viền (trừ `held`, `neutral-outline`), luôn có chữ trạng thái (mục 3.5) |
 | `shift-timeline` | `ol` | Checklist ca, từ trên xuống: (1) nhóm "Quá hạn (n)" nhãn đỏ `label`, các `task-block` Quá hạn xếp lưới, cũ nhất trước; không có thì không có nhóm (FR-030: Quá hạn lên đầu). (2) Dòng thời gian: mỗi giờ tròn của ca một hàng, cột trái giờ `label` rộng 52px, bên phải các `task-block` còn lại xếp theo thời điểm dự kiến, xuống dòng khi hết chỗ; việc Quá hạn không lặp lại ở đây. Giữa giờ hiện tại và giờ kế tiếp là vạch "Bây giờ" 2px xanh thương hiệu kèm chữ "Bây giờ" xanh trời đậm. Giờ không có việc thì bỏ hàng. Lưới khối `repeat(auto-fill, minmax(260px, 1fr))`, tối đa 3 khối một hàng giờ. Dưới 768px khối xếp một cột |
@@ -859,6 +859,7 @@ Cho tài khoản người cao tuổi (AC-16; nghiep-vu.md 14.6a, spec 012 mục 
 
 | Phiên bản | Ngày | Nội dung |
 | --- | --- | --- |
+| 6.47.0 | 2026-12-01 | Góp ý demo BF-10 (E): `file-input` (mục 7.2) luôn ghi "Chọn tệp", "Chưa chọn tệp" hoặc tên tệp đã chọn bằng tiếng Việt, không theo ngôn ngữ trình duyệt (trình duyệt tiếng Anh hiện "Choose File"). Không thêm màu |
 | 6.46.0 | 2026-11-29 | Màn Yêu cầu mua sắm (019 BF-18, Q-464, Q-465): mục 7.2 thêm `urgent-items-sheet` (bảng Hàng được phép mua gấp do Quản lý viện quản lý, danh sách chọn khi lập dòng) và `procurement-money` (mua gấp theo bảng, ghi đã đưa tiền, tự ứng, thanh toán cho người mua, trạng thái Chờ thanh toán cho người mua). Không thêm màu |
 | 6.45.0 | 2026-11-29 | Chủ dự án yêu cầu màn Điều chỉnh hợp đồng (004) mở mọi form ở giữa màn: mục 0 thêm bố cục riêng của màn (chi tiết yêu cầu trong `Dialog` rộng tối đa 768px, form lập, sửa yêu cầu 672px, form lệnh ngắn 512px, cao tối đa 90% màn hình, cuộn bên trong) thay cho khung phải `DetailLayout` và `Sheet`. Không thêm màu, không thêm mẫu |
 | 6.44.0 | 2026-11-29 | Màn Dịch vụ, đơn giá (004): chủ dự án chọn phương án A trên trang so sánh. Mục 7.2 thêm `service-catalog`: bảng `data-table` nhóm theo loại, ô tìm, lọc loại, tab trạng thái, cột Đơn giá hiện hành (api-004 `GET /services` thêm `currentUnitPrice`, `currentPriceFrom`), khung chi tiết có khối đơn giá hiện hành và thanh lệnh dính chân khung. Không thêm màu |
