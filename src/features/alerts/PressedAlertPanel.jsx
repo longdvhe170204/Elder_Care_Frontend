@@ -51,13 +51,18 @@ export function PressedAlertPanel({ alert, onChanged, dial }) {
   }
 
   const helpers = alert.helpers ?? []
+  const isSos = alert.origin === 'SOS'
+  // SOS của cụ: chỉ một dòng nơi cụ báo (giường của cụ đã có ở tiêu đề); nút hỗ trợ của nhân viên giữ nơi và tầng
+  const sosPlace = alert.chosenPlace
+    ? `${alert.chosenPlace === 'OTHER' ? 'chỗ khác' : PLACE[alert.chosenPlace]}${alert.placeNote ? ` · ${alert.placeNote}` : ''}`
+    : 'Cụ chưa báo đang ở đâu'
   const facts = [
     ['Nguồn', ORIGIN[alert.origin]],
     ['Người bấm', alert.pressedBy && (alert.senderOffShift ? `${alert.pressedBy} (ngoài ca)` : alert.pressedBy)],
     ['Loại sự việc', EVENT[alert.eventType]],
-    ['Nơi đã chọn', PLACE[alert.chosenPlace]],
-    ['Ghi rõ nơi', alert.placeNote],
-    ['Tầng', alert.origin === 'ASSIST_BUTTON' ? (alert.floorName ?? 'Khu vực chung') : alert.floorName],
+    isSos ? ['Cụ đang ở', sosPlace] : ['Nơi đã chọn', PLACE[alert.chosenPlace]],
+    ['Ghi rõ nơi', isSos ? null : alert.placeNote],
+    ['Tầng', isSos ? null : (alert.floorName ?? 'Khu vực chung')],
     ['Đang đến giúp', helpers.length > 0 ? helpers.join(', ') : null],
   ].filter(([, value]) => value)
   const messages = alert.senderMessages ?? []
