@@ -17,7 +17,13 @@ beforeEach(() => {
   api.on(
     'GET',
     '/residents',
-    json(200, { items: [{ id: 77, personalInfo: { fullName: '[Người kiểm thử]' } }], nextCursor: null }),
+    json(200, {
+      items: [
+        { id: 77, currentResidenceType: 'DAY_CARE', personalInfo: { fullName: '[Người kiểm thử]' } },
+        { id: 79, currentResidenceType: 'DAY_CARE', personalInfo: { fullName: '[Người bán trú khác]' } },
+      ],
+      nextCursor: null,
+    }),
   )
   api.on(
     'GET',
@@ -30,6 +36,7 @@ beforeEach(() => {
         status: 'PRESENT',
         adHocSession: true,
         arrivedAt: '2026-11-01T01:00:00Z',
+        arrivalRecordId: 41,
       },
     ]),
   )
@@ -56,16 +63,25 @@ it('FR_013_diemDanhDenGiuDuLieuKhiLoiVaGiuKhoaKhiThuLai', async () => {
   )
   view()
   await screen.findByText('Có mặt')
-  fireEvent.change(screen.getByLabelText('Người cao tuổi đến'), { target: { value: '77' } })
+  fireEvent.change(screen.getByLabelText('Người cao tuổi đến'), { target: { value: '79' } })
   fireEvent.click(screen.getByRole('button', { name: 'Điểm danh đến' }))
   await screen.findByText('Không thể điểm danh ở trạng thái hiện tại.')
-  expect(screen.getByLabelText('Người cao tuổi đến')).toHaveValue('77')
+  expect(screen.getByLabelText('Người cao tuổi đến')).toHaveValue('79')
   fireEvent.click(screen.getByRole('button', { name: 'Điểm danh đến' }))
   await waitFor(() => expect(api.calls('POST', '/day-care-attendances/check-in')).toHaveLength(2))
   const calls = api.calls('POST', '/day-care-attendances/check-in')
   expect(calls[0][1].headers['Idempotency-Key']).toBe(calls[1][1].headers['Idempotency-Key'])
 })
-it('BR_M04_02_diemDanhVeGuiBanGhiDonChuKhongTuChonLoaiVe', async () => {
+it('BR_M04_02_diemDanhVeChonBanGhiDonChuaDungThayChoNhapMa', async () => {
+  api.on(
+    'GET',
+    '/residents/77/pickup-records',
+    json(200, [
+      { id: 90, type: 'SELF_RETURN', status: 'UNUSED', at: '2026-11-01T09:00:00Z' },
+      { id: 91, type: 'DAY_CARE_DEPARTURE', status: 'USED', at: '2026-11-01T08:00:00Z' },
+      { id: 92, type: 'TEMPORARY_ABSENCE', status: 'UNUSED', at: '2026-11-01T08:00:00Z' },
+    ]),
+  )
   api.on(
     'POST',
     '/day-care-attendances/5/check-out',
@@ -73,10 +89,65 @@ it('BR_M04_02_diemDanhVeGuiBanGhiDonChuKhongTuChonLoaiVe', async () => {
   )
   view()
   await screen.findByText('Có mặt')
-  fireEvent.change(screen.getByLabelText('Bản ghi đón của dòng 5'), { target: { value: '90' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Điểm danh về dòng 5' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Điểm danh về cho [Người kiểm thử]' }))
+  // Chỉ bản ghi bán trú còn Chưa dùng; một bản ghi thì chọn sẵn
+  expect(await screen.findByRole('radio', { name: /Tự về/ })).toBeChecked()
+  expect(screen.getAllByRole('radio')).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận điểm danh về' }))
   await waitFor(() => expect(api.calls('POST', '/day-care-attendances/5/check-out')).toHaveLength(1))
   expect(JSON.parse(api.calls('POST', '/day-care-attendances/5/check-out')[0][1].body)).toEqual({ pickupRecordId: 90 })
+  expect(await screen.findByText(/Đã điểm danh về/)).toBeInTheDocument()
+})
+it('BR_M04_02_chuaCoBanGhiDonThiGhiDonMoiChiLoaiBanTru', async () => {
+  api.on('GET', '/residents/77/pickup-records', json(200, []))
+  api.on('GET', '/residents/77/pickup-list', json(200, []))
+  api.on('GET', '/pickup-exceptions', json(200, []))
+  view()
+  await screen.findByText('Có mặt')
+  fireEvent.click(screen.getByRole('button', { name: 'Điểm danh về cho [Người kiểm thử]' }))
+  expect(await screen.findByText('Chưa có bản ghi đón nào còn dùng được.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Xác nhận điểm danh về' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Ghi đón mới' }))
+  expect(await screen.findByRole('radio', { name: 'Bán trú về' })).toBeInTheDocument()
+  expect(screen.getByRole('radio', { name: 'Viện đưa về' })).toBeInTheDocument()
+  expect(screen.queryByRole('radio', { name: 'Tạm vắng' })).not.toBeInTheDocument()
+})
+it('FR_015_dinhChinhGioDenDungBanGhiCuaDong', async () => {
+  api.on('POST', '/day-care-attendance-records/41/correct', json(201, {}))
+  view()
+  await screen.findByText('Có mặt')
+  expect(screen.queryByRole('button', { name: /Đính chính giờ về/ })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Đính chính giờ đến của [Người kiểm thử]' }))
+  // Điền sẵn giờ đã ghi theo giờ Việt Nam
+  expect(await screen.findByLabelText('Thời điểm đúng')).toHaveValue('2026-11-01T08:00')
+  fireEvent.change(screen.getByLabelText('Thời điểm đúng'), { target: { value: '2026-11-01T07:45' } })
+  fireEvent.change(screen.getByLabelText('Lý do đính chính'), { target: { value: 'Ghi nhầm giờ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi đính chính giờ đến' }))
+  await waitFor(() => expect(api.calls('POST', '/day-care-attendance-records/41/correct')).toHaveLength(1))
+  expect(JSON.parse(api.calls('POST', '/day-care-attendance-records/41/correct')[0][1].body)).toEqual({
+    type: 'AMEND_CONTENT',
+    correctedContent: { at: '2026-11-01T07:45:00+07:00' },
+    reason: 'Ghi nhầm giờ',
+  })
+})
+it('FR_013_chiChonNguoiBanTruChuaCoMat', async () => {
+  api.on(
+    'GET',
+    '/residents',
+    json(200, {
+      items: [
+        { id: 77, currentResidenceType: 'DAY_CARE', personalInfo: { fullName: '[Người kiểm thử]' } },
+        { id: 78, currentResidenceType: 'LONG_TERM_RESIDENTIAL', personalInfo: { fullName: '[Người nội trú]' } },
+        { id: 79, currentResidenceType: 'DAY_CARE', personalInfo: { fullName: '[Người bán trú khác]' } },
+      ],
+      nextCursor: null,
+    }),
+  )
+  view()
+  await screen.findByText('Có mặt')
+  const options = [...screen.getByLabelText('Người cao tuổi đến').querySelectorAll('option')].map((o) => o.textContent)
+  // 77 đang Có mặt, 78 là nội trú
+  expect(options).toEqual(['Chọn…', '[Người bán trú khác]'])
 })
 it('FR_049_quyenXemKhongHienLenhGhi', async () => {
   api.on('GET', '/me/permissions', json(200, [{ function: 'DAY_CARE_ATTENDANCE', operation: 'VIEW' }]))
@@ -97,7 +168,7 @@ it('FR_013_khoaNgayTrongKhiDangGuiLenhDeKhongTronHaiNgay', async () => {
   )
   view()
   await screen.findByText('Có mặt')
-  fireEvent.change(screen.getByLabelText('Người cao tuổi đến'), { target: { value: '77' } })
+  fireEvent.change(screen.getByLabelText('Người cao tuổi đến'), { target: { value: '79' } })
   fireEvent.click(screen.getByRole('button', { name: 'Điểm danh đến' }))
   await waitFor(() => expect(release).toBeTypeOf('function'))
   try {
@@ -124,7 +195,7 @@ it('FR_012_doiNgayAnTrangThaiCuTrongKhiTaiVaKhiLoi', async () => {
   await screen.findByText('Đang tải trạng thái có mặt…')
   try {
     expect(screen.queryByText('Có mặt')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Điểm danh về dòng 5' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Điểm danh về cho [Người kiểm thử]' })).not.toBeInTheDocument()
   } finally {
     release(problem(503, 'SOURCE_UNAVAILABLE', { detail: 'Nguồn lịch chưa sẵn sàng.' }))
     await screen.findByText('Nguồn lịch chưa sẵn sàng.')
