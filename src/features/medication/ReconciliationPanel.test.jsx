@@ -196,9 +196,9 @@ describe('ReconciliationPanel', () => {
   it('BF07_buoc8_bacSiTuXacNhanPhieuMinhLap_khongCoQuyTacHaiNguoi', async () => {
     setup(PENDING)
     renderPanel(true)
-    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận đối chiếu' }))
+    expect(await screen.findByRole('button', { name: 'Xác nhận và áp dụng' })).toBeTruthy()
     expect(screen.queryByText(/phải khác người gửi/)).toBeNull()
-    expect(screen.getByText(/Chỉ Bác sĩ xác nhận phiếu/)).toBeTruthy()
+    expect(screen.getByText(/không cần gửi ai duyệt/)).toBeTruthy()
   })
 
   it('Q_447_khongCoLenhHuy_khongCoNutHuy', async () => {
@@ -213,14 +213,13 @@ describe('ReconciliationPanel', () => {
     api.on(
       'POST',
       '/medication-reconciliations/4/confirm',
-      problem(409, 'TWO_PERSON_RULE', { detail: 'Người xác nhận phải khác người gửi' }),
+      problem(409, 'INVALID_STATE', { detail: 'Phiếu không ở trạng thái Chờ xác nhận' }),
     )
     api.on('POST', '/medication-reconciliations/4/return', json(200, {}))
     renderPanel(true)
-    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận đối chiếu' }))
-    expect(screen.getByText(/mỗi thuốc đang dùng khi tiếp nhận đã có một dòng/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận và áp dụng quyết định' }))
-    expect(await screen.findByText('Người xác nhận phải khác người gửi')).toBeTruthy()
+    expect(await screen.findByText(/mỗi thuốc đang dùng khi tiếp nhận đã có một dòng/)).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận và áp dụng' }))
+    expect(await screen.findByText('Phiếu không ở trạng thái Chờ xác nhận')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Trả lại phiếu' }))
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận trả lại' }))
@@ -325,5 +324,49 @@ describe('ReconciliationPanel', () => {
     const [, init] = api.calls('POST', '/medication-reconciliations/4/cancel')[0]
     expect(JSON.parse(init.body)).toEqual({ reason: 'Lập nhầm người cao tuổi' })
     expect(init.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+  })
+  it('BF_07_buoc8_bacSiXacNhanAppDungLuon_luuNhapRoiXacNhan_khongGuiDuyetKhongQuyTacHaiNguoi', async () => {
+    setup(OPEN)
+    api.on('PUT', '/medication-reconciliations/4/items', json(200, {}, { ETag: '"4"' }))
+    api.on('POST', '/medication-reconciliations/4/draft', json(200, {}))
+    api.on('POST', '/medication-reconciliations/4/confirm', json(200, {}))
+    renderPanel(true)
+    const line = await screen.findByRole('group', { name: /Thuốc 1/ })
+    expect(screen.queryByRole('button', { name: 'Chuyển sang bước xác nhận' })).toBeNull()
+    fireEvent.change(within(line).getByLabelText('Quyết định của bác sĩ *'), { target: { value: 'CONTINUE' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận và áp dụng' }))
+    await waitFor(() => expect(api.calls('POST', '/medication-reconciliations/4/confirm')).toHaveLength(1))
+    expect(api.calls('PUT', '/medication-reconciliations/4/items')).toHaveLength(1)
+    expect(api.calls('POST', '/medication-reconciliations/4/draft')).toHaveLength(1)
+    expect(api.calls('POST', '/medication-reconciliations/4/submit')).toHaveLength(0)
+  })
+
+  it('BF_07_buoc8_bacSiXacNhan_thieuQuyetDinh_khongGoiLenhVaBaoNgayTrenDong', async () => {
+    setup(OPEN)
+    renderPanel(true)
+    const line = await screen.findByRole('group', { name: /Thuốc 1/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận và áp dụng' }))
+    await waitFor(() => expect(within(line).getByLabelText('Quyết định của bác sĩ *')).toHaveAttribute('aria-invalid', 'true'))
+    expect(api.calls('POST', '/medication-reconciliations/4/confirm')).toHaveLength(0)
+    expect(api.calls('PUT', '/medication-reconciliations/4/items')).toHaveLength(0)
+  })
+
+  it('BF_07_buoc8_bacSiXacNhanLoi_baoCanhNutChoNhinThay', async () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    setup(OPEN)
+    api.on('PUT', '/medication-reconciliations/4/items', json(200, {}, { ETag: '"4"' }))
+    api.on('POST', '/medication-reconciliations/4/draft', json(200, {}))
+    api.on(
+      'POST',
+      '/medication-reconciliations/4/confirm',
+      problem(409, 'MISSING_ITEMS', { detail: 'Chưa có quyết định điều trị của bác sĩ cho tất cả thuốc' }),
+    )
+    renderPanel(true)
+    const line = await screen.findByRole('group', { name: /Thuốc 1/ })
+    fireEvent.change(within(line).getByLabelText('Quyết định của bác sĩ *'), { target: { value: 'CONTINUE' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận và áp dụng' }))
+    expect(await screen.findByText('Chưa có quyết định điều trị của bác sĩ cho tất cả thuốc')).toBeTruthy()
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled())
   })
 })
