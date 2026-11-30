@@ -16,7 +16,15 @@ export function useFamilyMembers(residentId) {
     getResidentsByResidentIdFamilyContacts({ path: { residentId } })
       .then(
         ({ data }) =>
-          live && setMembers((data ?? []).map((c) => ({ id: c.familyMemberId, fullName: c.fullName }))),
+          live &&
+          setMembers(
+            (data ?? []).map((c) => ({
+              id: c.familyMemberId,
+              fullName: c.fullName,
+              relationship: c.relationship,
+              phoneNumber: c.phoneNumber,
+            })),
+          ),
       )
       .catch(() => live && setMembers(UNAVAILABLE))
     return () => {

@@ -14,8 +14,10 @@ const STATUS = {
   active: ['Hiệu lực', 'bg-success-foreground'],
 }
 
-export function WishTab({ residentId, status, allowedCommands = [], profile, onChanged }) {
-  const [tab, setTab] = useState(null)
+// initialTab ('eol' | 'tr'): chip chọn sẵn khi mở (popup Ghi nguyện vọng của Hồ sơ tiếp nhận vào thẳng phiếu còn thiếu)
+// inline: popup Ghi nguyện vọng của Hồ sơ tiếp nhận, form ghi phiếu nằm ngay trong popup
+export function WishTab({ residentId, status, allowedCommands = [], profile, onChanged, initialTab = null, inline = false }) {
+  const [tab, setTab] = useState(initialTab)
   const [statuses, setStatuses] = useState({})
   const showTreatment = profile?.hasTreatmentWish != null || allowedCommands.includes('RECORD_TREATMENT_WISH')
 
@@ -65,6 +67,7 @@ export function WishTab({ residentId, status, allowedCommands = [], profile, onC
           hasWish={profile?.hasEndOfLifeWish}
           onChanged={onChanged}
           onStatus={reportEol}
+          inline={inline}
         />
       </div>
       {showTreatment && (
@@ -76,6 +79,7 @@ export function WishTab({ residentId, status, allowedCommands = [], profile, onC
             hasWish={profile?.hasTreatmentWish}
             onChanged={onChanged}
             onStatus={reportTr}
+            inline={inline}
           />
         </div>
       )}

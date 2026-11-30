@@ -34,6 +34,7 @@ import { ApplicationSheet, OpinionSheet } from './ApplicationParts'
 import { ContractDetail, ContractSheet } from './ContractParts'
 import { ConsentRecordSheet } from '../consents/ConsentRecordSheet'
 import { InitialHealthSheet } from '../residents/InitialHealthSheet'
+import { WishTab } from '../wishes/WishTab'
 import { admissionProgress, pickAdmissionReconciliation, pickCarePlan, pickRegistration } from './admissionProgress'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
 import { useContractDepositStatus, useDepositCollected } from './useDepositCollected'
@@ -259,6 +260,8 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     // Bản đồng ý: mở thẳng khung ghi nhận, không qua tab Đồng ý (chủ dự án duyệt 2026-11-26)
     if (step.part === 'consent') return button(step.doLabel, () => setSheet({ kind: 'consent' }))
     if (step.part === 'health') return button(step.doLabel, () => setSheet({ kind: 'health' }))
+    // Nguyện vọng: popup giữa màn có hai chip, chọn sẵn phiếu còn thiếu (chủ dự án yêu cầu 2026-11-30)
+    if (step.part === 'wishes') return button(step.doLabel, () => setSheet({ kind: 'wishes' }))
     if (step.action === 'resident') return button(step.doLabel ?? 'Mở hồ sơ', openerOf(step))
     // Ý kiến chỉ ghi được khi lượt Đang xử lý hoặc Đang chờ (api-004 admission-opinion)
     if (step.action === 'opinion' && !closed) return button(step.doLabel, () => setSheet({ kind: 'opinion' }))
@@ -540,6 +543,7 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
             'opinion',
             'consent',
             'health',
+            'wishes',
             'complete',
           ].includes(sheet.kind)
         }
@@ -669,6 +673,29 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
           onClose={() => setSheet(null)}
           onDone={(message) => changed(message)}
         />
+      )}
+      {sheet?.kind === 'wishes' && (
+        <Sheet open onOpenChange={(open) => !open && changed()}>
+          <SheetContent side="center" className="gap-0 p-0 sm:max-w-3xl">
+            <div className="flex h-full min-h-0 flex-col">
+              <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-6 pb-4 pr-12">
+                <SheetTitle className="type-title">{`Ghi nguyện vọng: ${name}`}</SheetTitle>
+                <SheetDescription>{resident.profileCode}</SheetDescription>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                <WishTab
+                  residentId={resident.id}
+                  status={resident.status}
+                  allowedCommands={resident.allowedCommands ?? []}
+                  profile={resident}
+                  initialTab={resident.hasEndOfLifeWish === false || resident.hasTreatmentWish !== false ? 'eol' : 'tr'}
+                  inline
+                  onChanged={refresh}
+                />
+              </div>
+            </div>
+          </SheetContent>
+        </Sheet>
       )}
       {sheet?.kind === 'consent' && (
         <ConsentRecordSheet
