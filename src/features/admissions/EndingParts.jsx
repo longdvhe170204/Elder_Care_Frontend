@@ -143,10 +143,10 @@ const blockingLines = (conditions) => conditions.filter((c) => c.status === 'NOT
 
 // Xác nhận kết thúc (demo 2026-11-25, chủ dự án chốt): chỉ mở khi mọi điều kiện khác đã đạt; form ghi bàn giao (người nhận
 // là người thân, bỏ lựa chọn cơ sở tiếp nhận và mã bản ghi đón) rồi gửi luôn lệnh Kết thúc lưu trú của 001 với thời điểm
-// bàn giao. Đã có bàn giao (lần trước lệnh kết thúc lỗi) thì chỉ gửi lệnh kết thúc. Người ghi không xem được hồ sơ nhân
+// bàn giao. Thời điểm phải trong ngày kết thúc dự kiến (FR-066), sai ngày thì chặn trước khi ghi bàn giao. Đã có bàn giao
+// (lần trước lệnh kết thúc lỗi) thì chỉ gửi lệnh kết thúc. Người ghi không xem được hồ sơ nhân
 // viên (Hành chính) thì nhân viên bàn giao là chính người ghi, hiện họ tên theo /me.
-function ConfirmEndForm({ ending, onDone, onCancel }) {
-  const handedOver = !!ending.handover
+function ConfirmEndForm({ ending, handedOver, onHandedOver, onDone, onCancel }) {
   const [members, setMembers] = useState([])
   // null: đang tải. Rỗng: người ghi không xem được hồ sơ nhân viên thì backend lấy chính người ghi (BF-10 bước 6)
   const [staff, setStaff] = useState(null)
@@ -186,7 +186,10 @@ function ConfirmEndForm({ ending, onDone, onCancel }) {
   const recorderIsStaff = staff !== null && staff.length === 0
   const errors = {
     member: !handedOver && !memberId && 'Chọn người thân nhận',
-    at: !at && 'Nhập thời điểm bàn giao',
+    at: !at
+      ? 'Nhập thời điểm bàn giao'
+      : !at.startsWith(ending.expectedEndDate) &&
+        `Thời điểm phải trong ngày kết thúc dự kiến ${formatDate(ending.expectedEndDate)}. Muốn kết thúc ngày khác thì đổi ngày kết thúc trước.`,
     staff: !handedOver && !recorderIsStaff && !staffId && 'Chọn nhân viên bàn giao',
     reason: !reason.trim() && 'Nhập lý do',
   }
@@ -197,7 +200,7 @@ function ConfirmEndForm({ ending, onDone, onCancel }) {
     setBusy(true)
     setFailure(null)
     try {
-      if (!handedOver)
+      if (!handedOver) {
         await postResidencyEndingsByIdHandover({
           path: { id: ending.id },
           headers: keys.handover,
@@ -208,6 +211,8 @@ function ConfirmEndForm({ ending, onDone, onCancel }) {
             ...(!recorderIsStaff && { handoverStaffId: Number(staffId) }),
           },
         })
+        onHandedOver()
+      }
       await postResidentsByIdEndResidency({
         path: { id: ending.residentId },
         headers: { 'Idempotency-Key': keys.end },
@@ -324,6 +329,8 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
   const contacts = useEndingContacts(ending.residentId)
   const [conditions, setConditions] = useState(null)
   const [mode, setMode] = useState(null)
+  // Bàn giao vừa ghi trong phiên này (hồ sơ đang mở chưa tải lại), để mở lại form không ghi lần hai
+  const [handoverSaved, setHandoverSaved] = useState(false)
   const [reason, setReason] = useState('')
   const [date, setDate] = useState('')
   const [submitted, setSubmitted] = useState(false)
@@ -432,6 +439,8 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
       {mode === 'confirm' && (
         <ConfirmEndForm
           ending={ending}
+          handedOver={!!ending.handover || handoverSaved}
+          onHandedOver={() => setHandoverSaved(true)}
           onCancel={() => open(null)}
           onDone={(message) => {
             open(null)

@@ -68,6 +68,25 @@ async function openEnding() {
   await screen.findByText('Chi phí kỳ cuối đã chốt')
 }
 
+// Mở hồ sơ, điền đủ form Xác nhận kết thúc với thời điểm đã cho rồi bấm; trả về nút của form
+async function fillConfirmForm(at) {
+  renderPage()
+  await openEnding()
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận kết thúc' }))
+  await screen.findByRole('option', { name: 'Trần Văn Minh' })
+  await screen.findByRole('option', { name: 'Hoàng Thu Hà' })
+  fireEvent.change(screen.getByLabelText('Người thân nhận'), { target: { value: '41' } })
+  fireEvent.change(screen.getByLabelText('Thời điểm bàn giao, kết thúc'), { target: { value: at } })
+  fireEvent.change(screen.getByLabelText('Nhân viên bàn giao'), { target: { value: '9' } })
+  fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Hết hạn hợp đồng' } })
+  const confirm = within(screen.getByRole('heading', { name: 'Xác nhận kết thúc lưu trú' }).parentElement).getByRole(
+    'button',
+    { name: 'Xác nhận kết thúc' },
+  )
+  fireEvent.click(confirm)
+  return confirm
+}
+
 beforeEach(() => {
   api = mockRoutes()
   api.on(
@@ -363,6 +382,47 @@ describe('EndingsPage', () => {
       reason: 'Xuất viện theo hợp đồng',
       details: { residencyEndingId: 14, effectiveAt: '2026-11-20T09:00:00+07:00' },
     })
+  })
+
+  // Lệnh Kết thúc chỉ nhận thời điểm trong ngày kết thúc dự kiến (FR-066): sai ngày thì chặn trước khi ghi bàn giao
+  it('xacNhanKetThuc_thoiDiemKhacNgayDuKien_baoTaiO_khongGhiBanGiao', async () => {
+    api.on('GET', '/residency-endings/14/conditions', json(200, READY))
+    await fillConfirmForm('2026-11-19T09:00')
+
+    expect(screen.getByText(/Thời điểm phải trong ngày kết thúc dự kiến 20\/11\/2026/)).toBeInTheDocument()
+    expect(api.calls('POST', '/residency-endings/14/handover')).toHaveLength(0)
+    expect(api.calls('POST', '/residents/5/end-residency')).toHaveLength(0)
+  })
+
+  // Bàn giao đã ghi mà lệnh Kết thúc lỗi: bấm lại chỉ gửi lệnh Kết thúc, không gửi lại bàn giao
+  it('xacNhanKetThuc_lenhKetThucLoi_bamLaiKhongGhiBanGiaoLanHai', async () => {
+    api.on('GET', '/residency-endings/14/conditions', json(200, READY))
+    api.on('POST', '/residency-endings/14/handover', json(201, {}))
+    api.on('POST', '/residents/5/end-residency', json(409, { title: 'Conflict', detail: 'Còn điều kiện chưa đạt' }))
+    const confirm = await fillConfirmForm('2026-11-20T09:00')
+    expect(await screen.findByText('Đã ghi nhận bàn giao, chỉ còn xác nhận kết thúc')).toBeInTheDocument()
+
+    api.on('POST', '/residents/5/end-residency', json(200, {}))
+    fireEvent.change(screen.getByLabelText('Thời điểm bàn giao, kết thúc'), { target: { value: '2026-11-20T10:00' } })
+    await waitFor(() => expect(confirm).toBeEnabled())
+    fireEvent.click(confirm)
+
+    await waitFor(() => expect(api.calls('POST', '/residents/5/end-residency')).toHaveLength(2))
+    expect(api.calls('POST', '/residency-endings/14/handover')).toHaveLength(1)
+  })
+
+  it('xacNhanKetThuc_lenhKetThucLoi_dongMoLaiForm_vanKhongGhiBanGiaoLanHai', async () => {
+    api.on('GET', '/residency-endings/14/conditions', json(200, READY))
+    api.on('POST', '/residency-endings/14/handover', json(201, {}))
+    api.on('POST', '/residents/5/end-residency', json(409, { title: 'Conflict', detail: 'Còn điều kiện chưa đạt' }))
+    await fillConfirmForm('2026-11-20T09:00')
+    await screen.findByText('Đã ghi nhận bàn giao, chỉ còn xác nhận kết thúc')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận kết thúc' }))
+
+    expect(screen.getByText('Đã ghi nhận bàn giao, chỉ còn xác nhận kết thúc')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Người thân nhận')).not.toBeInTheDocument()
   })
 
   it('xacNhanKetThuc_hanhChinhKhongXemDuocNhanVien_hienTenNguoiGhi', async () => {
