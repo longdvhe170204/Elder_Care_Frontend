@@ -142,7 +142,7 @@ function HistoryItem({ item, canCorrect, onCorrect }) {
   )
 }
 
-// Q-468 bỏ phần "Gia đình khai" của Hành chính: tab chỉ còn nội dung đánh giá
+// Q-476 bỏ phần "Gia đình khai" của Hành chính: tab chỉ còn nội dung đánh giá
 export function AssessmentTab({
   residentId,
   residentName,

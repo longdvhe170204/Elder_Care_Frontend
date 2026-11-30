@@ -26,7 +26,7 @@ import { CATALOG_TYPES, HEALTH_RECORD_FIELDS, HEALTH_TYPE_LABELS, HEALTH_TYPE_OR
 // Sức khỏe ban đầu mở từ Hồ sơ tiếp nhận (001 FR-017 → FR-018b; Q-400, BR-M01-17; chủ dự án duyệt bố cục 2026-11-26):
 // khung xl, đầu, chân cố định; 01 Tình trạng hiện tại, 02 Nhu cầu và thuốc lưu bằng "Lưu" (PUT, If-Match khi sửa);
 // 03 Dị ứng, bệnh nền, tiền sử bệnh ghi từng mục bằng lệnh riêng, ghi xong vẫn mở để ghi tiếp. Mỗi ô có khay chọn nhanh
-// (ChoiceTray, chọn nhiều, kèm Khác), không chọn sẵn (Q-307). Q-468 (chủ dự án chốt 2026-11-30): phần gia đình khai có hiệu
+// (ChoiceTray, chọn nhiều, kèm Khác), không chọn sẵn (Q-307). Q-476 (chủ dự án chốt 2026-11-30): phần gia đình khai có hiệu
 // lực ngay, không có nút xác nhận, không có nhãn "chưa kiểm chứng"; hồ sơ xác nhận trước ngày đó chỉ xem (sửa bằng đính
 // chính); gộp "Nhu cầu phục hồi chức năng" vào ô ghi chú nhu cầu. Hành chính chỉ chọn nguồn Người cao tuổi, Người thân
 // (BR-M01-17). Ô Dị nguyên (chủ dự án yêu cầu 2026-11-30): một ô gõ tự do kèm gợi ý từ danh mục; trùng tên một mục thì gửi
@@ -286,7 +286,7 @@ export function InitialHealthSheet({ residentId, residentName, allowedCommands =
   const canRecord = allowedCommands.includes('RECORD_HEALTH_ITEM')
   // Hành chính không loại trừ mục; dùng lệnh này để biết người đang ghi là Bác sĩ, Điều dưỡng (chọn được mọi nguồn)
   const clinician = allowedCommands.includes('EXCLUDE_HEALTH_ITEM')
-  // Chỉ hồ sơ được xác nhận trước Q-468: không sửa trực tiếp, sửa bằng đính chính
+  // Chỉ hồ sơ được xác nhận trước Q-476: không sửa trực tiếp, sửa bằng đính chính
   const confirmed = !!record?.confirmed
   const editable = canWrite && !confirmed
 

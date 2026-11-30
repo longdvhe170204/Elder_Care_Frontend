@@ -23,7 +23,7 @@ import { CATALOG_TYPES, HEALTH_TYPE_LABELS, HEALTH_TYPE_ORDER } from './healthLa
 
 // Dị ứng, bệnh nền, tiền sử bệnh (001 T033; US2; FR-018 → FR-022; DBR-04; hợp đồng GET, POST
 // /residents/{id}/health-items, POST /health-items/{id}/exclude). Mỗi mục chỉ ghi nhận và loại trừ có lý do: không có nút
-// Sửa, Xóa. Mục Hành chính ghi theo lời gia đình có hiệu lực ngay, không có nhãn hay nút kiểm chứng (Q-468, chủ dự án chốt
+// Sửa, Xóa. Mục Hành chính ghi theo lời gia đình có hiệu lực ngay, không có nhãn hay nút kiểm chứng (Q-476, chủ dự án chốt
 // 2026-11-30); Hành chính chọn sẵn nguồn "Người thân". Dị ứng luôn hiện thành khối riêng tông attention (DESIGN.md 7.2). Nút
 // theo allowedCommands.
 

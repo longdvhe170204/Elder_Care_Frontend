@@ -4,7 +4,7 @@ import { ApiError, getResidents, getResidentsByIdAssessments, getResidentsByIdIn
 // Tình trạng đánh giá đầu vào của người Đang tiếp nhận, cho cột "Đánh giá đầu vào" ở tab Đang tiếp nhận của Bác sĩ, Điều
 // dưỡng (chủ dự án yêu cầu 2026-11-26: không thông báo, không chip riêng). Tính ở web từ API sẵn có của api-001 (GET /residents?status=ADMISSION_IN_PROGRESS,
 // GET /residents/{id}/assessments, GET /residents/{id}/initial-health-record), chỉ để hiển thị (Q-307). Mỗi dòng kèm
-// có phiếu Nháp chưa và đã có hồ sơ sức khỏe ban đầu chưa (Q-468: có hiệu lực ngay khi lưu, không còn bản Nháp).
+// có phiếu Nháp chưa và đã có hồ sơ sức khỏe ban đầu chưa (Q-476: có hiệu lực ngay khi lưu, không còn bản Nháp).
 // Trả null khi chưa tải xong hoặc vai trò không xem được đánh giá (403).
 
 async function allAdmissions() {

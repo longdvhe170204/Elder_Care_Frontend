@@ -52,7 +52,7 @@ import {
 // Không có ô điểm, không mức đề xuất, không chọn sẵn (Q-307): Bác sĩ tự chọn mức. Căn cứ của đánh giá lại không bắt buộc
 // nên gập lại. Sửa nháp dùng If-Match lấy từ ETag lần đọc gần nhất; chỉ Bác sĩ xác nhận; quyền thật do backend kiểm.
 // Rà soát 2026-11-26 (chủ dự án duyệt A, B): nhận xét viết theo năm chủ đề của FR-025, dưới mỗi ô là tham khảo đúng chủ đề
-// (sức khỏe ban đầu); cột phải chỉ còn phần không thuộc năm chủ đề. Mục 12 việc để sau BF-01 (Q-468 (4), Q-469): bỏ "Gia
+// (sức khỏe ban đầu); cột phải chỉ còn phần không thuộc năm chủ đề. Mục 12 việc để sau BF-01 (Q-476 (4), Q-477): bỏ "Gia
 // đình khai", "Loại hình lưu trú đề xuất"; đánh giá đầu vào hiện mức gia đình chọn (reference.familyChosenCareLevel) và
 // danh sách việc của từng mức (GET /services?type=CARE, includedTasks; không đọc được thì bỏ qua); nút Sửa ở cột Dị ứng mở
 // khung sức khỏe ban đầu. API giữ một trường comment: lưu thì ghép
@@ -291,7 +291,7 @@ export function AssessmentSheet({
     }
   }, [givenNeeds])
   const careNeedOptions = givenNeeds ?? loadedNeeds
-  // Danh sách việc của từng mức (Q-469) từ dịch vụ chăm sóc của danh mục; vai trò không đọc được (403) thì bỏ qua
+  // Danh sách việc của từng mức (Q-477) từ dịch vụ chăm sóc của danh mục; vai trò không đọc được (403) thì bỏ qua
   const [levelTasks, setLevelTasks] = useState({})
   useEffect(() => {
     let live = true
@@ -608,7 +608,7 @@ export function AssessmentSheet({
                     )}
                   </Field>
 
-                  {/* Đánh giá đầu vào: căn cứ đã rõ theo loại phiếu nên không có ô căn cứ (Q-468 bỏ loại hình đề xuất) */}
+                  {/* Đánh giá đầu vào: căn cứ đã rõ theo loại phiếu nên không có ô căn cứ (Q-476 bỏ loại hình đề xuất) */}
                   {!isInitial && (
                     <Collapsible open={moreOpen} onOpenChange={setMoreOpen} className="flex flex-col gap-5">
                       <CollapsibleTrigger className="flex items-center gap-1.5 self-start type-body-sm font-medium text-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
@@ -706,7 +706,7 @@ export function AssessmentSheet({
         </DialogContent>
       </Dialog>
 
-      {/* Sửa dị ứng, bệnh nền, tiền sử khi thấy sai (Q-468 (2)); đóng thì nạp lại phần tham khảo */}
+      {/* Sửa dị ứng, bệnh nền, tiền sử khi thấy sai (Q-476 (2)); đóng thì nạp lại phần tham khảo */}
       {editHealth && (
         <InitialHealthSheet
           residentId={residentId}

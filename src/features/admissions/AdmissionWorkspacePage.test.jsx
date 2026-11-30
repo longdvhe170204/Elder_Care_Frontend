@@ -144,7 +144,7 @@ describe('AdmissionWorkspacePage', () => {
     expect(within(deposit).queryByRole('button')).toBeNull()
   })
 
-  // Q-470: chưa có đánh giá đầu vào (chưa có mức hiện hành) thì backend chặn lập hợp đồng; web khóa nút, ghi rõ lý do
+  // Q-478: chưa có đánh giá đầu vào (chưa có mức hiện hành) thì backend chặn lập hợp đồng; web khóa nút, ghi rõ lý do
   it('muc1_chuaCoDanhGiaDauVao_khoaLapHopDong', async () => {
     api.on('GET', '/residents/5', json(200, { ...RESIDENT, currentCareLevel: null }))
     renderPage()
@@ -339,7 +339,7 @@ describe('AdmissionWorkspacePage', () => {
     fireEvent.click(
       within(within(dialog).getByRole('group', { name: 'Ý kiến' })).getByRole('button', { name: 'Đồng ý' }),
     )
-    // Q-467: người cao tuổi tự nói Đồng ý thì bắt buộc bản ký hoặc điểm chỉ
+    // Q-475: người cao tuổi tự nói Đồng ý thì bắt buộc bản ký hoặc điểm chỉ
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu ý kiến' }))
     expect(await within(dialog).findByText('Chọn tệp bản ký hoặc điểm chỉ')).toBeInTheDocument()
     expect(api.calls('POST', '/admission-applications/7/admission-opinion')).toHaveLength(0)
@@ -354,8 +354,8 @@ describe('AdmissionWorkspacePage', () => {
     expect(body).toEqual({ opinion: 'AGREE', source: { type: 'RESIDENT' }, evidenceFileId: 55 })
   })
 
-  // Q-467: nguồn khác hoặc Không bày tỏ được thì bắt buộc ghi hoàn cảnh và người chứng kiến, tệp không bắt buộc
-  it('Q_467_khongBayToDuoc_batBuocGhiHoanCanh', async () => {
+  // Q-475: nguồn khác hoặc Không bày tỏ được thì bắt buộc ghi hoàn cảnh và người chứng kiến, tệp không bắt buộc
+  it('Q_475_khongBayToDuoc_batBuocGhiHoanCanh', async () => {
     api.on(
       'GET',
       '/admission-applications/7/admission-conditions',
@@ -683,7 +683,7 @@ describe('AdmissionWorkspacePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Lập hợp đồng' }))
     goOnIfReminded()
     const dialog = await screen.findByRole('dialog')
-    // Điền sẵn từ lượt đăng ký: loại lưu trú, ngày muốn vào; mức là mức hiện hành (Q-470)
+    // Điền sẵn từ lượt đăng ký: loại lưu trú, ngày muốn vào; mức là mức hiện hành (Q-478)
     expect(within(dialog).getByRole('button', { name: 'Nội trú dài hạn' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.change(within(dialog).getByLabelText(/^Ngày bắt đầu/), { target: { value: '25/11/2026' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Theo tháng' }))

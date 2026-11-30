@@ -123,7 +123,7 @@ describe('HealthTab, hồ sơ sức khỏe ban đầu', () => {
     expect(init.headers['If-Match']).toBeUndefined()
     expect(JSON.parse(init.body)).toMatchObject({ bloodType: 'O+', currentMedications: 'Amlodipine 5mg' })
     expect(await screen.findByText('Amlodipine 5mg')).toBeTruthy()
-    // Q-468: không còn trạng thái Bản nháp, không có nút xác nhận
+    // Q-476: không còn trạng thái Bản nháp, không có nút xác nhận
     expect(screen.queryByText('Bản nháp')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Xác nhận hồ sơ' })).toBeNull()
   })
@@ -160,8 +160,8 @@ describe('HealthTab, hồ sơ sức khỏe ban đầu', () => {
     expect(screen.getByRole('button', { name: 'Xem giá trị mới' })).toBeTruthy()
   })
 
-  // Q-468: hồ sơ xác nhận trước 2026-11-30 không sửa trực tiếp, chỉ đính chính
-  it('Q_468_hoSoDaXacNhanTruocDo_chiDinhChinh', async () => {
+  // Q-476: hồ sơ xác nhận trước 2026-11-30 không sửa trực tiếp, chỉ đính chính
+  it('Q_476_hoSoDaXacNhanTruocDo_chiDinhChinh', async () => {
     routes({ initial: record({ confirmed: true, confirmedBy: 'Bác sĩ Lê' }), items: [] })
 
     open()

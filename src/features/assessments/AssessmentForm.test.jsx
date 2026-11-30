@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { AssessmentSheet } from './AssessmentForm'
 
-// Mục 12 việc để sau BF-01 (Q-468 (4), Q-469): phiếu đánh giá đầu vào bỏ "Gia đình khai" và "Loại hình lưu trú đề xuất";
+// Mục 12 việc để sau BF-01 (Q-476 (4), Q-477): phiếu đánh giá đầu vào bỏ "Gia đình khai" và "Loại hình lưu trú đề xuất";
 // dưới ô Mức chăm sóc hiện mức gia đình chọn (mức dự kiến của lượt đăng ký) và danh sách việc của từng mức; không chọn sẵn
 // mức (Q-307). Cột Dị ứng, bệnh nền, tiền sử có nút Sửa mở khung sức khỏe ban đầu.
 
@@ -71,7 +71,7 @@ describe('AssessmentSheet', () => {
     expect(screen.queryByRole('button', { name: /^Thêm/ })).toBeNull()
   })
 
-  it('Q_468_hienMucGiaDinhChon_khongChonSan', async () => {
+  it('Q_476_hienMucGiaDinhChon_khongChonSan', async () => {
     renderSheet()
 
     expect(await screen.findByText('Gia đình chọn: Chăm sóc thường xuyên (đăng ký)')).toBeInTheDocument()
@@ -79,7 +79,7 @@ describe('AssessmentSheet', () => {
     for (const button of within(levels).getAllByRole('button')) expect(button).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('Q_469_danhSachViecCuaTungMuc', async () => {
+  it('Q_477_danhSachViecCuaTungMuc', async () => {
     renderSheet()
 
     const tasks = await screen.findByRole('region', { name: 'Việc của từng mức' })
@@ -88,7 +88,7 @@ describe('AssessmentSheet', () => {
     expect(within(tasks).getByText('Hỗ trợ tắm rửa')).toBeInTheDocument()
   })
 
-  it('Q_469_khongDocDuocDanhMucDichVu_boQuaDanhSachViec', async () => {
+  it('Q_477_khongDocDuocDanhMucDichVu_boQuaDanhSachViec', async () => {
     api.on('GET', '/services', problem(403, 'PERMISSION_DENIED'))
     renderSheet()
 

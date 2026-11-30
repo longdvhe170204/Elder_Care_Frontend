@@ -222,7 +222,7 @@ export function SignatureSheet({ request, etag, onClose, onDone }) {
 // Nhãn nguồn ý kiến ở danh sách đã ghi (ý kiến không sửa, xóa: DESIGN.md 2.2); nhãn ở form chọn nguồn là OPINION_SOURCES
 const OPINION_SOURCE_BADGES = { RESIDENT: 'Theo lời người cao tuổi', STAFF_OBSERVATION: 'Nhân viên quan sát' }
 
-// Mục 4 việc để sau BF-01 (Q-467 áp cho ý kiến ở yêu cầu điều chỉnh, như form Ý kiến vào ở): chọn Ý kiến mới hiện ô tệp;
+// Mục 4 việc để sau BF-01 (Q-475 áp cho ý kiến ở yêu cầu điều chỉnh, như form Ý kiến vào ở): chọn Ý kiến mới hiện ô tệp;
 // người cao tuổi tự nói Đồng ý, Không đồng ý thì bắt buộc tệp bản ký hoặc điểm chỉ; nhân viên ghi nhận hoặc Chưa nói được thì
 // bắt buộc hoàn cảnh ghi nhận, người chứng kiến, tệp không bắt buộc. Lỗi 422 của backend hiện tại ô.
 const OPINION_FIELD_ERRORS = { OPINION_EVIDENCE_REQUIRED: 'evidence', OPINION_NOTE_REQUIRED: 'note' }

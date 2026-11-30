@@ -66,8 +66,8 @@ describe('admissionProgress', () => {
     expect(admissionProgress(input()).steps.contract.note).toBe('Cần hợp đồng Hiệu lực, ghi đúng mức đã đánh giá')
   })
 
-  // Q-468: hồ sơ sức khỏe ban đầu có hiệu lực ngay khi lưu; bước xong khi đã có hồ sơ, không còn chờ Bác sĩ xác nhận
-  it('Q_468_sucKhoeBanDau_xongKhiCoHoSo_khongChoXacNhan', () => {
+  // Q-476: hồ sơ sức khỏe ban đầu có hiệu lực ngay khi lưu; bước xong khi đã có hồ sơ, không còn chờ Bác sĩ xác nhận
+  it('Q_476_sucKhoeBanDau_xongKhiCoHoSo_khongChoXacNhan', () => {
     expect(admissionProgress(input()).steps.health.state).toBe('done')
     const none = admissionProgress(input({ healthRecorded: false })).steps.health
     expect([none.state, none.view, none.who]).toEqual(['optional', 'mine', 'Hành chính, Bác sĩ'])
@@ -75,8 +75,8 @@ describe('admissionProgress', () => {
     expect(doctor.steps.health.view).toBe('wait')
   })
 
-  // Q-468: Hành chính ghi thẳng phiếu nguyện vọng; không còn bản Nháp chờ kiểm chứng
-  it('Q_468_nguyenVong_ghiThangPhieu', () => {
+  // Q-476: Hành chính ghi thẳng phiếu nguyện vọng; không còn bản Nháp chờ kiểm chứng
+  it('Q_476_nguyenVong_ghiThangPhieu', () => {
     const admin = admissionProgress(input({ residentCommands: ['RECORD_END_OF_LIFE_WISH', 'RECORD_TREATMENT_WISH'] }))
     expect(admin.steps.wishes.view).toBe('mine')
     const noDraft = admissionProgress(input({ residentCommands: ['DRAFT_END_OF_LIFE_WISH'] }))

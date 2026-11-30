@@ -166,9 +166,9 @@ describe('ServicesPage', () => {
     expect(await screen.findByText(/Bạn không có quyền xem/)).toBeInTheDocument()
   })
 
-  // Mục 15 việc để sau BF-01 (Q-469): dịch vụ chăm sóc theo mức ghi danh sách việc của mức, mỗi dòng một việc; chỉ để hiển
+  // Mục 15 việc để sau BF-01 (Q-477): dịch vụ chăm sóc theo mức ghi danh sách việc của mức, mỗi dòng một việc; chỉ để hiển
   // thị ở phiếu đánh giá đầu vào và form hợp đồng
-  it('Q_469_suaDanhSachViecCuaMuc_guiIncludedTasks', async () => {
+  it('Q_477_suaDanhSachViecCuaMuc_guiIncludedTasks', async () => {
     api.on('PUT', '/services/3', json(200, CARE))
     render(<ServiceSheet service={{ ...CARE, includedTasks: 'Hỗ trợ tắm rửa' }} onClose={() => {}} onDone={() => {}} />)
     const dialog = await screen.findByRole('dialog')
@@ -181,13 +181,13 @@ describe('ServicesPage', () => {
     expect(JSON.parse(api.calls('PUT', '/services/3')[0][1].body).includedTasks).toBe('Hỗ trợ tắm rửa\nNhắc uống thuốc')
   })
 
-  it('Q_469_dichVuKhacChamSoc_khongCoODanhSachViec', async () => {
+  it('Q_477_dichVuKhacChamSoc_khongCoODanhSachViec', async () => {
     render(<ServiceSheet service={MEAL} onClose={() => {}} onDone={() => {}} />)
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByLabelText(/^Danh sách việc của mức/)).toBeNull()
   })
 
-  it('Q_469_chiTiet_hienDanhSachViec', async () => {
+  it('Q_477_chiTiet_hienDanhSachViec', async () => {
     render(
       <ServiceDetail
         service={{ ...CARE, includedTasks: 'Hỗ trợ tắm rửa\nNhắc uống thuốc' }}

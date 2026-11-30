@@ -348,8 +348,8 @@ describe('AssessmentTab', () => {
     expect(screen.queryByRole('button', { name: 'Đính chính' })).not.toBeInTheDocument()
   })
 
-  // Q-468: bỏ phần Gia đình khai và loại hình lưu trú đề xuất; lệnh RECORD_FAMILY_DECLARED cũ không còn mở form riêng
-  it('Q_468_khongConGiaDinhKhai_khongConLoaiHinhDeXuat', async () => {
+  // Q-476: bỏ phần Gia đình khai và loại hình lưu trú đề xuất; lệnh RECORD_FAMILY_DECLARED cũ không còn mở form riêng
+  it('Q_476_khongConGiaDinhKhai_khongConLoaiHinhDeXuat', async () => {
     routes({ list: [assessment({ id: 4, status: 'CONFIRMED', careLevel: 'BASIC', comment: 'Khỏe', proposedResidenceType: 'DAY_CARE' })] })
     open({ allowedCommands: ['RECORD_FAMILY_DECLARED'], residentStatus: 'IN_RESIDENCE' })
 

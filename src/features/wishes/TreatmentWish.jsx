@@ -656,7 +656,7 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
   const [formOpen, setFormOpen] = useState(false)
   const [done, setDone] = useState(null)
   const [warnings, setWarnings] = useState([])
-  // Q-468: Hành chính ghi phiếu như Bác sĩ, Điều dưỡng (phiếu có hiệu lực ngay); bản Nháp tự khai lập trước ngày đó chỉ
+  // Q-476: Hành chính ghi phiếu như Bác sĩ, Điều dưỡng (phiếu có hiệu lực ngay); bản Nháp tự khai lập trước ngày đó chỉ
   // Bác sĩ, Điều dưỡng kiểm chứng hoặc Hủy nháp (Hành chính không có lệnh loại trừ mục sức khỏe)
   const canRecord = allowedCommands.includes('RECORD_TREATMENT_WISH') && !FINAL_STATUSES.includes(status)
   const canVerify = canRecord && allowedCommands.includes('EXCLUDE_HEALTH_ITEM')

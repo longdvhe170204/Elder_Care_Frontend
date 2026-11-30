@@ -371,9 +371,9 @@ describe('BF-08 sửa đổi', () => {
     })
   })
 
-  // Mục 4 việc để sau BF-01 (Q-467 áp cho ý kiến ở yêu cầu điều chỉnh): người cao tuổi tự nói Đồng ý, Không đồng ý thì bắt
+  // Mục 4 việc để sau BF-01 (Q-475 áp cho ý kiến ở yêu cầu điều chỉnh): người cao tuổi tự nói Đồng ý, Không đồng ý thì bắt
   // buộc tệp bản ký hoặc điểm chỉ; tải tệp rồi gửi evidenceFileId
-  it('Q_467_nguoiCaoTuoiTuNoi_batBuocTepBanKy_guiEvidenceFileId', async () => {
+  it('Q_475_nguoiCaoTuoiTuNoi_batBuocTepBanKy_guiEvidenceFileId', async () => {
     const draft = { ...BASE, status: 'DRAFT', warnings: ['RESIDENT_OPINION_MISSING'] }
     api.on('GET', '/residency-change-requests', json(200, [draft]))
     api.on('GET', '/residency-change-requests/12', json(200, draft, { ETag: '"2"' }))
@@ -398,9 +398,9 @@ describe('BF-08 sửa đổi', () => {
     })
   })
 
-  // Q-467: nhân viên ghi nhận hoặc không bày tỏ được thì bắt buộc hoàn cảnh ghi nhận, tệp không bắt buộc; lỗi 422 của
+  // Q-475: nhân viên ghi nhận hoặc không bày tỏ được thì bắt buộc hoàn cảnh ghi nhận, tệp không bắt buộc; lỗi 422 của
   // backend hiện tại ô
-  it('Q_467_khongBayToDuoc_batBuocHoanCanh_loi422TaiO', async () => {
+  it('Q_475_khongBayToDuoc_batBuocHoanCanh_loi422TaiO', async () => {
     const draft = { ...BASE, status: 'DRAFT', warnings: ['RESIDENT_OPINION_MISSING'] }
     api.on('GET', '/residency-change-requests', json(200, [draft]))
     api.on('GET', '/residency-change-requests/12', json(200, draft, { ETag: '"2"' }))
@@ -423,7 +423,7 @@ describe('BF-08 sửa đổi', () => {
     expect(await screen.findByText('Cần ghi hoàn cảnh ghi nhận')).toBeInTheDocument()
   })
 
-  it('Q_467_yKienCoTep_hienNutXemTepBangChung', async () => {
+  it('Q_475_yKienCoTep_hienNutXemTepBangChung', async () => {
     const draft = { ...BASE, status: 'DRAFT' }
     api.on('GET', '/residency-change-requests', json(200, [draft]))
     api.on('GET', '/residency-change-requests/12', json(200, draft, { ETag: '"2"' }))

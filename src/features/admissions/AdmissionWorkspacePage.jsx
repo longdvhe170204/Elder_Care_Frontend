@@ -48,7 +48,7 @@ import { CompleteAdmissionPopup } from './CompleteAdmissionPopup'
 // Bố cục một cột (chủ dự án duyệt 2026-11-26): một tờ, ba cột cố định (dấu trạng thái, nội dung, thao tác), bước bắt
 // buộc có dấu *, dòng Hoàn tất tiếp nhận dính chân màn; bỏ cột Điều kiện bên phải và khối Việc tiếp theo. Mục 1, 14 việc để
 // sau BF-01 (chủ dự án chốt 2026-11-30): bỏ thanh tiến độ và bốn chip lọc, 13 bước đánh số theo thứ tự làm; chỉ chặn chỗ
-// backend chặn (Lập hợp đồng khi chưa có đánh giá đầu vào Q-470; Ghi nhận đã ký khi chưa có giường Q-28 ở chi tiết hợp đồng;
+// backend chặn (Lập hợp đồng khi chưa có đánh giá đầu vào Q-478; Ghi nhận đã ký khi chưa có giường Q-28 ở chi tiết hợp đồng;
 // ghi thu cọc khi hợp đồng chưa Chờ ký Q-225), bước khác còn bước trước chưa xong thì hộp nhắc có nút "Vẫn tiếp tục".
 
 const CLOSED_CONTRACTS = ['CANCELLED', 'TERMINATED']
@@ -78,7 +78,7 @@ function useWorkspace(id) {
           getResidentsById({ path: { id: application.residentId } }),
           // Không tải được hợp đồng thì báo ở bước Hợp đồng, không coi như chưa có hợp đồng (audit 2026-11-18)
           getContracts({ query: { residentId: application.residentId } }).catch(() => ({ data: [], failed: true })),
-          // Hồ sơ sức khỏe ban đầu đã có chưa (Q-468: có hiệu lực ngay khi lưu). 404 là chưa có hồ sơ; lỗi khác đánh dấu
+          // Hồ sơ sức khỏe ban đầu đã có chưa (Q-476: có hiệu lực ngay khi lưu). 404 là chưa có hồ sơ; lỗi khác đánh dấu
           // failed để bước ghi "Không còn kiểm" thay vì Chưa làm
           getResidentsByIdInitialHealthRecord({ path: { id: application.residentId } }).catch((e) => ({
             data: null,
@@ -278,7 +278,7 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
             Mở hợp đồng
           </Button>
         )
-      // Q-470: chưa có mức chăm sóc hiện hành (đánh giá đầu vào chưa xác nhận) thì backend chặn lập hợp đồng
+      // Q-478: chưa có mức chăm sóc hiện hành (đánh giá đầu vào chưa xác nhận) thì backend chặn lập hợp đồng
       if (can('ADMISSION_CONTRACT_DEPOSIT', 'CREATE') && !resident.currentCareLevel)
         return (
           <Button variant="outline" className="h-10 w-full max-sm:w-auto" disabled>

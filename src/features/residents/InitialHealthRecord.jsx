@@ -19,7 +19,7 @@ import { CorrectionHistorySheet } from '@/common/correction/CorrectionHistoryShe
 import { HEALTH_RECORD_FIELDS, HEALTH_RECORD_TYPE } from './healthLabels'
 import { InitialHealthSheet } from './InitialHealthSheet'
 
-// Hồ sơ sức khỏe ban đầu (001 T033; US2; FR-017; hợp đồng GET, PUT /residents/{id}/initial-health-record). Q-468 (chủ dự
+// Hồ sơ sức khỏe ban đầu (001 T033; US2; FR-017; hợp đồng GET, PUT /residents/{id}/initial-health-record). Q-476 (chủ dự
 // án chốt 2026-11-30): không có bước xác nhận; lưu là có hiệu lực, sửa trực tiếp (If-Match lấy từ ETag lần đọc gần nhất).
 // Hồ sơ được xác nhận trước ngày đó chỉ đính chính qua khung dùng chung của 000. Nút hiện theo allowedCommands của hồ sơ;
 // quyền thật do backend kiểm. "Sửa" mở khung Sức khỏe ban đầu (InitialHealthSheet, như Hành chính) khi có residentName;

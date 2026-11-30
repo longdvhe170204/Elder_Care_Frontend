@@ -4,7 +4,7 @@ import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { PermissionsProvider } from '@/common/permissions/permissions'
 import { AdmissionTasksSheet } from './AdmissionTasksSheet'
 
-// Việc tiếp nhận của Bác sĩ (mục 10 việc để sau BF-01, Q-468): popup giữa màn, chỉ còn Đánh giá đầu vào * và Đối chiếu
+// Việc tiếp nhận của Bác sĩ (mục 10 việc để sau BF-01, Q-476): popup giữa màn, chỉ còn Đánh giá đầu vào * và Đối chiếu
 // thuốc; bỏ bước xác nhận sức khỏe ban đầu, kiểm chứng mục tự khai, kiểm chứng phiếu nguyện vọng.
 
 let api
@@ -42,7 +42,7 @@ function renderSheet(onNavigate = vi.fn()) {
 }
 
 describe('AdmissionTasksSheet', () => {
-  it('Q_468_chiConDanhGiaDauVaoVaDoiChieuThuoc', async () => {
+  it('Q_476_chiConDanhGiaDauVaoVaDoiChieuThuoc', async () => {
     renderSheet()
 
     const list = await screen.findByRole('list', { name: 'Các việc tiếp nhận' })

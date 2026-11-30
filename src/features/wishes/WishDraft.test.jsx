@@ -57,7 +57,7 @@ const TREATMENT_DRAFT = {
 const CLINICIAN_EOL = ['RECORD_END_OF_LIFE_WISH', 'EXCLUDE_HEALTH_ITEM']
 const CLINICIAN_TREATMENT = ['RECORD_TREATMENT_WISH', 'EXCLUDE_HEALTH_ITEM']
 
-describe('Nháp phiếu nguyện vọng cuối đời (lập trước Q-468)', () => {
+describe('Nháp phiếu nguyện vọng cuối đời (lập trước Q-476)', () => {
   // Rà soát 2026-11-26 (chủ dự án duyệt): kiểm chứng ngay trong thẻ Nháp; nội dung gia đình khai chỉ đọc, dưới là phần cần
   // ghi khi kiểm chứng; "Không duyệt" là Hủy nháp kèm lý do
   it('Bác sĩ thấy Nháp chờ kiểm chứng: không có nút ghi phiếu mới; Kiểm chứng gửi đủ nội dung, không có nguồn', async () => {
@@ -81,7 +81,7 @@ describe('Nháp phiếu nguyện vọng cuối đời (lập trước Q-468)', (
     // Nội dung gia đình khai chỉ đọc
     expect(within(form).getByText('Con trai 0901')).toBeInTheDocument()
     expect(within(form).queryByRole('textbox', { name: /Người cần liên hệ/ })).toBeNull()
-    // Q-468: không có nhận định của Bác sĩ, chỉ chọn người ký
+    // Q-476: không có nhận định của Bác sĩ, chỉ chọn người ký
     expect(within(form).queryByRole('combobox', { name: /^Bác sĩ nhận định/ })).toBeNull()
     fireEvent.click(
       within(within(form).getByRole('radiogroup', { name: /Người ký phiếu/ })).getByRole('radio', {
@@ -131,7 +131,7 @@ describe('Nháp phiếu nguyện vọng cuối đời (lập trước Q-468)', (
   })
 })
 
-describe('Nháp phiếu nguyện vọng khi điều trị (lập trước Q-468)', () => {
+describe('Nháp phiếu nguyện vọng khi điều trị (lập trước Q-476)', () => {
   it('Điều dưỡng kiểm chứng Nháp bằng biểu mẫu điền sẵn, gửi tới đường dẫn kiểm chứng', async () => {
     api.on('GET', '/residents/5/treatment-wishes', json(200, { active: null, history: [], hiddenFields: [] }))
     api.on('GET', '/residents/5/treatment-wish-draft', json(200, TREATMENT_DRAFT))

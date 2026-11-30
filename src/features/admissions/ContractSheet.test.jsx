@@ -11,7 +11,7 @@ let api
 beforeEach(() => {
   api = mockRoutes()
   api.on('GET', '/services', json(200, []))
-  // Người cao tuổi đã có đánh giá đầu vào mức thường xuyên (Q-470)
+  // Người cao tuổi đã có đánh giá đầu vào mức thường xuyên (Q-478)
   assessed('REGULAR')
   // jsdom không có scrollIntoView (form cuộn tới ô lỗi đầu tiên)
   Element.prototype.scrollIntoView = vi.fn()
@@ -213,7 +213,7 @@ describe('ContractSheet', () => {
     const request = api.calls('PUT', '/contracts/7')[0][1]
     expect(request.headers['If-Match']).toBe('"3"')
     const body = JSON.parse(request.body)
-    // Q-471: khoản cọc do hệ thống tính, không gửi
+    // Q-479: khoản cọc do hệ thống tính, không gửi
     expect(body).not.toHaveProperty('depositAmount')
     expect(body).not.toHaveProperty('noDepositRequired')
     expect(body.services).toEqual([
@@ -333,7 +333,7 @@ describe('ContractSheet', () => {
     expect(body.arrivalSchedule).toEqual([])
   })
 
-  // Tóm tắt chi phí theo đơn giá hiện hành; Q-471: khoản cọc tạm tính 1 tháng phí cố định (chăm sóc + phí lưu trú), dịch vụ
+  // Tóm tắt chi phí theo đơn giá hiện hành; Q-479: khoản cọc tạm tính 1 tháng phí cố định (chăm sóc + phí lưu trú), dịch vụ
   // đi kèm không vào cọc; không có ô nhập cọc
   it('tomTatChiPhiTheoDonGiaHienHanh_cocTamTinhMotThang_khongSuaTay', async () => {
     api.on(
@@ -456,8 +456,8 @@ describe('ContractSheet', () => {
   })
 
   // Chi phí ban đầu = tiền cọc + ứng trước tháng đầu (chủ dự án chọn 2026-11-29, chỉ là số hiển thị): ứng trước là phí cố
-  // định giá tháng (chăm sóc theo mức, phí lưu trú), không gồm phụ phí chăm sóc; Q-471: khoản cọc gồm cả phụ phí chăm sóc
-  it('Q_471_chiPhiBanDau_cocGomPhuPhi_ungTruocKhongGom', async () => {
+  // định giá tháng (chăm sóc theo mức, phí lưu trú), không gồm phụ phí chăm sóc; Q-479: khoản cọc gồm cả phụ phí chăm sóc
+  it('Q_479_chiPhiBanDau_cocGomPhuPhi_ungTruocKhongGom', async () => {
     api.on(
       'GET',
       '/services',
@@ -532,7 +532,7 @@ describe('ContractSheet', () => {
   })
 
   // defaults (chủ dự án duyệt 2026-11-27): chép lại loại lưu trú, ngày bắt đầu, loại phòng đã ghi; kỳ tính phí không điền
-  // sẵn; mức chăm sóc là mức hiện hành, chỉ đọc (Q-470)
+  // sẵn; mức chăm sóc là mức hiện hành, chỉ đọc (Q-478)
   it('defaults_dienSanLoaiLuuTruNgayLoaiPhong_mucTheoDanhGia_khongDienKy', async () => {
     api.on('GET', '/room-types', json(200, ROOM_TYPES))
     const dialog = await openNew({
@@ -555,8 +555,8 @@ describe('ContractSheet', () => {
     expect(within(dialog).queryByRole('button', { name: 'Không yêu cầu đặt cọc' })).toBeNull()
   })
 
-  // Q-470: chưa có đánh giá đầu vào (chưa có mức hiện hành) thì không lưu được hợp đồng
-  it('Q_470_chuaCoDanhGiaDauVao_khongLuuDuoc', async () => {
+  // Q-478: chưa có đánh giá đầu vào (chưa có mức hiện hành) thì không lưu được hợp đồng
+  it('Q_478_chuaCoDanhGiaDauVao_khongLuuDuoc', async () => {
     api.on('GET', '/residents/5', json(200, { id: 5, currentCareLevel: null, careNeeds: [] }))
     api.on('GET', '/room-types', json(200, ROOM_TYPES))
     const dialog = await openNew()
@@ -570,8 +570,8 @@ describe('ContractSheet', () => {
     expect(api.calls('POST', '/contracts')).toHaveLength(0)
   })
 
-  // Q-469: dịch vụ chăm sóc theo mức hiện danh sách việc của mức (danh mục dịch vụ, includedTasks)
-  it('Q_469_hienDanhSachViecCuaMuc', async () => {
+  // Q-477: dịch vụ chăm sóc theo mức hiện danh sách việc của mức (danh mục dịch vụ, includedTasks)
+  it('Q_477_hienDanhSachViecCuaMuc', async () => {
     api.on(
       'GET',
       '/services',
@@ -615,7 +615,7 @@ describe('ContractSheet', () => {
     expect(within(dialog).queryByRole('button', { name: 'Chọn Phục hồi chức năng' })).toBeNull()
   })
 
-  // Mục 16 (Q-471): giá ngày × số ngày hợp đồng (dưới 30 ngày), giá buổi × số buổi một tuần × 4
+  // Mục 16 (Q-479): giá ngày × số ngày hợp đồng (dưới 30 ngày), giá buổi × số buổi một tuần × 4
   it('muc16_cocTamTinh_giaNgayTheoSoNgay_giaBuoiTheoLich', async () => {
     assessed('BASIC')
     api.on(
@@ -655,8 +655,8 @@ describe('ContractSheet', () => {
     await vi.waitFor(() => expect(row('Đặt cọc')).toHaveTextContent('6.600.000 đ (tạm tính)'))
   })
 
-  // Q-471: hợp đồng đã lưu, chưa đổi gì thì Tóm tắt hiện khoản cọc hệ thống đã tính
-  it('Q_471_suaNhap_chuaDoi_hienCocDaTinh', async () => {
+  // Q-479: hợp đồng đã lưu, chưa đổi gì thì Tóm tắt hiện khoản cọc hệ thống đã tính
+  it('Q_479_suaNhap_chuaDoi_hienCocDaTinh', async () => {
     api.on(
       'GET',
       '/services',

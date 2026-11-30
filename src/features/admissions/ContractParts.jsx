@@ -627,8 +627,8 @@ const DAYS = [
 // đi theo luồng riêng nên không có trong form. Tóm tắt hiện "Ứng trước tháng đầu" (một tháng phí cố định giá tháng) và "Chi
 // phí ban đầu" = cọc + ứng trước; chỉ là số hiển thị, không chặn tiếp nhận (chủ dự án chọn 2026-11-29).
 // Mục 13, 15, 16 việc để sau BF-01 (chủ dự án chốt 2026-11-30): mức chăm sóc chỉ đọc, là mức hiện hành của người cao tuổi
-// (đánh giá đầu vào đã xác nhận, Q-470), kèm danh sách việc của mức (includedTasks, Q-469); bỏ phần Đặt cọc: mọi hợp đồng
-// đều đặt cọc, khoản cọc do hệ thống tính khi lưu (Q-471), Tóm tắt hiện contract.depositAmount, chưa lưu hoặc đã đổi thì
+// (đánh giá đầu vào đã xác nhận, Q-478), kèm danh sách việc của mức (includedTasks, Q-477); bỏ phần Đặt cọc: mọi hợp đồng
+// đều đặt cọc, khoản cọc do hệ thống tính khi lưu (Q-479), Tóm tắt hiện contract.depositAmount, chưa lưu hoặc đã đổi thì
 // web tính tạm theo cùng công thức (depositEstimate); tách hai khối "Phụ phí chăm sóc" (mở sẵn khi đánh giá có nhu cầu
 // chăm sóc, không tự chọn) và "Dịch vụ đi kèm" (gập, thêm sau được qua điều chỉnh lưu trú).
 // defaults (lập mới từ Hồ sơ tiếp nhận; chủ dự án duyệt 2026-11-27, chép lại thông tin Hành chính đã ghi, không phải gợi ý
@@ -639,10 +639,10 @@ const FORM_ID = 'contract-form'
 const SUPPLEMENT_TYPES = ['CARE_SUPPLEMENT']
 const EXTRA_TYPES = ['REHABILITATION', 'ACTIVITY', 'MEDICAL_ESCORT']
 const UNIT_OF = { MONTH: 'tháng', DAY: 'ngày', SESSION: 'buổi', OCCURRENCE: 'lần', UNIT: 'đơn vị' }
-// CFG-M02-19 mặc định (Q-471); vai trò không đọc được tham số thì tính tạm theo mặc định
+// CFG-M02-19 mặc định (Q-479); vai trò không đọc được tham số thì tính tạm theo mặc định
 const DEFAULT_DEPOSIT_MONTHS = 1
 
-// Khoản cọc tạm tính, cùng công thức với backend (Q-471, DepositAmount): số tháng × phí cố định một tháng (phí lưu trú hoặc
+// Khoản cọc tạm tính, cùng công thức với backend (Q-479, DepositAmount): số tháng × phí cố định một tháng (phí lưu trú hoặc
 // buổi bán trú, phí chăm sóc theo mức, phụ phí chăm sóc); giá tháng lấy đơn giá, giá ngày × 30 (hợp đồng có ngày kết thúc
 // dưới 30 ngày thì × số ngày), giá buổi × số buổi một tuần theo lịch đến × 4. null khi một dòng chưa xem được đơn giá.
 const DEPOSIT_TYPES = ['CARE', 'RESIDENCY_FEE', 'DAY_CARE_SESSION', 'CARE_SUPPLEMENT']
@@ -812,7 +812,7 @@ export function ContractSheet({
   const [type, setType] = useState(contract?.residenceType ?? defaults.residenceType ?? '')
   const [startText, setStartText] = useState(displayDate(contract?.startDate ?? defaults.startDate))
   const [endText, setEndText] = useState(displayDate(contract?.endDate))
-  // Mức chăm sóc hiện hành và nhu cầu chăm sóc của người cao tuổi (Q-470: mức của hợp đồng là mức đã đánh giá); undefined
+  // Mức chăm sóc hiện hành và nhu cầu chăm sóc của người cao tuổi (Q-478: mức của hợp đồng là mức đã đánh giá); undefined
   // khi chưa tải, null khi chưa có đánh giá đầu vào
   const [person, setPerson] = useState(undefined)
   const [depositMonths, setDepositMonths] = useState(DEFAULT_DEPOSIT_MONTHS)
@@ -948,7 +948,7 @@ export function ContractSheet({
   const [initialSnapshot] = useState(snapshot)
   const dirty = snapshot !== initialSnapshot
 
-  // Q-471: hợp đồng đã lưu, chưa đổi gì thì hiện khoản cọc hệ thống đã tính; chưa lưu hoặc đã đổi thì tính tạm
+  // Q-479: hợp đồng đã lưu, chưa đổi gì thì hiện khoản cọc hệ thống đã tính; chưa lưu hoặc đã đổi thì tính tạm
   const savedDeposit = editing && !dirty && contract.depositAmount != null ? Number(contract.depositAmount) : null
   const estimate =
     savedDeposit ?? depositEstimate({ lines: summaryLines, months: depositMonths, startDate, endDate, schedule })
@@ -1199,7 +1199,7 @@ export function ContractSheet({
                   </Section>
 
                   <Section number="02" title="Mức, phòng">
-                    {/* Q-470: mức của hợp đồng là mức đã đánh giá, chỉ đọc */}
+                    {/* Q-478: mức của hợp đồng là mức đã đánh giá, chỉ đọc */}
                     <Field data-invalid={!!errors.level || undefined}>
                       <Info label="Mức chăm sóc">
                         {person === undefined && residentId

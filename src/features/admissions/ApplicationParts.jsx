@@ -43,7 +43,7 @@ export function OpinionBlock({ opinions }) {
             {o.at ? formatDateTime(o.at) : ''}
             {o.note ? `. ${o.note}` : ''}
           </span>
-          {/* Q-467: tệp bản ký, điểm chỉ hoặc biên bản; backend kiểm quyền khi tải */}
+          {/* Q-475: tệp bản ký, điểm chỉ hoặc biên bản; backend kiểm quyền khi tải */}
           {o.evidenceFileId && (
             <Button variant="link" className="h-auto p-0 type-caption" onClick={() => openFile(o.evidenceFileId)}>
               Xem tệp bằng chứng
@@ -58,7 +58,7 @@ export function OpinionBlock({ opinions }) {
 // Ý kiến của người cao tuổi về việc vào ở (FR-004a, Q-356; chủ dự án duyệt bố cục 2026-11-26): khung riêng rộng xl, đầu,
 // chân cố định; ý kiến hiện hành ở đầu (ghi mới thì mục cũ thành Được thay thế); Ý kiến trước Nguồn; nguồn Người thân chọn
 // một người có quan hệ Hiệu lực (BR-M01-14, api-012 family-contacts); không có dòng giải thích. Hỏi lại khi đóng chưa lưu.
-// Q-467 (chủ dự án chốt 2026-11-29): người cao tuổi tự nói Đồng ý, Không đồng ý thì bắt buộc tệp bản ký hoặc điểm chỉ; nguồn
+// Q-475 (chủ dự án chốt 2026-11-29): người cao tuổi tự nói Đồng ý, Không đồng ý thì bắt buộc tệp bản ký hoặc điểm chỉ; nguồn
 // khác hoặc Không bày tỏ được thì bắt buộc ghi hoàn cảnh ghi nhận và người chứng kiến, tệp không bắt buộc. Backend kiểm lại.
 const OPINION_FORM_ID = 'opinion-form'
 

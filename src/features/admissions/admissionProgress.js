@@ -106,7 +106,7 @@ export const PHASES = [
         action: 'resident',
         part: 'health',
         fromWarnings: true,
-        // Q-468: hồ sơ sức khỏe ban đầu có hiệu lực ngay khi lưu, không còn bước Bác sĩ xác nhận; bước xong khi đã có hồ sơ
+        // Q-476: hồ sơ sức khỏe ban đầu có hiệu lực ngay khi lưu, không còn bước Bác sĩ xác nhận; bước xong khi đã có hồ sơ
         // (healthRecorded: undefined khi không đọc được)
         recorded: (r) => r.health,
         done: (ctx) => ctx.healthRecorded === true,
@@ -123,7 +123,7 @@ export const PHASES = [
         recorded: (r) => (r.endOfLifeWish === undefined || r.treatmentWish === undefined ? undefined : r.endOfLifeWish && r.treatmentWish),
         doLabel: 'Ghi nguyện vọng',
         done: (ctx) => !hasWarning(ctx, 'MISSING_END_OF_LIFE_WISH', 'MISSING_TREATMENT_WISH'),
-        // Q-468: Hành chính ghi thẳng phiếu có hiệu lực khi Đang tiếp nhận, không còn bản Nháp chờ kiểm chứng
+        // Q-476: Hành chính ghi thẳng phiếu có hiệu lực khi Đang tiếp nhận, không còn bản Nháp chờ kiểm chứng
         mine: (ctx) => hasCommand(ctx, 'RECORD_END_OF_LIFE_WISH', 'RECORD_TREATMENT_WISH'),
         who: 'Hành chính, Bác sĩ, Điều dưỡng',
       },

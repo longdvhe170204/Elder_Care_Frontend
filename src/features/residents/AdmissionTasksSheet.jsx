@@ -21,7 +21,7 @@ import { GENDER_LABELS, STATUS_LABELS, ageOf } from './residentLabels'
 
 // Việc tiếp nhận của Bác sĩ, Điều dưỡng (chủ dự án duyệt 2026-11-26; DESIGN.md 5.3): mở từ tab Đang tiếp nhận của màn
 // Người cao tuổi, cùng kiểu dòng với Hồ sơ tiếp nhận (dấu trạng thái, tên bước, cột thao tác). Bác sĩ không đọc được lượt
-// đăng ký, hợp đồng (api-004, 403). Từ Q-468 (mục 10 việc để sau BF-01) chỉ còn hai việc: đánh giá đầu vào (bắt buộc,
+// đăng ký, hợp đồng (api-004, 403). Từ Q-476 (mục 10 việc để sau BF-01) chỉ còn hai việc: đánh giá đầu vào (bắt buộc,
 // ADM_A) và đối chiếu thuốc (BF-01 bước 12, phiếu "tiếp nhận"); bỏ xác nhận sức khỏe ban đầu, kiểm chứng mục tự khai, phiếu
 // nguyện vọng. Popup giữa màn như các form bước của Hồ sơ tiếp nhận. Chỉ hiển thị, không tự tạo việc (Q-307).
 

@@ -3,7 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { useInitialAssessmentQueue } from './useInitialAssessmentQueue'
 
-// Q-468: hồ sơ sức khỏe ban đầu có hiệu lực ngay khi lưu, không còn bản nháp chờ Bác sĩ xác nhận; cột Đánh giá đầu vào chỉ
+// Q-476: hồ sơ sức khỏe ban đầu có hiệu lực ngay khi lưu, không còn bản nháp chờ Bác sĩ xác nhận; cột Đánh giá đầu vào chỉ
 // ghi đã có hay chưa có hồ sơ sức khỏe ban đầu.
 
 let api
@@ -18,7 +18,7 @@ beforeEach(() => {
 })
 
 describe('useInitialAssessmentQueue', () => {
-  it('Q_468_sucKhoeBanDau_daCoHoacChuaCo', async () => {
+  it('Q_476_sucKhoeBanDau_daCoHoacChuaCo', async () => {
     const { result } = renderHook(() => useInitialAssessmentQueue(true, 0))
 
     await waitFor(() => expect(result.current).not.toBeNull())

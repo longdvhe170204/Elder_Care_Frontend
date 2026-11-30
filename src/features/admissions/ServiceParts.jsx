@@ -30,7 +30,7 @@ import { Choices, Info, ReasonField } from './FormParts'
 import { MoneyInput } from '@/common/MoneyInput'
 
 // Khung chi tiết và form của dịch vụ, đơn giá (004 T068; US9, FR-034 → FR-036, DBR-08, Q-297). Phiên bản đơn giá không có
-// lệnh sửa; ngừng hiệu lực và sửa dịch vụ gửi If-Match theo version. Mục 15 việc để sau BF-01 (Q-469): dịch vụ chăm sóc
+// lệnh sửa; ngừng hiệu lực và sửa dịch vụ gửi If-Match theo version. Mục 15 việc để sau BF-01 (Q-477): dịch vụ chăm sóc
 // theo mức có "Danh sách việc của mức" (includedTasks, mỗi dòng một việc, tối đa 2000 ký tự), chỉ để hiển thị.
 
 const TASKS_MAX = 2000

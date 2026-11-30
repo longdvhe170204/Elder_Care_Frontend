@@ -16,7 +16,7 @@ export const HEALTH_RECORD_FIELDS = [
   { name: 'mobility', label: 'Khả năng vận động' },
   { name: 'selfCareAbility', label: 'Khả năng tự chăm sóc' },
   { name: 'cognition', label: 'Khả năng nhận thức' },
-  // Q-468 gộp "Nhu cầu phục hồi chức năng" vào ô này (hồ sơ cũ: backend nối nội dung vào ô ghi chú)
+  // Q-476 gộp "Nhu cầu phục hồi chức năng" vào ô này (hồ sơ cũ: backend nối nội dung vào ô ghi chú)
   { name: 'initialNeedsNote', label: 'Ghi chú nhu cầu chăm sóc, phục hồi ban đầu' },
   { name: 'nutritionNeeds', label: 'Nhu cầu dinh dưỡng' },
   { name: 'currentMedications', label: 'Thuốc đang sử dụng khi tiếp nhận' },

@@ -72,7 +72,7 @@ export const postInitialHealthRecordsByIdCorrect = (params) => request('POST', '
 /** Danh sách mục sức khỏe (người thân chỉ thấy mục Hiệu lực, FR-022) (FR-018, FR-022) */
 export const getResidentsByIdHealthItems = (params) => request('GET', '/residents/{id}/health-items', params)
 
-/** Ghi nhận mục dị ứng, bệnh nền, tiền sử bệnh (Bác sĩ, Điều dưỡng; Hành chính ghi tự khai của gia đình khi Đang tiếp nhận, Q-400; có hiệu lực ngay, không cần kiểm chứng, Q-468) (FR-018, FR-018a, FR-019, FR-020, FR-021, BR-M01-07, BR-M01-11, BR-M01-12) */
+/** Ghi nhận mục dị ứng, bệnh nền, tiền sử bệnh (Bác sĩ, Điều dưỡng; Hành chính ghi tự khai của gia đình khi Đang tiếp nhận, Q-400; có hiệu lực ngay, không cần kiểm chứng, Q-476) (FR-018, FR-018a, FR-019, FR-020, FR-021, BR-M01-07, BR-M01-11, BR-M01-12) */
 export const postResidentsByIdHealthItems = (params) => request('POST', '/residents/{id}/health-items', params)
 
 /** Loại trừ mục (Bác sĩ, Điều dưỡng); không có lệnh sửa hay xóa (DBR-04) (FR-019, FR-020, BR-M01-07) */
@@ -81,13 +81,13 @@ export const postHealthItemsByIdExclude = (params) => request('POST', '/health-i
 /** Phiên bản Hiệu lực và lịch sử; Hành chính, Kế toán chỉ nhận hasEndOfLifeWish (FR-023e) (FR-023b, FR-023e) */
 export const getResidentsByIdEndOfLifeWishes = (params) => request('GET', '/residents/{id}/end-of-life-wishes', params)
 
-/** Ghi phiên bản mới (Bác sĩ, Điều dưỡng; Hành chính khi Đang tiếp nhận, Q-468); phiên bản cũ chuyển Được thay thế (FR-023a, FR-023b, FR-023c, FR-023g, FR-023n) */
+/** Ghi phiên bản mới (Bác sĩ, Điều dưỡng; Hành chính khi Đang tiếp nhận, Q-476); phiên bản cũ chuyển Được thay thế (FR-023a, FR-023b, FR-023c, FR-023g, FR-023n) */
 export const postResidentsByIdEndOfLifeWishes = (params) => request('POST', '/residents/{id}/end-of-life-wishes', params)
 
 /** Phiếu nguyện vọng khi điều trị — phiên bản Hiệu lực và lịch sử (bổ sung 2026-10-22) (FR-023k, FR-023m, BR-M01-16) */
 export const getResidentsByIdTreatmentWishes = (params) => request('GET', '/residents/{id}/treatment-wishes', params)
 
-/** Ghi phiên bản mới (Bác sĩ, Điều dưỡng; Hành chính khi Đang tiếp nhận, Q-468); phiên bản cũ chuyển Hết hiệu lực (bổ sung 2026-10-22) (FR-023j, FR-023k, FR-023g, BR-M01-16, BR-M01-14) */
+/** Ghi phiên bản mới (Bác sĩ, Điều dưỡng; Hành chính khi Đang tiếp nhận, Q-476); phiên bản cũ chuyển Hết hiệu lực (bổ sung 2026-10-22) (FR-023j, FR-023k, FR-023g, BR-M01-16, BR-M01-14) */
 export const postResidentsByIdTreatmentWishes = (params) => request('POST', '/residents/{id}/treatment-wishes', params)
 
 /** Bản Nháp tự khai của phiếu nguyện vọng cuối đời (bổ sung 2026-11-17, Q-412) (FR-023n, FR-023o, FR-023q, BR-M01-18) */

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { InitialHealthSheet } from './InitialHealthSheet'
 
-// Sức khỏe ban đầu mở từ Hồ sơ tiếp nhận. Q-468 (chủ dự án chốt 2026-11-30): không có nút xác nhận, không có nhãn "chưa
+// Sức khỏe ban đầu mở từ Hồ sơ tiếp nhận. Q-476 (chủ dự án chốt 2026-11-30): không có nút xác nhận, không có nhãn "chưa
 // kiểm chứng", gộp ô nhu cầu phục hồi chức năng vào ô ghi chú nhu cầu. Ô Dị nguyên (chủ dự án yêu cầu 2026-11-30): một ô
 // gõ tự do kèm gợi ý; trùng tên mục danh mục thì gửi allergenId, không trùng thì gửi freeText và hiện câu cảnh báo.
 
@@ -42,7 +42,7 @@ function finishAllergy() {
 }
 
 describe('InitialHealthSheet', () => {
-  it('Q_468_khongCoNutXacNhan_vaGopOPhucHoi', async () => {
+  it('Q_476_khongCoNutXacNhan_vaGopOPhucHoi', async () => {
     open()
 
     expect(await screen.findByRole('button', { name: 'Lưu' })).toBeTruthy()

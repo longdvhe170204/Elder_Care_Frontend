@@ -116,7 +116,7 @@ async function fillCommon({ self = true } = {}) {
   fireEvent.click(screen.getByRole('radio', { name: 'Đưa về nhà' }))
   fireEvent.change(field('Người cần liên hệ trước khi thực hiện'), { target: { value: 'Con gái 0912' } })
   fireEvent.click(screen.getByRole('radio', { name: 'Khi tiếp nhận' }))
-  // Q-468: không có nhận định của Bác sĩ; người ghi chọn người ký
+  // Q-476: không có nhận định của Bác sĩ; người ghi chọn người ký
   fireEvent.click(
     within(screen.getByRole('radiogroup', { name: /Người ký phiếu/ })).getByRole('radio', {
       name: self ? 'Người cao tuổi tự ký' : 'Người khác ký thay',
@@ -153,7 +153,7 @@ describe('EndOfLifeWish', () => {
     expect(screen.queryByText(/năng lực/i)).not.toBeInTheDocument()
   })
 
-  // Phiếu ghi trước Q-468 vẫn hiện nhận định của Bác sĩ kèm ngày xem lại; ngày hiện DD/MM/YYYY
+  // Phiếu ghi trước Q-476 vẫn hiện nhận định của Bác sĩ kèm ngày xem lại; ngày hiện DD/MM/YYYY
   it('BF_01_buoc3a_ngayKy_ngayXemLai_hienDdMmYyyy', async () => {
     routes({ history: [CURRENT] })
     open()
@@ -203,7 +203,7 @@ describe('EndOfLifeWish', () => {
     expect(await screen.findByText('Chưa có phiếu nguyện vọng cuối đời.')).toBeInTheDocument()
   })
 
-  it('người cao tuổi tự ký: tải bản ký lên, người ký là người cao tuổi, không gửi nhận định (Q-468)', async () => {
+  it('người cao tuổi tự ký: tải bản ký lên, người ký là người cao tuổi, không gửi nhận định (Q-476)', async () => {
     routes({ current: null, history: [] })
     api.on('POST', '/files', json(201, { fileId: 90 }))
     api.on('POST', '/residents/5/end-of-life-wishes', json(201, CURRENT))

@@ -42,7 +42,7 @@ import {
 } from './wishLabels'
 
 // Khối "Nguyện vọng cuối đời" của tab Nguyện vọng (001 T070; US7; FR-023a → FR-023i; bố cục đề xuất 2026-10-23). Thẻ phiếu
-// hiện hành kèm nút theo allowedCommands, form ghi phiên bản mới mở ngay dưới thẻ, lịch sử các phiên bản. Q-468 (chủ dự án
+// hiện hành kèm nút theo allowedCommands, form ghi phiên bản mới mở ngay dưới thẻ, lịch sử các phiên bản. Q-476 (chủ dự án
 // chốt 2026-11-30): phiếu không có nhận định tự quyết của Bác sĩ; người ghi chọn người ký (người cao tuổi tự ký hoặc người
 // ký thay); Hành chính ghi phiếu khi người cao tuổi còn Đang tiếp nhận, phiếu có hiệu lực ngay, chỉ thấy phiếu mình ghi.
 // Phiếu cũ còn nhận định thì vẫn hiện phần nhận định. Kế toán chỉ thấy "Đã có phiếu" hoặc "Chưa có phiếu" (FR-023e).
@@ -85,7 +85,7 @@ function WishDetails({ wish, residentId }) {
         )}
         <Row label="Ngày ký">{formatDate(wish.signedAt)}</Row>
       </dl>
-      {/* Chỉ phiếu ghi trước Q-468 còn nhận định của Bác sĩ */}
+      {/* Chỉ phiếu ghi trước Q-476 còn nhận định của Bác sĩ */}
       {assessment && (
         <section aria-label="Nhận định của Bác sĩ cho phiếu này" className="flex flex-col gap-2 rounded-lg border p-3">
           <h4 className="type-label">Nhận định của Bác sĩ cho phiếu này</h4>
@@ -150,7 +150,7 @@ function TextField({ id, label, value, onChange, error, hint, inputMode, type, r
 }
 
 // Ghi phiếu mới trong khung riêng, kiểm chứng bản Nháp cũ ngay trong thẻ Nháp (chủ dự án duyệt 2026-11-26): 01 Lựa chọn và
-// người liên hệ, 02 Người ký và bản ký; ý kiến khác gập lại (Q-468 bỏ phần Nhận định của Bác sĩ). Ngày gõ DD/MM/YYYY, không
+// người liên hệ, 02 Người ký và bản ký; ý kiến khác gập lại (Q-476 bỏ phần Nhận định của Bác sĩ). Ngày gõ DD/MM/YYYY, không
 // điền sẵn (Q-307). canSelf: người cao tuổi tự ký (true) hay người khác ký thay (false), người ghi chọn theo người trả lời.
 function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = null, onDiscardDraft }) {
   const verify = mode === 'verify'
@@ -574,7 +574,7 @@ export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWis
   const [failure, setFailure] = useState(null)
   const [formOpen, setFormOpen] = useState(false)
   const [done, setDone] = useState(null)
-  // Q-468: Hành chính ghi phiếu như Bác sĩ, Điều dưỡng (phiếu có hiệu lực ngay); bản Nháp tự khai lập trước ngày đó chỉ
+  // Q-476: Hành chính ghi phiếu như Bác sĩ, Điều dưỡng (phiếu có hiệu lực ngay); bản Nháp tự khai lập trước ngày đó chỉ
   // Bác sĩ, Điều dưỡng kiểm chứng hoặc Hủy nháp. Lệnh loại trừ mục sức khỏe chỉ có ở Bác sĩ, Điều dưỡng (Hành chính không)
   const canRecord = allowedCommands.includes('RECORD_END_OF_LIFE_WISH') && !FINAL_STATUSES.includes(status)
   const canVerify = canRecord && allowedCommands.includes('EXCLUDE_HEALTH_ITEM')
