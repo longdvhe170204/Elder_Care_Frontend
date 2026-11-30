@@ -186,6 +186,21 @@ describe('ReconciliationPanel', () => {
     expect(init.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
   })
 
+  it('BF07_buoc8_dieuDuongKhongCoNutXacNhan_bacSiCoNut', async () => {
+    setup(PENDING)
+    renderPanel(false)
+    await screen.findByRole('button', { name: 'Trả lại phiếu' })
+    expect(screen.queryByRole('button', { name: 'Xác nhận đối chiếu' })).toBeNull()
+  })
+
+  it('BF07_buoc8_bacSiTuXacNhanPhieuMinhLap_khongCoQuyTacHaiNguoi', async () => {
+    setup(PENDING)
+    renderPanel(true)
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận đối chiếu' }))
+    expect(screen.queryByText(/phải khác người gửi/)).toBeNull()
+    expect(screen.getByText(/Chỉ Bác sĩ xác nhận phiếu/)).toBeTruthy()
+  })
+
   it('Q_447_khongCoLenhHuy_khongCoNutHuy', async () => {
     setup(OPEN)
     renderPanel()

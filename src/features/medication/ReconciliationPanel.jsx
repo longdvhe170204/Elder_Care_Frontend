@@ -1420,9 +1420,9 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
         <ItemList items={ticket.items ?? []} lineText={lineText} />
       )}
 
-      {((allowed('TRA_LAI') && hasNurseSubmission) || allowed('XAC_NHAN') || (!canEdit && allowed('HUY'))) && !action && (
+      {((allowed('TRA_LAI') && hasNurseSubmission) || (isDoctor && allowed('XAC_NHAN')) || (!canEdit && allowed('HUY'))) && !action && (
         <div className="flex flex-wrap gap-2.5 pt-1">
-          {allowed('XAC_NHAN') && (
+          {isDoctor && allowed('XAC_NHAN') && (
             <Button
               className="h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold shadow-xs transition-all hover:shadow-md hover:-translate-y-0.5"
               disabled={(doctorMode && !allDecided) || saving}
@@ -1449,7 +1449,7 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
           <AlertDescription className="flex flex-col gap-3">
             <p>
               Quyết định của từng dòng được áp vào đơn thuốc của {residentName} trong một lệnh; phiếu đã xác nhận chỉ
-              sửa được bằng đính chính. Người xác nhận phải khác người gửi và người đã ghi quyết định.
+              sửa được bằng đính chính. Chỉ Bác sĩ xác nhận phiếu.
             </p>
             {ticket.reason === 'ADMISSION' && (
               <p>
