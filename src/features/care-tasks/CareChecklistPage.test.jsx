@@ -248,8 +248,8 @@ it('FR_030_hienNguonThuocCanhBaoVaBanGiao', async () => {
   expect(within(common).getByText('Hát karaoke')).toBeInTheDocument()
   expect(within(common).getByText('Hoạt động toàn viện')).toBeInTheDocument()
   expect(screen.getByText('Cảnh báo #22')).toBeInTheDocument()
-  expect(screen.getByText('Nhận bàn giao đầu ca')).toBeInTheDocument()
-  expect(screen.getByText('Lập bàn giao cuối ca')).toBeInTheDocument()
+  expect(screen.queryByText('Nhận bàn giao đầu ca')).not.toBeInTheDocument()
+  expect(screen.queryByText('Lập bàn giao cuối ca')).not.toBeInTheDocument()
 })
 
 it('FR_030_responseTaiLaiCaCuKhongGhiDeCaMoi', async () => {

@@ -6,7 +6,6 @@ const COMMON_KIND = { ROUTINE: 'Sinh hoạt', ACTIVITY: 'Hoạt động toàn vi
 export function CareChecklistSources({ data }) {
   const doses = data.medicationDoses ?? [],
     alerts = data.openAlerts ?? [],
-    handover = data.handoverTasks ?? {},
     common = data.commonSchedule ?? []
   return (
     <div className="flex flex-col gap-6">
@@ -49,13 +48,7 @@ export function CareChecklistSources({ data }) {
           ))}
         </section>
       )}
-      {(handover.receiveAtStart || handover.prepareAtEnd) && (
-        <section aria-label="Chốt công việc ca" className="flex flex-col gap-3">
-          <h2 className="type-title">Chốt công việc ca</h2>
-          {handover.receiveAtStart && <p>Nhận bàn giao đầu ca</p>}
-          {handover.prepareAtEnd && <p>Lập bàn giao cuối ca</p>}
-        </section>
-      )}
+
     </div>
   )
 }

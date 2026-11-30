@@ -398,7 +398,7 @@ export const NAV_GROUPS = [
       // Dòng "Bàn giao ca"
       {
         key: 'handovers',
-        label: 'Chốt công việc ca',
+        label: 'Bàn giao việc còn lại',
         icon: 'ArrowLeftRight',
         functions: ['SHIFT_HANDOVER'],
         roles: [QL, TT, BS, DD, CS],
