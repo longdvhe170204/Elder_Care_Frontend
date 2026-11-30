@@ -12,8 +12,8 @@ const OPTIONS = [
   { value: '12', label: 'Đặng Văn Hùng (NCT-2026-009007)' },
 ]
 
-function Harness({ onChange = () => {} }) {
-  const [value, setValue] = useState('')
+function Harness({ onChange = () => {}, initial = '' }) {
+  const [value, setValue] = useState(initial)
   return (
     <ResidentCombobox
       id="r"
@@ -68,5 +68,16 @@ describe('ResidentCombobox', () => {
     fireEvent.focus(input())
     type('xyz')
     expect(screen.getByText('Không tìm thấy người cao tuổi phù hợp.')).toBeInTheDocument()
+  })
+
+  // Demo BF-10 (2026-11-29): hộp thoại Gom chi phí mở với người cao tuổi điền sẵn tự focus ô này; danh sách không bung ra
+  // che nội dung, bấm vào ô mới mở để đổi người
+  it('daChonSan_focusKhongMoDanhSach_bamVaoOMoi', () => {
+    render(<Harness initial="9" />)
+    fireEvent.focus(input())
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(input()).toHaveValue('Phạm Văn Dũng (NCT-2026-009004)')
+    fireEvent.click(input())
+    expect(shown()).toHaveLength(3)
   })
 })

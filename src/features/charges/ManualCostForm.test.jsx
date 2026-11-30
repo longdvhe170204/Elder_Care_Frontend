@@ -1,7 +1,7 @@
 import { expect, it, vi, beforeEach } from 'vitest'
 import { pickResident } from '@/test/pickResident'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { getResidents, postCostsItemsManual } from '@/api'
+import { getResidents, getResidentsByResidentIdBalance, postCostsItemsManual } from '@/api'
 import { uploadFile } from '@/common/files'
 import { ManualCostForm } from './ManualCostForm'
 
@@ -9,12 +9,14 @@ vi.mock('@/api', async (importOriginal) => ({
   ApiError: (await importOriginal()).ApiError,
   postCostsItemsManual: vi.fn(),
   getResidents: vi.fn(),
+  getResidentsByResidentIdBalance: vi.fn(),
 }))
 vi.mock('@/common/files', () => ({ uploadFile: vi.fn() }))
 
 beforeEach(() => {
   vi.clearAllMocks()
   getResidents.mockRejectedValue(new Error('403'))
+  getResidentsByResidentIdBalance.mockRejectedValue(new Error('403'))
 })
 
 async function fill() {
@@ -92,4 +94,43 @@ it('chonNguoiCaoTuoiTheoTen_guiDungMa', async () => {
   fireEvent.submit(screen.getByLabelText('Mô tả').closest('form'))
   await waitFor(() => expect(postCostsItemsManual).toHaveBeenCalled())
   expect(postCostsItemsManual.mock.calls[0][0].body.residentId).toBe(42)
+})
+
+
+// Q-472, FR-021b: phạt vi phạm hợp đồng theo % tiền cọc đang giữ
+it('FR_021b_depositPercent_sentInsteadOfUnitPrice_showsComputedAmount', async () => {
+  getResidentsByResidentIdBalance.mockResolvedValue({ data: { depositBalance: 10000000 } })
+  postCostsItemsManual.mockResolvedValue({ status: 201 })
+  render(<ManualCostForm today="2026-11-10" />)
+  fireEvent.change(await screen.findByLabelText('Mã người cao tuổi'), { target: { value: '7' } })
+  fireEvent.click(screen.getByLabelText('Phạt theo % tiền cọc'))
+  expect(screen.queryByLabelText('Đơn giá')).toBeNull()
+  expect(screen.getByLabelText('Số lượng')).toHaveValue(1)
+  expect(screen.getByLabelText('Số lượng')).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('Mô tả'), { target: { value: 'Phạt vi phạm hợp đồng' } })
+  fireEvent.change(screen.getByLabelText('Ngày phát sinh'), { target: { value: '2026-11-05' } })
+  fireEvent.change(screen.getByLabelText('Đơn vị'), { target: { value: 'lần' } })
+  fireEvent.change(screen.getByLabelText('Phần trăm tiền cọc (%)'), { target: { value: '30' } })
+  fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Vi phạm điều 7' } })
+  expect(await screen.findByText(/Tiền cọc đang giữ: 10.000.000 đồng/)).toBeInTheDocument()
+  expect(screen.getByText(/Số tiền phạt: 3.000.000 đồng/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Lập khoản nhập tay' }))
+  await waitFor(() => expect(postCostsItemsManual).toHaveBeenCalled())
+  expect(postCostsItemsManual.mock.calls[0][0].body).toEqual({
+    residentId: 7,
+    description: 'Phạt vi phạm hợp đồng',
+    incurredOn: '2026-11-05',
+    quantity: 1,
+    unit: 'lần',
+    depositPercent: 30,
+    reason: 'Vi phạm điều 7',
+  })
+})
+
+it('FR_021b_balanceUnreadable_stillSends_backendComputes', async () => {
+  postCostsItemsManual.mockResolvedValue({ status: 201 })
+  render(<ManualCostForm today="2026-11-10" />)
+  fireEvent.change(await screen.findByLabelText('Mã người cao tuổi'), { target: { value: '7' } })
+  fireEvent.click(screen.getByLabelText('Phạt theo % tiền cọc'))
+  expect(await screen.findByText(/hệ thống tính số tiền khi lập/)).toBeInTheDocument()
 })

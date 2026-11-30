@@ -381,6 +381,8 @@ describe('BelongingsPage: trả đồ bằng xác nhận người nhận khác (
     setupReturn(json(201, { handovers: [], belongings: [] }), undefined, {})
     await pickResident('Nguyễn Thị Lan', { label: 'Tìm người cao tuổi' })
     fireEvent.click(await screen.findByRole('button', { name: 'Trả đồ' }))
+    // Góp ý demo BF-10 (2026-11-29): form trả đồ là popup giữa màn (DESIGN.md 6.32.0, form của một bước)
+    expect(await screen.findByRole('dialog', { name: 'Trả đồ gửi' })).toHaveAttribute('data-side', 'center')
     const recipient = await screen.findByLabelText('Người nhận')
     expect([...recipient.querySelectorAll('option')].map((o) => o.value)).not.toContain('OTHER_PERSON')
     expect(screen.queryByRole('region', { name: 'Xác nhận người nhận khác' })).not.toBeInTheDocument()
