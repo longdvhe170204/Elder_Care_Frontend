@@ -82,8 +82,8 @@ function useWorkspace(id) {
           getResidentsById({ path: { id: application.residentId } }),
           // Không tải được hợp đồng thì báo ở bước Hợp đồng, không coi như chưa có hợp đồng (audit 2026-11-18)
           getContracts({ query: { residentId: application.residentId } }).catch(() => ({ data: [], failed: true })),
-          // Hồ sơ sức khỏe ban đầu đã có bản Nháp chưa (bước Sức khỏe chuyển "Chờ Bác sĩ"); không đọc được thì coi như chưa có.
-          // 404 là chưa có hồ sơ; lỗi khác đánh dấu failed để lượt Đã tiếp nhận ghi "Không còn kiểm" thay vì Chưa làm
+          // Hồ sơ sức khỏe ban đầu đã có chưa (Q-468: có hiệu lực ngay khi lưu). 404 là chưa có hồ sơ; lỗi khác đánh dấu
+          // failed để bước ghi "Không còn kiểm" thay vì Chưa làm
           getResidentsByIdInitialHealthRecord({ path: { id: application.residentId } }).catch((e) => ({
             data: null,
             failed: e?.status !== 404,
@@ -105,8 +105,7 @@ function useWorkspace(id) {
           resident: resident.data,
           contract: openContracts[0] ?? null,
           contractsFailed: !!contracts.failed,
-          healthDraft: !!health.data && !health.data.confirmed,
-          healthConfirmed: health.failed ? undefined : !!health.data?.confirmed,
+          healthRecorded: health.failed ? undefined : !!health.data,
           reconciliation: pickAdmissionReconciliation(reconciliations.data),
           registration: pickRegistration(registrations.data),
           carePlan: pickCarePlan(carePlans.data),
@@ -197,7 +196,7 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     conditions,
     opinion,
     residentCommands: resident.allowedCommands ?? [],
-    healthDraft: state.healthDraft,
+    healthRecorded: state.healthRecorded,
     metConditions: ['SATISFIED', 'NOT_REQUIRED'].includes(depositStatus) ? ['ADM_C_DEPOSIT'] : [],
     hasContract: !!contract,
     can,
@@ -207,7 +206,7 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     // Lượt Đã tiếp nhận không có cảnh báo: đọc cờ của hồ sơ (cờ bị ẩn theo vai trò thì undefined)
     records: {
       consent: resident.hasActiveConsent,
-      healthConfirmed: state.healthConfirmed,
+      health: state.healthRecorded,
       endOfLifeWish: resident.hasEndOfLifeWish,
       treatmentWish: resident.hasTreatmentWish,
     },
@@ -260,12 +259,6 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     // Bản đồng ý: mở thẳng khung ghi nhận, không qua tab Đồng ý (chủ dự án duyệt 2026-11-26)
     if (step.part === 'consent') return button(step.doLabel, () => setSheet({ kind: 'consent' }))
     if (step.part === 'health') return button(step.doLabel, () => setSheet({ kind: 'health' }))
-    // Hành chính lập bản Nháp tự khai; Bác sĩ, Điều dưỡng ghi phiếu ở tab Nguyện vọng của hồ sơ
-    if (
-      step.part === 'wishes' &&
-      !resident.allowedCommands?.some((c) => c.startsWith('RECORD_') && c.endsWith('_WISH'))
-    )
-      return button(step.doLabel, () => setSheet({ kind: 'wishes' }))
     if (step.action === 'resident') return button(step.doLabel ?? 'Mở hồ sơ', openerOf(step))
     // Ý kiến chỉ ghi được khi lượt Đang xử lý hoặc Đang chờ (api-004 admission-opinion)
     if (step.action === 'opinion' && !closed) return button(step.doLabel, () => setSheet({ kind: 'opinion' }))
@@ -540,7 +533,6 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
             'opinion',
             'consent',
             'health',
-            'wishes',
             'complete',
           ].includes(sheet.kind)
         }

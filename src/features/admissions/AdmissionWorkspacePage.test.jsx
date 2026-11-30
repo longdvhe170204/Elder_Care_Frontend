@@ -106,7 +106,7 @@ describe('AdmissionWorkspacePage', () => {
     expect(screen.queryByText(/Lượt /)).toBeNull()
     expect(screen.queryByText(/12\/11\/2026/)).toBeNull()
     const progress = screen.getByRole('region', { name: 'Tiến độ tiếp nhận' })
-    expect(within(progress).getByText('8')).toBeInTheDocument()
+    expect(within(progress).getByText('7')).toBeInTheDocument()
     expect(within(progress).getByText('trên 12 bước xong')).toBeInTheDocument()
     expect(within(progress).getByText(/Bước bắt buộc trước khi hoàn tất tiếp nhận/)).toBeInTheDocument()
   })
@@ -199,7 +199,7 @@ describe('AdmissionWorkspacePage', () => {
   it.each([
     ['Ghi bản đồng ý', 'Bản đồng ý của Lê Thị Cúc'],
     ['Ghi sức khỏe ban đầu', 'Sức khỏe ban đầu của Lê Thị Cúc'],
-    ['Ghi nguyện vọng', 'Nguyện vọng của Lê Thị Cúc'],
+    ['Ghi nguyện vọng', 'Nguyện vọng: Lê Thị Cúc'],
     ['Đánh giá đầu vào', 'Đánh giá: Lê Thị Cúc'],
   ])('buoc_%s_moPopupTaiCho_dongThiVeManTiepNhan', async (button, title) => {
     api.on(
@@ -211,7 +211,7 @@ describe('AdmissionWorkspacePage', () => {
           'COMPLETE_ADMISSION',
           'RECORD_CONSENT',
           'WRITE_INITIAL_HEALTH_RECORD',
-          'DRAFT_END_OF_LIFE_WISH',
+          'RECORD_END_OF_LIFE_WISH',
           'CREATE_ASSESSMENT',
         ],
       }),
@@ -224,7 +224,6 @@ describe('AdmissionWorkspacePage', () => {
         conditions: CONDITIONS.conditions.map((c) => (c.code === 'ADM_A_ASSESSMENT' ? { ...c, status: 'NOT_MET' } : c)),
         warnings: [
           { code: 'MISSING_CONSENT', description: 'Chưa có bản đồng ý' },
-          { code: 'UNCONFIRMED_HEALTH_RECORD', description: 'Chưa xác nhận hồ sơ sức khỏe ban đầu' },
           { code: 'MISSING_END_OF_LIFE_WISH', description: 'Chưa có nguyện vọng cuối đời' },
         ],
       }),

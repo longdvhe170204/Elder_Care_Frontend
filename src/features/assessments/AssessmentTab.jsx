@@ -18,7 +18,6 @@ import { formatDate, formatDateTime } from '@/common/dateTime'
 import { CorrectionBadge } from '@/common/correction/CorrectionBadge'
 import { CorrectionHistorySheet } from '@/common/correction/CorrectionHistorySheet'
 import { AssessmentSheet } from './AssessmentForm'
-import { FamilyDeclaredEditor } from './FamilyDeclared'
 import { ReassessmentNotice } from './ReassessmentNotice'
 import {
   ASSESSMENT_CORRECTION_FIELDS,
@@ -28,7 +27,6 @@ import {
   BASIS_TYPE_LABELS,
   CARE_LEVEL_LABELS,
   REASSESSABLE_STATUSES,
-  RESIDENCE_TYPE_LABELS,
 } from './assessmentLabels'
 
 // Tab "Đánh giá" trong khung chi tiết hồ sơ (001 T042; US3; FR-024 → FR-038; bố cục duyệt 2026-10-23): mức chăm sóc hiện
@@ -129,12 +127,6 @@ function HistoryItem({ item, canCorrect, onCorrect }) {
               {item.careNeeds.length > 0 ? item.careNeeds.map((n) => n.name).join(', ') : 'Không có'}
             </dd>
           </div>
-          {item.proposedResidenceType && (
-            <div className="flex flex-col">
-              <dt className="type-caption text-muted-foreground">Loại hình lưu trú đề xuất (tham khảo)</dt>
-              <dd className="type-body-sm">{RESIDENCE_TYPE_LABELS[item.proposedResidenceType]}</dd>
-            </div>
-          )}
           <div className="flex flex-col">
             <dt className="type-caption text-muted-foreground">Người lập</dt>
             <dd className="type-body-sm">{item.createdBy}</dd>
@@ -150,15 +142,8 @@ function HistoryItem({ item, canCorrect, onCorrect }) {
   )
 }
 
-// Hành chính chỉ ghi phần "Gia đình khai" khi Đang tiếp nhận (Q-412, FR-025a): không tải lịch sử, mức, nhận xét (19.3)
-export function AssessmentTab(props) {
-  if ((props.allowedCommands ?? []).includes('RECORD_FAMILY_DECLARED')) {
-    return <FamilyDeclaredEditor residentId={props.residentId} />
-  }
-  return <AssessmentTabContent {...props} />
-}
-
-function AssessmentTabContent({
+// Q-468 bỏ phần "Gia đình khai" của Hành chính: tab chỉ còn nội dung đánh giá
+export function AssessmentTab({
   residentId,
   residentName,
   residentProfile,

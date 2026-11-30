@@ -162,6 +162,7 @@ export function MyWork({ onNavigate, reloadKey }) {
             setReload((n) => n + 1)
           }}
           onOpenProfile={(id) => onNavigate?.('residents', { residentId: id })}
+          onNavigate={onNavigate}
         />
       )}
     </Card>
