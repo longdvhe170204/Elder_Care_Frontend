@@ -499,16 +499,27 @@ export function ShiftTaskBatchDialog({
               const set = (field) => (value) => update(r.key, { [field]: value })
               const match = current && r.taskTypeId ? resolve(r, current, shift) : null
               const level = importanceOf(r, current, shift, typeById)
+              // Dòng chưa có loại, giờ thì điền vào dòng này; dòng đã có việc thì mỗi mốc chọn thêm là một dòng mới
+              // cùng người cao tuổi, để chọn được nhiều mốc một lần
               const selectOccurrence = (entry) => {
-                update(r.key, {
+                const fields = {
                   taskTypeId: String(entry.taskTypeId),
                   time: entry.time,
                   planAt: entry.plannedAt,
                   source: entry.basis,
                   mode: 'source',
-                })
+                }
+                let target = number
+                if (!r.taskTypeId && !r.time) update(r.key, fields)
+                else {
+                  const row = { ...newPlanningRow(), residentId: r.residentId, ...fields, edited: true }
+                  setRows((old) => [...old, row])
+                  setActiveKey(row.key)
+                  setRowErrors([])
+                  target = rows.length + 1
+                }
                 requestAnimationFrame(() =>
-                  document.getElementById(`planning-row-${number}`)?.querySelector('select[name="performer"]')?.focus(),
+                  document.getElementById(`planning-row-${target}`)?.querySelector('select[name="performer"]')?.focus(),
                 )
               }
               const sourceOptions =

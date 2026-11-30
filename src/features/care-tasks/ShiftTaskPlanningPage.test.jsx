@@ -578,22 +578,37 @@ it('Q452_chonDungMucCungGio_locNguoiTheoVaiTroVaChiLuuKhiBamNut', async () => {
   expect(choices()).not.toContain('45')
   fireEvent.change(performers, { target: { value: '22' } })
 
+  // Dòng đã có mốc: chọn thêm mốc thì thêm Dòng 02 cùng người, Dòng 01 giữ nguyên
   fireEvent.click(within(row).getByRole('button', { name: 'Chọn mốc 08:00 cho Mục điều dưỡng' }))
-  expect(within(row).getByLabelText('Loại công việc')).toHaveValue('9')
-  expect(within(row).getByLabelText('Giờ dự kiến')).toHaveValue('08:00')
-  expect(within(row).getByLabelText('Nội dung theo kế hoạch')).toHaveValue('Mục điều dưỡng')
-  expect(within(row).getByLabelText('Nội dung theo kế hoạch')).toHaveAttribute('readonly')
-  expect(performers).toHaveValue('')
-  expect(choices()).toContain('33')
-  expect(choices()).not.toContain('22')
-  expect(choices()).not.toContain('45')
+  const second = within(dialog).getByRole('group', { name: 'Dòng 02' })
+  expect(within(dialog).getByRole('button', { name: /Dòng 01/ })).toHaveTextContent('08:00')
+  expect(within(second).getByLabelText('Người cao tuổi')).toHaveValue('77')
+  expect(within(second).getByLabelText('Loại công việc')).toHaveValue('9')
+  expect(within(second).getByLabelText('Giờ dự kiến')).toHaveValue('08:00')
+  expect(within(second).getByLabelText('Nội dung theo kế hoạch')).toHaveValue('Mục điều dưỡng')
+  expect(within(second).getByLabelText('Nội dung theo kế hoạch')).toHaveAttribute('readonly')
+  const nurses = within(second).getByLabelText('Phân công')
+  const nurseChoices = Array.from(nurses.options, (option) => option.value)
+  expect(nurses).toHaveValue('')
+  expect(nurseChoices).toContain('33')
+  expect(nurseChoices).not.toContain('22')
+  expect(nurseChoices).not.toContain('45')
   expect(api.calls('POST', '/shifts/5/care-tasks/plan')).toHaveLength(0)
-  fireEvent.change(performers, { target: { value: '33' } })
+  fireEvent.change(nurses, { target: { value: '33' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }))
 
   await waitFor(() => expect(api.calls('POST', '/shifts/5/care-tasks/plan')).toHaveLength(1))
   const body = JSON.parse(api.calls('POST', '/shifts/5/care-tasks/plan')[0][1].body)
   expect(body).toEqual([
+    {
+      residentId: 77,
+      taskTypeId: 9,
+      basis: { type: 'CARE_PLAN_ITEM', id: 90 },
+      plannedAt: '2026-11-01T01:00:00Z',
+      importance: 'NORMAL',
+      performerId: 22,
+      shared: false,
+    },
     {
       residentId: 77,
       taskTypeId: 9,
