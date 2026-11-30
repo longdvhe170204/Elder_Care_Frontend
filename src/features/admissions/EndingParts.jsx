@@ -314,7 +314,11 @@ function useEndingContacts(residentId) {
       .then(({ data }) => {
         const place = data?.location
         if (live && place?.room)
-          setContacts((c) => ({ ...c, place: `Phòng ${place.room}${place.bed ? `, giường ${place.bed}` : ''}` }))
+          setContacts((c) => ({
+            ...c,
+            // Góp ý demo BF-10 (2026-12-01): tên phòng đã có chữ "Phòng" thì không thêm lần nữa
+            place: `${/^phòng\s/i.test(place.room) ? place.room : `Phòng ${place.room}`}${place.bed ? `, giường ${place.bed}` : ''}`,
+          }))
       })
       .catch(() => {})
     return () => {
@@ -344,9 +348,11 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
     getResidentsById({ path: { id: ending.residentId } })
       .then(({ data }) => !cancelled && setName(data.personalInfo?.fullName ?? ''))
       .catch(() => {})
-    getResidencyEndingsByIdConditions({ path: { id: ending.id } })
-      .then(({ data }) => !cancelled && setConditions(data.conditions))
-      .catch((e) => !cancelled && setFailure(problemOf(e)))
+    // Góp ý demo BF-10 (2026-12-01): hồ sơ đã hủy không còn danh sách điều kiện (backend trả 409)
+    if (ending.status !== 'CANCELLED')
+      getResidencyEndingsByIdConditions({ path: { id: ending.id } })
+        .then(({ data }) => !cancelled && setConditions(data.conditions))
+        .catch((e) => !cancelled && setFailure(problemOf(e)))
     return () => {
       cancelled = true
     }
@@ -417,6 +423,9 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
         )}
       </div>
       <ProblemAlert problem={failure} />
+      {ending.status === 'CANCELLED' && (
+        <p className="type-body-sm text-muted-foreground">Hồ sơ đã hủy, các điều kiện kết thúc không còn áp dụng.</p>
+      )}
       {conditions && <Conditions conditions={conditions} ending={ending} onNavigate={onNavigate} />}
 
       {preparing && canUpdate && mode === null && (
@@ -646,7 +655,7 @@ export function CreateEndingSheet({ role, request = null, onClose, onDone }) {
                 {contractEnd ? `Hợp đồng hết hạn ngày ${formatDate(contractEnd)}. ` : 'Hợp đồng không có ngày hết hạn. '}
                 {contractCase === 'CONTRACT_EXPIRED' && 'Kết thúc khi hết hạn hợp đồng: tháng cuối tính theo số ngày ở.'}
                 {contractCase === 'CONTRACT_TERMINATION' &&
-                  'Chấm dứt trước hạn hợp đồng: nội trú dài hạn trả đủ tháng cuối; phí chấm dứt sớm (nếu hợp đồng có) nhập tay.'}
+                  'Chấm dứt trước hạn hợp đồng: tháng cuối tính theo số ngày ở (ngắn ngày giá tháng thu đủ gói); phạt vi phạm (nếu có) lập trên bảng kỳ cuối theo % tiền cọc.'}
               </p>
             )}
           </Field>

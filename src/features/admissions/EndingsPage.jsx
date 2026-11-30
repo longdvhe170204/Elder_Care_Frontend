@@ -39,6 +39,8 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
   const [version, setVersion] = useState(0)
   const [announcement, setAnnouncement] = useState('')
   const [names, setNames] = useState({})
+  // Góp ý demo BF-10 (2026-12-01): dòng phụ dưới tên là mã hồ sơ người cao tuổi ("Hồ sơ mã 1" là số hồ sơ kết thúc, dễ nhầm)
+  const [codes, setCodes] = useState({})
   const requested = useRef(new Set())
   const wanted = useRef(endingId)
 
@@ -47,7 +49,10 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
       if (requested.current.has(id)) continue
       requested.current.add(id)
       getResidentsById({ path: { id } })
-        .then(({ data }) => setNames((n) => ({ ...n, [id]: data.personalInfo?.fullName })))
+        .then(({ data }) => {
+          setNames((n) => ({ ...n, [id]: data.personalInfo?.fullName }))
+          setCodes((c) => ({ ...c, [id]: data.profileCode }))
+        })
         .catch(() => {})
     }
   }, [])
@@ -176,7 +181,9 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
                     >
                       {nameOf(e)}
                     </button>
-                    <span className="block type-caption text-muted-foreground">{`Hồ sơ mã ${e.id}`}</span>
+                    {codes[e.residentId] && (
+                      <span className="block type-caption text-muted-foreground">{codes[e.residentId]}</span>
+                    )}
                   </TableCell>
                   <TableCell className="whitespace-normal">{labelOf(END_CASES, e.endCase)}</TableCell>
                   <TableCell className="tabular-nums">{formatDate(e.expectedEndDate)}</TableCell>

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { pickResident } from '@/test/pickResident'
-import { json, mockRoutes } from '@/test/fetchRoutes'
+import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { PermissionsProvider } from '@/common/permissions/permissions'
 import { EndingsPage } from './EndingsPage'
 
@@ -106,7 +106,11 @@ beforeEach(() => {
   )
   api.on('GET', '/residency-endings/14', json(200, ENDING))
   api.on('GET', '/residency-endings/14/conditions', json(200, CONDITIONS))
-  api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' } }))
+  api.on(
+    'GET',
+    '/residents/5',
+    json(200, { id: 5, profileCode: 'NCT-2026-000005', personalInfo: { fullName: 'Nguyễn Thị Lan' } }),
+  )
   api.on(
     'GET',
     '/residents/5/relationships',
@@ -186,7 +190,11 @@ describe('EndingsPage', () => {
     expect(within(sheet).getByText(/Kết thúc khi hết hạn hợp đồng/)).toBeInTheDocument()
 
     fireEvent.change(within(sheet).getByLabelText('Ngày kết thúc dự kiến'), { target: { value: '2026-11-20' } })
-    expect(within(sheet).getByText(/Chấm dứt trước hạn hợp đồng/)).toBeInTheDocument()
+    // Góp ý demo BF-10 (2026-12-01): chú thích theo Q-472 (tháng cuối tính theo ngày, phạt theo % tiền cọc)
+    const hint = within(sheet).getByText(/Chấm dứt trước hạn hợp đồng/)
+    expect(hint).toHaveTextContent('tháng cuối tính theo số ngày ở')
+    expect(hint).toHaveTextContent('% tiền cọc')
+    expect(hint).not.toHaveTextContent('trả đủ tháng cuối')
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lập hồ sơ' }))
 
     await waitFor(() => expect(api.calls('POST', '/residency-endings')).toHaveLength(1))
@@ -281,6 +289,14 @@ describe('EndingsPage', () => {
     await openEnding()
     expect(await screen.findByText('Trần Văn Minh · 0911000004')).toBeInTheDocument()
     expect(screen.getByText('Phòng P102, giường G2')).toBeInTheDocument()
+  })
+
+  // Góp ý demo BF-10 (2026-12-01): tên phòng đã có chữ "Phòng" thì không thêm lần nữa
+  it('tenPhongDaCoChuPhong_khongLap', async () => {
+    api.on('GET', '/residents/5/location', json(200, { location: { room: 'Phòng 102', bed: 'G3' } }))
+    renderPage()
+    await openEnding()
+    expect(await screen.findByText('Phòng 102, giường G3')).toBeInTheDocument()
   })
 
   // Demo 2026-11-26: điều kiện bàn giao ở dòng cuối, sau quyết toán
@@ -508,7 +524,26 @@ describe('EndingsPage', () => {
     const table = await screen.findByRole('table', { name: 'Hồ sơ kết thúc lưu trú' })
     expect(within(table).getAllByRole('row')).toHaveLength(2)
     fireEvent.click(screen.getByRole('button', { name: 'Đã hủy 1' }))
-    expect(await screen.findByText('Hồ sơ mã 15')).toBeInTheDocument()
-    expect(screen.queryByText('Hồ sơ mã 14')).not.toBeInTheDocument()
+    expect(await within(table).findByText('Đã hủy')).toBeInTheDocument()
+    expect(within(table).queryByText('Đang chuẩn bị')).not.toBeInTheDocument()
+  })
+
+  // Góp ý demo BF-10 (2026-12-01): dòng phụ dưới tên là mã hồ sơ người cao tuổi, không phải số hồ sơ kết thúc
+  it('dongPhu_laMaHoSoNguoiCaoTuoi', async () => {
+    renderPage()
+    const table = await screen.findByRole('table', { name: 'Hồ sơ kết thúc lưu trú' })
+    expect(await within(table).findByText('NCT-2026-000005')).toBeInTheDocument()
+    expect(within(table).queryByText(/Hồ sơ mã/)).not.toBeInTheDocument()
+  })
+  // Góp ý demo BF-10 (2026-12-01): hồ sơ đã hủy không gọi điều kiện (backend trả 409), không hiện khung lỗi
+  it('hoSoDaHuy_khongGoiDieuKien_khongHienLoi', async () => {
+    api.on('GET', '/residency-endings/15/conditions', problem(409, 'RESIDENCY_ENDING_NOT_PREPARING'))
+    api.on('GET', '/residency-endings/15', json(200, { ...ENDING, id: 15, status: 'CANCELLED' }))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Đã hủy 1' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
+    expect(await screen.findByText('Hồ sơ đã hủy, các điều kiện kết thúc không còn áp dụng.')).toBeInTheDocument()
+    expect(api.calls('GET', '/residency-endings/15/conditions')).toHaveLength(0)
+    expect(screen.queryByText('Chưa thực hiện được')).not.toBeInTheDocument()
   })
 })
