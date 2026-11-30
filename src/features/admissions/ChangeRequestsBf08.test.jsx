@@ -18,7 +18,6 @@ const BASE = {
   previousValue: {},
   requestedEffectiveDate: '2026-11-25',
   reason: 'Gia đình đề nghị giặt là riêng',
-  minorChange: false,
   approvalRequestId: 12,
   representativeConfirmationRequired: true,
   representativeConfirmation: {
@@ -467,7 +466,9 @@ describe('BF-08 sửa đổi', () => {
       expect(within(dialog).queryByRole('checkbox', { name })).not.toBeInTheDocument()
     }
     expect(within(dialog).getByText('Phục hồi chức năng')).toBeInTheDocument()
-    expect(within(dialog).getByText(/tã, bỉm, thuốc, suất ăn không đăng ký ở đây/)).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Tã, bỉm, thuốc, suất ăn/)).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem thêm' }))
+    expect(within(dialog).getByText(/Tã, bỉm, thuốc, suất ăn/)).toBeInTheDocument()
   })
 
   it('W9_khongDocDuocDanhGia_chonMucTay_backendKiemKhiLuu', async () => {

@@ -225,7 +225,7 @@ export function displayStatus(r, requestLabels, now = new Date()) {
 }
 
 // Tiến trình của một yêu cầu theo BF-08 (DESIGN.md 7.2 change-progress). Chỉ đọc trạng thái đã ghi của yêu cầu và phụ lục,
-// không tự suy bước chưa có dữ liệu (Q-306, Q-307). Thay đổi nhỏ không cần xác nhận người đại diện và ký phụ lục (Q-338);
+// không tự suy bước chưa có dữ liệu (Q-306, Q-307). Mọi yêu cầu đều phải ký phụ lục (Q-477, bỏ thay đổi nhỏ);
 // yêu cầu người đại diện tự gửi qua cổng không cần xác nhận thêm (representativeConfirmationRequired = false). Ý kiến người
 // cao tuổi không chặn luồng nên không là một bước. Yêu cầu Từ chối, Hủy, Được thay thế không có tiến trình (null).
 // state: done, current, todo, failed (Áp dụng không thành).
@@ -240,8 +240,7 @@ const STEP_LABELS = {
 export function changeSteps(r) {
   const needsConfirmation = !!r.representativeConfirmationRequired
   const confirmed = !!r.representativeConfirmation || r.confirmationRequest?.status === 'ACCEPTED'
-  const needsSignature = !r.minorChange
-  const keys = ['draft', needsConfirmation && 'confirm', 'approve', needsSignature && 'sign', 'apply'].filter(Boolean)
+  const keys = ['draft', needsConfirmation && 'confirm', 'approve', 'sign', 'apply'].filter(Boolean)
 
   let currentKey
   switch (r.status) {
@@ -252,7 +251,7 @@ export function changeSteps(r) {
       currentKey = 'approve'
       break
     case 'APPROVED':
-      currentKey = needsSignature && r.addendum?.status === 'PENDING_SIGNATURE' ? 'sign' : 'apply'
+      currentKey = r.addendum?.status === 'PENDING_SIGNATURE' ? 'sign' : 'apply'
       break
     case 'APPLY_FAILED':
       currentKey = 'apply'

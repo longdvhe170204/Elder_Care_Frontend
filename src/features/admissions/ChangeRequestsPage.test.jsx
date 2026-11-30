@@ -20,7 +20,6 @@ const REQUEST = {
   requestedEffectiveDate: '2026-11-20',
   reason: 'Sau đợt đánh giá mới',
   costImpact: [{ item: 'Chăm sóc', previousUnitPrice: 5000000, newUnitPrice: 8000000 }],
-  minorChange: false,
   approvalRequestId: 12,
   status: 'DRAFT',
   requestedBy: 'Hoàng Thu Hà',

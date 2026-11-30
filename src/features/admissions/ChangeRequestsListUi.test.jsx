@@ -16,7 +16,6 @@ const BASE = {
   requestedEffectiveDate: '2026-11-20',
   reason: 'Sau đợt đánh giá mới',
   costImpact: [],
-  minorChange: false,
   requestedBy: 'Hoàng Thu Hà',
 }
 const APPLIED = { ...BASE, approvalRequestId: 11, status: 'APPLIED' }

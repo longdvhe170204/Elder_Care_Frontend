@@ -556,7 +556,7 @@ export function ReasonCommandSheet({ command, request, etag, onClose, onDone }) 
 // Gửi duyệt (FR-043h, W4, W11): cảnh báo không chặn (thiếu ý kiến, ý kiến cũ) hỏi xác nhận; người cao tuổi không đồng ý
 // thì bắt nhập lý do.
 export function SubmitSheet({ request, etag, onClose, onDone }) {
-  const disagree = request.currentResidentOpinion?.opinion === 'DISAGREE' && !request.minorChange
+  const disagree = request.currentResidentOpinion?.opinion === 'DISAGREE'
   const warnings = (request.warnings ?? []).map((w) => WARNING_LABELS[w] ?? w)
   const [reason, setReason] = useState('')
   const [submitted, setSubmitted] = useState(false)

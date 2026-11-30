@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, FilePlus2, Search, X } from 'lucide-react'
+import { ArrowRight, ChevronDown, ChevronRight, FilePlus2, Search, X } from 'lucide-react'
 import {
   getApprovalRequestsById,
   getBeds,
@@ -61,7 +61,6 @@ import {
   assessedLevelFor,
   changeSteps,
   withCompanions,
-  SERVICE_CHOICE_HINT,
   serviceChoices,
 } from './changeRequestRules'
 import { CHANGE_TYPE_ICONS, CHANGE_TYPE_TONES } from './changeTypeIcons'
@@ -351,7 +350,7 @@ export function ChangeRequestView({
   const [action, setAction] = useState(null)
 
   // Lệnh duyệt viên được làm theo backend (api-000 allowedCommands): trả về nháp chỉ người duyệt được loại yêu cầu này,
-  // hủy yêu cầu Đã duyệt chỉ người duyệt; quyền APPROVE của chức năng chưa đủ (Hành chính duyệt thay đổi nhỏ).
+  // hủy yêu cầu Đã duyệt chỉ người duyệt; quyền APPROVE của chức năng chưa đủ (Q-477: chỉ Quản lý viện duyệt).
   const decidable = canApprove && ['PENDING_APPROVAL', 'APPROVED'].includes(request.status)
   const commandsKey = `${request.approvalRequestId}:${request.status}:${etag}`
   const [fetched, setFetched] = useState({ key: null, commands: [] })
@@ -425,15 +424,10 @@ export function ChangeRequestView({
               ['Hợp đồng', contractNumber ?? `Mã ${request.contractId}`],
               ['Ngày hiệu lực mong muốn', formatDate(request.requestedEffectiveDate)],
               request.requestedBy && ['Người lập', request.requestedBy],
-              request.minorChange && [
-                'Phân loại',
-                'Thay đổi nhỏ (Hành chính duyệt được, không cần xác nhận với người đại diện)',
+              request.representativeConfirmationRequired === false && [
+                'Nguồn lập',
+                'Người đại diện tự gửi qua cổng (không cần xác nhận thêm)',
               ],
-              !request.minorChange &&
-                request.representativeConfirmationRequired === false && [
-                  'Nguồn lập',
-                  'Người đại diện tự gửi qua cổng (không cần xác nhận thêm)',
-                ],
               request.assessedCareLevel &&
                 request.changeTypes?.includes('CARE_LEVEL') && [
                   'Đánh giá mức chăm sóc',
@@ -687,6 +681,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
+  const [serviceHintOpen, setServiceHintOpen] = useState(false)
   // Lần đánh giá gần nhất đã xác nhận: mức chăm sóc mới lấy từ đây, không chọn tay (FR-043j)
   const [assessment, setAssessment] = useState(null)
   // Người lập không được xem Đánh giá (Phụ lục 27, ví dụ Hành chính: 403) thì chọn mức tay, backend kiểm FR-043j khi lưu
@@ -1239,11 +1234,38 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
           )}
           {activeTypes.includes('SERVICE') && (
             <Field data-invalid={!!shown('services') || undefined}>
-              <FieldLabel className={LABEL}>Dịch vụ thêm hoặc bớt</FieldLabel>
-              <FieldDescription>
-                {SERVICE_CHOICE_HINT} Thuộc gói hay ngoài gói theo hợp đồng hiện hành; chỉ thêm, bớt dịch vụ thuộc gói
-                là thay đổi nhỏ.
-              </FieldDescription>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <FieldLabel className={LABEL}>Dịch vụ thêm hoặc bớt</FieldLabel>
+                <button
+                  type="button"
+                  aria-expanded={serviceHintOpen}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                  onClick={() => setServiceHintOpen((v) => !v)}
+                >
+                  {serviceHintOpen ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronRight aria-hidden className="size-3.5" />}
+                  {serviceHintOpen ? 'Thu gọn' : 'Xem thêm'}
+                </button>
+              </div>
+              {serviceHintOpen && (
+                <ul className="flex flex-col gap-1.5 rounded-lg border border-border/60 bg-muted/40 p-3 type-caption text-muted-foreground">
+                  <li>
+                    <span className="font-semibold text-foreground">Dịch vụ được chọn:</span> Phụ phí chăm sóc, Phục hồi
+                    chức năng, Hoạt động dài hạn, Đưa đi khám.
+                  </li>
+                  <li>
+                    <span className="font-semibold text-foreground">Đổi ở mục khác:</span> Mức chăm sóc (đổi ở mục Mức
+                    chăm sóc); Phí lưu trú (đổi ở mục Loại phòng).
+                  </li>
+                  <li>
+                    <span className="font-semibold text-foreground">Không đăng ký tại đây:</span> Tã, bỉm, thuốc, suất
+                    ăn.
+                  </li>
+                  <li>
+                    <span className="font-semibold text-foreground">Phân loại gói:</span> Thuộc gói hay ngoài gói theo
+                    hợp đồng hiện hành.
+                  </li>
+                </ul>
+              )}
               {(() => {
                 // FR-043k (Q-426): dòng đang có (mọi loại) để bớt; chỉ 4 loại để thêm, nhóm theo loại
                 const { removable, addGroups } = serviceChoices(catalog, contract?.services)
