@@ -9,6 +9,8 @@ import { formatDateTime } from '@/common/dateTime'
 // cảnh báo của lệnh Hoàn tất tiếp nhận; lượt đã đóng không tải cảnh báo, nên lượt Đã tiếp nhận đọc từ hồ sơ (recorded,
 // undefined khi không đọc được), lượt Đã hủy ghi "Không còn kiểm".
 // mine(ctx): vai trò đang đăng nhập làm được bước này; who: ai làm, ghi "Chờ <who>" ở dòng bước.
+// Thứ tự 13 bước (mục 1 việc để sau BF-01, chủ dự án chốt 2026-11-30): hồ sơ, người thân, ý kiến, đồng ý, sức khỏe,
+// nguyện vọng, đánh giá, giường, hợp đồng, đặt cọc, đối chiếu thuốc, khai báo cư trú, kế hoạch chăm sóc.
 // view (danh sách bước một cột, chủ dự án duyệt 2026-11-26, DESIGN.md 5.3): done, mine (bước chưa xong của vai trò đang
 // đăng nhập), wait (bước chưa xong của vai trò khác), missing (lượt đã đóng, bước chưa ghi mà vai trò không làm được: không
 // còn ai chờ), after, closed. required: bước là điều kiện Hoàn tất tiếp nhận (dấu *).
@@ -62,6 +64,15 @@ export const PHASES = [
     steps: [
       { key: 'profile', label: 'Hồ sơ người cao tuổi và lượt đăng ký', action: 'resident', done: () => true },
       {
+        key: 'contacts',
+        label: 'Người thân: liên hệ chính, người đại diện',
+        condition: 'ADM_F_CONTACTS',
+        page: ['family-members', 'Mở Người thân và quyền', 'resident', { openAdd: true }],
+        doLabel: 'Ghi người thân',
+        mine: (ctx) => ctx.can('FAMILY_MEMBER_PERMISSION', 'CREATE'),
+        who: 'Hành chính',
+      },
+      {
         key: 'opinion',
         label: 'Ý kiến của người cao tuổi về việc vào ở',
         action: 'opinion',
@@ -69,15 +80,6 @@ export const PHASES = [
         doLabel: 'Ghi ý kiến',
         // Lệnh ghi ý kiến kiểm quyền Tạo hợp đồng, đặt cọc (AdmissionOpinionService.record)
         mine: (ctx) => ctx.can('ADMISSION_CONTRACT_DEPOSIT', 'CREATE'),
-        who: 'Hành chính',
-      },
-      {
-        key: 'contacts',
-        label: 'Người thân: liên hệ chính, người đại diện',
-        condition: 'ADM_F_CONTACTS',
-        page: ['family-members', 'Mở Người thân và quyền', 'resident', { openAdd: true }],
-        doLabel: 'Ghi người thân',
-        mine: (ctx) => ctx.can('FAMILY_MEMBER_PERMISSION', 'CREATE'),
         who: 'Hành chính',
       },
       {
@@ -113,24 +115,6 @@ export const PHASES = [
         who: 'Hành chính, Bác sĩ',
       },
       {
-        // BF-01 bước 12 (Q-411, Q-461): người có thuốc và người không mang thuốc đều cần phiếu "tiếp nhận" được xác nhận;
-        // không chặn Hoàn tất tiếp nhận, chưa xác nhận thì hạn đối chiếu tính từ lúc hoàn tất (Q-57, BR-M07-09)
-        key: 'reconciliation',
-        label: 'Đối chiếu thuốc',
-        page: ['medication', 'Mở đối chiếu thuốc', 'resident'],
-        params: { mode: 'reconciliation' },
-        track: (ctx, lot) => {
-          if (lot.closed && !lot.admitted) return { state: 'closed' }
-          return reconciliationStatus(ctx.reconciliation)
-        },
-        mine: (ctx) =>
-          !!ctx.can?.(
-            'MEDICATION_RECONCILIATION',
-            ctx.reconciliation?.status === 'PENDING_CONFIRMATION' ? 'CONFIRM' : 'CREATE',
-          ),
-        who: (ctx) => (ctx.reconciliation?.status === 'PENDING_CONFIRMATION' ? 'Bác sĩ' : 'Bác sĩ, Điều dưỡng'),
-      },
-      {
         key: 'wishes',
         label: 'Nguyện vọng cuối đời, nguyện vọng khi điều trị',
         action: 'resident',
@@ -156,7 +140,7 @@ export const PHASES = [
     ],
   },
   {
-    title: 'Giường, hợp đồng, đặt cọc',
+    title: 'Giường, hợp đồng, đặt cọc, thuốc',
     short: 'Giường, hợp đồng',
     steps: [
       {
@@ -187,6 +171,24 @@ export const PHASES = [
         doLabel: 'Ghi thu tiền cọc',
         mine: (ctx) => ctx.can('BALANCE_LEDGER', 'CREATE'),
         who: 'Kế toán',
+      },
+      {
+        // BF-01 bước 12 (Q-411, Q-461): người có thuốc và người không mang thuốc đều cần phiếu "tiếp nhận" được xác nhận;
+        // không chặn Hoàn tất tiếp nhận, chưa xác nhận thì hạn đối chiếu tính từ lúc hoàn tất (Q-57, BR-M07-09)
+        key: 'reconciliation',
+        label: 'Đối chiếu thuốc',
+        page: ['medication', 'Mở đối chiếu thuốc', 'resident'],
+        params: { mode: 'reconciliation' },
+        track: (ctx, lot) => {
+          if (lot.closed && !lot.admitted) return { state: 'closed' }
+          return reconciliationStatus(ctx.reconciliation)
+        },
+        mine: (ctx) =>
+          !!ctx.can?.(
+            'MEDICATION_RECONCILIATION',
+            ctx.reconciliation?.status === 'PENDING_CONFIRMATION' ? 'CONFIRM' : 'CREATE',
+          ),
+        who: (ctx) => (ctx.reconciliation?.status === 'PENDING_CONFIRMATION' ? 'Bác sĩ' : 'Bác sĩ, Điều dưỡng'),
       },
     ],
   },
@@ -352,26 +354,24 @@ export function admissionProgress({
     }
   })
 
+  // Mục 1 việc để sau BF-01 (chủ dự án chốt 2026-11-30): đánh số 1 → 13 theo thứ tự làm
   const ordered = phases.flatMap((p) => p.steps)
+  ordered.forEach((row, i) => {
+    row.number = i + 1
+  })
   const open = (state) => ordered.filter((s) => s.state === state)
   let next = null
   if (!closed) {
     next = open('todo').find((s) => s.isMine) ?? open('optional').find((s) => s.isMine) ?? null
     if (!next && canComplete && open('todo').length === 0) next = { key: 'complete', label: 'Hoàn tất tiếp nhận' }
   }
-  const waiting = closed ? [] : [...open('todo'), ...open('optional')].filter((s) => !s.isMine && s.who)
-
-  // Số đếm của bộ lọc: Việc của bạn, Bắt buộc chưa xong (bước là điều kiện chưa xong), Chờ người khác, Tất cả
-  const counts = {
-    mine: ordered.filter((s) => s.view === 'mine').length,
-    required: open('todo').length,
-    wait: ordered.filter((s) => s.view === 'wait').length,
-    all: ordered.length,
-  }
   const requiredSteps = ordered.filter((s) => s.required)
 
-  // total: số bước của thanh tiến độ đầu màn, như tổng giai đoạn (bỏ bước "Không còn kiểm")
-  const total = phases.reduce((sum, p) => sum + p.total, 0)
+  // Mục 14: bước chưa xong đứng trước bước `key` (để hộp nhắc "Vẫn tiếp tục"); chỉ nhắc, không chặn
+  const pendingBefore = (key) => {
+    const index = ordered.findIndex((s) => s.key === key)
+    return ordered.slice(0, Math.max(index, 0)).filter((s) => s.state === 'todo' || s.state === 'optional')
+  }
 
-  return { steps, phases, next, waiting, counts, requiredSteps, done: open('done').length, total, conditionOf }
+  return { steps, phases, next, requiredSteps, requiredLeft: open('todo').length, pendingBefore, conditionOf }
 }

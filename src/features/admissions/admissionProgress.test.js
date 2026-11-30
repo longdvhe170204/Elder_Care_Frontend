@@ -88,13 +88,39 @@ describe('admissionProgress', () => {
     expect(admissionProgress(input()).next.key).toBe('bed')
   })
 
-  it('viecCuaNguoiKhac_ghiAiLam', () => {
-    const { waiting } = admissionProgress(input())
-    expect(waiting.map((s) => [s.key, s.who])).toEqual([
-      ['assessment', 'Bác sĩ'],
-      ['deposit', 'Kế toán'],
-      ['wishes', 'Hành chính, Bác sĩ, Điều dưỡng'],
+  // Mục 1 việc để sau BF-01 (chủ dự án chốt 2026-11-30): 13 bước đánh số theo thứ tự làm
+  it('muc1_thuTu13Buoc_danhSo', () => {
+    const { phases } = admissionProgress(input())
+    const rows = phases.flatMap((p) => p.steps)
+    expect(rows.map((r) => [r.number, r.key])).toEqual([
+      [1, 'profile'],
+      [2, 'contacts'],
+      [3, 'opinion'],
+      [4, 'consent'],
+      [5, 'health'],
+      [6, 'wishes'],
+      [7, 'assessment'],
+      [8, 'bed'],
+      [9, 'contract'],
+      [10, 'deposit'],
+      [11, 'reconciliation'],
+      [12, 'registration'],
+      [13, 'care-plan'],
     ])
+  })
+
+  // Mục 14: bước chưa xong đứng trước để hộp nhắc "Vẫn tiếp tục" nêu tên
+  it('muc14_buocChuaXongDungTruoc', () => {
+    const { pendingBefore } = admissionProgress(input())
+    expect(pendingBefore('health').map((s) => s.key)).toEqual(['consent'])
+    expect(pendingBefore('contract').map((s) => s.key)).toEqual(['consent', 'wishes', 'assessment', 'bed'])
+    expect(pendingBefore('contacts')).toEqual([])
+  })
+
+  it('viecCuaNguoiKhac_ghiAiLam', () => {
+    const { steps } = admissionProgress(input())
+    expect([steps.assessment.view, steps.assessment.who]).toEqual(['wait', 'Bác sĩ'])
+    expect([steps.deposit.view, steps.deposit.who]).toEqual(['wait', 'Kế toán'])
   })
 
   it('heBuocDieuKienCuaMinhThiSangBuocKhongBatBuoc_roiHoanTat', () => {
@@ -186,7 +212,7 @@ describe('admissionProgress', () => {
       input({ closed: true, admitted: true, conditions: null, records, residentCommands: [] }),
     )
     expect(other.steps.health.view).toBe('missing')
-    expect(other.counts.wait).toBe(0)
+    expect(Object.values(other.steps).some((s) => s.view === 'wait')).toBe(false)
 
     const cancelled = admissionProgress(input({ closed: true, conditions: null, records })).steps
     expect([cancelled.consent.state, cancelled.health.state, cancelled.wishes.state]).toEqual(Array(3).fill('closed'))
@@ -272,12 +298,5 @@ describe('admissionProgress', () => {
       ]).id,
     ).toBe(1)
     expect(pickCarePlan([{ id: 4, status: 'CANCELLED' }])).toBeNull()
-  })
-
-  // Thanh tiến độ đầu màn đếm như tổng giai đoạn: bỏ bước "Không còn kiểm"; bộ lọc Tất cả vẫn đếm mọi bước
-  it('BF_01_thanhTienDo_boBuocKhongConKiem', () => {
-    const admitted = admissionProgress(input({ closed: true, admitted: true, conditions: null }))
-    expect([admitted.done, admitted.total, admitted.counts.all]).toEqual([7, 7, 13])
-    expect(admissionProgress(input()).total).toBe(12)
   })
 })
