@@ -710,7 +710,7 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
     state === 'ready'
       ? draft && canVerify
         ? 'draft'
-        : summary?.active
+        : summary?.active || ((summary?.hiddenFields ?? []).includes('active') && hasWish)
           ? 'active'
           : 'none'
       : state === 'forbidden'
@@ -755,8 +755,12 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
     )
   }
 
-  const current = summary.active
-  const past = summary.history.filter((w) => w.status !== 'ACTIVE')
+  // Q-476: Hành chính ghi được phiếu nhưng không xem nội dung nhóm nguyện vọng: backend trả 200 kèm hiddenFields (không
+  // có active, history); đã có phiếu hay chưa lấy theo cờ của hồ sơ
+  const hidden = (summary.hiddenFields ?? []).includes('active')
+  const current = summary.active ?? null
+  const exists = hidden ? !!hasWish : !!current
+  const past = (summary.history ?? []).filter((w) => w.status !== 'ACTIVE')
   // còn Nháp thì không ghi thẳng phiên bản mới, phải kiểm chứng hoặc Hủy nháp (FR-023p)
   const canRecordNew = canRecord && !draft
 
@@ -775,14 +779,14 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
             </>
           ) : (
             <p className="type-body-sm text-muted-foreground">
-              Chưa có phiếu
-              {FINAL_STATUSES.includes(status) && '; hồ sơ ở trạng thái cuối nên không ghi phiếu mới được'}
+              {exists ? 'Đã có phiếu nguyện vọng khi điều trị.' : 'Chưa có phiếu'}
+              {!exists && FINAL_STATUSES.includes(status) && '; hồ sơ ở trạng thái cuối nên không ghi phiếu mới được'}
             </p>
           )}
           {canRecordNew && (
             <Button
               type="button"
-              variant={current ? 'outline' : 'default'}
+              variant={exists ? 'outline' : 'default'}
               className="h-11 self-start"
               aria-pressed={formOpen}
               onClick={() => {
@@ -791,7 +795,7 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
                 setFormOpen(true)
               }}
             >
-              {current ? 'Ghi phiếu mới' : 'Ghi phiếu nguyện vọng'}
+              {exists ? 'Ghi phiếu mới' : 'Ghi phiếu nguyện vọng'}
             </Button>
           )}
         </section>

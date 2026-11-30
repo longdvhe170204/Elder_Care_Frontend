@@ -625,7 +625,8 @@ export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWis
     state === 'ready'
       ? draft && canVerify
         ? 'draft'
-        : summary?.current
+        : summary?.current ||
+            ((summary?.hiddenFields ?? []).includes('current') && (summary?.hasEndOfLifeWish ?? hasWish))
           ? 'active'
           : 'none'
       : state === 'forbidden'
@@ -668,8 +669,12 @@ export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWis
     )
   }
 
-  const current = summary.current
-  const past = summary.history.filter((w) => w.status !== 'ACTIVE')
+  // Q-476: Hành chính ghi được phiếu nhưng không xem nội dung nhóm nguyện vọng: backend trả 200 kèm hiddenFields (không
+  // có current, history), chỉ còn cờ đã có phiếu
+  const hidden = (summary.hiddenFields ?? []).includes('current')
+  const current = summary.current ?? null
+  const exists = hidden ? !!(summary.hasEndOfLifeWish ?? hasWish) : !!current
+  const past = (summary.history ?? []).filter((w) => w.status !== 'ACTIVE')
   // còn Nháp thì không ghi thẳng phiên bản mới, phải kiểm chứng hoặc Hủy nháp (FR-023p)
   const canRecordNew = canRecord && !draft
 
@@ -688,14 +693,14 @@ export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWis
             </>
           ) : (
             <p className="type-body-sm text-muted-foreground">
-              Chưa có phiếu
-              {FINAL_STATUSES.includes(status) && '; hồ sơ ở trạng thái cuối nên không ghi phiếu mới được'}
+              {exists ? 'Đã có phiếu nguyện vọng cuối đời.' : 'Chưa có phiếu'}
+              {!exists && FINAL_STATUSES.includes(status) && '; hồ sơ ở trạng thái cuối nên không ghi phiếu mới được'}
             </p>
           )}
           {canRecordNew && (
             <Button
               type="button"
-              variant={current ? 'outline' : 'default'}
+              variant={exists ? 'outline' : 'default'}
               className="h-11 self-start"
               aria-pressed={formOpen}
               onClick={() => {
@@ -703,7 +708,7 @@ export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWis
                 setFormOpen(true)
               }}
             >
-              {current ? 'Ghi phiếu mới' : 'Ghi phiếu nguyện vọng'}
+              {exists ? 'Ghi phiếu mới' : 'Ghi phiếu nguyện vọng'}
             </Button>
           )}
         </section>
