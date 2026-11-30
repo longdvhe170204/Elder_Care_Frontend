@@ -141,17 +141,17 @@ export const getShiftsByShiftIdSourceData = (params) => request('GET', '/shifts/
 /** Công việc đã lập của ca (Người phụ trách ca, Trưởng tầng, Quản lý viện) (FR-017, FR-045) */
 export const getShiftsByShiftIdCareTasks = (params) => request('GET', '/shifts/{shiftId}/care-tasks', params)
 
-/** Chép từ kế hoạch cho cả tháng của tầng, tạo công việc Nháp (Trưởng tầng; Q-453, FR-054) */
-export const postCareTasksMonthDrafts = (params) => request('POST', '/care-tasks/month-drafts', params)
+/** Chép từ kế hoạch cho một tuần của tầng, tạo công việc Nháp (Trưởng tầng; Q-475, FR-054) */
+export const postCareTasksWeekDrafts = (params) => request('POST', '/care-tasks/week-drafts', params)
 
-/** Công việc Nháp của tầng trong tháng (Q-453) */
-export const getCareTasksMonthDrafts = (params) => request('GET', '/care-tasks/month-drafts', params)
+/** Công việc Nháp của tầng trong tuần (Q-475) */
+export const getCareTasksWeekDrafts = (params) => request('GET', '/care-tasks/week-drafts', params)
 
-/** Công bố công việc tháng, Nháp sang Chưa đến hạn (Trưởng tầng; Q-453) */
-export const postCareTasksMonthDraftsPublish = (params) => request('POST', '/care-tasks/month-drafts/publish', params)
+/** Công bố công việc tuần, Nháp sang Chưa đến hạn (Trưởng tầng; Q-475) */
+export const postCareTasksWeekDraftsPublish = (params) => request('POST', '/care-tasks/week-drafts/publish', params)
 
 /** Bỏ một công việc Nháp (Trưởng tầng; Q-453) */
-export const postCareTasksMonthDraftsByIdDiscard = (params) => request('POST', '/care-tasks/month-drafts/{id}/discard', params)
+export const postCareTasksWeekDraftsByIdDiscard = (params) => request('POST', '/care-tasks/week-drafts/{id}/discard', params)
 
 /** Lập một mục kế hoạch cho cả tuần chứa ca (Trưởng tầng; chủ dự án 2026-11-30) */
 export const postShiftsByShiftIdCareTasksPlanWeek = (params) => request('POST', '/shifts/{shiftId}/care-tasks/plan-week', params)
