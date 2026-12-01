@@ -90,17 +90,18 @@ const view = (props = { shiftId: 5 }) =>
     </PermissionsProvider>,
   )
 
-it('Q478_bangPhanCong_hienNguoiPhuTrachSoViecVaThoiLuong', async () => {
+// Chủ dự án 2026-12-01: bảng và khung nhân viên không còn hiện số phút
+it('Q478_bangPhanCong_hienNguoiPhuTrachSoViec_khongHienPhut', async () => {
   view()
   const select = await screen.findByLabelText('Người chăm sóc cho [Họ tên kiểm thử]')
   await waitFor(() => expect(select).toHaveValue('22'))
-  expect(screen.getByText('2 việc · 30 phút')).toBeInTheDocument()
+  expect(screen.getByText('2 việc')).toBeInTheDocument()
+  expect(screen.queryByText(/30 phút/)).toBeNull()
   expect(screen.getByText('1/1 có người chăm sóc')).toBeInTheDocument()
   expect(screen.getByText('0/0 có điều dưỡng')).toBeInTheDocument()
   expect(screen.getByText('Không có việc y tế')).toBeInTheDocument()
   expect(screen.getByText('Bản nháp · Chưa gửi')).toBeInTheDocument()
   const staff = screen.getByRole('region', { name: 'Nhân viên trong ca' })
-  expect(within(staff).getByText('30 phút')).toBeInTheDocument()
   expect(within(staff).getByText('Chăm sóc · 1 cụ')).toBeInTheDocument()
 })
 

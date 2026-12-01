@@ -5,9 +5,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 
-// Rà soát trước khi gửi (Q-478): số người cao tuổi đã có người phụ trách, giờ trực, lưu ý; Gửi thì lập việc của ca từ
+// Rà soát trước khi gửi (Q-478): số người cao tuổi đã có người phụ trách, giờ trực; Gửi thì lập việc của ca từ
 // kế hoạch, giao theo người phụ trách đã phân.
-export function ShiftSendDialog({ open, onOpenChange, shiftId, context, board, residentName, staffName, onSent }) {
+export function ShiftSendDialog({ open, onOpenChange, shiftId, context, board, onSent }) {
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
   const [key] = useState(() => crypto.randomUUID())
@@ -52,17 +52,6 @@ export function ShiftSendDialog({ open, onOpenChange, shiftId, context, board, r
             </div>
           ))}
         </dl>
-        {board.withoutPlan.map((r) => (
-          <div key={r.resident.residentId} className="flex flex-col gap-1 rounded-xl bg-muted p-4">
-            <p className="type-label text-warning-foreground">
-              Đã ghi nhận: {residentName(r.resident.residentId)} chưa có kế hoạch
-            </p>
-            <p className="type-body-sm text-muted-foreground">
-              {r.caregiver ? `${staffName(r.caregiver.staffId)} phụ trách. ` : ''}Cần bổ sung kế hoạch chăm sóc và giao
-              riêng việc cần thực hiện ngay.
-            </p>
-          </div>
-        ))}
         <ProblemAlert problem={failure} />
         <p className="type-body-sm text-muted-foreground">
           Sau khi gửi, {staff} nhân viên trong ca sẽ nhìn thấy công việc trên ứng dụng.

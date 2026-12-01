@@ -145,7 +145,6 @@ export function shiftBoard({ source, tasks, assignments, types, now = new Date()
     needNurse: needNurse.length,
     withNurse: needNurse.length - missingNurse.length,
     missing: [...missingCare.map((r) => ({ row: r, role: CAREGIVER })), ...missingNurse.map((r) => ({ row: r, role: NURSE }))],
-    withoutPlan: here.filter((r) => !r.work.hasPlan),
     pending: here.reduce((n, r) => n + r.work.pending, 0),
     sent: tasks.filter((t) => t.status !== 'CANCELLED').length,
     staffInvolved: new Set([

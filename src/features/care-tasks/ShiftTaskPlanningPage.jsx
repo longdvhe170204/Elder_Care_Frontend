@@ -96,7 +96,7 @@ function SummaryItem({ tone, children }) {
 // nhân viên chăm sóc và một điều dưỡng (khi có việc y tế) cho từng người cao tuổi của ca (phân công 008), phân giờ
 // trực chung, rồi gửi: việc của ca lập từ kế hoạch, giao theo người đã phân. residentId, at: mở từ thông báo cần lập
 // công việc (BF-01 bước 15), mở sẵn chi tiết người đó.
-export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: focusResidentId, at: focusAt, onNavigate }) {
+export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: focusResidentId, at: focusAt }) {
   const { status, can } = usePermissions()
   const [target] = useState(() => {
     const now = new Date()
@@ -407,7 +407,6 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     : []
   const detailRow = board?.rows.find((r) => r.resident.residentId === detailId) ?? null
   const missing = board?.missing.length ?? 0
-  const notes = board?.withoutPlan ?? []
   const state = !board
     ? null
     : missing
@@ -419,7 +418,6 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
           : board.sent
             ? ['Đã gửi', 'text-success-foreground']
             : ['Chưa có việc trong ca', 'text-muted-foreground']
-  const maxBy = (role) => Math.max(1, ...(board?.load ?? []).filter((l) => l.role === role).map((l) => l.minutes))
   const sendLabel = missing
     ? `Còn ${missing} vị trí chưa phân`
     : !board?.pending
@@ -514,12 +512,8 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
             {board.withNurse}/{board.needNurse} có điều dưỡng
           </SummaryItem>
           <SummaryItem tone="ok">{board.duties.length} giờ trực chung</SummaryItem>
-          <SummaryItem tone={missing ? 'missing' : notes.length ? 'note' : 'muted'}>
-            {missing
-              ? `${missing} vị trí chưa có người`
-              : notes.length
-                ? `${notes.length} lưu ý cần rà soát`
-                : 'Không có lưu ý'}
+          <SummaryItem tone={missing ? 'missing' : 'muted'}>
+            {missing ? `${missing} vị trí chưa có người` : 'Không có lưu ý'}
           </SummaryItem>
         </ul>
       )}
@@ -588,7 +582,8 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
                       ? 'Vắng mặt trong ca'
                       : [
                           !row.work.hasPlan && 'Chưa có kế hoạch',
-                          (row.work.count || row.work.hasPlan) && `${row.work.count} việc · ${row.work.minutes} phút`,
+                          // Chủ dự án 2026-12-01: ẩn số phút, chỉ hiện số việc
+                          (row.work.count || row.work.hasPlan) && `${row.work.count} việc`,
                         ]
                           .filter(Boolean)
                           .join(' · ')
@@ -719,21 +714,11 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
                 {[...board.load]
                   .sort((a, b) => (a.role === b.role ? 0 : a.role === NURSE ? -1 : 1))
                   .map((l) => (
-                    <li key={l.staffId} className="flex flex-col gap-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="flex flex-col">
-                          <span className="type-label">{staffName(l.staffId)}</span>
-                          <span className="type-caption text-muted-foreground">
-                            {CARE_ROLE_LABELS[l.role]} · {l.residents} cụ
-                          </span>
-                        </span>
-                        <span className="type-body-sm tabular-nums">{l.minutes} phút</span>
-                      </div>
-                      <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                        <span
-                          className="block h-full rounded-full bg-chart-1"
-                          style={{ width: `${Math.round((l.minutes / maxBy(l.role)) * 100)}%` }}
-                        />
+                    // Chủ dự án 2026-12-01: ẩn số phút và thanh thời lượng, chỉ hiện vai trò và số cụ
+                    <li key={l.staffId} className="flex flex-col">
+                      <span className="type-label">{staffName(l.staffId)}</span>
+                      <span className="type-caption text-muted-foreground">
+                        {CARE_ROLE_LABELS[l.role]} · {l.residents} cụ
                       </span>
                     </li>
                   ))}
@@ -741,71 +726,36 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
               {!board.load.length && (
                 <p className="type-body-sm text-muted-foreground">Ca chưa có điều dưỡng, nhân viên chăm sóc.</p>
               )}
-              <div className="flex flex-col gap-1 border-t pt-3">
-                <p className="type-caption">Thời lượng dự kiến</p>
-                <p className="type-caption text-muted-foreground">
-                  Ước tính theo người phụ trách, gồm việc chăm sóc và giờ trực chung. So sánh trong cùng vai trò; chưa
-                  gồm nghỉ và việc phát sinh.
-                </p>
-              </div>
             </section>
 
-            {(missing > 0 || notes.length > 0) && (
+            {missing > 0 && (
               <section aria-labelledby="shift-notes" className="flex flex-col gap-2 rounded-xl border bg-card p-4">
-                {missing ? (
-                  <>
-                    <h2 id="shift-notes" className="type-title text-destructive">
-                      {missing} vị trí chưa có người
-                    </h2>
-                    <p className="type-label">Cần bổ sung người phụ trách</p>
-                    <p className="type-body-sm text-muted-foreground">
-                      {board.missing
-                        .slice(0, 3)
-                        .map((m) => `${residentName(m.row.resident.residentId)} thiếu ${m.role === NURSE ? 'điều dưỡng' : 'người chăm sóc'}`)
-                        .join('. ')}
-                      {missing > 3 ? `. Còn ${missing - 3} vị trí khác.` : '.'}
-                    </p>
-                    <Button
-                      variant="link"
-                      className="h-auto self-start p-0"
-                      onClick={() => {
-                        const first = board.missing[0]
-                        setQuery('')
-                        const role = first.role === NURSE ? 'Điều dưỡng' : 'Người chăm sóc'
-                        const name = residentName(first.row.resident.residentId)
-                        requestAnimationFrame(() =>
-                          document.querySelector(`select[aria-label="${role} cho ${name}"]`)?.focus(),
-                        )
-                      }}
-                    >
-                      Đi tới vị trí còn thiếu
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <h2 id="shift-notes" className="type-title text-warning-foreground">
-                      {notes.length} lưu ý cần rà soát
-                    </h2>
-                    {notes.map((r) => (
-                      <div key={r.resident.residentId} className="flex flex-col gap-1">
-                        <p className="type-label">{residentName(r.resident.residentId)} chưa có kế hoạch</p>
-                        <p className="type-body-sm text-muted-foreground">
-                          {r.caregiver ? 'Đã có người phụ trách. ' : ''}Cần bổ sung kế hoạch để xác định đủ công việc
-                          trong ca.
-                        </p>
-                        {onNavigate && (
-                          <Button
-                            variant="link"
-                            className="h-auto self-start p-0"
-                            onClick={() => onNavigate('care-plans', { residentId: r.resident.residentId })}
-                          >
-                            Xem kế hoạch {residentName(r.resident.residentId)}
-                          </Button>
-                        )}
-                      </div>
-                    ))}
-                  </>
-                )}
+                <h2 id="shift-notes" className="type-title text-destructive">
+                  {missing} vị trí chưa có người
+                </h2>
+                <p className="type-label">Cần bổ sung người phụ trách</p>
+                <p className="type-body-sm text-muted-foreground">
+                  {board.missing
+                    .slice(0, 3)
+                    .map((m) => `${residentName(m.row.resident.residentId)} thiếu ${m.role === NURSE ? 'điều dưỡng' : 'người chăm sóc'}`)
+                    .join('. ')}
+                  {missing > 3 ? `. Còn ${missing - 3} vị trí khác.` : '.'}
+                </p>
+                <Button
+                  variant="link"
+                  className="h-auto self-start p-0"
+                  onClick={() => {
+                    const first = board.missing[0]
+                    setQuery('')
+                    const role = first.role === NURSE ? 'Điều dưỡng' : 'Người chăm sóc'
+                    const name = residentName(first.row.resident.residentId)
+                    requestAnimationFrame(() =>
+                      document.querySelector(`select[aria-label="${role} cho ${name}"]`)?.focus(),
+                    )
+                  }}
+                >
+                  Đi tới vị trí còn thiếu
+                </Button>
               </section>
             )}
           </aside>
@@ -858,8 +808,6 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
           shiftId={shift.id}
           context={context}
           board={board}
-          residentName={residentName}
-          staffName={staffName}
           onSent={(result) => {
             setDialog(null)
             setNotice(

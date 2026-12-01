@@ -25,6 +25,7 @@ const SOURCE = {
   AD_HOC: 'Phát sinh',
   AD_HOC_RECORDING: 'Ghi nhận phát sinh',
   REWORK: 'Làm lại',
+  DAILY_ROUTINE: 'Lịch sinh hoạt',
 }
 const CARRY = { FROM_PREVIOUS_SHIFT: 'tồn từ ca trước', AWAITING_CONFIRMATION: 'tồn, chờ xác nhận' }
 

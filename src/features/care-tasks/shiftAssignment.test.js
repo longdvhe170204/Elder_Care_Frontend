@@ -52,7 +52,6 @@ describe('shiftBoard (Q-478)', () => {
     expect(board.present).toBe(2)
     expect(board.needNurse).toBe(1)
     expect(board.pending).toBe(3)
-    expect(board.withoutPlan.map((r) => r.resident.residentId)).toEqual([12])
     // Hai người cần người chăm sóc, một người cần điều dưỡng
     expect(board.missing).toHaveLength(3)
   })
