@@ -646,6 +646,10 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
             progress.steps.consent?.state !== 'done' && 'Chưa có bản đồng ý chia sẻ dữ liệu',
             progress.steps.wishes?.state !== 'done' && 'Chưa đủ phiếu nguyện vọng cuối đời, khi điều trị',
           ].filter(Boolean)}
+          accounts={{
+            resident: can('RESIDENT_ACCOUNT', 'CREATE'),
+            family: can('ACCOUNT_PERMISSION_PARAMETER', 'CREATE'),
+          }}
           onClose={() => setSheet(null)}
           onDone={(data) =>
             changed(

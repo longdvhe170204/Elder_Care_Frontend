@@ -39,10 +39,10 @@ export const getMePermissions = (params) => request('GET', '/me/permissions', pa
 /** Danh sách tài khoản (Quản lý viện; Hành chính chỉ thấy tài khoản người thân) (FR-001, FR-051) */
 export const getAccounts = (params) => request('GET', '/accounts', params)
 
-/** Tạo tài khoản nhân viên (chỉ Quản lý viện) (FR-002, FR-003, FR-004, FR-004a, FR-006) */
+/** Tạo tài khoản nhân viên (chỉ Quản lý viện); tên đăng nhập, mật khẩu tạm do hệ thống sinh (FR-001a) (FR-002, FR-003, FR-004, FR-004a, FR-006) */
 export const postAccounts = (params) => request('POST', '/accounts', params)
 
-/** Tạo tài khoản người thân (Hành chính hoặc Quản lý viện) (FR-050, FR-051, FR-052) */
+/** Tạo tài khoản người thân (Hành chính hoặc Quản lý viện); tên đăng nhập, mật khẩu tạm do hệ thống sinh (FR-001a) (FR-050, FR-051, FR-052) */
 export const postFamilyAccounts = (params) => request('POST', '/family-accounts', params)
 
 /** Chi tiết tài khoản, kèm allowedCommands */

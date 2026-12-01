@@ -25,7 +25,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { formatDateTime } from '@/common/dateTime'
-import { RESIDENT_COMMANDS, RESIDENT_LOCK_BASIS_LABELS } from './accountLabels'
+import { RESIDENT_COMMANDS, RESIDENT_LOCK_BASIS_LABELS, RESIDENT_PASSWORD_HINT } from './accountLabels'
 import { ResidentConsentFields } from './ResidentConsentFields'
 import { EMPTY_CONSENT, consentBody, consentErrors } from './residentConsent'
 import { TemporaryPasswordNotice } from './TemporaryPasswordNotice'
@@ -42,8 +42,6 @@ const REASON_MAX = 2000
 const FAMILY_REQUEST = 'family-request'
 const QR = 'login-qr-code'
 const RESET = 'reset-password'
-const RESIDENT_PASSWORD_HINT =
-  'Chỉ hiện một lần. Giao trực tiếp cho người cao tuổi; đăng nhập bằng mật khẩu này phải đổi. Nếu quét mã QR trước khi dùng thì mật khẩu này hết hiệu lực.'
 
 function remaining(expiresAt, now) {
   const seconds = Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 1000))

@@ -1,17 +1,8 @@
 import { useState } from 'react'
-import { ApiError, postAccounts } from '@/api'
+import { postAccounts } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-} from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
+import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
 import { SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
@@ -21,11 +12,11 @@ import { StaffField } from '@/common/StaffField'
 
 // Tạo tài khoản nhân viên (002 T035; US2 #1 → #3; FR-002 → FR-004a, FR-006; hợp đồng POST /accounts).
 // Mã hồ sơ gõ tay tới khi 008 có danh sách hồ sơ nhân viên (chủ dự án duyệt 2026-10-20). Ít nhất một vai trò.
-// Idempotency-Key giữ suốt form để bấm lại không tạo hai tài khoản.
+// Idempotency-Key giữ suốt form để bấm lại không tạo hai tài khoản. Tên đăng nhập, mật khẩu tạm do hệ thống sinh
+// (Q-493, FR-001a): số điện thoại trong hồ sơ, không có số thì nv-<id>.
 
 export function CreateStaffAccount({ onCreated, onClose }) {
   const [staffId, setStaffId] = useState('')
-  const [username, setUsername] = useState('')
   const [roles, setRoles] = useState([])
   const [errors, setErrors] = useState({})
   const [failure, setFailure] = useState(null)
@@ -42,7 +33,6 @@ export function CreateStaffAccount({ onCreated, onClose }) {
     setFailure(null)
     const next = {}
     if (!/^\d+$/.test(staffId.trim())) next.staffId = 'Nhập mã hồ sơ nhân viên (số)'
-    if (!username.trim()) next.username = 'Nhập tên đăng nhập'
     if (roles.length === 0) next.roles = 'Chọn ít nhất một vai trò'
     setErrors(next)
     if (Object.keys(next).length > 0) return
@@ -53,19 +43,13 @@ export function CreateStaffAccount({ onCreated, onClose }) {
         headers: { 'Idempotency-Key': key },
         body: {
           staffId: Number(staffId.trim()),
-          username: username.trim(),
           roles: STAFF_ROLES.filter((r) => roles.includes(r)),
         },
       })
       setCreated(data)
       onCreated(data)
     } catch (error) {
-      const p = problemOf(error)
-      if (error instanceof ApiError && error.status === 422) {
-        setErrors({ username: p.detail || p.title })
-      } else {
-        setFailure(p)
-      }
+      setFailure(problemOf(error))
     } finally {
       setSaving(false)
     }
@@ -80,8 +64,12 @@ export function CreateStaffAccount({ onCreated, onClose }) {
       <div className="flex flex-col gap-5 overflow-y-auto px-4 pb-6">
         {created ? (
           <div className="flex flex-col gap-3">
-            <p className="type-body-sm">Đã tạo tài khoản {created.username}.</p>
-            <TemporaryPasswordNotice password={created.temporaryPassword} />
+            <p className="type-body-sm">
+              {created.linkedToExistingAccount
+                ? `Đã gắn hồ sơ vào tài khoản ${created.username} có sẵn của người này; người dùng đăng nhập bằng mật khẩu đang dùng.`
+                : `Đã tạo tài khoản. Tên đăng nhập: ${created.username}.`}
+            </p>
+            {created.temporaryPassword && <TemporaryPasswordNotice password={created.temporaryPassword} />}
             <Button variant="outline" className="self-start" onClick={onClose}>
               Xong
             </Button>
@@ -100,22 +88,6 @@ export function CreateStaffAccount({ onCreated, onClose }) {
                 hint="Chỉ liệt kê nhân viên đang làm việc chưa có tài khoản."
                 filter={(s) => s.accountId == null}
               />
-              <Field data-invalid={!!errors.username || undefined}>
-                <FieldLabel htmlFor="create-account-username">Tên đăng nhập</FieldLabel>
-                <Input
-                  id="create-account-username"
-                  autoComplete="off"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  aria-invalid={!!errors.username || undefined}
-                  className="h-10"
-                />
-                {errors.username ? (
-                  <FieldError>{errors.username}</FieldError>
-                ) : (
-                  <FieldDescription>Không đổi được sau khi tạo.</FieldDescription>
-                )}
-              </Field>
               <FieldSet data-invalid={!!errors.roles || undefined}>
                 <FieldLegend variant="label">Vai trò</FieldLegend>
                 <div className="grid gap-2 sm:grid-cols-2">
