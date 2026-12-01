@@ -14,6 +14,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ProblemAlert } from '@/common/ProblemAlert'
+import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { formatDateTime } from '@/common/dateTime'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
@@ -41,14 +42,14 @@ const STATUS_TONES = { NORMAL: 'settled', RUNNING_LOW: 'attention', IN_DEBT: 'ur
 
 function Figure({ label, children }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1 sm:px-5 sm:first:pl-0">
       <span className="type-caption text-muted-foreground">{label}</span>
       <span className="type-metric tabular-nums">{children}</span>
     </div>
   )
 }
 
-export function ResidentBalance({ residentId, fullName }) {
+export function ResidentBalance({ residentId, fullName, profileCode }) {
   const { can } = usePermissions()
   const [state, setState] = useState({ status: 'loading' })
   const [sheet, setSheet] = useState(null)
@@ -113,7 +114,13 @@ export function ResidentBalance({ residentId, fullName }) {
   const fullView = !balance?.hiddenFields?.length
   return (
     <div className="flex flex-col gap-5">
-      <h2 className="type-title">Số dư của {fullName}</h2>
+      <div className="flex items-center gap-3">
+        <ResidentAvatar name={fullName} code={String(residentId)} className="size-12 type-title" />
+        <div className="min-w-0">
+          <h2 className="type-title">Số dư của {fullName}</h2>
+          {profileCode && <p className="type-caption text-muted-foreground">{profileCode}</p>}
+        </div>
+      </div>
       {notice && (
         <Alert role="status">
           <AlertDescription>{notice}</AlertDescription>
@@ -132,7 +139,7 @@ export function ResidentBalance({ residentId, fullName }) {
           )}
           {state.status === 'ready' && (
             <>
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-3 sm:gap-0 sm:divide-x">
                 <Figure label="Số dư">{formatMoney(balance.balance)}</Figure>
                 <Figure label="Số dư cọc">{formatMoney(balance.depositBalance)}</Figure>
                 {balance.depositStatus && (
@@ -161,11 +168,11 @@ export function ResidentBalance({ residentId, fullName }) {
                 )}
               </div>
               {canCreate && (
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 border-t pt-4">
                   <Button className="h-11" onClick={() => setSheet('transaction')}>
                     Lập hoàn tiền, điều chỉnh
                   </Button>
-                  <Button variant="outline" className="h-11" onClick={() => setSheet('offset')}>
+                  <Button variant="tonal" className="h-11" onClick={() => setSheet('offset')}>
                     Cấn trừ tiền cọc
                   </Button>
                 </div>
@@ -181,7 +188,7 @@ export function ResidentBalance({ residentId, fullName }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="type-title">Giao dịch</h3>
               {fullView && state.transactions.length > 0 && (
-                <Button variant="outline" className="h-11" disabled={picked.length === 0} onClick={printSummary}>
+                <Button variant="tonal" className="h-11" disabled={picked.length === 0} onClick={printSummary}>
                   {`In bảng kê (${picked.length})`}
                 </Button>
               )}
@@ -195,7 +202,7 @@ export function ResidentBalance({ residentId, fullName }) {
                 </EmptyHeader>
               </Empty>
             ) : (
-              <Table>
+              <Table variant="grid">
                 <TableHeader>
                   <TableRow>
                     {fullView && (
@@ -251,7 +258,7 @@ export function ResidentBalance({ residentId, fullName }) {
                       {fullView && (
                         <TableCell className="text-right">
                           {hasReceipt(t) && (
-                            <Button variant="outline" className="h-11" onClick={() => downloadReceipt(t)}>
+                            <Button variant="tonal" className="h-11" onClick={() => downloadReceipt(t)}>
                               Tải biên nhận
                             </Button>
                           )}

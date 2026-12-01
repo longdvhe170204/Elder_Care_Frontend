@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { PermissionsProvider } from '@/common/permissions/permissions'
 import { DashboardPage, REFRESH_MS } from './DashboardPage'
@@ -353,9 +353,10 @@ describe('DashboardPage', () => {
   })
 })
 
-// Demo 2026-11-25 (góp ý nhóm): việc người khác gửi tới mình (thông báo chưa xem) hiện ở Cần chú ý, mỗi dòng có nút Xử lý
+// Demo 2026-11-25 (góp ý nhóm): thông báo chưa xem, mỗi dòng có nút Xử lý; từ 2026-11-29 (000 T118) nằm trong thẻ Việc của tôi
 describe('DashboardPage: việc gửi tới bạn', () => {
-  it('thongBaoChuaXem_hienOCanChuY_nutXuLyMoThangMan', async () => {
+  // Chủ dự án 2026-11-29: thẻ Việc của tôi chỉ gồm việc cần xử lý, không liệt kê thông báo chưa xem
+  it('viecCuaToi_khongLietKeThongBaoChuaXem', async () => {
     api.on('GET', '/dashboard', dashboard([]))
     api.on(
       'GET',
@@ -382,14 +383,11 @@ describe('DashboardPage: việc gửi tới bạn', () => {
     )
     const onNavigate = vi.fn()
     render(<DashboardPage role="OFFICE_STAFF" onNavigate={onNavigate} />)
-    const card = await screen.findByRole('region', { name: /Cần chú ý/ })
-    expect(await within(card).findByText('Việc gửi tới bạn (2)')).toBeInTheDocument()
-    expect(within(card).getByText('Hợp đồng của Nguyễn Văn A hết hạn ngày 20/12/2026.')).toBeInTheDocument()
-    const rows = within(card).getAllByRole('button', { name: /Xử lý/ })
-    fireEvent.click(rows[0])
-    expect(onNavigate).toHaveBeenLastCalledWith('contracts', { contractId: 33 })
-    // Demo 2026-11-26: thông báo bảng chi phí mở thẳng bảng ở màn Chi phí
-    fireEvent.click(rows[1])
-    expect(onNavigate).toHaveBeenLastCalledWith('charges', { statementId: 9 })
+    const card = await screen.findByRole('region', { name: /Việc của tôi/ })
+    await waitFor(() => expect(api.calls('GET', '/me/work-items').length).toBeGreaterThan(0))
+    expect(within(card).queryByText(/Thông báo chưa xem/)).toBeNull()
+    expect(within(card).queryByText('Hợp đồng của Nguyễn Văn A hết hạn ngày 20/12/2026.')).toBeNull()
+    expect(within(card).queryByRole('button', { name: /Xử lý/ })).toBeNull()
+    expect(onNavigate).not.toHaveBeenCalled()
   })
 })

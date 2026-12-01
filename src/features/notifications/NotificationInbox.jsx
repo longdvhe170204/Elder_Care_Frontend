@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pause, Play } from 'lucide-react'
-import { getCarePlansById, getMeCallReminders, getMeNotifications, getResidents, postNotificationsByIdAcknowledge } from '@/api'
+import {
+  getCarePlansById,
+  getMeCallReminders,
+  getMeNotifications,
+  getResidents,
+  postNotificationsByIdAcknowledge,
+} from '@/api'
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
@@ -33,10 +39,11 @@ const STREAM_URL = '/api/v1/notifications/stream?backgroundRefresh=true'
 const POLL_MS = 60_000
 const SELECT_CLASS = 'h-10 w-full rounded-md border border-input bg-transparent px-3'
 
-function toQuery({ level, unread, eventType, residentId }, cursor) {
+function toQuery({ level, unread, open, eventType, residentId }, cursor) {
   return {
     level: level || undefined,
     unread: unread || undefined,
+    open: open || undefined,
     eventType: eventType || undefined,
     residentId: residentId || undefined,
     cursor,
@@ -68,7 +75,7 @@ function CarePlanWorkButton({ notification, onNavigate }) {
 }
 
 export function NotificationInbox({ openedKey, onOpen, onClose, onNavigate }) {
-  const [filter, setFilter] = useState({ level: '', unread: false, eventType: '', residentId: '' })
+  const [filter, setFilter] = useState({ level: '', unread: false, open: false, eventType: '', residentId: '' })
   const [state, setState] = useState({ status: 'loading', items: [], nextCursor: null })
   // Loại sự kiện đã gặp, ghi bằng tiêu đề thông báo thay cho mã (DESIGN.md mục 8, D9)
   const [eventTypes, setEventTypes] = useState({})
@@ -206,12 +213,19 @@ export function NotificationInbox({ openedKey, onOpen, onClose, onNavigate }) {
                   Mở lượt nhắc gọi
                 </Button>
               )
-            if (
-              onNavigate &&
-              n.eventType === 'CarePlanChanged' &&
-              n.sourceRecord?.type === 'M04.CARE_PLAN'
-            ) {
+            if (onNavigate && n.eventType === 'CarePlanChanged' && n.sourceRecord?.type === 'M04.CARE_PLAN') {
               return <CarePlanWorkButton notification={n} onNavigate={onNavigate} />
+            }
+            // Thông báo của sự cố (chuyển theo dõi, theo dõi sau ngã…): một chạm mở thẳng sự cố để xử lý
+            if (onNavigate && n.sourceRecord?.type === 'M05.INCIDENT' && Number.isFinite(Number(n.sourceRecord.id))) {
+              return (
+                <Button
+                  className="self-start"
+                  onClick={() => onNavigate('incidents', { incidentId: Number(n.sourceRecord.id) })}
+                >
+                  Mở sự cố
+                </Button>
+              )
             }
             // BF-01 bước 15 nối BF-02 bước 1: thông báo cần lập công việc mở màn Lập công việc ca cho người đó
             const planning = planningOf(n)
@@ -286,11 +300,18 @@ export function NotificationInbox({ openedKey, onOpen, onClose, onNavigate }) {
           </ToggleGroup>
           <ToggleGroup
             variant="outline"
-            value={filter.unread ? ['unread'] : []}
-            onValueChange={(next) => setFilter((f) => ({ ...f, unread: next.includes('unread') }))}
+            multiple
+            value={[...(filter.unread ? ['unread'] : []), ...(filter.open ? ['open'] : [])]}
+            onValueChange={(next) =>
+              setFilter((f) => ({ ...f, unread: next.includes('unread'), open: next.includes('open') }))
+            }
           >
             <ToggleGroupItem value="unread" className="h-10 px-4">
               Chưa xem
+            </ToggleGroupItem>
+            {/* Q-471: việc nguồn đã báo xử lý xong thì không còn ở lọc này */}
+            <ToggleGroupItem value="open" className="h-10 px-4">
+              Cần xử lý
             </ToggleGroupItem>
           </ToggleGroup>
           <Field className="w-60">
@@ -404,7 +425,7 @@ export function NotificationInbox({ openedKey, onOpen, onClose, onNavigate }) {
                     notification={n}
                     selected={isOpen(n.id)}
                     onOpen={() => open(n.id)}
-                    status={n.viewedAt ? 'Đã xem' : 'Chưa xem'}
+                    status={n.handledAt ? 'Đã xử lý' : n.viewedAt ? 'Đã xem' : 'Chưa xem'}
                   />
                 </li>
               ))}

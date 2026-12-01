@@ -8,23 +8,51 @@ import {
   postStaffByIdChangeDepartment,
 } from '@/api'
 import { Button } from '@/components/ui/button'
-import { Field, FieldLabel } from '@/components/ui/field'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
+import { TemporaryPasswordNotice } from '@/features/accounts/TemporaryPasswordNotice'
 import { Choice } from './ShiftForm'
+import { DateTimeField } from '@/common/DateTimeField'
+import {
+  OTHER,
+  OTHER_POSITIONS,
+  SYSTEM_POSITIONS,
+  isManagerPosition,
+  positionOption,
+  useSmsChannel,
+  usesSystem,
+} from './staffPositions'
 export function StaffProfileForm({ person, etag, departments, onDone }) {
   const [value, setValue] = useState(person ?? { fullName: '', position: '' }),
     [match, setMatch] = useState(etag),
     [failure, setFailure] = useState(null),
-    [busy, setBusy] = useState(false)
+    [busy, setBusy] = useState(false),
+    [account, setAccount] = useState(null),
+    // Q-474: ô chọn chức danh; "Khác" mở ô gõ tay cho chức danh ngoài danh sách
+    [option, setOption] = useState(positionOption(person?.position)),
+    [sendSms, setSendSms] = useState(true),
+    [createAccount, setCreateAccount] = useState(true)
   const change = (key, next) => setValue((v) => ({ ...v, [key]: next }))
+  const smsAvailable = useSmsChannel()
+  // Q-473: thêm mới với chức danh dùng hệ thống thì tạo luôn được tài khoản; tên đăng nhập, mật khẩu tạm do hệ thống
+  // sinh (Q-493: số điện thoại trong hồ sơ, không có số thì nv-<id>)
+  const withAccount = !person && usesSystem(value.position)
+  const creating = withAccount && createAccount
+  const smsRequested = creating && smsAvailable && sendSms
+  function choosePosition(next) {
+    setOption(next)
+    change('position', next === OTHER ? '' : next)
+  }
   async function reload() {
     setBusy(true)
     try {
       const r = await getStaffById({ path: { id: person.id } })
       setValue(r.data)
+      setOption(positionOption(r.data.position))
       setMatch(r.etag)
       setFailure(null)
     } catch (e) {
@@ -43,48 +71,93 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
           value[k] || undefined,
         ]),
       )
+      if (creating) body.createAccount = true
+      if (!person) body.sendSms = smsRequested
       const headers = { 'Idempotency-Key': crypto.randomUUID(), ...(person && { 'If-Match': match }) }
-      await (person ? putStaffById : postStaff)({ path: { id: person?.id }, headers, body })
-      onDone()
+      const { data } = await (person ? putStaffById : postStaff)({ path: { id: person?.id }, headers, body })
+      if (data?.account) setAccount({ ...data.account, smsRequested })
+      else onDone()
     } catch (error) {
       setFailure(problemOf(error))
     } finally {
       setBusy(false)
     }
   }
+  if (account)
+    return (
+      <div className="flex flex-col gap-4">
+        <p role="status">
+          Đã tạo hồ sơ {value.fullName} và tài khoản. Tên đăng nhập: {account.username}.
+        </p>
+        <TemporaryPasswordNotice password={account.temporaryPassword} />
+        {account.smsRequested &&
+          (account.smsSent ? (
+            <p role="status">Đã gửi tên đăng nhập và mật khẩu tạm qua tin nhắn tới {value.phoneNumber}.</p>
+          ) : (
+            <p role="status" className="text-attention">
+              Chưa gửi được tin nhắn; giao trực tiếp mật khẩu tạm cho nhân viên.
+            </p>
+          ))}
+        <Button onClick={onDone}>Xong</Button>
+      </div>
+    )
+  const field = (key, label, type, required) => (
+    <Field key={key}>
+      <FieldLabel htmlFor={`staff-${key}`}>{label}</FieldLabel>
+      <Input
+        id={`staff-${key}`}
+        type={type}
+        required={required}
+        maxLength={key === 'fullName' || key === 'position' ? 200 : 255}
+        value={value[key] ?? ''}
+        onChange={(e) => change(key, e.target.value)}
+      />
+    </Field>
+  )
   return (
     <form onSubmit={save} className="flex flex-col gap-4">
-      <h3 className="type-title">{person ? 'Sửa hồ sơ' : 'Thêm nhân viên'}</h3>
+      {person && <h3 className="type-title">Sửa hồ sơ</h3>}
       <ProblemAlert problem={failure} />
       {failure?.status === 412 && (
         <Button type="button" onClick={reload} disabled={busy}>
           Tải lại hồ sơ
         </Button>
       )}
-      {[
-        ['fullName', 'Họ tên', 'text', true],
-        ['position', 'Chức danh', 'text', true],
-        ['specialty', 'Chuyên môn', 'text'],
-        ['startDate', 'Ngày bắt đầu làm việc', 'date'],
-        ['phoneNumber', 'Số điện thoại', 'tel'],
-        ['email', 'Email', 'email'],
-      ].map(([key, label, type, required]) => (
-        <Field key={key}>
-          <FieldLabel htmlFor={`staff-${key}`}>{label}</FieldLabel>
-          <Input
-            id={`staff-${key}`}
-            type={type}
-            required={required}
-            maxLength={key === 'fullName' || key === 'position' ? 200 : 255}
-            value={value[key] ?? ''}
-            onChange={(e) => change(key, e.target.value)}
-          />
-        </Field>
-      ))}
+      {field('fullName', 'Họ tên', 'text', true)}
+      <Choice
+        label="Chức danh"
+        id="staff-position"
+        required
+        value={option}
+        onChange={(e) => choosePosition(e.target.value)}
+      >
+        <option value="">Chọn chức danh</option>
+        <optgroup label="Dùng hệ thống, có tài khoản">
+          {SYSTEM_POSITIONS.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </optgroup>
+        <optgroup label="Chỉ có hồ sơ">
+          {OTHER_POSITIONS.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+          <option value={OTHER}>Khác (nhập tay)</option>
+        </optgroup>
+      </Choice>
+      {option === OTHER && field('position', 'Chức danh khác', 'text', true)}
+      {field('specialty', 'Chuyên môn', 'text')}
+      {field('startDate', 'Ngày bắt đầu làm việc', 'date')}
+      {field('phoneNumber', 'Số điện thoại', 'tel')}
+      {field('email', 'Email', 'email')}
       {!person && (
         <Choice
           label="Bộ phận"
           id="staff-department"
+          required={creating && !isManagerPosition(value.position)}
           value={value.departmentId ?? ''}
           onChange={(e) => change('departmentId', e.target.value ? Number(e.target.value) : null)}
         >
@@ -98,8 +171,29 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
             ))}
         </Choice>
       )}
+      {withAccount && (
+        <Field orientation="horizontal">
+          <Checkbox
+            id="staff-create-account"
+            checked={createAccount}
+            onCheckedChange={(checked) => setCreateAccount(checked === true)}
+          />
+          <FieldLabel htmlFor="staff-create-account">Tạo tài khoản</FieldLabel>
+          <FieldDescription>
+            Vai trò theo chức danh{isManagerPosition(value.position) ? '' : ', cần chọn bộ phận'}. Tên đăng nhập là số
+            điện thoại; hệ thống tự tạo mật khẩu tạm.
+          </FieldDescription>
+        </Field>
+      )}
+      {creating && smsAvailable && (
+        <Field orientation="horizontal">
+          <Checkbox id="staff-send-sms" checked={sendSms} onCheckedChange={(checked) => setSendSms(checked === true)} />
+          <FieldLabel htmlFor="staff-send-sms">Gửi tài khoản qua tin nhắn</FieldLabel>
+          {!value.phoneNumber && <FieldDescription>Hồ sơ chưa có số điện thoại nên chưa gửi được.</FieldDescription>}
+        </Field>
+      )}
       <Button type="submit" disabled={busy || failure?.status === 412}>
-        {busy ? 'Đang lưu…' : 'Lưu hồ sơ'}
+        {busy ? 'Đang lưu…' : creating ? 'Lưu hồ sơ và tạo tài khoản' : 'Lưu hồ sơ'}
       </Button>
     </form>
   )
@@ -148,13 +242,7 @@ export function StaffCommandForm({ kind, person, staff, departments, onDone }) {
           </p>
           <Field>
             <FieldLabel htmlFor="employment-at">Hiệu lực từ</FieldLabel>
-            <Input
-              id="employment-at"
-              required
-              type="datetime-local"
-              value={at}
-              onChange={(e) => setAt(e.target.value)}
-            />
+            <DateTimeField id="employment-at" required value={at} onChange={(e) => setAt(e.target.value)} />
           </Field>
         </>
       )}

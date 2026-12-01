@@ -1,0 +1,192 @@
+import { useEffect, useState } from 'react'
+import { getMeWorkItems } from '@/api'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { formatDate } from '@/common/dateTime'
+import { PaymentSheet } from '@/features/balance/PaymentSheet'
+import { BedAllocationSheet } from '@/features/beds/BedAllocationSheet'
+import { AdmissionTasksSheet } from '@/features/residents/AdmissionTasksSheet'
+
+// Việc của tôi (000 FR-073 → FR-076, T118; chủ dự án duyệt 2026-11-29): thẻ đầu Tổng quan, thay thẻ "Cần chú ý" (chỉ tiêu
+// cần chú ý chuyển lên đầu thẻ Tình hình). Trên là việc đang chờ bạn do backend tính lúc xem (GET /me/work-items), nhóm
+// theo luồng; chỉ việc cần xử lý, không liệt kê thông báo chưa xem (chủ dự án 2026-11-29, thông báo ở mục menu Thông báo).
+// Bấm Mở để xử lý ngay: lượt tiếp nhận mở màn Hồ sơ tiếp nhận, trừ việc chỉ còn Thu tiền ban đầu (Kế toán) mở thẳng popup
+// ghi nhận tiền tại chỗ (chủ dự án 2026-12-01);
+// người cao tuổi (người không xem được lượt đăng ký) mở theo bước đầu của việc: đánh giá đầu vào mở khung Việc tiếp nhận,
+// phân bổ giường (Trưởng tầng) mở khung phân bổ giường tại chỗ, người thân mở màn Người thân và quyền.
+
+const FLOW_LABELS = {
+  ADMISSION: 'Tiếp nhận',
+  APPROVAL: 'Yêu cầu chờ duyệt',
+  SHIFT_SWAP: 'Đổi ca',
+  HANDOVER: 'Bàn giao ca',
+  PROCUREMENT: 'Mua sắm',
+  RESIDENCY_ENDING: 'Kết thúc lưu trú',
+  FAMILY_RIGHT_REQUEST: 'Quyền người thân',
+  FAMILY_STAY: 'Người thân ở lại',
+  FEEDBACK: 'Phản hồi',
+  INVENTORY_CHECK: 'Kiểm kê đồ gửi',
+}
+const STEP_LABELS = {
+  CONTACTS: 'Ghi người thân',
+  ASSESSMENT: 'Đánh giá đầu vào',
+  BED: 'Chọn giường',
+  CONTRACT: 'Lập hoặc sửa hợp đồng',
+  DEPOSIT: 'Thu tiền ban đầu',
+  COMPLETE_ADMISSION: 'Hoàn tất tiếp nhận',
+  APPROVE: 'Duyệt',
+  ACCEPT_SWAP: 'Đồng ý nhận ca',
+  CONFIRM_HANDOVER: 'Xác nhận bàn giao',
+  APPROVE_PURCHASE: 'Duyệt yêu cầu mua sắm',
+  RECORD_PURCHASE: 'Ghi đã mua',
+  RECONCILE_PURCHASE: 'Đối chiếu chứng từ',
+  RESOLVE_DISCREPANCY: 'Xử lý lệch',
+  ENDING_COSTS: 'Gửi chốt chi phí kỳ cuối',
+  ENDING_BELONGINGS: 'Trả đồ gửi',
+  ENDING_MEDICATION: 'Hoàn trả thuốc gia đình gửi',
+  ENDING_HANDOVER: 'Ghi nhận bàn giao người cao tuổi',
+  ENDING_SETTLEMENT: 'Quyết toán số dư, tiền cọc',
+  COMPLETE_ENDING: 'Kết thúc lưu trú',
+  CONFIRM_FAMILY_REQUEST: 'Duyệt yêu cầu đổi quyền',
+  CONFIRM_STAY: 'Xác nhận lượt ở lại',
+  HANDLE_FEEDBACK: 'Xử lý phản hồi',
+  COUNT_INVENTORY: 'Kiểm kê',
+}
+// Màn mở của các luồng có nguồn việc riêng (000 FR-075b): [màn, tham số theo mã đối tượng]
+const OPEN_PAGES = {
+  SHIFT_SWAP: ['shift-swaps'],
+  HANDOVER: ['handovers'],
+  PROCUREMENT_REQUEST: ['procurement', (id) => ({ requestId: id })],
+  RESIDENCY_ENDING: ['residency-endings', (id) => ({ endingId: id })],
+  FAMILY_RIGHT_REQUEST: ['family-members'],
+  FAMILY_STAY: ['family-stays'],
+  FEEDBACK: ['feedback'],
+  INVENTORY_CHECK: ['belongings', (id) => ({ tab: 'inventory', checkId: id })],
+}
+
+function WorkGroup({ flow, items, onOpen }) {
+  const label = `${FLOW_LABELS[flow] ?? flow} (${items.length})`
+  return (
+    <div role="group" aria-label={label} className="flex flex-col">
+      <h3 className="type-label">{label}</h3>
+      {items.map((item) => (
+        <div
+          key={`${item.subject.type}:${item.subject.id}`}
+          className="flex items-center gap-3 border-t px-2 py-2.5 first-of-type:border-t-0"
+        >
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="type-body">{item.title}</span>
+            <span className="type-caption text-muted-foreground">
+              {`${item.steps.map((s) => STEP_LABELS[s] ?? s).join(', ')} · chờ từ ${formatDate(item.since)}`}
+            </span>
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            aria-label={`Mở ${item.title}`}
+            onClick={() => onOpen(item)}
+          >
+            Mở →
+          </Button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function MyWork({ onNavigate, reloadKey }) {
+  const [work, setWork] = useState(null)
+  const [tasksFor, setTasksFor] = useState(null)
+  const [bedFor, setBedFor] = useState(null)
+  const [paymentFor, setPaymentFor] = useState(null)
+  const [reload, setReload] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    getMeWorkItems()
+      .then(({ data }) => active && setWork(data))
+      .catch(() => active && setWork(null))
+    return () => {
+      active = false
+    }
+  }, [reloadKey, reload])
+
+  function open(item) {
+    if (item.flow === 'ADMISSION' && item.steps.length === 1 && item.steps[0] === 'DEPOSIT') {
+      const [fullName, profileCode] = item.title.split(' · ')
+      setPaymentFor({ id: item.residentId, fullName, profileCode })
+    } else if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
+    else if (item.subject.type === 'APPROVAL_REQUEST') onNavigate?.('approval-requests', { requestId: item.subject.id })
+    else if (OPEN_PAGES[item.subject.type]) {
+      const [page, params] = OPEN_PAGES[item.subject.type]
+      onNavigate?.(page, params?.(item.subject.id))
+    } else if (item.subject.type === 'RESIDENT') {
+      const id = item.subject.id
+      if (item.steps[0] === 'BED') {
+        const [fullName, profileCode] = item.title.split(' · ')
+        setBedFor({ id, fullName, profileCode, status: 'ADMISSION_IN_PROGRESS' })
+      } else if (item.steps[0] === 'CONTACTS') onNavigate?.('family-members', { residentId: id, openAdd: true })
+      else setTasksFor(id)
+    }
+  }
+
+  const items = work?.items ?? []
+  const flows = [...new Set(items.map((i) => i.flow))]
+  return (
+    <Card role="region" aria-labelledby="dashboard-my-work">
+      <CardHeader>
+        <CardTitle id="dashboard-my-work" className="type-card-title">
+          {items.length > 0 ? `Việc của tôi (${items.length})` : 'Việc của tôi'}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {items.length === 0 && <p className="type-body text-success-foreground">Không có việc chờ bạn.</p>}
+        {flows.map((flow) => (
+          <WorkGroup key={flow} flow={flow} items={items.filter((i) => i.flow === flow)} onOpen={open} />
+        ))}
+      </CardContent>
+      {bedFor && (
+        <BedAllocationSheet
+          resident={bedFor}
+          onClose={() => {
+            setBedFor(null)
+            setReload((n) => n + 1)
+          }}
+          onSaved={() => {
+            setBedFor(null)
+            setReload((n) => n + 1)
+          }}
+          onOpenWaitingList={() => onNavigate?.('waiting-list')}
+        />
+      )}
+      {paymentFor && (
+        <PaymentSheet
+          mode="initial"
+          residentId={paymentFor.id}
+          residentName={paymentFor.fullName}
+          residentCode={paymentFor.profileCode}
+          onClose={() => {
+            setPaymentFor(null)
+            setReload((n) => n + 1)
+          }}
+          onDone={() => {
+            setPaymentFor(null)
+            setReload((n) => n + 1)
+          }}
+        />
+      )}
+      {tasksFor !== null && (
+        <AdmissionTasksSheet
+          residentId={tasksFor}
+          onClose={() => {
+            setTasksFor(null)
+            setReload((n) => n + 1)
+          }}
+          onOpenProfile={(id) => onNavigate?.('residents', { residentId: id })}
+          onNavigate={onNavigate}
+        />
+      )}
+    </Card>
+  )
+}

@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
-import { catalogs, careLevels, actionNames } from './bedCatalog'
+import { catalogs, careLevels, careLevelLabel, actionNames } from './bedCatalog'
 
 const fieldLabels = {
   code: 'Mã',
@@ -38,6 +38,8 @@ export function StructureForm({ target, data, onSaved, onClose }) {
   const [reason, setReason] = useState('')
   const [error, setError] = useState(null)
   const command = ['deactivate', 'reactivate', 'remove'].includes(action)
+  // Q-480: tầng đã gắn mức thì phòng theo mức của tầng, không chọn riêng
+  const floorLevel = kind === 'rooms' ? data.floors?.find((item) => item.id === draft.floorId)?.careLevel : undefined
 
   useEffect(() => {
     if (!id) return
@@ -151,6 +153,7 @@ export function StructureForm({ target, data, onSaved, onClose }) {
                 .filter(
                   (key) =>
                     ![
+                      'careLevel',
                       'defaultCareLevels',
                       'allowedCareLevels',
                       'servesLongTerm',
@@ -198,6 +201,26 @@ export function StructureForm({ target, data, onSaved, onClose }) {
                   </Field>
                 ))
             )}
+            {!command && kind === 'floors' && (
+              <Field>
+                <FieldLabel htmlFor="careLevel">Mức chăm sóc của tầng</FieldLabel>
+                <select
+                  id="careLevel"
+                  value={draft.careLevel ?? ''}
+                  required
+                  onChange={(event) => change('careLevel', event.target.value)}
+                  className="h-10 rounded-md border bg-background px-3"
+                >
+                  <option value="">Chọn mức chăm sóc</option>
+                  {careLevels.map((level) => (
+                    <option key={level.code} value={level.code}>
+                      {level.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-muted-foreground">Mọi phòng, giường của tầng nhận mức này.</p>
+              </Field>
+            )}
             {!command && kind === 'room-types' && (
               <>
                 {levels('defaultCareLevels', 'Mức chăm sóc mặc định')}
@@ -236,7 +259,13 @@ export function StructureForm({ target, data, onSaved, onClose }) {
                     <option value="UNRESTRICTED">Không giới hạn</option>
                   </select>
                 </Field>
-                {levels('allowedCareLevels', 'Mức chăm sóc được phép')}
+                {floorLevel ? (
+                  <p>
+                    Mức chăm sóc theo tầng: <strong>{careLevelLabel(floorLevel)}</strong>
+                  </p>
+                ) : (
+                  levels('allowedCareLevels', 'Mức chăm sóc được phép')
+                )}
               </>
             )}
             {!command && kind === 'bed-transfer-reasons' && (

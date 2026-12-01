@@ -16,7 +16,6 @@ const BASE = {
   requestedEffectiveDate: '2026-11-20',
   reason: 'Sau đợt đánh giá mới',
   costImpact: [],
-  minorChange: false,
   requestedBy: 'Hoàng Thu Hà',
 }
 const APPLIED = { ...BASE, approvalRequestId: 11, status: 'APPLIED' }
@@ -172,13 +171,15 @@ describe('ChangeRequestView: form xem chi tiết', () => {
     renderPage()
     await openDoneTab()
     fireEvent.click(await screen.findByRole('button', { name: 'Xem yêu cầu mã 11' }))
-    return screen.findByRole('complementary', { name: 'Chi tiết yêu cầu điều chỉnh hợp đồng' })
+    return screen.findByRole('dialog')
   }
 
   it('dauKhung_hienHopDong_trangThai_ngayHieuLuc', async () => {
     const view = await openDetail()
     expect(within(view).getByRole('heading', { level: 2, name: 'Nguyễn Thị Lan' })).toBeInTheDocument()
-    expect(within(view).getByText('Đã áp dụng. Ngày hiệu lực mong muốn 20/11/2026', { exact: false })).toBeInTheDocument()
+    expect(within(view).getByText('Đã áp dụng')).toBeInTheDocument()
+    expect(within(view).getByText('Ngày hiệu lực mong muốn')).toBeInTheDocument()
+    expect(within(view).getByText('20/11/2026')).toBeInTheDocument()
   })
 
   it('noiDungThayDoi_hienTruocVaSauThanhHaiO', async () => {

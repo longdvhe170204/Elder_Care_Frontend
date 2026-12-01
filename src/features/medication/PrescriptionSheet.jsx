@@ -14,11 +14,13 @@ import { todayVN } from './doseRound'
 import { IssueConfirmations } from './IssueConfirmations'
 import { MEASUREMENTS } from './measurements'
 import { checkPrescription, createPrescription, createPrescriptionBatch, idempotencyKeys } from './prescriptions'
-import { DAY_LABELS, newPrescriptionBody, parseSlots } from './prescriptionView'
+import { DAY_LABELS, ingredientText, newPrescriptionBody, parseSlots } from './prescriptionView'
 
 // Khung Nhập đơn thuốc (spec 006 User Story 1; FR-004 → FR-008): chọn thuốc từ danh mục, kiểm tra trùng hoạt chất và
 // dị ứng do backend tính (POST .../prescriptions/check hoặc 409 ISSUES_REQUIRE_CONFIRMATION), vấn đề phải có lý do
-// xác nhận mới lưu (BR-M07-06). Bác sĩ kê đơn nội bộ hoặc bên ngoài; Điều dưỡng chỉ nhập đơn bên ngoài (BR-M07-05).
+// xác nhận mới lưu (BR-M07-06). Viện không kê đơn nội bộ và không cấp thuốc (Q-461): đơn là toa của cơ sở bên ngoài
+// hoặc hướng dẫn của người đại diện cho thuốc không kê đơn dùng khi cần (BR-M07-05, BR-M07-33); nguồn thuốc luôn là
+// gia đình gửi.
 
 const select = 'h-11 rounded-md border bg-background px-3 text-sm'
 const ROUTE_OPTIONS = ['Uống', 'Tiêm', 'Dùng ngoài da', 'Đường hô hấp']
@@ -35,12 +37,12 @@ export function PrescriptionSheet({ open, onOpenChange, ...props }) {
 }
 
 // onCollect (phiếu đối chiếu, 006 T072): trả thân đơn cho dòng Thay đổi liều, Thêm mới thay vì gọi POST …/prescriptions
-function emptyLine(med) {
+function emptyLine(med, prescriptionType = 'PERIODIC') {
   return {
     medicationId: med?.id ?? '',
     dosage: '1',
     route: med?.defaultRoute || 'Uống',
-    prescriptionType: 'PERIODIC',
+    prescriptionType,
     frequencyType: 'TIMED_SLOTS',
     timedSlots: '08:00',
     daysOfWeek: [],
@@ -59,7 +61,11 @@ function emptyLine(med) {
   }
 }
 
-function findInitialMed(usable, medicationName) {
+function findInitialMed(usable, medicationName, medicationId) {
+  if (medicationId) {
+    const byId = usable.find((m) => m.id === Number(medicationId))
+    if (byId) return byId
+  }
   if (!medicationName) return usable[0]
   const q = medicationName.trim().toLowerCase()
   return (
@@ -69,16 +75,16 @@ function findInitialMed(usable, medicationName) {
   )
 }
 
-function PrescriptionForm({ onOpenChange, residentId, resident, medications, isDoctor, onSaved, onCollect, prefill }) {
+function PrescriptionForm({ onOpenChange, residentId, resident, medications, allergenMap, onSaved, onCollect, prefill }) {
   const usable = medications.filter((m) => m.active !== false)
   const [medQuery, setMedQuery] = useState('')
   const [lines, setLines] = useState(() => {
-    const first = findInitialMed(usable, prefill?.medicationName)
-    return first ? [emptyLine(first)] : []
+    const first = findInitialMed(usable, prefill?.medicationName, prefill?.medicationId)
+    return first ? [emptyLine(first, !onCollect || prefill?.prescriberType === 'FAMILY' ? 'PRN' : 'PERIODIC')] : []
   })
   const [header, setHeader] = useState({
-    medicationSource: 'FACILITY',
-    prescriberType: prefill?.prescriberType ?? (isDoctor ? 'INTERNAL' : 'EXTERNAL'),
+    medicationSource: 'FAMILY_SENT',
+    prescriberType: !onCollect || prefill?.prescriberType === 'FAMILY' ? 'FAMILY' : 'EXTERNAL',
     facilityName: prefill?.facilityName ?? '',
     prescriberName: prefill?.prescriberName ?? '',
     prescribedAt: prefill?.prescribedAt ?? todayVN(),
@@ -115,10 +121,10 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, isD
       const prefix = lines.length > 1 ? `Thuốc ${i + 1}: ` : ''
       const med = usable.find((m) => m.id === Number(f.medicationId))
       if (!med) return `${prefix}Chọn thuốc từ danh mục`
-      if (header.prescriberType === 'INTERNAL') {
-        if (med.specialControl) return `${prefix}Thuốc kiểm soát đặc biệt không được kê trên luồng nội bộ`
-        if (med.allowInternalPrescribe === false) return `${prefix}Thuốc ngoài phạm vi kê đơn nội bộ của viện`
-        if (!f.indication.trim()) return `${prefix}Đơn nội bộ bắt buộc nhập chẩn đoán / chỉ định lâm sàng`
+      if (header.prescriberType === 'FAMILY') {
+        if (med.specialControl) return `${prefix}Thuốc kiểm soát đặc biệt không dùng theo hướng dẫn của gia đình`
+        if (med.allowInternalPrescribe === false) return `${prefix}Thuốc không thuộc danh mục thuốc không kê đơn, chỉ dùng khi có toa`
+        if (f.prescriptionType !== 'PRN') return `${prefix}Hướng dẫn của gia đình chỉ áp cho thuốc dùng khi cần`
       }
       if (!(Number(f.dosage) > 0)) return `${prefix}Nhập liều mỗi lần lớn hơn 0`
       if (!f.route.trim()) return `${prefix}Nhập đường dùng`
@@ -126,11 +132,6 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, isD
       if (f.startedDate < todayVN()) return `${prefix}Ngày bắt đầu tối thiểu là ngày hiện tại`
       if (!f.endedAt) return `${prefix}Chọn ngày kết thúc`
       if (f.endedAt < f.startedDate) return `${prefix}Ngày kết thúc không được trước ngày bắt đầu`
-      if (header.prescriberType === 'INTERNAL') {
-        const diffDays = Math.floor((new Date(f.endedAt) - new Date(f.startedDate)) / 86400000) + 1
-        const maxDays = f.chronicDisease ? 90 : 30
-        if (diffDays > maxDays) return `${prefix}Thời hạn kê đơn nội bộ tối đa ${maxDays} ngày`
-      }
       if (f.prescriptionType === 'PRN') {
         if (!(Number(f.minIntervalMinutes) >= 1) || !(Number(f.maxDosesPer24h) >= 1))
           return `${prefix}Nhập khoảng cách tối thiểu (phút) và số lần tối đa trong 24 giờ, mỗi giá trị từ 1`
@@ -145,7 +146,9 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, isD
       }
     }
     if (header.prescriberType === 'EXTERNAL' && (!header.facilityName.trim() || !header.prescriberName.trim() || !header.prescribedAt))
-      return 'Đơn bên ngoài bắt buộc nhập cơ sở khám, người kê và ngày kê (BR-M07-05)'
+      return 'Nhập cơ sở khám, người kê và ngày kê'
+    if (header.prescriberType === 'FAMILY' && (!header.prescriberName.trim() || !header.prescribedAt))
+      return 'Nhập tên người đại diện và ngày hướng dẫn'
     return ''
   }
 
@@ -210,10 +213,10 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, isD
       <SheetHeader className="border-b pb-4">
         <SheetTitle className="flex items-center gap-2 type-title">
           <FileText className="size-5" aria-hidden="true" />
-          {onCollect ? 'Đơn mới cho dòng đối chiếu' : 'Nhập đơn thuốc mới'}
+          {onCollect ? 'Đơn mới cho dòng đối chiếu' : header.prescriberType === 'FAMILY' ? 'Thêm thuốc dùng khi cần' : 'Nhập toa bên ngoài'}
         </SheetTitle>
         <SheetDescription>
-          Cho {resident.name}. Hệ thống kiểm tra trùng hoạt chất và dị ứng theo BR-M07-05, BR-M07-06.
+          Cho {resident.name}. Hệ thống tự kiểm tra trùng thuốc và dị ứng.
         </SheetDescription>
         <AllergyNote allergies={resident.allergies} />
       </SheetHeader>
@@ -229,38 +232,36 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, isD
 
         <div className="flex flex-col gap-3 rounded-xl border bg-card p-3.5">
           <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-            Phần 1: Thông tin chung của đơn thuốc
+            1. Dùng thuốc theo
           </span>
-          <div className="flex flex-col gap-1.5">
-            <FieldLabel htmlFor="medSource">Nguồn thuốc</FieldLabel>
-            <select id="medSource" value={header.medicationSource} onChange={(e) => set({ medicationSource: e.target.value })} className={select}>
-              <option value="FACILITY">Thuốc của viện</option>
-              <option value="FAMILY_SENT">Gia đình gửi</option>
-            </select>
-          </div>
           <div className="flex flex-wrap items-center gap-4">
-            <span className="type-label">Nơi kê đơn</span>
-            {onCollect && isDoctor ? (
-              <>
-                <label className="flex cursor-pointer items-center gap-1.5 type-body-sm">
-                  <input type="radio" name="prescriberType" value="INTERNAL" checked={header.prescriberType === 'INTERNAL'} onChange={() => set({ prescriberType: 'INTERNAL' })} />
-                  Nội bộ viện
-                </label>
-                <label className="flex cursor-pointer items-center gap-1.5 type-body-sm">
-                  <input type="radio" name="prescriberType" value="EXTERNAL" checked={header.prescriberType === 'EXTERNAL'} onChange={() => set({ prescriberType: 'EXTERNAL' })} />
-                  Bên ngoài (theo toa)
-                </label>
-              </>
+            <span className="type-label">Dùng theo</span>
+            {!onCollect ? (
+              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                Hướng dẫn của gia đình
+              </span>
             ) : (
               <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                {isDoctor ? 'Nội bộ viện' : 'Đơn bên ngoài theo toa'}
+                Toa bên ngoài
               </span>
             )}
           </div>
-          {!isDoctor && (
-            <p className="rounded-md bg-warning px-3 py-2 type-body-sm text-warning-foreground">
-              Điều dưỡng chỉ nhập đơn từ cơ sở khám bên ngoài theo toa, không tự kê đơn nội bộ (BR-M07-05, FR-006).
-            </p>
+          <p className="rounded-md bg-warning px-3 py-2 type-body-sm text-warning-foreground">
+            {header.prescriberType === 'FAMILY'
+              ? 'Chỉ thuốc không kê đơn (hạ sốt, giảm đau…), dùng khi cần theo lời người nhà.'
+              : 'Nhập theo toa của bệnh viện hoặc phòng khám bên ngoài.'}
+          </p>
+          {header.prescriberType === 'FAMILY' && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <FieldLabel htmlFor="guideName">Người đại diện hướng dẫn *</FieldLabel>
+                <Input id="guideName" value={header.prescriberName} onChange={(e) => set({ prescriberName: e.target.value })} className="h-11" />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <FieldLabel htmlFor="guidedAtInput">Ngày hướng dẫn *</FieldLabel>
+                <Input id="guidedAtInput" type="date" max={todayVN()} value={header.prescribedAt} onChange={(e) => set({ prescribedAt: e.target.value })} className="h-11" />
+              </div>
+            </div>
           )}
           {header.prescriberType === 'EXTERNAL' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -284,7 +285,7 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, isD
           <div className="flex flex-col gap-3 rounded-xl border bg-card p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                Phần 2: Chọn danh sách thuốc trong đơn
+                2. Chọn thuốc
               </span>
               <span className="text-xs font-semibold text-primary">Đã chọn {lines.length} thuốc</span>
             </div>
@@ -322,7 +323,7 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, isD
                           checked={picked}
                           onChange={(e) => {
                             if (e.target.checked) {
-                              setLines((all) => [...all, emptyLine(m)])
+                              setLines((all) => [...all, emptyLine(m, header.prescriberType === 'FAMILY' ? 'PRN' : 'PERIODIC')])
                             } else {
                               setLines((all) => all.filter((l) => Number(l.medicationId) !== m.id))
                             }
@@ -331,6 +332,11 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, isD
                         />
                         <span>
                           <strong>{m.name}</strong> ({m.concentration}) · {m.dosageForm}
+                          {ingredientText(m.allergenIds, allergenMap) && (
+                            <span className="block text-[11px] font-normal text-slate-500">
+                              Hoạt chất: {ingredientText(m.allergenIds, allergenMap)}
+                            </span>
+                          )}
                         </span>
                       </span>
                       {picked && <span className="text-[11px] font-semibold text-primary">Đã chọn</span>}
@@ -366,7 +372,7 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, isD
 
         <div className="flex flex-col gap-3">
           <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-            {onCollect ? 'Phần 2: Chi tiết đơn mới cho dòng đối chiếu' : 'Phần 3: Chi tiết sử dụng cho từng thuốc đã chọn'}
+            {onCollect ? '2. Cách dùng của đơn mới' : '3. Cách dùng'}
           </span>
         </div>
 
@@ -463,16 +469,6 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, isD
                   <Input id={id('endedAtInput')} type="date" min={line.startedDate || todayVN()} value={line.endedAt} onChange={(e) => patchLine({ endedAt: e.target.value })} className="h-11" />
                 </div>
               </div>
-              {header.prescriberType === 'INTERNAL' && (
-                <label className="flex cursor-pointer items-center gap-2 type-body-sm">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(line.chronicDisease)}
-                    onChange={(e) => patchLine({ chronicDisease: e.target.checked })}
-                  />
-                  Điều trị mạn tính / dài ngày (tối đa 90 ngày; mặc định tối đa 30 ngày)
-                </label>
-              )}
 
               <div className="flex flex-col gap-3 rounded-lg border p-3">
                 <div className="flex flex-wrap items-center gap-4">
@@ -480,7 +476,9 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, isD
                   {[
                     ['PERIODIC', 'Định kỳ'],
                     ['PRN', 'Khi cần (PRN)'],
-                  ].map(([value, label]) => (
+                  ]
+                    .filter(([value]) => header.prescriberType !== 'FAMILY' || value === 'PRN')
+                    .map(([value, label]) => (
                     <label key={value} className="flex cursor-pointer items-center gap-1.5 type-body-sm">
                       <input type="radio" name={id('prescType')} value={value} checked={line.prescriptionType === value} onChange={() => patchLine({ prescriptionType: value })} />
                       {label}
@@ -551,7 +549,7 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, isD
                 ) : (
                   <div className="grid grid-cols-2 gap-3">
                     <div className="flex flex-col gap-1.5">
-                      <FieldLabel htmlFor={id('intervalInput')}>Khoảng cách tối thiểu (phút)</FieldLabel>
+                      <FieldLabel htmlFor={id('intervalInput')}>Cách nhau ít nhất (phút)</FieldLabel>
                       <Input id={id('intervalInput')} type="number" min="1" value={line.minIntervalMinutes} onChange={(e) => patchLine({ minIntervalMinutes: e.target.value })} className="h-11" />
                     </div>
                     <div className="flex flex-col gap-1.5">
@@ -645,10 +643,10 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, isD
                     })}
                   </div>
                 )}
-                {(line.prescriptionType === 'PRN' || header.prescriberType === 'INTERNAL') && (
+                {line.prescriptionType === 'PRN' && (
                   <div className="flex flex-col gap-1.5">
                     <FieldLabel htmlFor={id('indicationInput')}>
-                      {line.prescriptionType === 'PRN' ? 'Chỉ định dùng thuốc khi cần' : 'Chẩn đoán / Chỉ định lâm sàng'}
+                      {line.prescriptionType === 'PRN' ? 'Dùng khi nào' : 'Chẩn đoán / Chỉ định lâm sàng'}
                     </FieldLabel>
                     <Input id={id('indicationInput')} value={line.indication} onChange={(e) => patchLine({ indication: e.target.value })} placeholder={line.prescriptionType === 'PRN' ? 'Ví dụ: đau, sốt trên 38,5 °C' : 'Ví dụ: Tăng huyết áp, đái tháo đường'} className="h-11" />
                   </div>
@@ -667,7 +665,7 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, isD
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 type-label">
               <ShieldAlert className="size-5" aria-hidden="true" />
-              Kiểm tra trùng hoạt chất, dị ứng
+              Kiểm tra trùng thuốc, dị ứng
             </span>
             <Button type="button" variant="outline" size="sm" onClick={runCheck}>
               Kiểm tra ngay

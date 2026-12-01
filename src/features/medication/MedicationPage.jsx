@@ -11,6 +11,7 @@ import { PageHeader } from '@/common/PageHeader'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
+import { usePermissions } from '@/common/permissions/permissions'
 import { getResidentsById } from '@/api/api001'
 import { cn } from '@/lib/utils'
 import { DoseSheet } from './DoseSheet'
@@ -389,7 +390,12 @@ function ReconciliationMode({ resident, setResident, isDoctor, onSaved }) {
 // cao tuổi đi qua URL, họ tên đọc từ api-001
 export function MedicationPage({ role, mode: initialMode = 'scheduled', residentId }) {
   const canRecord = role === RECORD_ROLE
-  const [mode, setMode] = useState(initialMode)
+  const [chosenMode, setMode] = useState(initialMode)
+  // Phụ lục 27 dòng "Đối chiếu thuốc": Trưởng tầng, Nhân viên chăm sóc không xem phiếu (backend trả 403); ẩn tab, mở từ liên
+  // kết có chế độ đối chiếu thì về vòng phát thuốc (test luồng BF-01 2026-11-29)
+  const { can } = usePermissions()
+  const canReconcile = can('MEDICATION_RECONCILIATION', 'VIEW')
+  const mode = chosenMode === 'reconciliation' && !canReconcile ? 'scheduled' : chosenMode
   const [filter, setFilter] = useState('Tất cả')
   const [search, setSearch] = useState('')
   const [round, setRound] = useState(null)
@@ -553,17 +559,19 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
             >
               Đơn thuốc
             </ToggleGroupItem>
-            <ToggleGroupItem
-              value="reconciliation"
-              className={cn(
-                'rounded-full px-4 py-2.5 text-sm font-extrabold transition-all duration-200',
-                mode === 'reconciliation'
-                  ? '!bg-white !text-[#24496F] shadow-md border-2 border-[#24496F] -translate-y-0.5'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
-              )}
-            >
-              Đối chiếu thuốc
-            </ToggleGroupItem>
+            {canReconcile && (
+              <ToggleGroupItem
+                value="reconciliation"
+                className={cn(
+                  'rounded-full px-4 py-2.5 text-sm font-extrabold transition-all duration-200',
+                  mode === 'reconciliation'
+                    ? '!bg-white !text-[#24496F] shadow-md border-2 border-[#24496F] -translate-y-0.5'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
+                )}
+              >
+                Đối chiếu thuốc
+              </ToggleGroupItem>
+            )}
             <ToggleGroupItem
               value="family"
               className={cn(
@@ -751,7 +759,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
       {mode === 'history' ? (
         <DoseHistoryPanel />
       ) : mode === 'family' ? (
-        <FamilyMedicationPanel canRecord={canRecord} onSaved={setAnnouncement} />
+        <FamilyMedicationPanel role={role} canRecord={canRecord} onSaved={setAnnouncement} />
       ) : mode === 'temporary' ? (
         <TemporaryNursePanel onSaved={setAnnouncement} />
       ) : mode === 'reconciliation' ? (
@@ -766,10 +774,14 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
           role={role}
           canRecord={canRecord}
           onSaved={setAnnouncement}
-          onReconcile={(resident) => {
-            setReconciling(resident)
-            setMode('reconciliation')
-          }}
+          onReconcile={
+            canReconcile
+              ? (resident) => {
+                  setReconciling(resident)
+                  setMode('reconciliation')
+                }
+              : undefined
+          }
         />
       ) : !round ? (
         !problem && <p className="rounded-2xl border bg-card px-4 py-3 type-body-sm shadow-sm">Đang tải vòng phát thuốc…</p>

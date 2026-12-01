@@ -6,11 +6,21 @@ import {
   getContracts,
   getResidentsById,
   getResidentsByIdInitialHealthRecord,
+  getResidentsByResidentIdCarePlans,
+  getResidentsByResidentIdMedicationReconciliations,
+  getResidentsByResidentIdResidenceRegistrations,
 } from '@/api'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { PermissionDeniedState } from '@/common/PageState'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
@@ -24,11 +34,11 @@ import { ApplicationSheet, OpinionSheet } from './ApplicationParts'
 import { ContractDetail, ContractSheet } from './ContractParts'
 import { ConsentRecordSheet } from '../consents/ConsentRecordSheet'
 import { InitialHealthSheet } from '../residents/InitialHealthSheet'
-import { WishDraftSheet } from '../wishes/WishDraftSheet'
-import { admissionProgress } from './admissionProgress'
+import { WishTab } from '../wishes/WishTab'
+import { admissionProgress, pickAdmissionReconciliation, pickCarePlan, pickRegistration } from './admissionProgress'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
-import { useContractDepositStatus, useDepositCollected } from './useDepositCollected'
-import { DepositReceiptSheet } from '../balance/DepositReceiptSheet'
+import { useInitialPayment } from './useInitialPayment'
+import { PaymentSheet } from '../balance/PaymentSheet'
 import { CompleteAdmissionPopup } from './CompleteAdmissionPopup'
 
 // Hồ sơ tiếp nhận (chủ dự án duyệt 2026-11-17, đề xuất A; DESIGN.md 5.3): một màn cho một lượt tiếp nhận, đi theo các
@@ -36,28 +46,17 @@ import { CompleteAdmissionPopup } from './CompleteAdmissionPopup'
 // nút mở đúng form đang có trong khung trượt, hoặc màn sở hữu khi form nằm ở màn khác. Chỉ hiện trạng thái đã ghi, không
 // tự làm bước thay người (Q-306, Q-307); backend vẫn kiểm mọi lệnh. 004 T114 (chủ dự án yêu cầu 2026-11-17): danh sách đăng
 // ký mở thẳng màn này; bước thuộc hồ sơ người cao tuổi mở đúng phần (part) của ResidentDetail; cập nhật đăng ký ở đây.
-// Bố cục một cột (chủ dự án duyệt 2026-11-26): một tờ, ba cột cố định (dấu trạng thái, nội dung, thao tác), bộ lọc chip,
-// bước bắt buộc có dấu *, dòng Hoàn tất tiếp nhận dính chân màn; bỏ cột Điều kiện bên phải và khối Việc tiếp theo.
+// Bố cục một cột (chủ dự án duyệt 2026-11-26): một tờ, ba cột cố định (dấu trạng thái, nội dung, thao tác), bước bắt
+// buộc có dấu *, dòng Hoàn tất tiếp nhận dính chân màn; bỏ cột Điều kiện bên phải và khối Việc tiếp theo. Mục 1, 14 việc để
+// sau BF-01 (chủ dự án chốt 2026-11-30): bỏ thanh tiến độ và bốn chip lọc, 13 bước đánh số theo thứ tự làm; chỉ chặn chỗ
+// backend chặn (Lập hợp đồng khi chưa có đánh giá đầu vào Q-478; Ghi nhận đã ký khi chưa có giường Q-28 ở chi tiết hợp đồng;
+// ghi thu cọc khi hợp đồng chưa Hiệu lực Q-225, Q-482), bước khác còn bước trước chưa xong thì hộp nhắc có nút "Vẫn tiếp tục".
 
 const CLOSED_CONTRACTS = ['CANCELLED', 'TERMINATED']
 
 // Ba cột: dấu trạng thái, nội dung, thao tác; màn hẹp thì thao tác xuống dưới nội dung
 const GRID = 'grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-4 px-4 sm:grid-cols-[1.5rem_minmax(0,1fr)_12.5rem] sm:px-6'
 const ACTION = 'col-start-2 pt-2 sm:col-start-3 sm:pt-0 sm:text-right'
-
-const FILTERS = [
-  ['mine', 'Việc của bạn'],
-  ['required', 'Bắt buộc chưa xong'],
-  ['wait', 'Chờ người khác'],
-  ['all', 'Tất cả'],
-]
-
-const keepStep = {
-  mine: (s) => s.view === 'mine',
-  required: (s) => s.required && s.state === 'todo',
-  wait: (s) => s.view === 'wait',
-  all: () => true,
-}
 
 function useWorkspace(id) {
   const [state, setState] = useState({ loading: true })
@@ -70,13 +69,27 @@ function useWorkspace(id) {
         const { data: application } = await getAdmissionApplicationsById({ path: { id } })
         // Lượt đã đóng (Đã tiếp nhận, Đã hủy) không còn danh sách điều kiện: backend trả 409 APPLICATION_CLOSED (004 FR-004)
         const open = OPEN_STATUSES.includes(application.status)
-        const [conditions, resident, contracts, health] = await Promise.all([
+        // Bước theo module khác: không đọc được (403 theo Phụ lục 27, lỗi) thì undefined, bước ghi "Không có quyền xem".
+        // Khai báo cư trú, kế hoạch chăm sóc chỉ xét sau Hoàn tất tiếp nhận (BF-01 bước 15a, 16)
+        const unreadable = () => ({ data: undefined })
+        const admitted = application.status === 'ADMITTED'
+        const residentId = application.residentId
+        const [conditions, resident, contracts, health, reconciliations, registrations, carePlans] = await Promise.all([
           open ? getAdmissionApplicationsByIdAdmissionConditions({ path: { id } }) : { data: null },
           getResidentsById({ path: { id: application.residentId } }),
           // Không tải được hợp đồng thì báo ở bước Hợp đồng, không coi như chưa có hợp đồng (audit 2026-11-18)
           getContracts({ query: { residentId: application.residentId } }).catch(() => ({ data: [], failed: true })),
-          // Hồ sơ sức khỏe ban đầu đã có bản Nháp chưa (bước Sức khỏe chuyển "Chờ Bác sĩ"); không đọc được thì coi như chưa có
-          getResidentsByIdInitialHealthRecord({ path: { id: application.residentId } }).catch(() => ({ data: null })),
+          // Hồ sơ sức khỏe ban đầu đã có chưa (Q-476: có hiệu lực ngay khi lưu). 404 là chưa có hồ sơ; lỗi khác đánh dấu
+          // failed để bước ghi "Không còn kiểm" thay vì Chưa làm
+          getResidentsByIdInitialHealthRecord({ path: { id: application.residentId } }).catch((e) => ({
+            data: null,
+            failed: e?.status !== 404,
+          })),
+          getResidentsByResidentIdMedicationReconciliations({ path: { residentId } }).catch(unreadable),
+          admitted
+            ? getResidentsByResidentIdResidenceRegistrations({ path: { residentId } }).catch(unreadable)
+            : unreadable(),
+          admitted ? getResidentsByResidentIdCarePlans({ path: { residentId } }).catch(unreadable) : unreadable(),
         ])
         if (cancelled) return
         const openContracts = (contracts.data ?? [])
@@ -89,7 +102,17 @@ function useWorkspace(id) {
           resident: resident.data,
           contract: openContracts[0] ?? null,
           contractsFailed: !!contracts.failed,
-          healthDraft: !!health.data && !health.data.confirmed,
+          // Cờ của hồ sơ người cao tuổi trước: Hành chính không đọc được hồ sơ sức khỏe sau tiếp nhận hoặc khi Bác sĩ lập
+          // (Q-400, backend trả 404), nên 404 không có nghĩa là chưa có hồ sơ
+          healthRecorded:
+            typeof resident.data?.hasInitialHealthRecord === 'boolean'
+              ? resident.data.hasInitialHealthRecord
+              : health.failed
+                ? undefined
+                : !!health.data,
+          reconciliation: pickAdmissionReconciliation(reconciliations.data),
+          registration: pickRegistration(registrations.data),
+          carePlan: pickCarePlan(carePlans.data),
         })
       } catch (e) {
         if (!cancelled) setState({ loading: false, failure: problemOf(e) })
@@ -124,12 +147,13 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
   const [state, refresh] = useWorkspace(id)
   const [sheet, setSheet] = useState(null)
   const [announcement, setAnnouncement] = useState('')
-  const [filter, setFilter] = useState(null)
   const [collapsed, setCollapsed] = useState([])
+  // Hộp nhắc "Vẫn tiếp tục" (mục 14): { before: bước chưa xong đứng trước, go: việc của bước }
+  const [remind, setRemind] = useState(null)
   // Giường đã phân bổ hiện ở bước Giường, lệch loại phòng với hợp đồng thì báo ở bước Giường và Hợp đồng (hướng 1, 2026-11-27)
   const allocated = useAllocatedBed(state.resident?.id, state.conditions)
-  const depositCollected = useDepositCollected(state.resident?.id, state.conditions)
-  const depositStatus = useContractDepositStatus(state.contract, state.conditions)
+  const contractId = state.contract?.id
+  const initial = useInitialPayment(state.resident?.id, contractId, state.conditions)
 
   if (state.loading) {
     return (
@@ -151,22 +175,17 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
       ? `Hợp đồng ghi ${labelOf(CARE_LEVELS, contract.careLevel).toLowerCase()}, đánh giá đầu vào là ${labelOf(CARE_LEVELS, resident.currentCareLevel).toLowerCase()}: ${
           contract.status === 'ACTIVE'
             ? 'lập yêu cầu thay đổi lưu trú đổi mức chăm sóc'
-            : contract.status === 'PENDING_SIGNATURE'
-              ? 'trả về nháp rồi sửa mức chăm sóc'
-              : 'sửa mức chăm sóc của hợp đồng'
+            : 'sửa mức chăm sóc của hợp đồng'
         }`
       : null
   const allocatedType = allocated.bed && allocated.roomTypeName(allocated.bed.roomTypeId)
-  // Dòng phụ bước Đặt cọc theo hợp đồng và sổ cọc (audit 2026-11-27)
-  const depositNote = !contract
-    ? null
-    : contract.noDepositRequired
-      ? 'Không yêu cầu đặt cọc'
-      : contract.depositAmount != null
-        ? `Cần ${money(contract.depositAmount)}${depositCollected != null ? ` · đã thu ${money(depositCollected)}` : ''}`
-        : null
-  // Sổ cọc mở khi hợp đồng Chờ ký (Q-225): trước đó chưa ghi thu được
-  const depositOpen = ['PENDING_SIGNATURE', 'ACTIVE'].includes(contract?.status)
+  // Dòng phụ bước Thu tiền ban đầu: cọc và ứng trước tháng đầu thu cùng lúc (audit 2026-11-27, Q-483, Q-484)
+  const depositNote =
+    !contract || initial.required == null
+      ? null
+      : `Cần ${money(initial.required)}${initial.collected != null ? ` · đã thu ${money(initial.collected)}` : ''}`
+  // Sổ cọc mở khi hợp đồng Hiệu lực (Q-225, Q-482): trước đó chưa ghi thu được
+  const depositOpen = contract?.status === 'ACTIVE'
   const info = resident.personalInfo ?? {}
   const name = info.fullName ?? `Người cao tuổi mã ${resident.id}`
   // Lượt đã đóng: ý kiến hiện hành lấy từ lượt đăng ký (api-004 AdmissionApplication.admissionOpinion, hiện hành trước)
@@ -177,17 +196,28 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     conditions,
     opinion,
     residentCommands: resident.allowedCommands ?? [],
-    healthDraft: state.healthDraft,
-    metConditions: ['SATISFIED', 'NOT_REQUIRED'].includes(depositStatus) ? ['ADM_C_DEPOSIT'] : [],
+    healthRecorded: state.healthRecorded,
+    // Q-484: bước Thu tiền ban đầu theo điều kiện ADM_C_DEPOSIT của backend (cọc và ứng trước tháng đầu)
+    metConditions: [],
     hasContract: !!contract,
     can,
     canComplete,
     closed,
+    admitted: application.status === 'ADMITTED',
+    // Lượt Đã tiếp nhận không có cảnh báo: đọc cờ của hồ sơ (cờ bị ẩn theo vai trò thì undefined)
+    records: {
+      consent: resident.hasActiveConsent,
+      health: state.healthRecorded,
+      endOfLifeWish: resident.hasEndOfLifeWish,
+      treatmentWish: resident.hasTreatmentWish,
+    },
+    reconciliation: state.reconciliation,
+    registration: state.registration,
+    carePlan: state.carePlan,
+    careNeeds: resident.careNeeds,
+    residenceType: contract?.residenceType ?? application.desiredResidenceType,
   })
-  const { conditionOf, counts } = progress
-  // Mặc định "Việc của bạn"; lượt đã đóng hoặc không có việc của bạn thì xem tất cả
-  const shown = filter ?? (closed || counts.mine === 0 ? 'all' : 'mine')
-  const waitingFor = [...new Set(progress.waiting.map((s) => s.who))]
+  const { conditionOf } = progress
 
   function changed(message) {
     setSheet(null)
@@ -199,11 +229,12 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
   function openerOf(step) {
     if (step.page) {
       const [page, , withResident, extra] = step.page
-      // Màn nhận người cao tuổi chọn sẵn theo mã (Số dư, Người thân và quyền); extra (mở luôn form) chỉ khi bước chưa xong
+      // Màn nhận người cao tuổi chọn sẵn theo mã (Số dư, Người thân và quyền); extra (mở luôn form) chỉ khi bước chưa xong;
+      // params (chế độ của màn, ví dụ Đối chiếu thuốc) luôn gửi
       return () =>
         withResident
-          ? onNavigate(page, { residentId: resident.id, ...(step.view !== 'done' && extra) })
-          : onNavigate(page)
+          ? onNavigate(page, { residentId: resident.id, ...step.params, ...(step.view !== 'done' && extra) })
+          : onNavigate(page, step.params)
     }
     if (step.action === 'resident')
       return () => setSheet(step.part ? { kind: 'part', part: step.part } : { kind: 'resident' })
@@ -214,8 +245,14 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
   // Nút của bước chưa xong mà vai trò đang đăng nhập làm được; primary: việc đầu tiên của bạn (một nút chính mỗi màn)
   function actionOf(step, primary) {
     const variant = primary ? 'default' : 'outline'
+    // Còn bước trước chưa xong thì nhắc trước, người dùng vẫn tiếp tục được (mục 14)
+    const guarded = (onClick) => () => {
+      const before = progress.pendingBefore(step.key)
+      if (before.length > 0) setRemind({ before, go: onClick })
+      else onClick()
+    }
     const button = (label, onClick) => (
-      <Button variant={variant} className="h-10 w-full max-sm:w-auto" onClick={onClick}>
+      <Button variant={variant} className="h-10 w-full max-sm:w-auto" onClick={guarded(onClick)}>
         {label}
       </Button>
     )
@@ -226,12 +263,8 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     // Bản đồng ý: mở thẳng khung ghi nhận, không qua tab Đồng ý (chủ dự án duyệt 2026-11-26)
     if (step.part === 'consent') return button(step.doLabel, () => setSheet({ kind: 'consent' }))
     if (step.part === 'health') return button(step.doLabel, () => setSheet({ kind: 'health' }))
-    // Hành chính lập bản Nháp tự khai; Bác sĩ, Điều dưỡng ghi phiếu ở tab Nguyện vọng của hồ sơ
-    if (
-      step.part === 'wishes' &&
-      !resident.allowedCommands?.some((c) => c.startsWith('RECORD_') && c.endsWith('_WISH'))
-    )
-      return button(step.doLabel, () => setSheet({ kind: 'wishes' }))
+    // Nguyện vọng: popup giữa màn có hai chip, chọn sẵn phiếu còn thiếu (chủ dự án yêu cầu 2026-11-30)
+    if (step.part === 'wishes') return button(step.doLabel, () => setSheet({ kind: 'wishes' }))
     if (step.action === 'resident') return button(step.doLabel ?? 'Mở hồ sơ', openerOf(step))
     // Ý kiến chỉ ghi được khi lượt Đang xử lý hoặc Đang chờ (api-004 admission-opinion)
     if (step.action === 'opinion' && !closed) return button(step.doLabel, () => setSheet({ kind: 'opinion' }))
@@ -239,12 +272,25 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     if (step.action === 'bed' && conditionOf(step.condition)?.status === 'NOT_MET')
       return button(step.doLabel, () => setSheet({ kind: 'bed' }))
     if (step.action === 'deposit') {
-      if (!depositOpen) return <span className="type-body-sm text-muted-foreground">Chờ gửi ký hợp đồng</span>
+      if (!depositOpen) return <span className="type-body-sm text-muted-foreground">Chờ hoàn tất hợp đồng</span>
       return button(step.doLabel, () => setSheet({ kind: 'deposit' }))
     }
     if (step.action === 'contract') {
       if (contractsFailed) return <span className="type-caption text-destructive">Không tải được hợp đồng</span>
-      if (contract) return button('Mở hợp đồng', openerOf(step))
+      // Mở hợp đồng đã có chỉ là xem, không nhắc bước trước
+      if (contract)
+        return (
+          <Button variant={variant} className="h-10 w-full max-sm:w-auto" onClick={openerOf(step)}>
+            Mở hợp đồng
+          </Button>
+        )
+      // Q-478: chưa có mức chăm sóc hiện hành (đánh giá đầu vào chưa xác nhận) thì backend chặn lập hợp đồng
+      if (can('ADMISSION_CONTRACT_DEPOSIT', 'CREATE') && !resident.currentCareLevel)
+        return (
+          <Button variant="outline" className="h-10 w-full max-sm:w-auto" disabled>
+            Cần đánh giá đầu vào trước
+          </Button>
+        )
       if (can('ADMISSION_CONTRACT_DEPOSIT', 'CREATE'))
         return button('Lập hợp đồng', () => setSheet({ kind: 'new-contract' }))
     }
@@ -255,7 +301,9 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
     if (step.view === 'mine') return actionOf(step, isNext(step))
     if (step.view === 'wait') return <span className="type-body-sm text-muted-foreground">{`Chờ ${step.who}`}</span>
     if (step.view === 'done') return <span className="type-body-sm text-success-foreground">Xong</span>
-    if (step.view === 'closed') return <span className="type-body-sm text-muted-foreground">Không còn kiểm</span>
+    if (step.view === 'missing') return <span className="type-body-sm text-muted-foreground">Chưa làm</span>
+    if (step.view === 'closed')
+      return <span className="type-body-sm text-muted-foreground">{step.closedLabel ?? 'Không còn kiểm'}</span>
     // Sau tiếp nhận: lượt đã đóng thì mở được màn sở hữu, lượt còn mở thì chỉ ghi chữ
     if (closed && step.page)
       return (
@@ -267,15 +315,15 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
   }
 
   const phases = progress.phases
-    .map((phase) => ({ ...phase, rows: phase.steps.filter(keepStep[shown]) }))
+    .map((phase) => ({ ...phase, rows: phase.steps }))
     .filter((phase) => phase.rows.length > 0)
-  const requiredLeft = counts.required
-  const ready = !closed && !!conditions && requiredLeft === 0
+  const ready = !closed && !!conditions && progress.requiredLeft === 0
   // Việc đầu tiên của bạn là nút chính; đủ bước bắt buộc thì nút chính là Hoàn tất tiếp nhận (một nút chính mỗi màn)
   const isNext = (step) => !(ready && canComplete) && step.key === progress.next?.key
 
   return (
-    <div className="flex w-full max-w-4xl flex-col gap-4">
+    // Tờ rộng hết khung; từ 1280px các giai đoạn xếp lưới hai cột (chủ dự án chọn phương án B 2026-11-29, DESIGN.md 5.3)
+    <div className="flex w-full flex-col gap-4">
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>
@@ -310,53 +358,15 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
           )}
         </header>
 
-        <section aria-label="Tiến độ tiếp nhận" className="flex flex-col gap-4 border-t py-4">
-          <div className={cn(GRID, 'items-center')}>
-            <span className="text-center type-label">{progress.done}</span>
-            <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-              <span
-                className="block h-full rounded-full bg-primary"
-                style={{ width: `${(progress.done / counts.all) * 100}%` }}
-              />
-            </span>
-            <span className="col-start-2 type-body-sm text-muted-foreground sm:col-start-3 sm:text-right">
-              {`trên ${counts.all} bước xong`}
-            </span>
-          </div>
-          <div className="flex flex-col gap-2.5 px-4 sm:px-6">
-            <ToggleGroup
-              variant="chip"
-              spacing={2}
-              value={[shown]}
-              onValueChange={(next) => next[0] && setFilter(next[0])}
-              aria-label="Lọc bước"
-              className="grid w-full grid-cols-2 sm:grid-cols-4"
-            >
-              {FILTERS.map(([code, label]) => (
-                <ToggleGroupItem key={code} value={code} className="h-10">
-                  {label} <span className="tabular-nums opacity-75">{counts[code]}</span>
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            <p className="type-caption text-muted-foreground">
-              <span className="text-destructive">*</span> Bước bắt buộc trước khi hoàn tất tiếp nhận
-            </p>
-          </div>
-        </section>
-
-        {phases.length === 0 && (
-          <p className="border-t px-4 py-5 type-body-sm text-muted-foreground sm:px-6">
-            {shown === 'mine' && waitingFor.length > 0
-              ? `Bạn không còn bước nào cần làm. Đang chờ ${waitingFor.join(', ')}.`
-              : 'Không có bước nào.'}
-          </p>
-        )}
-        <ol aria-label="Các bước tiếp nhận" className="flex flex-col">
+        <p className="border-t px-4 py-3 type-caption text-muted-foreground sm:px-6">
+          <span className="text-destructive">*</span> Bước bắt buộc trước khi hoàn tất tiếp nhận
+        </p>
+        <ol aria-label="Các bước tiếp nhận" className={cn('grid', phases.length > 1 && 'xl:grid-cols-2')}>
           {phases.map((phase) => {
             const isCollapsed = collapsed.includes(phase.title)
             const after = phase.steps.every((s) => s.view === 'after')
             return (
-              <li key={phase.title} className="flex flex-col">
+              <li key={phase.title} className={cn('flex flex-col', phases.length > 1 && 'xl:even:border-l')}>
                 <h2>
                   <button
                     type="button"
@@ -407,6 +417,9 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
                                 step.view === 'mine' || step.view === 'wait' ? 'font-medium' : 'text-muted-foreground',
                               )}
                             >
+                              <span className="mr-1.5 font-normal text-muted-foreground tabular-nums">
+                                {`${step.number}.`}
+                              </span>
                               {open ? (
                                 <button
                                   type="button"
@@ -425,15 +438,19 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
                               )}
                             </span>
                             {showNote && <span className="type-caption text-muted-foreground">{step.note}</span>}
+                            {step.detail && (
+                              <span
+                                className={cn(
+                                  'type-caption',
+                                  step.urgent ? 'text-destructive' : 'text-muted-foreground',
+                                )}
+                              >
+                                {step.detail}
+                              </span>
+                            )}
                             {step.key === 'bed' && allocated.bed && (
                               <span className="type-caption text-muted-foreground">
                                 {bedText(allocated.bed.location) + (allocatedType ? ` (${allocatedType})` : '')}
-                              </span>
-                            )}
-                            {/* Khai báo tạm trú trong 1 ngày sau Hoàn tất tiếp nhận (CFG-M02-12, BF-01 bước 15a) */}
-                            {step.key === 'registration' && application.status === 'ADMITTED' && (
-                              <span className="type-caption text-muted-foreground">
-                                Hạn: trong 1 ngày sau tiếp nhận
                               </span>
                             )}
                             {step.key === 'contract' && levelMismatch && (
@@ -472,6 +489,36 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
           </section>
         )}
       </div>
+
+      {/* Mục 14: nhắc bước trước chưa xong, không chặn; "Vẫn tiếp tục" làm đúng việc của bước vừa bấm */}
+      <Dialog open={!!remind} onOpenChange={(open) => !open && setRemind(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Còn bước trước chưa xong</DialogTitle>
+            <DialogDescription>Nên làm theo thứ tự. Các bước sau chưa xong:</DialogDescription>
+          </DialogHeader>
+          <ul className="flex flex-col gap-1 type-body-sm">
+            {remind?.before.map((s) => (
+              <li key={s.key}>{`${s.number}. ${s.label}`}</li>
+            ))}
+          </ul>
+          <DialogFooter>
+            <Button variant="outline" className="h-11" onClick={() => setRemind(null)}>
+              Quay lại
+            </Button>
+            <Button
+              className="h-11"
+              onClick={() => {
+                const go = remind.go
+                setRemind(null)
+                go()
+              }}
+            >
+              Vẫn tiếp tục
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Phần của hồ sơ mở riêng: đóng là về thẳng màn này, không qua màn hồ sơ người cao tuổi (chủ dự án yêu cầu 2026-11-18) */}
       {sheet?.kind === 'part' && (
@@ -549,7 +596,6 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
             residenceType: application.desiredResidenceType,
             // Đã có giường thì ngày bắt đầu theo ngày vào của giường (FR-021), chưa có thì ngày muốn vào của lượt đăng ký
             startDate: allocated.bed?.startDate ?? application.desiredAdmissionDate,
-            careLevel: resident.currentCareLevel ?? application.expectedCareLevel,
             roomTypeId: allocated.bed?.roomTypeId,
           }}
           onClose={() => setSheet(null)}
@@ -572,7 +618,13 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
         <BedAllocationSheet
           afterContract={sheet.afterContract}
           defaultDate={sheet.defaultDate}
-          resident={{ id: resident.id, fullName: name, profileCode: resident.profileCode, status: resident.status }}
+          resident={{
+            id: resident.id,
+            fullName: name,
+            profileCode: resident.profileCode,
+            status: resident.status,
+            currentCareLevel: resident.currentCareLevel ?? null,
+          }}
           onClose={() => changed()}
           onSaved={() => changed('Đã phân bổ giường')}
           onOpenWaitingList={() => onNavigate('waiting-list')}
@@ -594,6 +646,10 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
             progress.steps.consent?.state !== 'done' && 'Chưa có bản đồng ý chia sẻ dữ liệu',
             progress.steps.wishes?.state !== 'done' && 'Chưa đủ phiếu nguyện vọng cuối đời, khi điều trị',
           ].filter(Boolean)}
+          accounts={{
+            resident: can('RESIDENT_ACCOUNT', 'CREATE'),
+            family: can('ACCOUNT_PERMISSION_PARAMETER', 'CREATE'),
+          }}
           onClose={() => setSheet(null)}
           onDone={(data) =>
             changed(
@@ -603,11 +659,11 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
         />
       )}
       {sheet?.kind === 'deposit' && (
-        <DepositReceiptSheet
+        <PaymentSheet
+          mode="initial"
           residentId={resident.id}
           residentName={name}
           residentCode={resident.profileCode}
-          required={contract?.noDepositRequired ? 0 : contract?.depositAmount}
           onClose={() => changed()}
           onDone={(message) => changed(message)}
         />
@@ -622,16 +678,6 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
           onDone={changed}
         />
       )}
-      {sheet?.kind === 'wishes' && (
-        <WishDraftSheet
-          residentId={resident.id}
-          residentName={name}
-          hasEndOfLifeWish={resident.hasEndOfLifeWish}
-          hasTreatmentWish={resident.hasTreatmentWish}
-          onClose={() => setSheet(null)}
-          onDone={() => changed('Đã lưu bản Nháp nguyện vọng')}
-        />
-      )}
       {sheet?.kind === 'health' && (
         <InitialHealthSheet
           residentId={resident.id}
@@ -640,6 +686,29 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
           onClose={() => setSheet(null)}
           onDone={(message) => changed(message)}
         />
+      )}
+      {sheet?.kind === 'wishes' && (
+        <Sheet open onOpenChange={(open) => !open && changed()}>
+          <SheetContent side="center" className="gap-0 p-0 sm:max-w-3xl">
+            <div className="flex h-full min-h-0 flex-col">
+              <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-6 pb-4 pr-12">
+                <SheetTitle className="type-title">{`Ghi nguyện vọng: ${name}`}</SheetTitle>
+                <SheetDescription>{resident.profileCode}</SheetDescription>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                <WishTab
+                  residentId={resident.id}
+                  status={resident.status}
+                  allowedCommands={resident.allowedCommands ?? []}
+                  profile={resident}
+                  initialTab={resident.hasEndOfLifeWish === false || resident.hasTreatmentWish !== false ? 'eol' : 'tr'}
+                  inline
+                  onChanged={refresh}
+                />
+              </div>
+            </div>
+          </SheetContent>
+        </Sheet>
       )}
       {sheet?.kind === 'consent' && (
         <ConsentRecordSheet

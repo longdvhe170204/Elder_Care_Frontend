@@ -44,6 +44,7 @@ const RESIDENT = {
   id: 5,
   profileCode: 'NCT-2026-009003',
   status: 'ADMISSION_IN_PROGRESS',
+  currentCareLevel: 'REGULAR',
   personalInfo: { fullName: 'Lê Thị Cúc', gender: 'FEMALE' },
   allowedCommands: ['COMPLETE_ADMISSION'],
 }
@@ -69,8 +70,11 @@ beforeEach(() => {
   api.on('GET', '/admission-applications/7', json(200, APPLICATION, { ETag: '"2"' }))
   api.on('GET', '/admission-applications/7/admission-conditions', json(200, CONDITIONS))
   api.on('GET', '/residents/5', json(200, RESIDENT))
-  api.on('GET', '/residents/5/initial-health-record', problem(404, 'NOT_FOUND'))
+  api.on('GET', '/residents/5/initial-health-record', json(200, { residentId: 5 }))
   api.on('GET', '/contracts', json(200, []))
+  // Bước theo module khác (đối chiếu thuốc, khai báo cư trú, kế hoạch chăm sóc): mặc định không có quyền xem
+  for (const path of ['medication-reconciliations', 'residence-registrations', 'care-plans'])
+    api.on('GET', `/residents/5/${path}`, problem(403, 'PERMISSION_DENIED'))
 })
 
 function renderPage(onNavigate = vi.fn()) {
@@ -83,62 +87,118 @@ function renderPage(onNavigate = vi.fn()) {
 }
 
 const heading = () => screen.findByRole('heading', { level: 1, name: 'Tiếp nhận Lê Thị Cúc' })
-const filterButton = (name) => within(screen.getByRole('group', { name: 'Lọc bước' })).getByRole('button', { name })
-
-// Chọn bộ lọc bước rồi trả danh sách bước
-async function showSteps(name = /^Tất cả/) {
+// Danh sách bước (mục 1: không còn bộ lọc, luôn hiện đủ các bước)
+async function showSteps() {
   await heading()
-  fireEvent.click(filterButton(name))
   return screen.getByRole('list', { name: 'Các bước tiếp nhận' })
 }
 
 const step = (steps, name) => within(steps).getByRole('listitem', { name })
 
+// Mục 14: bước trước chưa xong thì có hộp nhắc; bấm "Vẫn tiếp tục" để làm tiếp bước vừa bấm
+function goOnIfReminded() {
+  const go = screen.queryByRole('button', { name: 'Vẫn tiếp tục' })
+  if (go) fireEvent.click(go)
+}
+
 describe('AdmissionWorkspacePage', () => {
-  // Chủ dự án 2026-11-27: đầu màn chỉ còn "Tiếp nhận <họ tên>", bỏ hai dòng phụ
-  it('dauMan_chiConTieuDe_tienDoDemBuocXong', async () => {
+  // Chủ dự án 2026-11-27: đầu màn chỉ còn "Tiếp nhận <họ tên>", bỏ hai dòng phụ. Mục 1 việc để sau BF-01 (chủ dự án chốt
+  // 2026-11-30): bỏ thanh tiến độ và bốn chip lọc; 13 bước đánh số theo thứ tự làm
+  it('muc1_khongConTienDo_khongConBoLoc_13BuocDanhSoTheoThuTu', async () => {
     renderPage()
 
-    expect(await heading()).toBeInTheDocument()
+    const steps = await showSteps()
     expect(screen.queryByText(/Lượt /)).toBeNull()
-    expect(screen.queryByText(/12\/11\/2026/)).toBeNull()
-    const progress = screen.getByRole('region', { name: 'Tiến độ tiếp nhận' })
-    expect(within(progress).getByText('8')).toBeInTheDocument()
-    expect(within(progress).getByText('trên 12 bước xong')).toBeInTheDocument()
-    expect(within(progress).getByText(/Bước bắt buộc trước khi hoàn tất tiếp nhận/)).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Tiến độ tiếp nhận' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Lọc bước' })).toBeNull()
+    expect(screen.getByText(/Bước bắt buộc trước khi hoàn tất tiếp nhận/)).toBeInTheDocument()
+    const rows = within(steps).getAllByRole('listitem', { name: /./ }).filter((li) => li.getAttribute('aria-label'))
+    expect(rows.map((li) => li.getAttribute('aria-label'))).toEqual([
+      'Hồ sơ người cao tuổi và lượt đăng ký',
+      'Người thân: liên hệ chính, người đại diện',
+      'Ý kiến của người cao tuổi về việc vào ở',
+      'Bản đồng ý chia sẻ dữ liệu',
+      'Hồ sơ sức khỏe ban đầu',
+      'Nguyện vọng cuối đời, nguyện vọng khi điều trị',
+      'Đánh giá đầu vào và mức chăm sóc',
+      'Phân bổ giường',
+      'Hợp đồng',
+      'Thu tiền ban đầu',
+      'Đối chiếu thuốc',
+      'Khai báo cư trú',
+      'Kế hoạch chăm sóc',
+    ])
+    expect(within(rows[0]).getByText('1.')).toBeInTheDocument()
+    expect(within(rows[12]).getByText('13.')).toBeInTheDocument()
   })
 
-  it('boLoc_macDinhViecCuaBan_motNutChinh_choNguoiKhacGhiVaiTro', async () => {
+  it('motNutChinh_buocNguoiKhacChiGhiChoVaiTro', async () => {
+    renderPage()
+
+    const steps = await showSteps()
+    const contract = step(steps, 'Hợp đồng')
+    expect(within(contract).getByRole('button', { name: 'Lập hợp đồng' })).toBeInTheDocument()
+    expect(within(contract).getByLabelText('bắt buộc')).toBeInTheDocument()
+    const deposit = step(steps, 'Thu tiền ban đầu')
+    expect(within(deposit).getByText('Chờ Kế toán')).toBeInTheDocument()
+    expect(within(deposit).queryByRole('button')).toBeNull()
+  })
+
+  // Q-478: chưa có đánh giá đầu vào (chưa có mức hiện hành) thì backend chặn lập hợp đồng; web khóa nút, ghi rõ lý do
+  it('muc1_chuaCoDanhGiaDauVao_khoaLapHopDong', async () => {
+    api.on('GET', '/residents/5', json(200, { ...RESIDENT, currentCareLevel: null }))
+    renderPage()
+
+    const contract = step(await showSteps(), 'Hợp đồng')
+    expect(within(contract).queryByRole('button', { name: 'Lập hợp đồng' })).toBeNull()
+    expect(within(contract).getByRole('button', { name: 'Cần đánh giá đầu vào trước' })).toBeDisabled()
+  })
+
+  // Mục 14: bước trước chưa xong thì nhắc, không chặn; "Vẫn tiếp tục" mở đúng form của bước
+  it('muc14_buocTruocChuaXong_hopNhacVanTiepTuc', async () => {
+    api.on('GET', '/residents/5/initial-health-record', problem(404, 'NOT_FOUND'))
+    api.on(
+      'GET',
+      '/residents/5',
+      json(200, { ...RESIDENT, allowedCommands: ['COMPLETE_ADMISSION', 'WRITE_INITIAL_HEALTH_RECORD'] }),
+    )
+    api.on(
+      'GET',
+      '/admission-applications/7/admission-conditions',
+      json(200, { ...CONDITIONS, warnings: [{ code: 'MISSING_CONSENT', description: 'Chưa có bản đồng ý' }] }),
+    )
     renderPage()
     await heading()
 
-    expect(filterButton(/^Việc của bạn/)).toHaveAttribute('aria-pressed', 'true')
-    const mine = screen.getByRole('list', { name: 'Các bước tiếp nhận' })
-    expect(
-      within(mine)
-        .getAllByRole('listitem', { name: /./ })
-        .map((li) => li.getAttribute('aria-label')),
-    ).toEqual(['Hợp đồng'])
-    expect(within(step(mine, 'Hợp đồng')).getByRole('button', { name: 'Lập hợp đồng' })).toBeInTheDocument()
-    expect(within(step(mine, 'Hợp đồng')).getByLabelText('bắt buộc')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi sức khỏe ban đầu' }))
+    const remind = await screen.findByRole('dialog', { name: 'Còn bước trước chưa xong' })
+    expect(within(remind).getByText('4. Bản đồng ý chia sẻ dữ liệu')).toBeInTheDocument()
+    fireEvent.click(within(remind).getByRole('button', { name: 'Quay lại' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
-    fireEvent.click(filterButton(/^Chờ người khác/))
-    const waiting = screen.getByRole('list', { name: 'Các bước tiếp nhận' })
-    expect(within(step(waiting, 'Đặt cọc')).getByText('Chờ Kế toán')).toBeInTheDocument()
-    expect(within(waiting).queryByRole('listitem', { name: 'Hợp đồng' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi sức khỏe ban đầu' }))
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Còn bước trước chưa xong' })).getByRole('button', {
+        name: 'Vẫn tiếp tục',
+      }),
+    )
+    expect(await screen.findByRole('heading', { name: 'Sức khỏe ban đầu của Lê Thị Cúc' })).toBeInTheDocument()
+  })
 
-    fireEvent.click(filterButton(/^Bắt buộc chưa xong/))
-    const required = screen.getByRole('list', { name: 'Các bước tiếp nhận' })
-    expect(within(required).getByRole('listitem', { name: 'Hợp đồng' })).toBeInTheDocument()
-    expect(within(required).getByRole('listitem', { name: 'Đặt cọc' })).toBeInTheDocument()
-    expect(within(required).queryByRole('listitem', { name: 'Phân bổ giường' })).toBeNull()
+  // Chủ dự án chọn 2026-11-29 (phương án B): tờ rộng hết khung, từ 1280px các giai đoạn xếp lưới hai cột; bộ lọc chỉ còn
+  // một giai đoạn thì giữ một cột
+  it('BF_01_giaiDoanHaiCotTuManRong', async () => {
+    renderPage()
+    const all = await showSteps()
+    expect(all.className).toMatch(/xl:grid-cols-2/)
+    expect(document.querySelector('.max-w-4xl')).toBeNull()
   })
 
   it('tatCa_cacBuocChiaTheoGiaiDoan_moiBuocMangTrangThaiCuaDieuKien', async () => {
     renderPage()
 
     const steps = await showSteps()
-    expect(within(steps).getByText('Giường, hợp đồng, đặt cọc')).toBeInTheDocument()
+    expect(within(steps).getByText('Giường, hợp đồng, đặt cọc, thuốc')).toBeInTheDocument()
     expect(within(step(steps, 'Phân bổ giường')).getByText('Xong')).toBeInTheDocument()
     expect(within(step(steps, 'Bản đồng ý chia sẻ dữ liệu')).getByText('Xong')).toBeInTheDocument()
     expect(within(step(steps, 'Khai báo cư trú')).getByText('Sau tiếp nhận')).toBeInTheDocument()
@@ -171,20 +231,19 @@ describe('AdmissionWorkspacePage', () => {
     )
     renderPage()
 
-    const steps = await showSteps(/^Bắt buộc chưa xong/)
+    const steps = await showSteps()
     expect(within(step(steps, 'Đánh giá đầu vào và mức chăm sóc')).getByText('Chờ Bác sĩ')).toBeInTheDocument()
     expect(within(step(steps, 'Phân bổ giường')).getByText('Chờ Hành chính, Trưởng tầng')).toBeInTheDocument()
     expect(
       within(step(steps, 'Người thân: liên hệ chính, người đại diện')).getByText('Chờ Hành chính'),
     ).toBeInTheDocument()
-    expect(within(steps).queryByRole('listitem', { name: 'Hợp đồng' })).toBeNull()
   })
 
   // Form các bước mở popup tại chỗ; đóng là về thẳng màn này (chủ dự án yêu cầu 2026-11-18)
   it.each([
     ['Ghi bản đồng ý', 'Bản đồng ý của Lê Thị Cúc'],
     ['Ghi sức khỏe ban đầu', 'Sức khỏe ban đầu của Lê Thị Cúc'],
-    ['Ghi nguyện vọng', 'Nguyện vọng của Lê Thị Cúc'],
+    ['Ghi nguyện vọng', 'Ghi nguyện vọng: Lê Thị Cúc'],
     ['Đánh giá đầu vào', 'Đánh giá: Lê Thị Cúc'],
   ])('buoc_%s_moPopupTaiCho_dongThiVeManTiepNhan', async (button, title) => {
     api.on(
@@ -196,7 +255,7 @@ describe('AdmissionWorkspacePage', () => {
           'COMPLETE_ADMISSION',
           'RECORD_CONSENT',
           'WRITE_INITIAL_HEALTH_RECORD',
-          'DRAFT_END_OF_LIFE_WISH',
+          'RECORD_END_OF_LIFE_WISH',
           'CREATE_ASSESSMENT',
         ],
       }),
@@ -209,22 +268,87 @@ describe('AdmissionWorkspacePage', () => {
         conditions: CONDITIONS.conditions.map((c) => (c.code === 'ADM_A_ASSESSMENT' ? { ...c, status: 'NOT_MET' } : c)),
         warnings: [
           { code: 'MISSING_CONSENT', description: 'Chưa có bản đồng ý' },
-          { code: 'UNCONFIRMED_HEALTH_RECORD', description: 'Chưa xác nhận hồ sơ sức khỏe ban đầu' },
           { code: 'MISSING_END_OF_LIFE_WISH', description: 'Chưa có nguyện vọng cuối đời' },
         ],
       }),
     )
+    api.on('GET', '/residents/5/initial-health-record', problem(404, 'NOT_FOUND'))
     renderPage()
     await heading()
 
     fireEvent.click(await screen.findByRole('button', { name: button }))
-    const dialog = await screen.findByRole('dialog')
+    const go = screen.queryByRole('button', { name: 'Vẫn tiếp tục' })
+    if (go) fireEvent.click(go)
+    const dialog = await screen.findByRole('dialog', { name: (n) => n !== 'Còn bước trước chưa xong' })
     expect(await within(dialog).findByRole('heading', { name: title })).toBeInTheDocument()
     expect(within(dialog).queryByText('Các phần của hồ sơ')).toBeNull()
     fireEvent.keyDown(dialog, { key: 'Escape' })
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.getByRole('heading', { level: 1, name: 'Tiếp nhận Lê Thị Cúc' })).toBeInTheDocument()
+  })
+
+  // Ghi nguyện vọng: popup giữa màn có hai chip, chọn sẵn phiếu còn thiếu (chủ dự án yêu cầu 2026-11-30)
+  it('ghiNguyenVong_popupHaiChip_daCoCuoiDoi_chonSanKhiDieuTri', async () => {
+    api.on(
+      'GET',
+      '/residents/5',
+      json(200, {
+        ...RESIDENT,
+        hasEndOfLifeWish: true,
+        hasTreatmentWish: false,
+        allowedCommands: ['COMPLETE_ADMISSION', 'RECORD_END_OF_LIFE_WISH', 'RECORD_TREATMENT_WISH'],
+      }),
+    )
+    api.on(
+      'GET',
+      '/admission-applications/7/admission-conditions',
+      json(200, { ...CONDITIONS, warnings: [{ code: 'MISSING_TREATMENT_WISH', description: 'Chưa có nguyện vọng khi điều trị' }] }),
+    )
+    renderPage()
+    await heading()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nguyện vọng' }))
+    goOnIfReminded()
+    const dialog = await screen.findByRole('dialog', { name: 'Ghi nguyện vọng: Lê Thị Cúc' })
+    const tabs = within(dialog).getByRole('tablist', { name: 'Phiếu nguyện vọng' })
+    expect(within(tabs).getByRole('tab', { name: /Khi điều trị/ })).toHaveAttribute('aria-selected', 'true')
+    expect(within(tabs).getByRole('tab', { name: /Cuối đời/ })).toHaveAttribute('aria-selected', 'false')
+  })
+
+  // Form ghi phiếu nằm ngay trong popup: chưa có phiếu thì hiện sẵn, không qua nút "Ghi phiếu nguyện vọng" (2026-11-30)
+  it('ghiNguyenVong_chuaCoPhieu_formNamNgayTrongPopup', async () => {
+    api.on(
+      'GET',
+      '/residents/5',
+      json(200, {
+        ...RESIDENT,
+        hasEndOfLifeWish: false,
+        hasTreatmentWish: false,
+        allowedCommands: ['COMPLETE_ADMISSION', 'RECORD_END_OF_LIFE_WISH', 'RECORD_TREATMENT_WISH'],
+      }),
+    )
+    api.on(
+      'GET',
+      '/admission-applications/7/admission-conditions',
+      json(200, { ...CONDITIONS, warnings: [{ code: 'MISSING_END_OF_LIFE_WISH', description: 'Chưa có nguyện vọng cuối đời' }] }),
+    )
+    api.on('GET', '/residents/5/end-of-life-wishes', json(200, { hasEndOfLifeWish: false, current: null, history: [], hiddenFields: [] }))
+    api.on('GET', '/residents/5/treatment-wishes', json(200, { active: null, history: [], hiddenFields: [] }))
+    api.on('GET', '/residents/5/family-contacts', json(200, []))
+    renderPage()
+    await heading()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nguyện vọng' }))
+    goOnIfReminded()
+    const dialog = await screen.findByRole('dialog', { name: 'Ghi nguyện vọng: Lê Thị Cúc' })
+    const eol = within(dialog).getByRole('tabpanel', { name: 'Nguyện vọng cuối đời' })
+    expect(await within(eol).findByRole('form', { name: 'Ghi phiếu nguyện vọng cuối đời' })).toBeInTheDocument()
+    expect(within(eol).getByRole('button', { name: 'Lưu phiếu' })).toBeInTheDocument()
+    expect(within(eol).queryByRole('button', { name: 'Ghi phiếu nguyện vọng' })).toBeNull()
+    expect(within(eol).queryByRole('button', { name: 'Hủy' })).toBeNull()
+    // không mở thêm khung thứ hai
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
   })
 
   // Đủ bước bắt buộc thì chân màn có nút Hoàn tất tiếp nhận, mở popup tại chỗ xem trước điều kiện (audit 2026-11-27)
@@ -278,11 +402,56 @@ describe('AdmissionWorkspacePage', () => {
     fireEvent.click(
       within(within(dialog).getByRole('group', { name: 'Ý kiến' })).getByRole('button', { name: 'Đồng ý' }),
     )
+    // Q-475: người cao tuổi tự nói Đồng ý thì bắt buộc bản ký hoặc điểm chỉ
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu ý kiến' }))
+    expect(await within(dialog).findByText('Chọn tệp bản ký hoặc điểm chỉ')).toBeInTheDocument()
+    expect(api.calls('POST', '/admission-applications/7/admission-opinion')).toHaveLength(0)
+
+    api.on('POST', '/files', json(201, { fileId: 55 }))
+    const signed = new File(['x'], 'ban-ky.pdf', { type: 'application/pdf' })
+    fireEvent.change(within(dialog).getByLabelText(/Bản ký hoặc điểm chỉ/), { target: { files: [signed] } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu ý kiến' }))
 
     await waitFor(() => expect(api.calls('POST', '/admission-applications/7/admission-opinion')).toHaveLength(1))
     const body = JSON.parse(api.calls('POST', '/admission-applications/7/admission-opinion')[0][1].body)
-    expect(body).toEqual({ opinion: 'AGREE', source: { type: 'RESIDENT' } })
+    expect(body).toEqual({ opinion: 'AGREE', source: { type: 'RESIDENT' }, evidenceFileId: 55 })
+  })
+
+  // Q-475: nguồn khác hoặc Không bày tỏ được thì bắt buộc ghi hoàn cảnh và người chứng kiến, tệp không bắt buộc
+  it('Q_475_khongBayToDuoc_batBuocGhiHoanCanh', async () => {
+    api.on(
+      'GET',
+      '/admission-applications/7/admission-conditions',
+      json(200, { ...CONDITIONS, admissionOpinion: null }),
+    )
+    api.on('POST', '/admission-applications/7/admission-opinion', json(201, { id: 3, opinion: 'UNABLE_TO_EXPRESS' }))
+    renderPage()
+    await heading()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi ý kiến' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(
+      within(within(dialog).getByRole('group', { name: 'Nguồn' })).getByRole('button', { name: 'Nhân viên quan sát' }),
+    )
+    fireEvent.click(
+      within(within(dialog).getByRole('group', { name: 'Ý kiến' })).getByRole('button', { name: 'Không bày tỏ được' }),
+    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu ý kiến' }))
+    expect(await within(dialog).findByText('Ghi hoàn cảnh ghi nhận và người chứng kiến')).toBeInTheDocument()
+
+    fireEvent.change(within(dialog).getByLabelText(/Hoàn cảnh ghi nhận, người chứng kiến/), {
+      target: { value: 'Cụ không nói được, Điều dưỡng Lan chứng kiến' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu ý kiến' }))
+
+    await waitFor(() => expect(api.calls('POST', '/admission-applications/7/admission-opinion')).toHaveLength(1))
+    const body = JSON.parse(api.calls('POST', '/admission-applications/7/admission-opinion')[0][1].body)
+    expect(body).toEqual({
+      opinion: 'UNABLE_TO_EXPRESS',
+      source: { type: 'OBSERVING_STAFF' },
+      note: 'Cụ không nói được, Điều dưỡng Lan chứng kiến',
+    })
+    expect(api.calls('POST', '/files')).toHaveLength(0)
   })
 
   it('nguoiThanChuaXong_ghiNguoiThanMoManSoHuuChonSanNguoiCaoTuoi', async () => {
@@ -306,7 +475,7 @@ describe('AdmissionWorkspacePage', () => {
     expect(onNavigate).toHaveBeenCalledWith('family-members', { residentId: 5, openAdd: true })
   })
 
-  it('F10_F11_luotDaDong_ghiTrangThaiLuot_yKienTuLuotDangKy_dieuKienKhongConKiem', async () => {
+  it('F10_F11_luotDaTiepNhan_ghiTrangThaiLuot_yKienTuLuotDangKy_dieuKienGhiXong', async () => {
     api.on(
       'GET',
       '/me/permissions',
@@ -325,14 +494,59 @@ describe('AdmissionWorkspacePage', () => {
 
     expect(await heading()).toBeInTheDocument()
     expect(screen.getByText('Lượt đã tiếp nhận')).toBeInTheDocument()
-    expect(filterButton(/^Tất cả/)).toHaveAttribute('aria-pressed', 'true')
     const steps = screen.getByRole('list', { name: 'Các bước tiếp nhận' })
     expect(within(step(steps, 'Ý kiến của người cao tuổi về việc vào ở')).getByText('Xong')).toBeInTheDocument()
-    expect(within(step(steps, 'Hợp đồng')).getByText('Không còn kiểm')).toBeInTheDocument()
+    expect(within(step(steps, 'Hợp đồng')).getByText('Xong')).toBeInTheDocument()
     // Ý kiến chỉ ghi được khi lượt đang mở (api-004 admission-opinion); lượt đóng không cập nhật đăng ký
     expect(screen.queryByRole('button', { name: 'Ghi ý kiến' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Cập nhật đăng ký' })).toBeNull()
     expect(api.calls('GET', '/admission-applications/7/admission-conditions')).toHaveLength(0)
+  })
+
+  // Lỗi demo 2026-12-01: sau tiếp nhận Hành chính không đọc được hồ sơ sức khỏe ban đầu (404, Q-400) nên bước hiện
+  // "Chưa làm"; bước theo cờ hasInitialHealthRecord của hồ sơ người cao tuổi
+  it('Q_400_luotDaTiepNhan_khongDocDuocHoSoSucKhoe_vanXongTheoCo', async () => {
+    api.on('GET', '/admission-applications/7', json(200, { ...APPLICATION, status: 'ADMITTED' }, { ETag: '"3"' }))
+    api.on('GET', '/residents/5', json(200, { ...RESIDENT, status: 'IN_RESIDENCE', hasInitialHealthRecord: true }))
+    api.on('GET', '/residents/5/initial-health-record', problem(404, 'NOT_FOUND'))
+    renderPage()
+
+    expect(await heading()).toBeInTheDocument()
+    const steps = screen.getByRole('list', { name: 'Các bước tiếp nhận' })
+    expect(within(step(steps, 'Hồ sơ sức khỏe ban đầu')).getByText('Xong')).toBeInTheDocument()
+  })
+
+  // BF-01 bước 12, 15a, 16 sau Hoàn tất tiếp nhận: đối chiếu thuốc, khai báo cư trú, kế hoạch chăm sóc theo bản ghi thật
+  it('BF_01_luotDaTiepNhan_doiChieuThuoc_khaiBao_keHoach_theoBanGhi', async () => {
+    api.on(
+      'GET',
+      '/me/permissions',
+      permissions(['MEDICATION_RECONCILIATION', 'VIEW'], ['MEDICATION_RECONCILIATION', 'CREATE']),
+    )
+    api.on('GET', '/admission-applications/7', json(200, { ...APPLICATION, status: 'ADMITTED' }, { ETag: '"3"' }))
+    api.on(
+      'GET',
+      '/residents/5/medication-reconciliations',
+      json(200, [{ id: 3, reason: 'ADMISSION', status: 'OPEN', items: [], deadlineAt: '2026-01-01T03:00:00Z', overdue: true }]),
+    )
+    api.on(
+      'GET',
+      '/residents/5/residence-registrations',
+      json(200, [{ id: 8, status: 'CONFIRMED', dueAt: '2026-01-01T03:00:00Z' }]),
+    )
+    api.on('GET', '/residents/5/care-plans', json(200, [{ id: 4, status: 'PENDING_APPROVAL' }]))
+    const onNavigate = renderPage()
+    await heading()
+
+    const steps = screen.getByRole('list', { name: 'Các bước tiếp nhận' })
+    const reconciliation = step(steps, 'Đối chiếu thuốc')
+    expect(within(reconciliation).getByText('Đang lập · hạn 01/01/2026 10:00')).toHaveClass('text-destructive')
+    expect(within(step(steps, 'Khai báo cư trú')).getByText('Xong')).toBeInTheDocument()
+    expect(within(step(steps, 'Kế hoạch chăm sóc')).getByText('Chờ duyệt')).toBeInTheDocument()
+    expect(within(step(steps, 'Kế hoạch chăm sóc')).getByText('Chưa làm')).toBeInTheDocument()
+
+    fireEvent.click(within(reconciliation).getByRole('button', { name: 'Mở đối chiếu thuốc' }))
+    expect(onNavigate).toHaveBeenCalledWith('medication', { residentId: 5, mode: 'reconciliation' })
   })
 
   // Bước Phân bổ giường chỉ có nút khi điều kiện Chưa đạt; đã có giường thì ghi giường; bỏ link Danh sách chờ ở dòng bước
@@ -383,34 +597,37 @@ describe('AdmissionWorkspacePage', () => {
     expect(within(dialog).getByRole('heading', { name: 'Phân bổ giường' })).toBeInTheDocument()
   })
 
-  // Đặt cọc (audit 2026-11-27): dòng "Cần … · đã thu …"; hợp đồng chưa Chờ ký thì chờ gửi ký; Chờ ký thì ghi thu trong popup
-  it('datCoc_hopDongNhap_choGuiKy_ghiCanVaDaThu', async () => {
+  // Thu tiền ban đầu (audit 2026-11-27): dòng "Cần … · đã thu …", cần = cọc + ứng trước tháng đầu (Q-483, Q-484); hợp đồng
+  // Nháp thì chờ ghi nhận đã ký; Hiệu lực thì ghi thu trong popup (Q-482)
+  it('datCoc_hopDongNhap_choGhiNhanDaKy_ghiCanVaDaThu', async () => {
     api.on('GET', '/me/permissions', permissions(['ADMISSION_CONTRACT_DEPOSIT', 'VIEW'], ['BALANCE_LEDGER', 'CREATE']))
     api.on('GET', '/contracts', json(200, [{ id: 3, residentId: 5, status: 'DRAFT', depositAmount: 5_000_000 }]))
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED', requiredAmount: 5_000_000, advanceAmount: 3_000_000 }))
     api.on('GET', '/residents/5/balance', problem(404, 'NOT_FOUND'))
     renderPage()
     await heading()
 
-    const deposit = step(screen.getByRole('list', { name: 'Các bước tiếp nhận' }), 'Đặt cọc')
-    expect(await within(deposit).findByText('Cần 5.000.000 đ · đã thu 0 đ')).toBeInTheDocument()
-    expect(within(deposit).getByText('Chờ gửi ký hợp đồng')).toBeInTheDocument()
-    expect(within(deposit).queryByRole('button', { name: 'Ghi thu tiền cọc' })).toBeNull()
+    const deposit = step(screen.getByRole('list', { name: 'Các bước tiếp nhận' }), 'Thu tiền ban đầu')
+    expect(await within(deposit).findByText('Cần 8.000.000 đ · đã thu 0 đ')).toBeInTheDocument()
+    expect(within(deposit).getByText('Chờ hoàn tất hợp đồng')).toBeInTheDocument()
+    expect(within(deposit).queryByRole('button', { name: 'Thu tiền ban đầu' })).toBeNull()
   })
 
-  it('datCoc_hopDongChoKy_ghiThuMoPopup', async () => {
+  it('datCoc_hopDongHieuLuc_ghiThuMoPopup', async () => {
     api.on('GET', '/me/permissions', permissions(['ADMISSION_CONTRACT_DEPOSIT', 'VIEW'], ['BALANCE_LEDGER', 'CREATE']))
     api.on(
       'GET',
       '/contracts',
-      json(200, [{ id: 3, residentId: 5, status: 'PENDING_SIGNATURE', depositAmount: 5_000_000 }]),
+      json(200, [{ id: 3, residentId: 5, status: 'ACTIVE', depositAmount: 5_000_000 }]),
     )
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED' }))
     renderPage()
     await heading()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi thu tiền cọc' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Thu tiền ban đầu' }))
+    goOnIfReminded()
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('heading', { name: 'Ghi thu tiền cọc' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('heading', { name: 'Thu tiền ban đầu' })).toBeInTheDocument()
   })
 
   // Đầu popup ghi thu cọc là "tên · mã hồ sơ" như các popup khác; mã nộp tiền chỉ hiện kèm nhãn khi chọn chuyển khoản
@@ -419,32 +636,48 @@ describe('AdmissionWorkspacePage', () => {
     api.on(
       'GET',
       '/contracts',
-      json(200, [{ id: 3, residentId: 5, status: 'PENDING_SIGNATURE', depositAmount: 5_000_000 }]),
+      json(200, [{ id: 3, residentId: 5, status: 'ACTIVE', depositAmount: 5_000_000 }]),
     )
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED' }))
     api.on('GET', '/residents/5/balance', json(200, { paymentCode: 'NCTQG0BHWP', depositBalance: 0, balance: 0 }))
     renderPage()
     await heading()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi thu tiền cọc' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Thu tiền ban đầu' }))
+    goOnIfReminded()
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Lê Thị Cúc · NCT-2026-009003')).toBeInTheDocument()
     await waitFor(() => expect(api.calls('GET', '/residents/5/balance').length).toBeGreaterThan(0))
     expect(within(dialog).queryByText(/NCTQG0BHWP/)).toBeNull()
   })
 
-  // Hợp đồng còn Chờ ký mà đã thu đủ cọc (GET /contracts/{id}/deposit SATISFIED) thì bước Đặt cọc ghi Xong
+  // Hợp đồng Hiệu lực đã thu đủ cọc (GET /contracts/{id}/deposit SATISFIED) thì bước Đặt cọc ghi Xong
   it('datCoc_daDapUng_buocXong', async () => {
     api.on(
       'GET',
       '/contracts',
-      json(200, [{ id: 3, residentId: 5, status: 'PENDING_SIGNATURE', depositAmount: 5_000_000 }]),
+      json(200, [{ id: 3, residentId: 5, status: 'ACTIVE', depositAmount: 5_000_000 }]),
+    )
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    // Q-484: bước theo điều kiện ADM_C_DEPOSIT của backend (cọc và ứng trước tháng đầu), không tự ghi Xong khi chỉ đủ cọc
+    api.on('GET', '/admission-applications/7/admission-conditions', json(200, met(['ADM_C_DEPOSIT'])))
+    renderPage()
+
+    const steps = await showSteps()
+    await waitFor(() => expect(within(step(steps, 'Thu tiền ban đầu')).getByText('Xong')).toBeInTheDocument())
+  })
+
+  it('Q484_chiDuCoc_buocThuTienBanDauChuaXong', async () => {
+    api.on(
+      'GET',
+      '/contracts',
+      json(200, [{ id: 3, residentId: 5, status: 'ACTIVE', depositAmount: 5_000_000 }]),
     )
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
     renderPage()
 
     const steps = await showSteps()
-    await waitFor(() => expect(within(step(steps, 'Đặt cọc')).getByText('Xong')).toBeInTheDocument())
+    await waitFor(() => expect(within(step(steps, 'Thu tiền ban đầu')).queryByText('Xong')).toBeNull())
   })
 
   // Sửa hợp đồng nháp ngay trên màn, không chuyển sang màn Hợp đồng; chi tiết hợp đồng mở popup
@@ -541,8 +774,9 @@ describe('AdmissionWorkspacePage', () => {
     await heading()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Lập hợp đồng' }))
+    goOnIfReminded()
     const dialog = await screen.findByRole('dialog')
-    // Điền sẵn từ lượt đăng ký: loại lưu trú, ngày muốn vào, mức dự kiến
+    // Điền sẵn từ lượt đăng ký: loại lưu trú, ngày muốn vào; mức là mức hiện hành (Q-478)
     expect(within(dialog).getByRole('button', { name: 'Nội trú dài hạn' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.change(within(dialog).getByLabelText(/^Ngày bắt đầu/), { target: { value: '25/11/2026' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Theo tháng' }))
@@ -551,7 +785,6 @@ describe('AdmissionWorkspacePage', () => {
         name: 'Phòng đôi',
       }),
     )
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Không yêu cầu đặt cọc' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu hợp đồng nháp' }))
 
     expect(await screen.findByRole('heading', { name: 'Chọn giường cho hợp đồng vừa lập' })).toBeInTheDocument()

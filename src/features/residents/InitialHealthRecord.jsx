@@ -3,18 +3,9 @@ import {
   ApiError,
   getCorrectionsByRecordTypeByOriginalRecordId,
   getResidentsByIdInitialHealthRecord,
-  postResidentsByIdInitialHealthRecordConfirm,
   putResidentsByIdInitialHealthRecord,
 } from '@/api'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -28,11 +19,11 @@ import { CorrectionHistorySheet } from '@/common/correction/CorrectionHistoryShe
 import { HEALTH_RECORD_FIELDS, HEALTH_RECORD_TYPE } from './healthLabels'
 import { InitialHealthSheet } from './InitialHealthSheet'
 
-// Hồ sơ sức khỏe ban đầu (001 T033; US2; FR-017; hợp đồng GET, PUT /residents/{id}/initial-health-record, POST …/confirm).
-// Sửa được khi còn Bản nháp (If-Match lấy từ ETag lần đọc gần nhất); chỉ Bác sĩ xác nhận; sau đó chỉ đính chính qua
-// khung dùng chung của 000. Nút hiện theo allowedCommands của hồ sơ; quyền thật do backend kiểm.
-// Rà soát cho Bác sĩ 2026-11-26: "Sửa bản nháp" mở khung Sức khỏe ban đầu (InitialHealthSheet, như Hành chính) khi có
-// residentName; "Xác nhận hồ sơ" hỏi lại vì sau đó chỉ đính chính; ô trống không hiện.
+// Hồ sơ sức khỏe ban đầu (001 T033; US2; FR-017; hợp đồng GET, PUT /residents/{id}/initial-health-record). Q-476 (chủ dự
+// án chốt 2026-11-30): không có bước xác nhận; lưu là có hiệu lực, sửa trực tiếp (If-Match lấy từ ETag lần đọc gần nhất).
+// Hồ sơ được xác nhận trước ngày đó chỉ đính chính qua khung dùng chung của 000. Nút hiện theo allowedCommands của hồ sơ;
+// quyền thật do backend kiểm. "Sửa" mở khung Sức khỏe ban đầu (InitialHealthSheet, như Hành chính) khi có residentName;
+// ô trống không hiện.
 
 function blank(value) {
   const text = value.trim()
@@ -54,10 +45,8 @@ export function InitialHealthRecord({ residentId, residentName, allowedCommands 
   const [correcting, setCorrecting] = useState(false)
   const [voided, setVoided] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
-  const [confirmOpen, setConfirmOpen] = useState(false)
 
   const canWrite = allowedCommands.includes('WRITE_INITIAL_HEALTH_RECORD')
-  const canConfirm = allowedCommands.includes('CONFIRM_INITIAL_HEALTH_RECORD')
 
   const load = useCallback(async () => {
     try {
@@ -129,21 +118,6 @@ export function InitialHealthRecord({ residentId, residentName, allowedCommands 
     }
   }
 
-  async function confirm() {
-    setFailure(null)
-    setBusy(true)
-    try {
-      await postResidentsByIdInitialHealthRecordConfirm({ path: { id: residentId }, headers: { 'If-Match': etag } })
-      setConfirmOpen(false)
-      await load()
-    } catch (error) {
-      setConfirmOpen(false)
-      setFailure(problemOf(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const set = (name) => (event) => setForm((current) => ({ ...current, [name]: event.target.value }))
 
   const problem = (
@@ -170,7 +144,7 @@ export function InitialHealthRecord({ residentId, residentName, allowedCommands 
         <h3 id="initial-health-record-title" className="type-card-title">
           Hồ sơ sức khỏe ban đầu
         </h3>
-        {record && !voided && <StatusBadge status={record.confirmed ? 'Đã xác nhận' : 'Bản nháp'} />}
+        {record?.confirmed && !voided && <StatusBadge status="Đã xác nhận" />}
         {record && <CorrectionBadge corrected={record.corrected} voided={voided} />}
       </div>
 
@@ -220,7 +194,7 @@ export function InitialHealthRecord({ residentId, residentName, allowedCommands 
           {problem}
           <div className="flex flex-wrap gap-3">
             <Button type="submit" className="h-11" disabled={busy}>
-              Lưu bản nháp
+              Lưu
             </Button>
             <Button
               type="button"
@@ -254,12 +228,7 @@ export function InitialHealthRecord({ residentId, residentName, allowedCommands 
           <div className="flex flex-wrap gap-3">
             {!record.confirmed && canWrite && (
               <Button type="button" variant="outline" className="h-11" onClick={startEditing}>
-                Sửa bản nháp
-              </Button>
-            )}
-            {!record.confirmed && canConfirm && (
-              <Button type="button" className="h-11" disabled={busy} onClick={() => setConfirmOpen(true)}>
-                Xác nhận hồ sơ
+                Sửa
               </Button>
             )}
             {record.confirmed && (
@@ -282,23 +251,6 @@ export function InitialHealthRecord({ residentId, residentName, allowedCommands 
           )}
         </>
       )}
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Xác nhận hồ sơ sức khỏe ban đầu</DialogTitle>
-            <DialogDescription>Sau khi xác nhận không sửa được nữa, chỉ đính chính.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" className="h-11" onClick={() => setConfirmOpen(false)}>
-              Quay lại
-            </Button>
-            <Button type="button" className="h-11" disabled={busy} onClick={confirm}>
-              Xác nhận
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
       {sheetOpen && (
         <InitialHealthSheet
           residentId={residentId}

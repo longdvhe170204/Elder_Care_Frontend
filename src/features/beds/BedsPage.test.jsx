@@ -95,22 +95,41 @@ it('FR_022_allocationOnlyViewerCanOpenInitialAllocationBoard', async () => {
   expect(screen.getByRole('button', { name: 'Tìm hồ sơ' })).toBeInTheDocument()
 })
 
-it('BR_M03_22_bedCreationKeepsTheSuccessfulWarningVisible', async () => {
+// Q-481 (thay BR-M03-22): phòng có tối đa số giường tiêu chuẩn của loại phòng; đủ thì khóa Thêm giường, backend chặn
+it('Q481_phongDuGiuongTheoLoaiPhong_khoaThemGiuong_backendChanThiBaoLoi', async () => {
   manager()
   api.on(
     'POST',
     '/beds',
-    json(201, {
-      bed: { id: 6 },
-      warnings: [{ code: 'STANDARD_BED_COUNT_EXCEEDED', description: 'Số giường của phòng vượt số giường tiêu chuẩn' }],
+    problem(409, 'CONDITION_NOT_MET', {
+      unmetConditions: [{ code: 'Q-481', description: 'Phòng 101 (Phòng đôi) tối đa 2 giường, đã có 2 giường' }],
     }),
   )
   render(<BedsPage />)
+  expect(await screen.findByText(/1\/2 giường/)).toBeInTheDocument()
   fireEvent.click(await screen.findByRole('button', { name: 'Thêm giường Phòng 101' }))
   fireEvent.change(await screen.findByLabelText('Mã giường'), { target: { value: 'G2' } })
   fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
-  expect(await screen.findByText('Số giường của phòng vượt số giường tiêu chuẩn')).toBeInTheDocument()
-  expect(JSON.parse(api.calls('POST', '/beds')[0][1].body)).toEqual({ roomId: 3, code: 'G2' })
+  expect(await screen.findByText('Phòng 101 (Phòng đôi) tối đa 2 giường, đã có 2 giường')).toBeInTheDocument()
+})
+
+it('Q481_phongDaDuGiuong_nutThemGiuongBiKhoa', async () => {
+  manager()
+  api.on(
+    'GET',
+    '/beds',
+    json(200, {
+      beds: [
+        { id: 5, code: 'G1', state: 'EMPTY', location: { roomId: 3, label: 'Khu A – Tầng 1 – Phòng 101 – G1' } },
+        { id: 6, code: 'G2', state: 'EMPTY', location: { roomId: 3, label: 'Khu A – Tầng 1 – Phòng 101 – G2' } },
+      ],
+      residentsWithoutBed: [],
+    }),
+  )
+  render(<BedsPage />)
+  expect(await screen.findByText(/2\/2 giường/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Thêm giường Phòng 101' })).toBeDisabled()
+  expect(screen.getByText(/Đã đủ 2 giường của/)).toBeInTheDocument()
 })
 function manager() {
   api.on(

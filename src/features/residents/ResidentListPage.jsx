@@ -36,8 +36,7 @@ const STATUS_FILTERS = ['ADMISSION_IN_PROGRESS', 'IN_RESIDENCE', 'TEMPORARILY_AB
 const ASSESSORS = ['DOCTOR', 'NURSING_STAFF']
 const HEALTH_TEXT = {
   NONE: 'Chưa có sức khỏe ban đầu',
-  DRAFT: 'Sức khỏe ban đầu: bản nháp',
-  CONFIRMED: 'Sức khỏe ban đầu: đã xác nhận',
+  RECORDED: 'Đã có sức khỏe ban đầu',
   UNKNOWN: '',
 }
 
@@ -289,6 +288,7 @@ export function ResidentListPage({ role, onNavigate = () => {}, residentId = nul
             setSelectedId(id)
           }}
           onChanged={() => setReloadKey((k) => k + 1)}
+          onNavigate={onNavigate}
         />
       )}
 

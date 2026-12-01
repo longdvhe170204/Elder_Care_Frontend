@@ -3,7 +3,7 @@ import { ArrowLeftRight, ChevronDown, HandHelping, LogOut, Menu, Moon, Sun, User
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
-import { getMeNotifications } from '@/api'
+import { getMeNotifications, getMeWorkItems } from '@/api'
 import { usePermissions } from '@/common/permissions/permissions'
 import { hasBothPortals } from '@/common/session'
 import { applyTheme, readTheme } from '@/common/theme'
@@ -173,9 +173,9 @@ function withGroup(ids, id) {
 }
 
 // Nhóm chứa trang đang mở thì mở sẵn (cả khi chuyển trang); người xem vẫn đóng được
-function useOpenGroups(page, role) {
-  const [state, setState] = useState(() => ({ page, ids: withGroup(readOpenGroups(), groupOfPage(page, role)) }))
-  if (state.page !== page) setState({ page, ids: withGroup(state.ids, groupOfPage(page, role)) })
+function useOpenGroups(page) {
+  const [state, setState] = useState(() => ({ page, ids: withGroup(readOpenGroups(), groupOfPage(page)) }))
+  if (state.page !== page) setState({ page, ids: withGroup(state.ids, groupOfPage(page)) })
 
   function setOpen(id, open) {
     const ids = open ? withGroup(state.ids, id) : state.ids.filter((x) => x !== id)
@@ -211,6 +211,31 @@ function useUnreadCount(enabled, page) {
   return enabled ? count : 0
 }
 
+// Số việc đang chờ bạn cạnh mục "Tổng quan" (000 FR-073, T120; total của GET /me/work-items). Như số thông báo: chỉ khi
+// đăng nhập thật, tải lại mỗi phút, khi quay lại cửa sổ và khi đổi màn (vừa làm xong một việc).
+function useWorkCount(enabled, page) {
+  const [count, setCount] = useState(0)
+  useEffect(() => {
+    if (!enabled) return undefined
+    let live = true
+    const load = () =>
+      getMeWorkItems()
+        .then(({ data }) => live && setCount(data?.total ?? 0))
+        .catch(() => {})
+    load()
+    const timer = setInterval(load, UNREAD_REFRESH_MS)
+    window.addEventListener('focus', load)
+    return () => {
+      live = false
+      clearInterval(timer)
+      window.removeEventListener('focus', load)
+    }
+  }, [enabled, page])
+  return enabled ? count : 0
+}
+
+const BADGE_TEXT = { dashboard: 'việc chờ bạn' }
+
 function NavItem({ item, page, onSelect, badges }) {
   const Icon = ICONS[item.icon]
   const active = item.key === page
@@ -236,57 +261,53 @@ function NavItem({ item, page, onSelect, badges }) {
           >
             {badge > 99 ? '99+' : badge}
           </span>
-          <span className="sr-only">{`, ${badge} chưa xem`}</span>
+          <span className="sr-only">{`, ${badge} ${BADGE_TEXT[item.key] ?? 'chưa xem'}`}</span>
         </>
       )}
     </button>
   )
 }
 
-// Khối đầu không tên luôn hiện; nhóm nghiệp vụ là Collapsible (Base UI): nút có aria-expanded, aria-controls,
-// Enter/Space bằng bàn phím; cao 44px (DESIGN.md 9.1)
+// Khối đầu không tên (Tổng quan, Báo cáo, Thông báo) cố định trên cùng, không cuộn theo các nhóm (chủ dự án 2026-11-29);
+// nhóm nghiệp vụ là Collapsible (Base UI): nút có aria-expanded, aria-controls, Enter/Space bằng bàn phím; cao 44px
+// (DESIGN.md 9.1)
 function NavList({ groups, page, onSelect, openGroups, onGroupOpenChange, badges }) {
+  const fixed = groups.filter((group) => !group.label)
+  const scrolling = groups.filter((group) => group.label)
   return (
-    <nav aria-label="Menu chính" className="flex flex-1 flex-col gap-1 overflow-y-auto px-3">
-      {groups.map((group) =>
-        group.pinned ? (
-          // Nhóm "Việc chính" luôn mở, không thu gọn (DESIGN.md 5 "Nhóm menu"); tên nhóm là tiêu đề của danh sách
-          <section key={group.id} aria-labelledby={`nav-${group.id}`} className="flex flex-col gap-1 pb-1">
-            <h2 id={`nav-${group.id}`} className="px-2.5 pt-1 type-caption text-sidebar-muted-foreground">
-              {group.label}
-            </h2>
-            {group.items.map((item) => (
-              <NavItem key={item.key} item={item} page={page} onSelect={onSelect} badges={badges} />
-            ))}
-          </section>
-        ) : group.label ? (
-          <Collapsible
-            key={group.id}
-            open={openGroups.includes(group.id)}
-            onOpenChange={(open) => onGroupOpenChange(group.id, open)}
-            className="flex flex-col gap-1"
-          >
-            <CollapsibleTrigger className="group mt-1 flex min-h-11 shrink-0 items-center gap-2 rounded-menu px-2.5 text-left type-label text-sidebar-muted-foreground hover:bg-(--sidebar-hover)">
-              <span className="flex-1">{group.label}</span>
-              <ChevronDown
-                className="size-4 shrink-0 -rotate-90 transition-transform duration-150 group-data-[panel-open]:rotate-0 motion-reduce:transition-none"
-                aria-hidden="true"
-              />
-            </CollapsibleTrigger>
-            <CollapsibleContent className="flex flex-col gap-1">
-              {group.items.map((item) => (
-                <NavItem key={item.key} item={item} page={page} onSelect={onSelect} badges={badges} />
-              ))}
-            </CollapsibleContent>
-          </Collapsible>
-        ) : (
-          <div key={group.id} className="flex flex-col gap-1">
-            {group.items.map((item) => (
-              <NavItem key={item.key} item={item} page={page} onSelect={onSelect} badges={badges} />
-            ))}
-          </div>
-        ),
-      )}
+    <nav aria-label="Menu chính" className="flex min-h-0 flex-1 flex-col gap-1">
+      {fixed.map((group) => (
+        <div key={group.id} className="flex shrink-0 flex-col gap-1 px-3 pb-1">
+          {group.items.map((item) => (
+            <NavItem key={item.key} item={item} page={page} onSelect={onSelect} badges={badges} />
+          ))}
+        </div>
+      ))}
+      <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3">
+        {scrolling.map((group) =>
+          group.label ? (
+            <Collapsible
+              key={group.id}
+              open={openGroups.includes(group.id)}
+              onOpenChange={(open) => onGroupOpenChange(group.id, open)}
+              className="flex flex-col gap-1"
+            >
+              <CollapsibleTrigger className="group mt-1 flex min-h-11 shrink-0 items-center gap-2 rounded-menu px-2.5 text-left type-label text-sidebar-muted-foreground hover:bg-(--sidebar-hover)">
+                <span className="flex-1">{group.label}</span>
+                <ChevronDown
+                  className="size-4 shrink-0 -rotate-90 transition-transform duration-150 group-data-[panel-open]:rotate-0 motion-reduce:transition-none"
+                  aria-hidden="true"
+                />
+              </CollapsibleTrigger>
+              <CollapsibleContent className="flex flex-col gap-1">
+                {group.items.map((item) => (
+                  <NavItem key={item.key} item={item} page={page} onSelect={onSelect} badges={badges} />
+                ))}
+              </CollapsibleContent>
+            </Collapsible>
+          ) : null,
+        )}
+      </div>
     </nav>
   )
 }
@@ -329,8 +350,8 @@ function ShellAssist({ compact, onOpenAlert }) {
 export function AppShell({ role, hasFunction, built, onRoleChange, session, onLogout, page, onPageChange, children }) {
   const groups = navForRole(role, hasFunction, built)
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [openGroups, setGroupOpen] = useOpenGroups(page, role)
-  const badges = { notifications: useUnreadCount(!!session, page) }
+  const [openGroups, setGroupOpen] = useOpenGroups(page)
+  const badges = { notifications: useUnreadCount(!!session, page), dashboard: useWorkCount(!!session, page) }
   const { can } = usePermissions()
   const assist = !!session && can('EMERGENCY_ASSIST_BUTTON', 'CREATE') && !PAGES_WITH_OWN_ASSIST.includes(page)
   const openAlert = (alertId) => onPageChange('alerts', { alertId })

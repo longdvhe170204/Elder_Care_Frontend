@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
-import { postCostsItemsManual } from '@/api'
+import { useEffect, useRef, useState } from 'react'
+import { getResidentsByResidentIdBalance, postCostsItemsManual } from '@/api'
+import { formatMoney } from '@/features/balance/amounts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -21,6 +22,7 @@ const empty = {
   quantity: '',
   unit: '',
   unitPrice: '',
+  depositPercent: '',
   reason: '',
 }
 
@@ -42,9 +44,30 @@ export function ManualCostForm({ today = todayIso(), onCreated = () => {} }) {
   const [done, setDone] = useState(false)
   const busy = useRef(false)
   const nonce = useRef(null)
+  // Q-472, FR-021b: phạt vi phạm hợp đồng theo % tiền cọc đang giữ (chỉ khi đang kết thúc lưu trú, backend kiểm)
+  const [penalty, setPenalty] = useState(false)
+  const [depositOf, setDepositOf] = useState(null)
+  useEffect(() => {
+    if (!penalty || !values.residentId) return
+    let alive = true
+    const residentId = values.residentId
+    getResidentsByResidentIdBalance({ path: { residentId: Number(residentId) } })
+      .then(({ data }) => alive && setDepositOf({ residentId, amount: data?.depositBalance ?? null }))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [penalty, values.residentId])
+  const deposit = penalty && depositOf?.residentId === values.residentId ? depositOf.amount : null
+  const percent = Number(values.depositPercent)
+  const penaltyAmount = deposit != null && percent > 0 ? Math.round((deposit * percent) / 100) : null
   function update(key, value) {
     setValues((v) => ({ ...v, [key]: value }))
     nonce.current = null
+  }
+  function choosePenalty(on) {
+    setPenalty(on)
+    if (on) update('quantity', '1')
   }
   async function submit(event) {
     event.preventDefault()
@@ -63,7 +86,7 @@ export function ManualCostForm({ today = todayIso(), onCreated = () => {} }) {
           incurredOn: values.incurredOn,
           quantity: Number(values.quantity),
           unit: values.unit.trim(),
-          unitPrice: Number(values.unitPrice),
+          ...(penalty ? { depositPercent: percent } : { unitPrice: Number(values.unitPrice) }),
           reason: values.reason.trim(),
           ...(evidence ? { fileIds: [uploaded.current.get(evidence)] } : {}),
         },
@@ -105,22 +128,66 @@ export function ManualCostForm({ today = todayIso(), onCreated = () => {} }) {
             {...attributes}
             {...(key === 'incurredOn' ? { max: today } : {})}
             required
-            disabled={pending}
+            disabled={pending || (penalty && key === 'quantity')}
             value={values[key]}
             onChange={(e) => update(key, e.target.value)}
           />
         </label>
       ))}
-      <label>
-        Đơn giá
-        {/* Demo 2026-11-25: ô tiền dạng xxx.xxx.xxx đ */}
-        <MoneyInput
-          required
-          disabled={pending}
-          value={values.unitPrice}
-          onChange={(value) => update('unitPrice', value)}
-        />
-      </label>
+      <fieldset className="flex flex-wrap gap-4">
+        <legend className="mb-1">Cách tính số tiền</legend>
+        {[
+          [false, 'Nhập đơn giá'],
+          [true, 'Phạt theo % tiền cọc'],
+        ].map(([on, label]) => (
+          <label key={label} className="flex min-h-11 items-center gap-2">
+            <input
+              type="radio"
+              name="manual-cost-pricing"
+              checked={penalty === on}
+              disabled={pending}
+              onChange={() => choosePenalty(on)}
+              className="size-4 accent-primary"
+            />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+      {penalty ? (
+        <>
+          <label>
+            Phần trăm tiền cọc (%)
+            <Input
+              type="number"
+              min={0.01}
+              max={100}
+              step={0.01}
+              required
+              disabled={pending}
+              value={values.depositPercent}
+              onChange={(e) => update('depositPercent', e.target.value)}
+            />
+          </label>
+          <p>
+            {deposit != null
+              ? `Tiền cọc đang giữ: ${formatMoney(deposit)}` +
+                (penaltyAmount != null ? `. Số tiền phạt: ${formatMoney(penaltyAmount)}` : '')
+              : 'Chưa đọc được tiền cọc đang giữ; hệ thống tính số tiền khi lập.'}{' '}
+            Chỉ lập được khi người cao tuổi có hồ sơ kết thúc lưu trú hoặc danh sách việc sau qua đời đang mở.
+          </p>
+        </>
+      ) : (
+        <label>
+          Đơn giá
+          {/* Demo 2026-11-25: ô tiền dạng xxx.xxx.xxx đ */}
+          <MoneyInput
+            required
+            disabled={pending}
+            value={values.unitPrice}
+            onChange={(value) => update('unitPrice', value)}
+          />
+        </label>
+      )}
       <label>
         Lý do
         <Textarea

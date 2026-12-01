@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { getBedAllocationsSuitableBeds, getBedTransferReasons, postBedAllocationsByIdTransfer } from '@/api'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
+import { DateTimeField } from '@/common/DateTimeField'
 
 const selectClass = 'h-11 w-full rounded-md border bg-background px-3'
 
@@ -95,9 +95,8 @@ export function BedTransferForm({ allocation, onSaved, onClose, onBusyChange }) 
         <ProblemAlert problem={error} />
         <label className="flex flex-col gap-2" htmlFor="transfer-time">
           Thời điểm chuyển (giờ Việt Nam)
-          <Input
+          <DateTimeField
             id="transfer-time"
-            type="datetime-local"
             value={localTime}
             disabled={busy}
             onChange={(event) => {

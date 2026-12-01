@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getDepartments, getProcurementRequests, getResidentsById } from '@/api'
+import { getDepartments, getProcurementRequests, getProcurementUrgentItems, getResidentsById } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -14,6 +14,7 @@ import { formatDate, formatDateTime } from '@/common/dateTime'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import { CreateProcurementSheet, ProcurementDetail } from './ProcurementParts'
+import { UrgentItemsSheet } from './UrgentItemsSheet'
 import {
   PROCUREMENT_FILTERS,
   PROCUREMENT_STATUS_LABELS,
@@ -41,6 +42,8 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
   const [announcement, setAnnouncement] = useState('')
   const [departments, setDepartments] = useState(null)
   const [residents, setResidents] = useState({})
+  const [urgentItems, setUrgentItems] = useState([])
+  const [urgentOpen, setUrgentOpen] = useState(false)
   const requested = useRef(new Set())
 
   const loadResidents = useCallback((rows) => {
@@ -69,12 +72,22 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
     [loadResidents],
   )
 
+  // Q-464: tên mục trong bảng Hàng được phép mua gấp để hiện ở dòng yêu cầu; người không xem được thì bỏ qua
+  const loadUrgent = useCallback(
+    () =>
+      getProcurementUrgentItems({ query: {} })
+        .then(({ data }) => setUrgentItems(data))
+        .catch(() => setUrgentItems([])),
+    [],
+  )
+
   useEffect(() => {
     load()
+    loadUrgent()
     getDepartments()
       .then(({ data }) => setDepartments(data))
       .catch(() => setDepartments([]))
-  }, [load])
+  }, [load, loadUrgent])
 
   if (failure?.status === 403) return <PermissionDeniedState label="Yêu cầu mua sắm" />
 
@@ -104,6 +117,7 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
           request={current}
           departmentName={departmentName(current.departmentId)}
           residentName={residentName}
+          urgentItems={urgentItems}
           onChanged={changed}
           onEdit={() => setEditing(current)}
           {...titles}
@@ -114,13 +128,26 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
         title="Yêu cầu mua sắm"
         subtitle="Bộ phận lập và tự mua; Quản lý viện duyệt chi phí, Kế toán đối chiếu chứng từ."
         aside={
-          canCreate && (
-            <Button className="h-11" onClick={() => setCreating(true)}>
-              Lập yêu cầu
+          <div className="flex flex-wrap gap-3">
+            <Button variant="tonal" className="h-11" onClick={() => setUrgentOpen(true)}>
+              Hàng được phép mua gấp
             </Button>
-          )
+            {canCreate && (
+              <Button className="h-11" onClick={() => setCreating(true)}>
+                Lập yêu cầu
+              </Button>
+            )}
+          </div>
         }
       />
+      {urgentOpen && (
+        <UrgentItemsSheet
+          departments={departments}
+          role={role}
+          onClose={() => setUrgentOpen(false)}
+          onChanged={loadUrgent}
+        />
+      )}
       {(creating || editing) && (
         <CreateProcurementSheet
           key={editing?.id ?? 'new'}

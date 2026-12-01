@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { PermissionsProvider } from '@/common/permissions/permissions'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { DayCareAttendancePage } from './DayCareAttendancePage'
@@ -118,8 +118,9 @@ it('FR_015_dinhChinhGioDenDungBanGhiCuaDong', async () => {
   await screen.findByText('Có mặt')
   expect(screen.queryByRole('button', { name: /Đính chính giờ về/ })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Đính chính giờ đến của [Người kiểm thử]' }))
-  // Điền sẵn giờ đã ghi theo giờ Việt Nam
-  expect(await screen.findByLabelText('Thời điểm đúng')).toHaveValue('2026-11-01T08:00')
+  // Điền sẵn giờ đã ghi theo giờ Việt Nam (ô ngày giờ dùng chung DateTimeField: ô ngày DD/MM/YYYY và ô Giờ)
+  expect(await screen.findByLabelText('Thời điểm đúng')).toHaveValue('01/11/2026')
+  expect(within(screen.getByRole('dialog')).getByLabelText('Giờ')).toHaveValue('08:00')
   fireEvent.change(screen.getByLabelText('Thời điểm đúng'), { target: { value: '2026-11-01T07:45' } })
   fireEvent.change(screen.getByLabelText('Lý do đính chính'), { target: { value: 'Ghi nhầm giờ' } })
   fireEvent.click(screen.getByRole('button', { name: 'Gửi đính chính giờ đến' }))

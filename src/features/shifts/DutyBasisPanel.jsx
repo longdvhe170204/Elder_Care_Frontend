@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react'
 import { getDutyBasisAuditLogs } from '@/api'
 import { Button } from '@/components/ui/button'
 import { FieldGroup, Field, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { formatDateTime } from '@/common/dateTime'
 import { localInput } from './shiftLabels'
+import { DateTimeField } from '@/common/DateTimeField'
 
 const BASES = {
   SHIFT_LEAD: 'Nhiệm vụ Người phụ trách ca',
@@ -68,9 +68,8 @@ export function DutyBasisPanel({ shift, scopeId, staff = [] }) {
         <FieldGroup className="grid gap-3 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="basis-from">Từ thời điểm</FieldLabel>
-            <Input
+            <DateTimeField
               id="basis-from"
-              type="datetime-local"
               required
               value={from}
               onChange={(e) => setFrom(e.target.value)}
@@ -78,9 +77,8 @@ export function DutyBasisPanel({ shift, scopeId, staff = [] }) {
           </Field>
           <Field>
             <FieldLabel htmlFor="basis-to">Đến thời điểm</FieldLabel>
-            <Input
+            <DateTimeField
               id="basis-to"
-              type="datetime-local"
               required
               value={to}
               min={from}

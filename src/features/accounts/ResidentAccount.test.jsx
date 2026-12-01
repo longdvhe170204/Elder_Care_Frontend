@@ -60,24 +60,22 @@ describe('Tài khoản người cao tuổi', () => {
         nextCursor: null,
       }),
     )
-    api.on('POST', '/resident-accounts', json(201, residentAccount()))
+    api.on('POST', '/resident-accounts', json(201, { ...residentAccount(), temporaryPassword: 'Tam-NCT-01' }))
     render(<DetailHost>{(host) => <AccountList canCreate={false} canCreateResident {...host} />}</DetailHost>)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Tạo tài khoản người cao tuổi' }))
     const sheet = await screen.findByRole('dialog')
     await pickResident('Nguyễn Thị Hoa', { container: sheet })
-    fireEvent.change(within(sheet).getByLabelText('Tên đăng nhập'), { target: { value: ' nct-hoa ' } })
     fireEvent.click(within(sheet).getByRole('radio', { name: 'Tự yêu cầu' }))
     fireEvent.change(within(sheet).getByLabelText('Mã hồ sơ nhân viên đã nghe'), { target: { value: '7' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Tạo tài khoản' }))
 
-    expect(
-      await within(sheet).findByText(/Người cao tuổi đăng nhập bằng mã QR, không dùng mật khẩu/),
-    ).toBeInTheDocument()
-    expect(within(sheet).queryByTestId('temporary-password')).toBeNull()
+    // Q-493: tên đăng nhập (mã hồ sơ), mật khẩu tạm do hệ thống sinh; vẫn đăng nhập chính bằng mã QR
+    expect(await within(sheet).findByText(/Tên đăng nhập: nct-hoa. Người cao tuổi đăng nhập chính bằng mã QR/)).toBeInTheDocument()
+    expect(within(sheet).getByTestId('temporary-password')).toHaveTextContent('Tam-NCT-01')
+    expect(within(sheet).getByText(/Nếu quét mã QR trước khi dùng thì mật khẩu này hết hiệu lực/)).toBeInTheDocument()
     expect(bodyOf('POST', '/resident-accounts')).toEqual({
       residentId: 501,
-      username: 'nct-hoa',
       consent: { method: 'REQUESTED', withStaffId: 7 },
     })
     expect(api.calls('POST', '/resident-accounts')[0][1].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)

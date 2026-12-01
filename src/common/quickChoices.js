@@ -20,12 +20,6 @@ export const BED_ALLOCATION_REASONS = [
 
 export const CONTRACT_REASONS = {
   'submit-terms-for-approval': ['Giảm giá theo thỏa thuận', 'Hoàn cảnh khó khăn'],
-  'return-to-draft': [
-    'Gia đình đổi dịch vụ',
-    'Đổi mức chăm sóc theo đánh giá',
-    'Đổi ngày bắt đầu',
-    'Sai thông tin hợp đồng',
-  ],
   cancel: ['Gia đình không tiếp tục', 'Lập lại hợp đồng mới'],
 }
 
@@ -115,7 +109,7 @@ export const HEALTH_RECORD_CHOICES = {
   mobility: FAMILY_DECLARED_CHOICES.MOBILITY,
   selfCareAbility: FAMILY_DECLARED_CHOICES.SELF_CARE,
   cognition: FAMILY_DECLARED_CHOICES.COGNITION,
-  initialNeedsNote: CARE_NOTES,
+  initialNeedsNote: [...CARE_NOTES, 'Tập đi lại', 'Phục hồi sau tai biến', 'Tập vận động tay', 'Tập nuốt'],
   nutritionNeeds: ['Ăn mềm, dễ nuốt', 'Ăn ít muối', 'Ăn ít đường', 'Ăn chay', 'Cần hỗ trợ khi ăn', 'Ăn qua ống thông'],
   currentMedications: [
     'Không dùng thuốc thường xuyên',
@@ -124,7 +118,6 @@ export const HEALTH_RECORD_CHOICES = {
     'Thuốc tim mạch',
     'Thuốc giảm đau khi cần',
   ],
-  rehabilitationNeeds: ['Không cần', 'Tập đi lại', 'Phục hồi sau tai biến', 'Tập vận động tay', 'Tập nuốt'],
 }
 
 // Gợi ý nội dung mục bệnh nền, tiền sử bệnh (chọn một, hoặc Khác để gõ)

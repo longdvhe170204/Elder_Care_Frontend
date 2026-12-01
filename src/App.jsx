@@ -27,7 +27,6 @@ import { AlertsPage } from '@/features/alerts/AlertsPage'
 import { AdminPage } from '@/features/admin/AdminPage'
 import { ApprovalInbox } from '@/features/approval-requests/ApprovalInbox'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
-import { PendingReviewPage } from '@/features/pending-review/PendingReviewPage'
 import { AuditLogTable } from '@/features/audit-log/AuditLogTable'
 import { FamilyPortal } from '@/features/family-portal/FamilyPortal'
 import { PortalBelongings } from '@/features/belongings/PortalBelongings'
@@ -67,12 +66,10 @@ import { BelongingsPage } from '@/features/belongings/BelongingsPage'
 import { ProcurementRequestsPage } from '@/features/inventory/ProcurementRequestsPage'
 import { AssetsPage } from '@/features/inventory/AssetsPage'
 import { VehicleSchedulesPage } from '@/features/inventory/VehicleSchedulesPage'
-import { SuppliedMedicationIntakePage } from '@/features/medication/SuppliedMedicationIntakePage'
 
 // Bản mẫu giai đoạn thiết kế: chuyển màn bằng state, React Router thêm ở 000 T005.
 const PAGES = {
   procurement: ProcurementRequestsPage,
-  'medication-receipt': SuppliedMedicationIntakePage,
   assets: AssetsPage,
   vehicles: VehicleSchedulesPage,
   charges: ChargesPage,
@@ -127,7 +124,6 @@ const PAGES = {
   admin: AdminPage,
   'approval-requests': ApprovalInbox,
   notifications: NotificationsPage,
-  'pending-review-records': PendingReviewPage,
   belongings: BelongingsPage,
   [ACCOUNT_PAGE]: MyAccountPage,
 }

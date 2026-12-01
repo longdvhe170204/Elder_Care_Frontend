@@ -5,6 +5,8 @@ import {
   getResidentsByIdConditionsByCommand,
   postResidentsByIdCompleteAdmission,
 } from '@/api'
+import { CircleCheck } from 'lucide-react'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -14,6 +16,7 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { STATUS_COMMAND_REASONS } from '@/common/quickChoices'
 import { getRooms } from '@/api/api003'
+import { AdmissionAccountsStep } from './AdmissionAccountsStep'
 import { OpinionBlock } from './ApplicationParts'
 
 // Hoàn tất tiếp nhận mở thẳng từ chân màn Hồ sơ tiếp nhận (audit BF-01 2026-11-27, chủ dự án duyệt bản phác; thay việc mở
@@ -21,6 +24,8 @@ import { OpinionBlock } from './ApplicationParts'
 // (bước bắt buộc của màn đã xong và điều kiện còn thiếu do backend xem trước), lưu ý không chặn (bản đồng ý, nguyện vọng;
 // FR-012, FR-023d), ghi chú hoặc lý do bắt buộc. Giường đặt trước chưa sẵn sàng thì chọn giường Trống khác ngay trong lệnh
 // (003 FR-023, details.switchAllocationToBedId); không chọn sẵn (Q-307). Không có nút Hủy tiếp nhận ở luồng này.
+// Hoàn tất xong, người có quyền tạo tài khoản thấy tiếp bước tạo tài khoản người cao tuổi, người thân trong cùng popup
+// (Q-493, chủ dự án chốt 2026-12-01); không có quyền thì đóng như trước.
 const FORM_ID = 'complete-admission-form'
 const BED_NOT_READY = 'RESERVED_BED_NOT_READY'
 
@@ -42,8 +47,17 @@ function Mark({ ok }) {
 }
 
 // roomTypeId: loại phòng của hợp đồng; giường Trống khác mặc định chỉ hiện cùng loại phòng (phí lưu trú tính theo loại
-// phòng), nút "Xem cả loại phòng khác" mở hết danh sách
-export function CompleteAdmissionPopup({ resident, roomTypeId, opinion, checks, warnings, onClose, onDone }) {
+// phòng), nút "Xem cả loại phòng khác" mở hết danh sách. accounts: { resident, family } quyền tạo tài khoản (Q-493)
+export function CompleteAdmissionPopup({
+  resident,
+  roomTypeId,
+  opinion,
+  checks,
+  warnings,
+  accounts = {},
+  onClose,
+  onDone,
+}) {
   const [unmet, setUnmet] = useState(null)
   const [beds, setBeds] = useState(null)
   const [bedId, setBedId] = useState('')
@@ -53,6 +67,7 @@ export function CompleteAdmissionPopup({ resident, roomTypeId, opinion, checks, 
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
   const [confirmClose, setConfirmClose] = useState(false)
+  const [completed, setCompleted] = useState(null)
   const key = useRef(crypto.randomUUID())
   const disagree = opinion?.opinion === 'DISAGREE'
 
@@ -105,6 +120,7 @@ export function CompleteAdmissionPopup({ resident, roomTypeId, opinion, checks, 
 
   function requestClose() {
     if (busy) return
+    if (completed) return onDone(completed)
     if (dirty) setConfirmClose(true)
     else onClose()
   }
@@ -121,7 +137,8 @@ export function CompleteAdmissionPopup({ resident, roomTypeId, opinion, checks, 
         headers: { 'Idempotency-Key': key.current },
         body: { reason: reason.trim(), details: bedId ? { switchAllocationToBedId: Number(bedId) } : {} },
       })
-      onDone(data)
+      if (accounts.resident || accounts.family) setCompleted(data ?? {})
+      else onDone(data)
     } catch (error) {
       const problem = problemOf(error)
       setFailure(problem)
@@ -141,138 +158,165 @@ export function CompleteAdmissionPopup({ resident, roomTypeId, opinion, checks, 
               {[resident.name, resident.code, resident.residence].filter(Boolean).join(' · ')}
             </SheetDescription>
           </div>
-          <form
-            id={FORM_ID}
-            onSubmit={submit}
-            noValidate
-            aria-busy={busy || undefined}
-            aria-label="Hoàn tất tiếp nhận"
-            className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-6"
-          >
-            <Section title="Ý kiến của người cao tuổi về việc vào ở">
-              <div className="rounded-lg bg-muted/50 px-3 py-2">
-                <OpinionBlock opinions={opinion ? [opinion] : []} />
-              </div>
-              {!opinion && (
-                <p className="type-body-sm rounded-lg border border-warning-foreground/40 bg-warning px-3 py-2 text-warning-foreground">
-                  Chưa ghi ý kiến về việc vào ở. Vẫn hoàn tất được.
-                </p>
-              )}
-              {disagree && (
-                <p className="type-body-sm rounded-lg border border-warning-foreground/40 bg-warning px-3 py-2 text-warning-foreground">
-                  Người cao tuổi không đồng ý vào ở. Ghi lý do vẫn tiếp nhận.
-                </p>
-              )}
-            </Section>
-
-            <Section title="Kiểm tra trước khi tiếp nhận">
-              {unmet === null ? (
-                <Skeleton className="h-16" />
-              ) : (
-                <ul className="flex flex-col gap-1.5 type-body-sm">
-                  {checks.map((c) => (
-                    <li key={c.key} className="flex items-start gap-2">
-                      <Mark ok />
-                      <span>{c.label}</span>
-                    </li>
-                  ))}
-                  {unmet.map((c) => (
-                    <li key={c.code} className="flex items-start gap-2">
-                      <Mark ok={c.code === BED_NOT_READY && !!bedId} />
-                      <span className="flex min-w-0 flex-col gap-1.5">
-                        <span className={c.code === BED_NOT_READY && bedId ? undefined : 'text-destructive'}>
-                          {c.description}
-                        </span>
-                        {c.code === BED_NOT_READY && (
-                          <span className="flex flex-col gap-1.5" role="radiogroup" aria-label="Giường Trống khác">
-                            <span className="type-caption text-muted-foreground">
-                              Chọn giường Trống khác để vào ở ngay
-                            </span>
-                            {beds === null ? (
-                              <Skeleton className="h-9 w-48" />
-                            ) : shownBeds.length === 0 ? (
-                              <span className="type-caption text-muted-foreground">Chưa có giường Trống phù hợp.</span>
-                            ) : (
-                              <span className="flex flex-wrap gap-2">
-                                {shownBeds.map((b) => {
-                                  const id = String(b.location.bedId)
-                                  return (
-                                    <label
-                                      key={id}
-                                      className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-input bg-background px-3 type-body-sm has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
-                                    >
-                                      <input
-                                        type="radio"
-                                        name="switch-bed"
-                                        className="sr-only"
-                                        checked={bedId === id}
-                                        aria-label={b.location.label}
-                                        onChange={() => setBedId(id)}
-                                      />
-                                      {b.location.room && b.location.bed
-                                        ? `${b.location.room} · ${b.location.bed}`
-                                        : b.location.label}
-                                    </label>
-                                  )
-                                })}
-                                {hiddenCount > 0 && (
-                                  <Button
-                                    type="button"
-                                    variant="link"
-                                    className="h-9 px-1"
-                                    onClick={() => setAllTypes(true)}
-                                  >
-                                    {`Xem cả loại phòng khác (${hiddenCount})`}
-                                  </Button>
-                                )}
-                              </span>
-                            )}
-                          </span>
-                        )}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Section>
-
-            {warnings.length > 0 && (
-              <div className="type-body-sm flex flex-col gap-1 rounded-lg border border-warning-foreground/40 bg-warning px-3 py-2 text-warning-foreground">
-                {warnings.map((w) => (
-                  <p key={w}>{`${w}. Vẫn hoàn tất được.`}</p>
-                ))}
-              </div>
-            )}
-
-            <ChoiceTray
-              id="complete-admission-reason"
-              label={disagree ? 'Lý do vẫn tiếp nhận' : 'Ghi chú'}
-              required
-              invalid={!!reasonError}
-              options={STATUS_COMMAND_REASONS.COMPLETE_ADMISSION}
-              value={reason}
-              onChange={setReason}
-            />
-            {reasonError && (
-              <p className="type-body-sm -mt-4 text-destructive" role="alert">
-                {reasonError}
-              </p>
-            )}
-            {failure && <ProblemAlert problem={failure} />}
-          </form>
-          <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t px-6 py-4">
-            <Button type="button" variant="outline" className="h-11" disabled={busy} onClick={requestClose}>
-              Hủy
-            </Button>
-            <Button
-              type="submit"
-              form={FORM_ID}
-              className="h-11"
-              disabled={busy || unmet === null || blocking.length > 0}
+          {completed ? (
+            <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-6">
+              <Alert variant="success" role="status">
+                <CircleCheck aria-hidden="true" />
+                <AlertTitle>Đã hoàn tất tiếp nhận</AlertTitle>
+                {(completed.warnings ?? []).length > 0 && (
+                  <AlertDescription>
+                    {completed.warnings.map((w) => (
+                      <p key={w.code ?? w.description}>{w.description}</p>
+                    ))}
+                  </AlertDescription>
+                )}
+              </Alert>
+              <AdmissionAccountsStep resident={resident} canResident={accounts.resident} canFamily={accounts.family} />
+            </div>
+          ) : (
+            <form
+              id={FORM_ID}
+              onSubmit={submit}
+              noValidate
+              aria-busy={busy || undefined}
+              aria-label="Hoàn tất tiếp nhận"
+              className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-6"
             >
-              {busy ? 'Đang lưu…' : 'Hoàn tất tiếp nhận'}
-            </Button>
-          </div>
+              <Section title="Ý kiến của người cao tuổi về việc vào ở">
+                <div className="rounded-lg bg-muted/50 px-3 py-2">
+                  <OpinionBlock opinions={opinion ? [opinion] : []} />
+                </div>
+                {!opinion && (
+                  <p className="type-body-sm rounded-lg border border-warning-foreground/40 bg-warning px-3 py-2 text-warning-foreground">
+                    Chưa ghi ý kiến về việc vào ở. Vẫn hoàn tất được.
+                  </p>
+                )}
+                {disagree && (
+                  <p className="type-body-sm rounded-lg border border-warning-foreground/40 bg-warning px-3 py-2 text-warning-foreground">
+                    Người cao tuổi không đồng ý vào ở. Ghi lý do vẫn tiếp nhận.
+                  </p>
+                )}
+              </Section>
+
+              <Section title="Kiểm tra trước khi tiếp nhận">
+                {unmet === null ? (
+                  <Skeleton className="h-16" />
+                ) : (
+                  <ul className="flex flex-col gap-1.5 type-body-sm">
+                    {checks.map((c) => (
+                      <li key={c.key} className="flex items-start gap-2">
+                        <Mark ok />
+                        <span>{c.label}</span>
+                      </li>
+                    ))}
+                    {unmet.map((c) => (
+                      <li key={c.code} className="flex items-start gap-2">
+                        <Mark ok={c.code === BED_NOT_READY && !!bedId} />
+                        <span className="flex min-w-0 flex-col gap-1.5">
+                          <span className={c.code === BED_NOT_READY && bedId ? undefined : 'text-destructive'}>
+                            {c.description}
+                          </span>
+                          {c.code === BED_NOT_READY && (
+                            <span className="flex flex-col gap-1.5" role="radiogroup" aria-label="Giường Trống khác">
+                              <span className="type-caption text-muted-foreground">
+                                Chọn giường Trống khác để vào ở ngay
+                              </span>
+                              {beds === null ? (
+                                <Skeleton className="h-9 w-48" />
+                              ) : shownBeds.length === 0 ? (
+                                <span className="type-caption text-muted-foreground">
+                                  Chưa có giường Trống phù hợp.
+                                </span>
+                              ) : (
+                                <span className="flex flex-wrap gap-2">
+                                  {shownBeds.map((b) => {
+                                    const id = String(b.location.bedId)
+                                    return (
+                                      <label
+                                        key={id}
+                                        className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-input bg-background px-3 type-body-sm has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+                                      >
+                                        <input
+                                          type="radio"
+                                          name="switch-bed"
+                                          className="sr-only"
+                                          checked={bedId === id}
+                                          aria-label={b.location.label}
+                                          onChange={() => setBedId(id)}
+                                        />
+                                        {b.location.room && b.location.bed
+                                          ? `${b.location.room} · ${b.location.bed}`
+                                          : b.location.label}
+                                      </label>
+                                    )
+                                  })}
+                                  {hiddenCount > 0 && (
+                                    <Button
+                                      type="button"
+                                      variant="link"
+                                      className="h-9 px-1"
+                                      onClick={() => setAllTypes(true)}
+                                    >
+                                      {`Xem cả loại phòng khác (${hiddenCount})`}
+                                    </Button>
+                                  )}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Section>
+
+              {warnings.length > 0 && (
+                <div className="type-body-sm flex flex-col gap-1 rounded-lg border border-warning-foreground/40 bg-warning px-3 py-2 text-warning-foreground">
+                  {warnings.map((w) => (
+                    <p key={w}>{`${w}. Vẫn hoàn tất được.`}</p>
+                  ))}
+                </div>
+              )}
+
+              <ChoiceTray
+                id="complete-admission-reason"
+                label={disagree ? 'Lý do vẫn tiếp nhận' : 'Ghi chú'}
+                required
+                invalid={!!reasonError}
+                options={STATUS_COMMAND_REASONS.COMPLETE_ADMISSION}
+                value={reason}
+                onChange={setReason}
+              />
+              {reasonError && (
+                <p className="type-body-sm -mt-4 text-destructive" role="alert">
+                  {reasonError}
+                </p>
+              )}
+              {failure && <ProblemAlert problem={failure} />}
+            </form>
+          )}
+          {completed ? (
+            <div className="flex shrink-0 justify-end border-t px-6 py-4">
+              <Button type="button" className="h-11" onClick={() => onDone(completed)}>
+                Xong
+              </Button>
+            </div>
+          ) : (
+            <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t px-6 py-4">
+              <Button type="button" variant="outline" className="h-11" disabled={busy} onClick={requestClose}>
+                Hủy
+              </Button>
+              <Button
+                type="submit"
+                form={FORM_ID}
+                className="h-11"
+                disabled={busy || unmet === null || blocking.length > 0}
+              >
+                {busy ? 'Đang lưu…' : 'Hoàn tất tiếp nhận'}
+              </Button>
+            </div>
+          )}
         </div>
       </SheetContent>
       <DiscardChangesDialog

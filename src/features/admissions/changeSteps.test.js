@@ -10,7 +10,6 @@ const states = (progress) => progress.steps.map((s) => s.state)
 
 const BASE = {
   status: 'DRAFT',
-  minorChange: false,
   representativeConfirmationRequired: true,
 }
 
@@ -78,12 +77,6 @@ describe('changeSteps', () => {
   it('Áp dụng không thành: bước Áp dụng ghi là failed', () => {
     const p = changeSteps({ ...BASE, status: 'APPLY_FAILED', addendum: { status: 'PENDING_EFFECTIVE' } })
     expect(states(p)).toEqual(['done', 'done', 'done', 'done', 'failed'])
-  })
-
-  it('thay đổi nhỏ: không có xác nhận người đại diện, không có ký phụ lục', () => {
-    const p = changeSteps({ ...BASE, minorChange: true, representativeConfirmationRequired: false })
-    expect(names(p)).toEqual(['Lập yêu cầu', 'Duyệt', 'Áp dụng'])
-    expect(states(p)).toEqual(['done', 'current', 'todo'])
   })
 
   it('người đại diện tự gửi qua cổng (không cần xác nhận thêm): bỏ bước Xác nhận, vẫn có Ký phụ lục', () => {

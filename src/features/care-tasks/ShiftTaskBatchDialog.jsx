@@ -10,6 +10,7 @@ import { formatDate, formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { IMPORTANCE, CARE_ROLES } from './carePlanLabels'
 import { BASIS, ERRORS, anyTimeItem, inShift, matchingSources, needsOf, newPlanningRow, pad, plannedAtOf, shiftTimeOptions, timeOf } from './shiftPlanning'
+import { TimeField } from '@/common/TimeField'
 
 const SHIFT_LEVEL = ['SHIFT_START_CHECK', 'SUPERVISION']
 const isShiftLevel = (type) => SHIFT_LEVEL.includes(type?.group) && type.defaultRole === 'NURSING_STAFF'
@@ -616,15 +617,14 @@ export function ShiftTaskBatchDialog({
                     <RowField label="Giờ dự kiến" error={errors.time}>
                       {(p) => (
                         <>
-                          <input
-                            {...p}
-                            type="time"
+                          <TimeField
+                            id={p.id}
+                            aria-describedby={p['aria-describedby']}
+                            invalid={!!p['aria-invalid']}
                             required
-                            min={clock.first}
-                            max={clock.last}
                             list={`${p.id}-times`}
                             value={r.time ?? ''}
-                            onChange={(e) => set('time')(e.target.value)}
+                            onChange={set('time')}
                           />
                           <datalist id={`${p.id}-times`}>
                             {clock.options.map((time) => <option key={time} value={time} />)}

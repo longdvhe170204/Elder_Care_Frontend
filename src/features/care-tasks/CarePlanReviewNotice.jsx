@@ -77,7 +77,9 @@ export function CarePlanReviewNotice({ residentId, reload, canDismiss, onDismiss
           ))}
         </ul>
         <p className="type-body-sm text-muted-foreground">
-          Lập hoặc sửa kế hoạch rồi ban hành. Nếu kế hoạch hiện tại vẫn phù hợp, chọn Không cần thay đổi.
+          {canDismiss
+            ? 'Lập hoặc sửa kế hoạch rồi ban hành. Nếu kế hoạch hiện tại vẫn phù hợp, chọn Không cần thay đổi.'
+            : 'Bác sĩ sẽ xem xét và quyết định kế hoạch. Bạn nhận thông báo này để biết (Q-491).'}
         </p>
       </div>
       {canDismiss && (

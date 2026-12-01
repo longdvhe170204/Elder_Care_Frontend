@@ -388,7 +388,7 @@ export function ConsentRecordSheet({ residentId, residentName, onClose, onDone }
                   <CheckCard
                     checked={notification}
                     onToggle={() => setNotification((v) => !v)}
-                    title="Người thân nhận thông báo không khẩn"
+                    title="Người thân nhận tin thường ngày về người cao tuổi"
                   />
                 </div>
               </FieldSet>

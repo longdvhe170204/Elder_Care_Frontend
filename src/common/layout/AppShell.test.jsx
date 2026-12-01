@@ -80,6 +80,20 @@ function shell(props = {}) {
 }
 
 describe('AppShell', () => {
+  // 000 T120 (FR-073): mục Tổng quan có số việc đang chờ bạn (total của GET /me/work-items); bản mẫu không gọi API
+  it('dangNhapThat_mucTongQuanCoSoViecChoBan', async () => {
+    const api = mockRoutes()
+    api.on('GET', '/me/notifications', json(200, { unreadCount: 0, unacknowledgedUrgentCount: 0, items: [] }))
+    api.on('GET', '/me/work-items', json(200, { total: 2, items: [] }))
+    shell({ role: 'NURSING_HOME_MANAGER', session: { accountId: 1, fullName: 'Nguyễn Minh Quân' } })
+    expect((await screen.findAllByRole('button', { name: 'Tổng quan, 2 việc chờ bạn' })).length).toBeGreaterThan(0)
+    cleanup()
+
+    const demo = mockRoutes()
+    shell({ role: 'NURSING_HOME_MANAGER' })
+    expect(demo.calls('GET', '/me/work-items')).toHaveLength(0)
+  })
+
   it('đăng nhập thật thì mục Thông báo có số chưa xem; bản mẫu không gọi API', async () => {
     const api = mockRoutes()
     api.on('GET', '/me/notifications', json(200, { unreadCount: 3, unacknowledgedUrgentCount: 0, items: [] }))
@@ -130,18 +144,21 @@ describe('AppShell', () => {
     await waitFor(() => expect(within(sidebar).queryByRole('button', { name: 'Danh mục thuốc' })).toBeNull())
   })
 
-  it('nhóm "Việc chính" của vai trò đứng đầu, luôn hiện mục, không có nút thu gọn', () => {
+  // Chủ dự án 2026-11-29: khối đầu cố định Tổng quan, Báo cáo, Thông báo; bỏ nhóm ghim "Việc chính", mục ở đúng nhóm
+  it('khoiDauCoDinh_tongQuanBaoCaoThongBao_mucVeDungNhom', () => {
     shell({ page: 'medication' })
     const sidebar = screen.getByRole('navigation', { name: 'Menu chính' })
-    const primary = within(sidebar).getByRole('region', { name: 'Việc chính' })
 
     expect(
-      within(primary)
+      within(sidebar)
         .getAllByRole('button')
+        .slice(0, 3)
         .map((b) => b.textContent),
-    ).toEqual(['Checklist ca', 'Phát thuốc', 'Cảnh báo', 'Bàn giao việc còn lại'])
-    expect(within(primary).getByRole('button', { name: 'Phát thuốc' })).toHaveAttribute('aria-current', 'page')
-    expect(within(sidebar).queryByRole('button', { name: 'Việc chính' })).toBeNull()
+    ).toEqual(['Tổng quan', 'Báo cáo', 'Thông báo'])
+    expect(within(sidebar).queryByRole('region', { name: 'Việc chính' })).toBeNull()
+    expect(within(sidebar).getByRole('button', { name: 'Thuốc và sức khỏe' })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(sidebar).getByRole('button', { name: 'Phát thuốc' })).toHaveAttribute('aria-current', 'page')
+    expect(within(sidebar).queryByRole('button', { name: 'Chờ xem lại' })).toBeNull()
   })
 
   it('nhóm chứa trang đang mở thì mở sẵn', () => {

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { PermissionsProvider } from '@/common/permissions/permissions'
 import { json, mockRoutes } from '@/test/fetchRoutes'
-import { pickResident } from '@/test/pickResident'
 import { BalancePage } from './BalancePage'
 
 // Màn Số dư, thu chi (017 T027, T033, T036, T039): các phần của Kế toán, Quản lý viện duyệt ở màn của 000.
@@ -91,9 +90,57 @@ describe('BalancePage (017)', () => {
   it('FR_004_timNguoiCaoTuoi_moSoDuGiaoDichQuyetToanPhieu', async () => {
     setup()
     fireEvent.click(await screen.findByRole('button', { name: 'Theo người cao tuổi' }))
-    await pickResident('Nguyễn Thị Ánh', { label: 'Tìm người cao tuổi' })
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Ánh/ }))
     expect(await screen.findByRole('heading', { name: 'Số dư của Nguyễn Thị Ánh' })).toBeInTheDocument()
     expect(await screen.findByText('Chưa có phiếu báo phí')).toBeInTheDocument()
+  })
+
+  // Phương án B (chủ dự án chọn 2026-11-29): danh sách người cao tuổi bên trái, số dư bên phải
+  it('soDu_danhSachBenTrai_timTheoTenHoacMa_bamMotNguoiThiXemSoDu', async () => {
+    const api = setup()
+    api.on(
+      'GET',
+      '/residents',
+      json(200, {
+        items: [
+          { id: 7, profileCode: 'HS-0007', personalInfo: { fullName: 'Nguyễn Thị Ánh' } },
+          { id: 8, profileCode: 'HS-0008', personalInfo: { fullName: 'Trần Văn Bình' } },
+        ],
+      }),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Theo người cao tuổi' }))
+    const list = await screen.findByRole('list', { name: 'Người cao tuổi' })
+    expect(within(list).getAllByRole('button')).toHaveLength(2)
+    expect(within(list).getByText('HS-0008')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Tìm người cao tuổi'), { target: { value: 'binh' } })
+    expect(within(list).getAllByRole('button')).toHaveLength(1)
+    fireEvent.change(screen.getByLabelText('Tìm người cao tuổi'), { target: { value: 'HS-0007' } })
+    fireEvent.click(within(list).getByRole('button', { name: /Nguyễn Thị Ánh/ }))
+    expect(within(list).getByRole('button', { name: /Nguyễn Thị Ánh/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('heading', { name: 'Số dư của Nguyễn Thị Ánh' })).toBeInTheDocument()
+  })
+
+  it('soDu_bangGiaoDichDungKieuTieuDeXanhDam', async () => {
+    const api = setup()
+    api.on(
+      'GET',
+      '/residents/7/balance-transactions',
+      json(200, [
+        {
+          id: 1,
+          ledger: 'BALANCE',
+          type: 'PAYMENT',
+          amount: 5000000,
+          at: '2026-11-20T06:47:00Z',
+          createdBy: 'Ngô Văn Kiên',
+          status: 'CONFIRMED',
+        },
+      ]),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Theo người cao tuổi' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Ánh/ }))
+    const table = await screen.findByRole('table')
+    expect(table.closest('[data-slot="table-container"]')).toHaveAttribute('data-variant', 'grid')
   })
 
   it('FR_005_FR_017_ghiNhanTienNop_chiKhiCoQuyenLap_tinhTrangKhiCoQuyenXem', async () => {

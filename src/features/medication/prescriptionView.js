@@ -39,8 +39,14 @@ function frequencyText(p) {
 }
 
 function prescriberText(prescriber) {
-  if (prescriber?.type !== 'EXTERNAL') return 'Bác sĩ của viện'
+  if (prescriber?.type === 'FAMILY') return prescriber.prescriberName ? `Gia đình hướng dẫn: ${prescriber.prescriberName}` : 'Gia đình hướng dẫn'
+  if (prescriber?.type !== 'EXTERNAL') return 'Bác sĩ của viện (đơn cũ)'
   return [prescriber.prescriberName, prescriber.facilityName].filter(Boolean).join(', ') || 'Bên ngoài'
+}
+
+export function ingredientText(allergenIds, allergenMap) {
+  if (!Array.isArray(allergenIds) || allergenIds.length === 0 || !(allergenMap instanceof Map)) return ''
+  return allergenIds.map((id) => allergenMap.get(id)).filter(Boolean).join(', ')
 }
 
 export function prescriptionView({ prescription: p, medication }) {
@@ -108,7 +114,6 @@ export function newPrescriptionBody(form, now = new Date()) {
   const day = form.startedDate || todayVN(now)
   const startTime = form.startedDate && form.startedDate !== todayVN(now) ? '00:00' : hhmm(now)
   const periodic = form.prescriptionType === 'PERIODIC'
-  const external = form.prescriberType === 'EXTERNAL'
   const confirmations = confirmationsOf(form.confirmations)
   return {
     medicationId: Number(form.medicationId),
@@ -120,9 +125,10 @@ export function newPrescriptionBody(form, now = new Date()) {
     startedAt: at(day, startTime),
     ...(form.endedAt && { endedAt: form.endedAt }),
     medicationSource: form.medicationSource,
-    prescriber: external
-      ? { type: 'EXTERNAL', facilityName: form.facilityName.trim(), prescriberName: form.prescriberName.trim(), prescribedAt: form.prescribedAt }
-      : { type: 'INTERNAL' },
+    prescriber:
+      form.prescriberType === 'FAMILY'
+        ? { type: 'FAMILY', prescriberName: form.prescriberName.trim(), prescribedAt: form.prescribedAt }
+        : { type: 'EXTERNAL', facilityName: form.facilityName.trim(), prescriberName: form.prescriberName.trim(), prescribedAt: form.prescribedAt },
     ...(form.instructionNote?.trim() && { instructionNote: form.instructionNote.trim() }),
     ...(form.timeCriticality === 'CRITICAL' && { timeCriticality: 'CRITICAL' }),
     ...(form.requiredMeasurements?.length > 0 && { requiredMeasurements: form.requiredMeasurements }),

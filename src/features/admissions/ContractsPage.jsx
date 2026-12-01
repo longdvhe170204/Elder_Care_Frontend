@@ -22,7 +22,6 @@ import { ContractDetail, ContractSheet } from './ContractParts'
 
 const FILTERS = [
   ['DRAFT', 'Nháp', ['DRAFT']],
-  ['PENDING_SIGNATURE', 'Chờ ký', ['PENDING_SIGNATURE']],
   ['ACTIVE', 'Hiệu lực', ['ACTIVE']],
   ['DONE', 'Đã xong', ['ENDED', 'TERMINATED', 'CANCELLED']],
 ]

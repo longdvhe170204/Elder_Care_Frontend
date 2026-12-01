@@ -18,6 +18,7 @@ import {
   REMINDER_STATUS_LABELS,
   label,
 } from './notificationLabels'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Khung lượt nhắc gọi (009; FR-027, FR-027a, FR-029a, FR-030a, FR-031): chi tiết, form ghi kết quả thay nội dung ngay trong
 // khung. Số điện thoại là số hiện hành lúc mở. Hợp đồng chỉ có `residentId` nên khung không hiện tên người cao tuổi.
@@ -291,9 +292,8 @@ function CallResultForm({ reminder, onSaved, onEnded, onBack, onReached }) {
           </Field>
           <Field>
             <FieldLabel htmlFor="call-called-at">Thời điểm gọi</FieldLabel>
-            <Input
+            <DateTimeField
               id="call-called-at"
-              type="datetime-local"
               className="h-11"
               value={calledAt}
               onChange={(e) => setCalledAt(e.target.value)}
