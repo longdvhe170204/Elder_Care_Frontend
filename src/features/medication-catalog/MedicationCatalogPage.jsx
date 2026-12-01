@@ -615,7 +615,7 @@ export function MedicationCatalogPage({ role }) {
             <DialogDescription className="text-xs text-slate-500">
               {editingItem
                 ? 'Đổi hoạt chất hoặc cửa sổ chỉ áp cho đơn lưu sau và liều chưa tới đầu cửa sổ (FR-002).'
-                : 'Nhập thông tin định danh thuốc và liên kết dị nguyên nhóm thuốc (FR-001).'}
+                : 'Nhập thông tin định danh thuốc và liên kết chất gây dị ứng nhóm thuốc (FR-001).'}
             </DialogDescription>
           </DialogHeader>
 
@@ -685,7 +685,7 @@ export function MedicationCatalogPage({ role }) {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="allergenSearch" className="text-xs font-semibold">Hoạt chất / Dị nguyên *</Label>
+              <Label htmlFor="allergenSearch" className="text-xs font-semibold">Hoạt chất / Chất gây dị ứng *</Label>
               {allergenIds.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {allergenIds.map((id) => {

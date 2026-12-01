@@ -1,3 +1,4 @@
+import { DateTimeField } from '@/common/DateTimeField'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -24,6 +25,8 @@ export function ActivityField({ label, value, onChange, type = 'text', options, 
         </select>
       ) : type === 'textarea' ? (
         <Textarea {...props} maxLength={maxLength} />
+      ) : type === 'datetime-local' ? (
+        <DateTimeField {...props} />
       ) : (
         <Input {...props} className="h-11" type={type} maxLength={maxLength} />
       )}

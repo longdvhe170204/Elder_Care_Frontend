@@ -1,23 +1,25 @@
 import { useEffect, useState } from 'react'
-import { ApiError, getResidents, postResidentAccounts } from '@/api'
+import { getResidents, postResidentAccounts } from '@/api'
 import { Button } from '@/components/ui/button'
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
+import { FieldGroup } from '@/components/ui/field'
 import { SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentCombobox } from '@/common/ResidentCombobox'
 import { problemOf } from '@/common/problem'
+import { RESIDENT_PASSWORD_HINT } from './accountLabels'
 import { ResidentConsentFields } from './ResidentConsentFields'
 import { EMPTY_CONSENT, consentBody, consentErrors } from './residentConsent'
+import { TemporaryPasswordNotice } from './TemporaryPasswordNotice'
 
 // Tạo tài khoản người cao tuổi (002 T095; US8 #1; FR-067; bố cục duyệt 2026-10-24; hợp đồng POST /resident-accounts).
 // Danh sách là hồ sơ Đang lưu trú trong phạm vi (GET /residents của 001); đã có tài khoản thì backend trả 409.
-// Idempotency-Key giữ suốt form. Tài khoản không có mật khẩu tạm, đăng nhập bằng mã QR (002 T103, FR-006).
+// Idempotency-Key giữ suốt form. Tên đăng nhập (mã hồ sơ viết thường) và mật khẩu tạm do hệ thống sinh, mật khẩu hiện
+// một lần; người cao tuổi vẫn đăng nhập chính bằng mã QR (Q-493, FR-001a, FR-006).
+// resident ({ id, name, code }): người chọn sẵn khi mở từ Hoàn tất tiếp nhận (Q-493); không có thì chọn trong danh sách.
 
-export function CreateResidentAccount({ onCreated, onClose }) {
+export function CreateResidentAccount({ resident, onCreated, onClose }) {
   const [residents, setResidents] = useState(null)
-  const [residentId, setResidentId] = useState('')
-  const [username, setUsername] = useState('')
+  const [residentId, setResidentId] = useState(resident ? String(resident.id) : '')
   const [consent, setConsent] = useState(EMPTY_CONSENT)
   const [errors, setErrors] = useState({})
   const [failure, setFailure] = useState(null)
@@ -26,6 +28,7 @@ export function CreateResidentAccount({ onCreated, onClose }) {
   const [key] = useState(() => crypto.randomUUID())
 
   useEffect(() => {
+    if (resident) return
     let cancelled = false
     getResidents({ query: { status: ['IN_RESIDENCE'] } })
       .then(({ data }) => !cancelled && setResidents(data.items))
@@ -38,14 +41,13 @@ export function CreateResidentAccount({ onCreated, onClose }) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [resident])
 
   async function submit(event) {
     event.preventDefault()
     setFailure(null)
     const next = consentErrors(consent)
     if (!residentId) next.resident = 'Chọn một người cao tuổi'
-    if (!username.trim()) next.username = 'Nhập tên đăng nhập'
     setErrors(next)
     if (Object.keys(next).length > 0) return
 
@@ -53,17 +55,12 @@ export function CreateResidentAccount({ onCreated, onClose }) {
     try {
       const { data } = await postResidentAccounts({
         headers: { 'Idempotency-Key': key },
-        body: { residentId: Number(residentId), username: username.trim(), consent: consentBody(consent) },
+        body: { residentId: Number(residentId), consent: consentBody(consent) },
       })
       setCreated(data)
       onCreated(data)
     } catch (error) {
-      const p = problemOf(error)
-      if (error instanceof ApiError && error.status === 422) {
-        setErrors({ username: p.detail || p.title })
-      } else {
-        setFailure(p)
-      }
+      setFailure(problemOf(error))
     } finally {
       setSaving(false)
     }
@@ -79,9 +76,12 @@ export function CreateResidentAccount({ onCreated, onClose }) {
         {created ? (
           <div className="flex flex-col gap-3">
             <p className="type-body-sm">
-              Đã tạo tài khoản {created.username}. Người cao tuổi đăng nhập bằng mã QR, không dùng mật khẩu. Tạo mã
+              Đã tạo tài khoản. Tên đăng nhập: {created.username}. Người cao tuổi đăng nhập chính bằng mã QR, tạo mã
               trong khung chi tiết tài khoản.
             </p>
+            {created.temporaryPassword && (
+              <TemporaryPasswordNotice password={created.temporaryPassword} hint={RESIDENT_PASSWORD_HINT} />
+            )}
             <Button variant="outline" className="self-start" onClick={onClose}>
               Xong
             </Button>
@@ -89,35 +89,29 @@ export function CreateResidentAccount({ onCreated, onClose }) {
         ) : (
           <form onSubmit={submit} noValidate className="flex flex-col gap-4">
             <FieldGroup>
-              {/* Demo 2026-11-26 (E): ô tìm theo tên hoặc mã hồ sơ thay dropdown */}
-              <ResidentCombobox
-                id="create-resident-account-resident"
-                options={(residents ?? []).map((r) => ({
-                  value: String(r.id),
-                  label: `${r.personalInfo.fullName} (${r.profileCode})`,
-                }))}
-                value={residentId}
-                onChange={setResidentId}
-                loading={residents === null}
-                error={errors.resident}
-                hint="Hồ sơ Đang lưu trú; mỗi người tối đa một tài khoản."
-              />
-              <Field data-invalid={!!errors.username || undefined}>
-                <FieldLabel htmlFor="create-resident-account-username">Tên đăng nhập</FieldLabel>
-                <Input
-                  id="create-resident-account-username"
-                  autoComplete="off"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  aria-invalid={!!errors.username || undefined}
-                  className="h-10"
+              {resident ? (
+                <p className="type-body-sm">
+                  <span className="text-muted-foreground">Người cao tuổi: </span>
+                  {[resident.name, resident.code].filter(Boolean).join(' · ')}
+                </p>
+              ) : (
+                // Demo 2026-11-26 (E): ô tìm theo tên hoặc mã hồ sơ thay dropdown
+                <ResidentCombobox
+                  id="create-resident-account-resident"
+                  options={(residents ?? []).map((r) => ({
+                    value: String(r.id),
+                    label: `${r.personalInfo.fullName} (${r.profileCode})`,
+                  }))}
+                  value={residentId}
+                  onChange={setResidentId}
+                  loading={residents === null}
+                  error={errors.resident}
+                  hint="Hồ sơ Đang lưu trú; mỗi người tối đa một tài khoản."
                 />
-                {errors.username ? (
-                  <FieldError>{errors.username}</FieldError>
-                ) : (
-                  <FieldDescription>Dùng khi đăng nhập bằng mật khẩu dự phòng.</FieldDescription>
-                )}
-              </Field>
+              )}
+              <p className="type-caption text-muted-foreground">
+                Tên đăng nhập là mã hồ sơ; hệ thống tự tạo mật khẩu tạm.
+              </p>
               <ResidentConsentFields
                 idPrefix="create-resident-account"
                 consent={consent}

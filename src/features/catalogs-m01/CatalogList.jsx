@@ -89,7 +89,7 @@ export function CatalogList({ canChange = false, canCreate = canChange, canUpdat
         </Field>
         {isAllergen && (
           <Field className="w-48">
-            <FieldLabel htmlFor="catalog-group-filter">Nhóm dị nguyên</FieldLabel>
+            <FieldLabel htmlFor="catalog-group-filter">Nhóm chất gây dị ứng</FieldLabel>
             <select id="catalog-group-filter" value={group} onChange={(e) => setGroup(e.target.value)} className={SELECT}>
               <option value="">Tất cả</option>
               {Object.entries(ALLERGEN_GROUPS).map(([value, label]) => (

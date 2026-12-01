@@ -15,6 +15,7 @@ import { formatDate } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { newKey, vietnamIso } from './admissionLabels'
 import { ReasonField, ResidentSelect } from './FormParts'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Bán trú (004 T056; FR-060, FR-060a): ghi nhận gia đình báo vắng (hệ thống tự xác định đủ hạn hay muộn theo CFG-M02-06)
 // và khai báo, hủy ngày khu bán trú nghỉ. Chỉ Hành chính lập (Phụ lục 27).
@@ -71,9 +72,8 @@ function NoticeForm({ canWrite }) {
         </Field>
         <Field data-invalid={(submitted && !!errors.notified) || undefined}>
           <FieldLabel htmlFor="notice-at">Gia đình báo lúc</FieldLabel>
-          <Input
+          <DateTimeField
             id="notice-at"
-            type="datetime-local"
             className="h-11"
             value={notified}
             onChange={(e) => setNotified(e.target.value)}

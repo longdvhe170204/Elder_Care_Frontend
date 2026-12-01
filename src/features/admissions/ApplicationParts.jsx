@@ -19,6 +19,8 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { APPLICATION_NEEDS } from '@/common/quickChoices'
 import { formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
+import { openFile, uploadFile } from '@/common/files'
+import { FilePick } from '../consents/ConsentRecordSheet'
 import { RELATIONSHIP_LABELS } from '../relatives/relationshipLabels'
 import { CARE_LEVELS, OPINIONS, OPINION_SOURCES, RESIDENCE_TYPES, SELECT, labelOf, newKey } from './admissionLabels'
 import { Choices, Info, ReasonField, ResidentSelect } from './FormParts'
@@ -41,6 +43,12 @@ export function OpinionBlock({ opinions }) {
             {o.at ? formatDateTime(o.at) : ''}
             {o.note ? `. ${o.note}` : ''}
           </span>
+          {/* Q-475: tệp bản ký, điểm chỉ hoặc biên bản; backend kiểm quyền khi tải */}
+          {o.evidenceFileId && (
+            <Button variant="link" className="h-auto p-0 type-caption" onClick={() => openFile(o.evidenceFileId)}>
+              Xem tệp bằng chứng
+            </Button>
+          )}
         </li>
       ))}
     </ul>
@@ -50,6 +58,8 @@ export function OpinionBlock({ opinions }) {
 // Ý kiến của người cao tuổi về việc vào ở (FR-004a, Q-356; chủ dự án duyệt bố cục 2026-11-26): khung riêng rộng xl, đầu,
 // chân cố định; ý kiến hiện hành ở đầu (ghi mới thì mục cũ thành Được thay thế); Ý kiến trước Nguồn; nguồn Người thân chọn
 // một người có quan hệ Hiệu lực (BR-M01-14, api-012 family-contacts); không có dòng giải thích. Hỏi lại khi đóng chưa lưu.
+// Q-475 (chủ dự án chốt 2026-11-29): người cao tuổi tự nói Đồng ý, Không đồng ý thì bắt buộc tệp bản ký hoặc điểm chỉ; nguồn
+// khác hoặc Không bày tỏ được thì bắt buộc ghi hoàn cảnh ghi nhận và người chứng kiến, tệp không bắt buộc. Backend kiểm lại.
 const OPINION_FORM_ID = 'opinion-form'
 
 export function OpinionSheet({ applicationId, residentId, residentName, current = null, onClose, onDone }) {
@@ -57,12 +67,13 @@ export function OpinionSheet({ applicationId, residentId, residentName, current 
   const [familyMemberId, setFamilyMemberId] = useState('')
   const [opinion, setOpinion] = useState('')
   const [note, setNote] = useState('')
+  const [evidence, setEvidence] = useState(null)
   const [contacts, setContacts] = useState(null)
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
   const [confirmClose, setConfirmClose] = useState(false)
-  const dirty = !!(source || opinion || note.trim())
+  const dirty = !!(source || opinion || note.trim() || evidence)
   const requestClose = () => (dirty ? setConfirmClose(true) : onClose())
 
   // Danh sách người thân chỉ tải khi chọn nguồn Người thân
@@ -73,10 +84,14 @@ export function OpinionSheet({ applicationId, residentId, residentName, current 
       .catch(() => setContacts([]))
   }, [source, contacts, residentId])
 
+  const chosen = !!(source && opinion)
+  const selfStated = source === 'RESIDENT' && opinion !== 'UNABLE_TO_EXPRESS'
   const errors = {
     opinion: !opinion && 'Chọn ý kiến',
     source: !source && 'Chọn nguồn',
     familyMemberId: source === 'FAMILY_MEMBER' && !familyMemberId && 'Chọn người thân',
+    evidence: chosen && selfStated && !evidence && 'Chọn tệp bản ký hoặc điểm chỉ',
+    note: chosen && !selfStated && !note.trim() && 'Ghi hoàn cảnh ghi nhận và người chứng kiến',
   }
 
   async function save(event) {
@@ -86,6 +101,7 @@ export function OpinionSheet({ applicationId, residentId, residentName, current 
     setBusy(true)
     setFailure(null)
     try {
+      const evidenceFileId = evidence ? await uploadFile(evidence) : null
       await postAdmissionApplicationsByIdAdmissionOpinion({
         path: { id: applicationId },
         headers: newKey(),
@@ -93,6 +109,7 @@ export function OpinionSheet({ applicationId, residentId, residentName, current 
           opinion,
           source: { type: source, ...(source === 'FAMILY_MEMBER' && { familyMemberId: Number(familyMemberId) }) },
           ...(note.trim() && { note: note.trim() }),
+          ...(evidenceFileId && { evidenceFileId }),
         },
       })
       onDone('Đã ghi ý kiến về việc vào ở')
@@ -177,7 +194,32 @@ export function OpinionSheet({ applicationId, residentId, residentName, current 
                   </Field>
                 )}
               </div>
-              <ReasonField id="opinion-note" label="Ghi chú" value={note} onChange={setNote} showCount />
+              {chosen && (
+                <FilePick
+                  id="opinion-evidence"
+                  label={selfStated ? 'Bản ký hoặc điểm chỉ của người cao tuổi' : 'Tệp bằng chứng'}
+                  file={evidence}
+                  onPick={setEvidence}
+                  error={shown('evidence')}
+                  required={selfStated}
+                />
+              )}
+              <ReasonField
+                id="opinion-note"
+                label={
+                  chosen && !selfStated ? (
+                    <>
+                      Hoàn cảnh ghi nhận, người chứng kiến <span aria-hidden="true" className="text-destructive">*</span>
+                    </>
+                  ) : (
+                    'Ghi chú'
+                  )
+                }
+                value={note}
+                onChange={setNote}
+                error={shown('note')}
+                showCount
+              />
             </FieldGroup>
             <ProblemAlert problem={failure} />
           </form>

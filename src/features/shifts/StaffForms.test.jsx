@@ -12,14 +12,16 @@ function fill(position) {
   fireEvent.change(screen.getByLabelText('Họ tên'), { target: { value: 'Trần Thu Hà' } })
   fireEvent.change(screen.getByLabelText('Chức danh'), { target: { value: position } })
 }
-it('Q_473_chucDanhKhongDungHeThong_khongCoOTenDangNhap', () => {
+it('Q_473_chucDanhKhongDungHeThong_khongCoOTaoTaiKhoan', () => {
   render(<StaffProfileForm departments={DEPARTMENTS} onDone={vi.fn()} />)
   fill('Bảo vệ')
-  expect(screen.queryByLabelText('Tên đăng nhập')).not.toBeInTheDocument()
+  expect(screen.queryByRole('checkbox', { name: 'Tạo tài khoản' })).not.toBeInTheDocument()
   fill('Điều dưỡng')
-  expect(screen.getByLabelText('Tên đăng nhập')).toBeVisible()
+  // Q-493: không còn ô tên đăng nhập; mặc định tạo tài khoản, tên do hệ thống sinh
+  expect(screen.getByRole('checkbox', { name: 'Tạo tài khoản' })).toBeChecked()
+  expect(screen.queryByLabelText('Tên đăng nhập')).not.toBeInTheDocument()
 })
-it('Q_473_coTenDangNhap_taoKemTaiKhoan_hienMatKhauTam', async () => {
+it('Q_473_taoKemTaiKhoan_hienTenDangNhapVaMatKhauTam', async () => {
   api.on(
     'POST',
     '/staff',
@@ -29,23 +31,25 @@ it('Q_473_coTenDangNhap_taoKemTaiKhoan_hienMatKhauTam', async () => {
   render(<StaffProfileForm departments={DEPARTMENTS} onDone={done} />)
   fill('Điều dưỡng')
   fireEvent.change(screen.getByLabelText('Bộ phận'), { target: { value: '2' } })
-  fireEvent.change(screen.getByLabelText('Tên đăng nhập'), { target: { value: 'dd.ha' } })
   fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ và tạo tài khoản' }))
   expect(await screen.findByTestId('temporary-password')).toHaveTextContent('Tam12345abcd')
+  expect(screen.getByText(/Tên đăng nhập: dd\.ha\./)).toBeVisible()
   const body = JSON.parse(api.calls('POST', '/staff')[0][1].body)
-  expect(body).toMatchObject({ fullName: 'Trần Thu Hà', position: 'Điều dưỡng', departmentId: 2, username: 'dd.ha' })
+  expect(body).toMatchObject({ fullName: 'Trần Thu Hà', position: 'Điều dưỡng', departmentId: 2, createAccount: true })
+  expect(body.username).toBeUndefined()
   expect(done).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Xong' }))
   expect(done).toHaveBeenCalled()
 })
-it('Q_473_khongNhapTenDangNhap_chiTaoHoSo', async () => {
+it('Q_473_boChonTaoTaiKhoan_chiTaoHoSo', async () => {
   api.on('POST', '/staff', json(201, { id: 9, account: null }))
   const done = vi.fn()
   render(<StaffProfileForm departments={DEPARTMENTS} onDone={done} />)
   fill('Điều dưỡng')
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Tạo tài khoản' }))
   fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ' }))
   await waitFor(() => expect(done).toHaveBeenCalled())
-  expect(JSON.parse(api.calls('POST', '/staff')[0][1].body).username).toBeUndefined()
+  expect(JSON.parse(api.calls('POST', '/staff')[0][1].body).createAccount).toBeUndefined()
 })
 it('Q_474_chucDanhLaOChon_coMucKhacDeNhapTay', () => {
   render(<StaffProfileForm departments={DEPARTMENTS} onDone={vi.fn()} />)
@@ -55,7 +59,7 @@ it('Q_474_chucDanhLaOChon_coMucKhacDeNhapTay', () => {
   expect(screen.getByRole('option', { name: 'Lái xe' })).toBeInTheDocument()
   fireEvent.change(select, { target: { value: 'OTHER' } })
   fireEvent.change(screen.getByLabelText('Chức danh khác'), { target: { value: 'Thủ kho' } })
-  expect(screen.queryByLabelText('Tên đăng nhập')).not.toBeInTheDocument()
+  expect(screen.queryByRole('checkbox', { name: 'Tạo tài khoản' })).not.toBeInTheDocument()
 })
 it('Q_474_kenhDaCauHinh_oGuiTinBatSan_vaBaoDaGui', async () => {
   api.on('GET', '/auth/password-reset/availability', json(200, { available: true }))
@@ -70,7 +74,6 @@ it('Q_474_kenhDaCauHinh_oGuiTinBatSan_vaBaoDaGui', async () => {
   render(<StaffProfileForm departments={DEPARTMENTS} onDone={vi.fn()} />)
   fill('Điều dưỡng')
   fireEvent.change(screen.getByLabelText('Bộ phận'), { target: { value: '2' } })
-  fireEvent.change(screen.getByLabelText('Tên đăng nhập'), { target: { value: 'dd.ha' } })
   fireEvent.change(screen.getByLabelText('Số điện thoại'), { target: { value: '0900000502' } })
   const sms = await screen.findByRole('checkbox', { name: 'Gửi tài khoản qua tin nhắn' })
   expect(sms).toBeChecked()
@@ -91,7 +94,6 @@ it('Q_474_guiKhongDuoc_baoGiaoTrucTiep', async () => {
   render(<StaffProfileForm departments={DEPARTMENTS} onDone={vi.fn()} />)
   fill('Điều dưỡng')
   fireEvent.change(screen.getByLabelText('Bộ phận'), { target: { value: '2' } })
-  fireEvent.change(screen.getByLabelText('Tên đăng nhập'), { target: { value: 'dd.ha' } })
   await screen.findByRole('checkbox', { name: 'Gửi tài khoản qua tin nhắn' })
   fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ và tạo tài khoản' }))
   expect(await screen.findByText(/Chưa gửi được tin nhắn/)).toBeVisible()
@@ -106,7 +108,6 @@ it('Q_474_kenhChuaCauHinh_khongCoOGuiTin', async () => {
   render(<StaffProfileForm departments={DEPARTMENTS} onDone={vi.fn()} />)
   fill('Điều dưỡng')
   fireEvent.change(screen.getByLabelText('Bộ phận'), { target: { value: '2' } })
-  fireEvent.change(screen.getByLabelText('Tên đăng nhập'), { target: { value: 'dd.ha' } })
   await waitFor(() => expect(api.calls('GET', '/auth/password-reset/availability')).toHaveLength(1))
   expect(screen.queryByRole('checkbox', { name: 'Gửi tài khoản qua tin nhắn' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ và tạo tài khoản' }))

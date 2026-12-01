@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { json, mockRoutes, problem } from '@/test/fetchRoutes'
+import { json, mockRoutes } from '@/test/fetchRoutes'
 import { MyWork } from './MyWork'
 
 // Việc của tôi (000 FR-073 → FR-076, T118; chủ dự án duyệt 2026-11-29): thẻ đầu Tổng quan, thay "Cần chú ý". Trên là việc
@@ -45,7 +45,7 @@ describe('MyWork', () => {
     const admission = within(card).getByRole('group', { name: 'Tiếp nhận (2)' })
     expect(within(admission).getByText('Đặng Văn Long · NCT-2026-009109')).toBeInTheDocument()
     expect(
-      within(admission).getByText('Lập hoặc sửa hợp đồng, Ghi thu tiền cọc · chờ từ 27/11/2026'),
+      within(admission).getByText('Lập hoặc sửa hợp đồng, Thu tiền ban đầu · chờ từ 27/11/2026'),
     ).toBeInTheDocument()
     expect(within(admission).getByText('Đánh giá đầu vào · chờ từ 29/11/2026')).toBeInTheDocument()
 
@@ -85,6 +85,48 @@ describe('MyWork', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Mở Trần Văn Thử Nghiệm · NCT-2026-009111' }))
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(api.calls('GET', '/residents/9111')).toHaveLength(0)
+  })
+
+  // Kế toán chỉ có bước Thu tiền ban đầu (chủ dự án 2026-12-01): Mở mở thẳng popup ghi nhận tiền tại Tổng quan, không sang
+  // màn Hồ sơ tiếp nhận
+  it('thuTienBanDau_moThangPopupTaiCho_khongSangHoSoTiepNhan', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 1,
+        items: [
+          {
+            flow: 'ADMISSION',
+            subject: { type: 'RESIDENT', id: 9109 },
+            residentId: 9109,
+            title: 'Đặng Văn Long · NCT-2026-009109',
+            steps: ['DEPOSIT'],
+            since: '2026-11-27T02:00:00Z',
+          },
+        ],
+      }),
+    )
+    api.on(
+      'GET',
+      '/residents/9109/balance',
+      json(200, {
+        paymentCode: 'NCTQG0BHWP',
+        depositBalance: 0,
+        balance: 0,
+        depositRequired: 27_000_000,
+        advanceRequired: 27_000_000,
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Mở Đặng Văn Long · NCT-2026-009109' }))
+
+    const dialog = await screen.findByRole('dialog', { name: /Thu tiền ban đầu/ })
+    expect(within(dialog).getByText(/Đặng Văn Long · NCT-2026-009109/)).toBeInTheDocument()
+    expect(await within(dialog).findByLabelText('Số cần thu')).toBeInTheDocument()
+    expect(onNavigate).not.toHaveBeenCalled()
   })
 
   // FR-075a: yêu cầu phê duyệt chờ bạn duyệt, Mở tới đúng yêu cầu ở màn Yêu cầu phê duyệt
@@ -162,18 +204,15 @@ describe('MyWork', () => {
     expect(await within(card).findByText('Không có việc chờ bạn.')).toBeInTheDocument()
   })
 
-  it('thongBaoChuaXem_duoiViecChoBan', async () => {
-    api.on('GET', '/me/work-items', problem(403, 'PERMISSION_DENIED'))
-    const inbox = {
-      unreadCount: 1,
-      items: [{ id: 41, title: 'Nhắc việc', content: [{ content: 'Hợp đồng sắp hết hạn' }], sourceRecord: null }],
-    }
-    const onNavigate = vi.fn()
-    render(<MyWork inbox={inbox} onNavigate={onNavigate} />)
+  // Chủ dự án 2026-11-29: thẻ chỉ gồm việc cần xử lý (000 FR-073 → FR-076); thông báo xem ở mục menu Thông báo
+  it('chiViecCanXuLy_khongLietKeThongBao', async () => {
+    api.on('GET', '/me/work-items', json(200, { total: 0, items: [] }))
+    render(<MyWork onNavigate={vi.fn()} />)
 
     const card = await screen.findByRole('region', { name: 'Việc của tôi' })
-    expect(within(card).getByText('Thông báo chưa xem (1)')).toBeInTheDocument()
-    fireEvent.click(within(card).getByRole('button', { name: /Xử lý/ }))
-    expect(onNavigate).toHaveBeenCalledWith('notifications', { notificationId: 41 })
+    expect(await within(card).findByText('Không có việc chờ bạn.')).toBeInTheDocument()
+    expect(within(card).queryByText(/Thông báo chưa xem/)).toBeNull()
+    expect(within(card).queryByRole('button', { name: /Xử lý/ })).toBeNull()
+    expect(api.calls('GET', '/me/notifications')).toHaveLength(0)
   })
 })

@@ -37,6 +37,7 @@ import {
   thresholdText,
   vietnamIso,
 } from './monitoringView'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Màn Lịch đo và ngưỡng (spec 007 User Story 2, FR-003 → FR-006, FR-020 → FR-025; T024 phần web): chọn người cao
 // tuổi, xem lịch đo và ngưỡng cá nhân (cả lịch sử), danh sách "chưa có ngưỡng cá nhân". Hợp đồng không trả lệnh được
@@ -232,9 +233,8 @@ function ScheduleSheet({ resident, catalog, onClose, onSaved }) {
           )}
           <Field data-invalid={(submitted && errors.startAt) || undefined}>
             <FieldLabel htmlFor="schedule-start">Bắt đầu</FieldLabel>
-            <Input
+            <DateTimeField
               id="schedule-start"
-              type="datetime-local"
               className="h-11"
               value={startAt}
               onChange={(e) => setStartAt(e.target.value)}
@@ -243,9 +243,8 @@ function ScheduleSheet({ resident, catalog, onClose, onSaved }) {
           </Field>
           <Field>
             <FieldLabel htmlFor="schedule-end">Kết thúc (không bắt buộc)</FieldLabel>
-            <Input
+            <DateTimeField
               id="schedule-end"
-              type="datetime-local"
               className="h-11"
               value={endAt}
               onChange={(e) => setEndAt(e.target.value)}
@@ -366,9 +365,8 @@ function ThresholdSheet({ resident, catalog, onClose, onSaved }) {
           )}
           <Field data-invalid={(submitted && errors.effectiveFrom) || undefined}>
             <FieldLabel htmlFor="threshold-from">Hiệu lực từ</FieldLabel>
-            <Input
+            <DateTimeField
               id="threshold-from"
-              type="datetime-local"
               className="h-11"
               value={effectiveFrom}
               onChange={(e) => setEffectiveFrom(e.target.value)}

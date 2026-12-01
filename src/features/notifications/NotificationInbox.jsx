@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pause, Play } from 'lucide-react'
-import { getCarePlansById, getMeCallReminders, getMeNotifications, getResidents, postNotificationsByIdAcknowledge } from '@/api'
+import {
+  getCarePlansById,
+  getMeCallReminders,
+  getMeNotifications,
+  getResidents,
+  postNotificationsByIdAcknowledge,
+} from '@/api'
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
@@ -207,12 +213,19 @@ export function NotificationInbox({ openedKey, onOpen, onClose, onNavigate }) {
                   Mở lượt nhắc gọi
                 </Button>
               )
-            if (
-              onNavigate &&
-              n.eventType === 'CarePlanChanged' &&
-              n.sourceRecord?.type === 'M04.CARE_PLAN'
-            ) {
+            if (onNavigate && n.eventType === 'CarePlanChanged' && n.sourceRecord?.type === 'M04.CARE_PLAN') {
               return <CarePlanWorkButton notification={n} onNavigate={onNavigate} />
+            }
+            // Thông báo của sự cố (chuyển theo dõi, theo dõi sau ngã…): một chạm mở thẳng sự cố để xử lý
+            if (onNavigate && n.sourceRecord?.type === 'M05.INCIDENT' && Number.isFinite(Number(n.sourceRecord.id))) {
+              return (
+                <Button
+                  className="self-start"
+                  onClick={() => onNavigate('incidents', { incidentId: Number(n.sourceRecord.id) })}
+                >
+                  Mở sự cố
+                </Button>
+              )
             }
             // BF-01 bước 15 nối BF-02 bước 1: thông báo cần lập công việc mở màn Lập công việc ca cho người đó
             const planning = planningOf(n)

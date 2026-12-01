@@ -54,14 +54,14 @@ describe('CatalogList', () => {
       expect(row).toHaveTextContent('Nặng')
       expect(row).toHaveTextContent('3')
     })
-    expect(screen.queryByLabelText('Nhóm dị nguyên')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Nhóm chất gây dị ứng')).not.toBeInTheDocument()
   })
 
   it('locTheoTrangThaiVaNhom_goiQuery', async () => {
     render(<CatalogList canChange />)
     await rows()
 
-    type(screen.getByLabelText('Nhóm dị nguyên'), 'FOOD')
+    type(screen.getByLabelText('Nhóm chất gây dị ứng'), 'FOOD')
     type(screen.getByLabelText('Trạng thái'), 'INACTIVE')
 
     await waitFor(() => {

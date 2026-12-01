@@ -134,7 +134,9 @@ function AlertRow({ alert, name, busy, onReceive, onStart, onOpen, onReconcile }
         </span>
       </div>
       {chip && (
-        <span className={cn('rounded-full px-3 py-1 type-caption font-semibold whitespace-nowrap', CHIP_TONE[chip.tone])}>
+        <span
+          className={cn('rounded-full px-3 py-1 type-caption font-semibold whitespace-nowrap', CHIP_TONE[chip.tone])}
+        >
           {chip.text}
         </span>
       )}
@@ -186,6 +188,7 @@ const takenByOther = (command, error) => [command].flat().includes('receive') &&
 const FOLLOW_UP_EVENTS = ['FALL', 'CARDIAC_ARREST_OR_FAINTING']
 const DIALOG_TITLE = {
   close: 'Đóng cảnh báo?',
+  'close-false-alarm': 'Đóng là báo nhầm?',
   'convert-to-incident': 'Chuyển thành sự cố?',
   'activate-emergency': 'Kích hoạt khẩn cấp?',
   'change-level': 'Đổi mức',
@@ -204,6 +207,7 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
   const [problem, setProblem] = useState(null)
   const [mode, setMode] = useState(null)
   const [text, setText] = useState('')
+  const [falseAlarm, setFalseAlarm] = useState(false)
   const [level, setLevel] = useState('')
   const [incidentTypes, setIncidentTypes] = useState([])
   const [typeId, setTypeId] = useState('')
@@ -263,7 +267,7 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
   // Đóng cảnh báo Khẩn cấp: kết quả phải nêu lý do không kích hoạt khẩn cấp, tối thiểu ít chữ để không đóng bằng "ok"
   // Nhân viên chăm sóc đóng và cảnh báo việc quá hạn cần lý do; dùng luôn dòng kết quả đã nhập
   const reasonNeeded = !can('INCIDENT_EMERGENCY', 'UPDATE') || alert.type === 'OVERDUE_CARE_TASK'
-  const criticalClose = mode === 'close' && alert.level === 'CRITICAL'
+  const criticalClose = mode === 'close' && alert.level === 'CRITICAL' && !falseAlarm
   const textMissing = criticalClose ? text.trim().length < CRITICAL_CLOSE_MIN : !text.trim()
   const pressed = ['SOS', 'ASSIST_BUTTON'].includes(alert.origin)
   const waiting = alert.acknowledgementDeadline && ['NEW', 'ESCALATED'].includes(alert.status)
@@ -338,6 +342,15 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
       hint: 'Đã xử lý xong, ghi kết quả.',
       onSelect: () => setMode('close'),
     },
+    commands.includes('close-false-alarm') && {
+      icon: CircleCheck,
+      label: 'Báo nhầm, cụ bình thường',
+      hint: 'Cụ bấm nhầm, bạn tới thấy bình thường: đóng ngay, Bác sĩ trực được báo.',
+      onSelect: () => {
+        setFalseAlarm(true)
+        setMode('close')
+      },
+    },
     handler && {
       icon: Siren,
       label: 'Kích hoạt khẩn cấp',
@@ -373,6 +386,7 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
 
   function closeMode() {
     setMode(null)
+    setFalseAlarm(false)
     setText('')
     setSubmitted(false)
     setProblem(null)
@@ -451,7 +465,10 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
         : command === 'activate-emergency'
           ? 'Đã kích hoạt khẩn cấp'
           : 'Đã chuyển thành sự cố'
-      onChanged(`${what}${incidentId ? ` SC-${incidentId}` : ''}${taken ? ', bạn đang xử lý' : ''}`, picked?.name ?? name)
+      onChanged(
+        `${what}${incidentId ? ` SC-${incidentId}` : ''}${taken ? ', bạn đang xử lý' : ''}`,
+        picked?.name ?? name,
+      )
       // Khẩn cấp: sang thẳng sự cố để thấy thẻ thông tin khẩn cấp và Gọi 115, không bắt tìm lại ở menu
       if (command === 'activate-emergency' && incidentId && onNavigate) onNavigate('incidents', { incidentId })
     } catch (error) {
@@ -501,7 +518,11 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
         alert.id,
         mode,
         mode === 'close'
-          ? { resolution: text.trim(), ...(reasonNeeded && { reason: text.trim() }) }
+          ? {
+              resolution: text.trim(),
+              ...(reasonNeeded && { reason: text.trim() }),
+              ...(falseAlarm && { falseAlarm: true }),
+            }
           : mode === 'assign'
             ? { staffId: Number(staffId), note: text.trim() }
             : { newLevel: level, reason: text.trim() },
@@ -546,9 +567,7 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
         subtitle={[name, alert.residentId == null && alert.floorName].filter(Boolean).join(', ')}
         note={
           chip && (
-            <span
-              className={cn('self-start rounded-full px-3 py-1 type-caption font-semibold', CHIP_TONE[chip.tone])}
-            >
+            <span className={cn('self-start rounded-full px-3 py-1 type-caption font-semibold', CHIP_TONE[chip.tone])}>
               {chip.text}
             </span>
           )
@@ -603,7 +622,14 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
         </Alert>
       )}
       {mode && (
-        <CaseDialog title={DIALOG_TITLE[mode]} description={DIALOG_HINT[mode]} problem={problem} onClose={closeMode}>
+        <CaseDialog
+          title={falseAlarm ? DIALOG_TITLE['close-false-alarm'] : DIALOG_TITLE[mode]}
+          description={
+            falseAlarm ? 'Chỉ dùng khi cụ bình thường. Ghi một câu lý do; Bác sĩ trực sẽ được báo.' : DIALOG_HINT[mode]
+          }
+          problem={problem}
+          onClose={closeMode}
+        >
           <form onSubmit={submit} noValidate className="flex flex-col gap-4">
             {mode === 'change-level' && (
               <Field data-invalid={(submitted && !level) || undefined}>
@@ -789,7 +815,7 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
               <Textarea
                 id="alert-text"
                 rows={3}
-                maxLength={2000}
+                maxLength={mode === 'close' ? (falseAlarm ? 190 : 200) : 2000}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 aria-invalid={(!converting && submitted && textMissing) || undefined}
@@ -876,7 +902,7 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
             ['Vì sao mức này', levelWhy(alert)],
             ['Kết quả', !isOpen(alert) ? alert.resolution || undefined : undefined, true],
             ['Người đóng', !isOpen(alert) ? alert.closedBy || undefined : undefined],
-            ['Tầng', alert.floorName || undefined],
+            [alert.chosenPlace ? 'Tầng của giường cụ' : 'Tầng', alert.floorName || undefined],
           ]}
         />
         {alert.noOnDutyDoctor && <p className="type-body-sm text-destructive">Không có bác sĩ trực</p>}
@@ -1217,9 +1243,7 @@ export function AlertsPage({ onNavigate, alertId = null } = {}) {
       ) : visible.length === 0 ? (
         <Card>
           <CardContent className="type-body-sm">
-            {group === 'open'
-                ? 'Không có cảnh báo đang mở trong phạm vi của bạn.'
-                : 'Chưa có cảnh báo đã đóng.'}
+            {group === 'open' ? 'Không có cảnh báo đang mở trong phạm vi của bạn.' : 'Chưa có cảnh báo đã đóng.'}
           </CardContent>
         </Card>
       ) : (

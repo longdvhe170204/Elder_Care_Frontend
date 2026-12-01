@@ -19,6 +19,7 @@ import { CasePage } from './CasePage'
 import { IncidentTypePicker } from './IncidentTypePicker'
 import { loadFloorChoices, loadOpenIncidents, loadResidentChoices, recordIncident, runIncidentCommand } from './incidents'
 import { FAMILY_METHODS, LEVEL_LABEL, needsLowerReason, presetLevel, vietnamIso, vietnamNowLocal } from './incidentView'
+import { DateTimeField } from '@/common/DateTimeField'
 
 // Báo sự việc (đề xuất 2026-11-24, góp ý demo BF-06): một form thay cho "Tạo cảnh báo" và "Ghi nhận sự cố" vốn giống hệt
 // nhau. Trang Cảnh báo mở form "Tạo cảnh báo", trang Sự cố mở form "Ghi sự cố"; đổi qua lại bằng một dòng nhỏ khi cả hai làm được
@@ -600,9 +601,8 @@ export function ReportForm({
                   </div>
                   <Field>
                     <FieldLabel htmlFor="report-family-at">Báo lúc</FieldLabel>
-                    <Input
+                    <DateTimeField
                       id="report-family-at"
-                      type="datetime-local"
                       className="h-11"
                       value={familyAt}
                       max={vietnamNowLocal()}
@@ -673,9 +673,8 @@ export function ReportForm({
               <div className="flex flex-col gap-3">
                 <Field>
                   <FieldLabel htmlFor="report-discovered-at">Phát hiện lúc</FieldLabel>
-                  <Input
+                  <DateTimeField
                     id="report-discovered-at"
-                    type="datetime-local"
                     className="h-11"
                     value={discoveredAt}
                     onChange={(e) => setDiscoveredAt(e.target.value)}
@@ -683,9 +682,8 @@ export function ReportForm({
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="report-occurred-at">Xảy ra lúc (nếu khác)</FieldLabel>
-                  <Input
+                  <DateTimeField
                     id="report-occurred-at"
-                    type="datetime-local"
                     className="h-11"
                     value={occurredAt}
                     onChange={(e) => setOccurredAt(e.target.value)}

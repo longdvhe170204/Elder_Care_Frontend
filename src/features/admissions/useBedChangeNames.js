@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react'
-import { getBedsById, getRoomTypes } from '@/api'
+import { getBedsById, getRoomTypes, getServices } from '@/api'
 
 // Tên cho loại thay đổi "Loại phòng" (mã BED, Q-445): giá trị trước là loại phòng của hợp đồng (roomTypeId), giá trị sau là
 // giường mới (newBedId) hoặc bedId của phụ lục. Đọc tên loại phòng, nhãn giường để changeValueText ghi bằng chữ; không đọc
-// được thì changeValueText ghi "mã …". Góp ý test BF-12 2026-11-25.
-export function useBedChangeNames(values) {
-  const [names, setNames] = useState({ roomTypes: {}, beds: {} })
+// được thì changeValueText ghi "mã …". Góp ý test BF-12 2026-11-25. Loại "Dịch vụ" đọc thêm tên dịch vụ (góp ý test BF-08
+// 2026-11-30).
+export function useBedChangeNames(values, costImpact = []) {
+  const [names, setNames] = useState({ roomTypes: {}, beds: {}, services: {} })
   const roomTypeIds = [...new Set(values.map((v) => v?.roomTypeId).filter(Boolean))]
   const bedIds = [...new Set(values.map((v) => v?.newBedId ?? v?.bedId).filter(Boolean))]
-  const key = `${roomTypeIds.join(',')}|${bedIds.join(',')}`
+  const hasServices =
+    values.some((v) => (v?.services ?? []).length > 0) ||
+    (costImpact ?? []).some((c) => c?.item?.startsWith('SERVICE:'))
+  const key = `${roomTypeIds.join(',')}|${bedIds.join(',')}|${hasServices}`
 
   useEffect(() => {
     let cancelled = false
@@ -18,6 +22,14 @@ export function useBedChangeNames(values) {
           if (cancelled) return
           const roomTypes = Object.fromEntries((data ?? []).map((t) => [t.id, t.name]))
           setNames((n) => ({ ...n, roomTypes }))
+        })
+        .catch(() => {})
+    if (hasServices)
+      getServices({ query: {} })
+        .then(({ data }) => {
+          if (cancelled) return
+          const services = Object.fromEntries((data ?? []).map((s) => [s.id, s.name]))
+          setNames((n) => ({ ...n, services }))
         })
         .catch(() => {})
     for (const id of bedIds)

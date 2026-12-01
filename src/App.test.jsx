@@ -31,7 +31,8 @@ describe('App', () => {
     )
     render(<App />)
 
-    await waitFor(() => expect(window.location.hash).toBe('#care-tasks'))
+    // Màn không được phép thì sang mục đầu tiên của menu: khối đầu cố định (không có quyền Tổng quan thì Thông báo)
+    await waitFor(() => expect(window.location.hash).toBe('#notifications'))
     expect(screen.getByRole('button', { name: 'Checklist ca' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Kế hoạch chăm sóc' })).toBeNull()
     expect(api.calls('GET', '/residents/77/care-plans')).toHaveLength(0)

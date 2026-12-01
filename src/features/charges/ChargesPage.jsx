@@ -3,6 +3,7 @@ import { SearchIcon } from 'lucide-react'
 import { getCostsPeriods, getCostsStatements } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -17,6 +18,7 @@ import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { StatusBadge } from '@/common/StatusBadge'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
+import { StatementBatchActions } from './StatementBatchActions'
 import { StatementDetail } from './StatementDetail'
 import { BillingSources } from './BillingSources'
 import { PostFinalizationChanges } from './PostFinalizationChanges'
@@ -75,6 +77,7 @@ export function ChargesPage({
   const [periodRevision, setPeriodRevision] = useState(0)
   const [announcement, setAnnouncement] = useState('')
   const [workspace, setWorkspace] = useState(initialWorkspace)
+  const [picked, setPicked] = useState([])
   const preset = useMemo(() => (residentId && until ? { residentId, until } : null), [residentId, until])
   const deny = useCallback(() => {
     setDenied(true)
@@ -136,6 +139,11 @@ export function ChargesPage({
     setAnnouncement(message)
     setRevision((value) => value + 1)
   }
+  // Q-486: Quản lý viện chốt nhiều bảng Chờ chốt, Hành chính gửi chốt nhiều bảng Mở; người dùng tự chọn bảng
+  const batchAction = can('PERIOD_CLOSING', 'FINALIZE') ? 'FINALIZE' : can('PERIOD_CLOSING', 'UPDATE') ? 'SUBMIT' : null
+  const batchStatus = batchAction === 'FINALIZE' ? 'AWAITING_FINALIZATION' : 'OPEN'
+  const pickable = (rows ?? []).filter((row) => row.status === batchStatus)
+  const pickedRows = pickable.filter((row) => picked.includes(row.id))
 
   if (workspace === 'purchases' && can('PURCHASE_ON_BEHALF', 'VIEW'))
     return (
@@ -241,6 +249,7 @@ export function ChargesPage({
                 setPeriodId(event.target.value)
                 setRows(null)
                 setOpened(null)
+                setPicked([])
               }}
             >
               <option value="">Chọn kỳ chi phí</option>
@@ -328,6 +337,21 @@ export function ChargesPage({
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
+          {batchAction && pickable.length > 0 && (
+            <StatementBatchActions
+              action={batchAction}
+              rows={pickable}
+              selected={pickedRows.map((row) => row.id)}
+              labelOf={(id) => {
+                const row = (rows ?? []).find((item) => item.id === id)
+                return row ? residentFullName(residents, row.residentId) || residentLabel(residents, row.residentId) : ''
+              }}
+              onChanged={(message) => {
+                setPicked([])
+                changed(message)
+              }}
+            />
+          )}
           {rows === null ? (
             <Skeleton className="h-32 w-full" />
           ) : visible.length === 0 ? (
@@ -340,6 +364,7 @@ export function ChargesPage({
             <Table variant="grid" aria-label="Bảng chi phí">
               <TableHeader>
                 <TableRow>
+                  {batchAction && pickable.length > 0 && <TableHead className="w-10">Chọn</TableHead>}
                   <TableHead>Người cao tuổi</TableHead>
                   <TableHead className="text-right">Tổng</TableHead>
                   <TableHead>Trạng thái</TableHead>
@@ -350,6 +375,21 @@ export function ChargesPage({
                   const name = residentFullName(residents, row.residentId) || residentLabel(residents, row.residentId)
                   return (
                     <TableRow key={row.id} data-state={opened === row.id ? 'selected' : undefined}>
+                      {batchAction && pickable.length > 0 && (
+                        <TableCell>
+                          {row.status === batchStatus && (
+                            <Checkbox
+                              aria-label={`Chọn bảng của ${name}`}
+                              checked={picked.includes(row.id)}
+                              onCheckedChange={(checked) =>
+                                setPicked((current) =>
+                                  checked ? [...current, row.id] : current.filter((value) => value !== row.id),
+                                )
+                              }
+                            />
+                          )}
+                        </TableCell>
+                      )}
                       <TableCell>
                         <div className="flex items-center gap-3">
                           <ResidentAvatar

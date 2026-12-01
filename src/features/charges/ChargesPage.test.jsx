@@ -356,8 +356,8 @@ it('bangKyCuoi_hanhChinhChiGuiChot_nhanNutVaHopXacNhan', async () => {
   statement = { ...statement, finalPeriod: true }
   api.on('POST', '/costs/statements/31/submit-for-finalization', json(200, {}))
   await openStatement()
-  expect(screen.queryByRole('button', { name: 'Chốt bảng kỳ cuối' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Gửi chốt' }))
+  expect(screen.queryByRole('button', { name: 'Gửi chốt' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi chốt bảng kỳ cuối' }))
   const dialog = screen.getByRole('dialog', { name: 'Xác nhận gửi chốt bảng' })
   expect(within(dialog).queryByText(/Bảng được chốt luôn/)).toBeNull()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gửi chốt' }))
@@ -473,4 +473,71 @@ it('chiTietBang_coKhoiTongHopVaThanhLenhChanKhung', async () => {
   expect(screen.getByText('Các khoản (3)')).toBeInTheDocument()
   const foot = screen.getByRole('group', { name: 'Lệnh của bảng' })
   expect(within(foot).getByRole('button', { name: 'Kiểm tra các khoản đã chọn' })).toBeInTheDocument()
+})
+
+async function openPeriod() {
+  render(
+    <PermissionsProvider>
+      <ChargesPage />
+    </PermissionsProvider>,
+  )
+  await screen.findByRole('option', { name: /10\/2026/ })
+  fireEvent.change(screen.getByLabelText('Kỳ chi phí'), { target: { value: '10' } })
+  await screen.findByRole('button', { name: 'Xem bảng của Nguyễn Thị Lan' })
+}
+
+// Q-486 (chủ dự án chốt 2026-11-30), BF-09 bước 6: Hành chính chọn bảng Mở rồi Gửi chốt một lệnh; bảng bị bỏ qua hiện lý do
+it('Q471_hanhChinhGuiChotNhieuBang_hienBangBiBoQuaKemLyDo', async () => {
+  api.on(
+    'POST',
+    '/costs/statements/batch-submit-for-finalization',
+    json(200, {
+      succeededIds: [],
+      skipped: [{ statementId: 31, errorCode: 'CONDITION_NOT_MET', reason: 'Bảng còn khoản chưa kiểm tra' }],
+    }),
+  )
+  await openPeriod()
+  expect(screen.getByRole('button', { name: 'Gửi chốt các bảng đã chọn' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn bảng của Nguyễn Thị Lan' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi chốt các bảng đã chọn' }))
+  const dialog = screen.getByRole('dialog', { name: 'Xác nhận gửi chốt các bảng' })
+  expect(api.calls('POST', '/costs/statements/batch-submit-for-finalization')).toHaveLength(0)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gửi chốt' }))
+  expect(await screen.findByText(/Bảng #31 \(Nguyễn Thị Lan\) bị bỏ qua: Bảng còn khoản chưa kiểm tra/)).toBeInTheDocument()
+  const call = api.calls('POST', '/costs/statements/batch-submit-for-finalization')[0][1]
+  expect(JSON.parse(call.body)).toEqual({ statementIds: [31] })
+  expect(call.headers['Idempotency-Key']).toBeTruthy()
+})
+
+// Q-486, BF-09 bước 7: Quản lý viện chốt bảng Chờ chốt, gửi kèm tổng đã xem; tổng đã đổi (STATEMENT_CHANGED) thì tải lại
+it('Q471_quanLyChotNhieuBang_guiKemTongDaXem_STATEMENT_CHANGED_taiLai', async () => {
+  permissions(true)
+  statement = { ...statement, status: 'AWAITING_FINALIZATION' }
+  api.on(
+    'POST',
+    '/costs/statements/batch-finalize',
+    json(200, {
+      succeededIds: [],
+      skipped: [{ statementId: 31, errorCode: 'STATEMENT_CHANGED', reason: 'Tổng bảng đã đổi từ lúc xem' }],
+    }),
+  )
+  await openPeriod()
+  expect(screen.queryByRole('button', { name: 'Gửi chốt các bảng đã chọn' })).toBeNull()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn bảng của Nguyễn Thị Lan' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Chốt các bảng đã chọn' }))
+  const dialog = screen.getByRole('dialog', { name: 'Xác nhận chốt các bảng' })
+  const before = api.calls('GET', '/costs/statements').length
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận chốt các bảng' }))
+  expect(await screen.findByText(/Tổng bảng đã đổi từ lúc xem/)).toBeInTheDocument()
+  expect(screen.getByText(/Danh sách đã được tải lại/)).toBeInTheDocument()
+  const call = api.calls('POST', '/costs/statements/batch-finalize')[0][1]
+  expect(JSON.parse(call.body)).toEqual({ statements: [{ statementId: 31, expectedTotal: 800 }] })
+  await waitFor(() => expect(api.calls('GET', '/costs/statements').length).toBeGreaterThan(before))
+})
+
+it('Q471_chiXem_khongCoOChonBang', async () => {
+  permissions(false, true)
+  await openPeriod()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect(screen.queryByRole('button', { name: /các bảng đã chọn/ })).toBeNull()
 })

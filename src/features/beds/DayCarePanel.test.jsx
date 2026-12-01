@@ -65,3 +65,15 @@ it('FR_039_countsUseDateFiltersAndClearResultsOnFailure', async () => {
   await screen.findByRole('alert')
   expect(screen.queryByText('Vượt 1 chỗ')).not.toBeInTheDocument()
 })
+
+// Mục 3 việc để sau BF-01: buổi bán trú kiểm ở web giờ kết thúc phải sau giờ bắt đầu, báo tại ô, không gửi lệnh
+it('muc3_gioKetThucKhongSauGioBatDau_baoTaiO_khongGui', async () => {
+  render(<DayCarePanel canCreate catalogs={{ areas: [], floors: [] }} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Thêm buổi' }))
+  fireEvent.change(screen.getByLabelText('Tên buổi'), { target: { value: 'Chiều' } })
+  fireEvent.change(screen.getByLabelText('Giờ bắt đầu'), { target: { value: '13:00' } })
+  fireEvent.change(screen.getByLabelText('Giờ kết thúc'), { target: { value: '12:30' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu buổi' }))
+  expect(await screen.findByText('Giờ kết thúc phải sau giờ bắt đầu')).toBeInTheDocument()
+  expect(api.calls('POST', '/day-care-sessions')).toHaveLength(0)
+})

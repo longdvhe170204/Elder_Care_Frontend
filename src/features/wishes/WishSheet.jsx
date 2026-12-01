@@ -9,9 +9,37 @@ import { SearchSelect } from '@/common/SearchSelect'
 // Khung riêng cho Bác sĩ, Điều dưỡng ghi phiếu nguyện vọng mới khi chưa có bản Nháp (chủ dự án duyệt 2026-11-26; như khung
 // Nháp của Hành chính, WishDraftSheet; kiểm chứng Nháp làm ngay trong thẻ): khung xl, đầu và chân cố định; "Hủy" và nút lưu
 // ở chân; đóng khi chưa lưu thì hỏi lại. Nội dung phiếu là form có id formId do khối gọi truyền vào.
-export function WishSheet({ title, formId, dirty, busy, submitLabel, onClose, children }) {
+// inline: form nằm ngay trong popup Ghi nguyện vọng của Hồ sơ tiếp nhận, không mở thêm khung (chủ dự án yêu cầu 2026-11-30);
+// nút lưu ở cuối form; không có onClose thì không có nút Hủy (chưa có phiếu thì form hiện sẵn).
+export function WishSheet({ title, formId, dirty, busy, submitLabel, onClose, inline = false, children }) {
   const [confirmClose, setConfirmClose] = useState(false)
   const requestClose = () => (dirty ? setConfirmClose(true) : onClose())
+
+  if (inline) {
+    return (
+      <section aria-label={title} className="flex flex-col" aria-busy={busy || undefined}>
+        {children}
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
+          {onClose && (
+            <Button type="button" variant="outline" className="h-11" onClick={requestClose}>
+              Hủy
+            </Button>
+          )}
+          <Button type="submit" form={formId} className="h-11" disabled={busy}>
+            {busy ? 'Đang lưu…' : submitLabel}
+          </Button>
+        </div>
+        <DiscardChangesDialog
+          open={confirmClose}
+          onKeep={() => setConfirmClose(false)}
+          onDiscard={() => {
+            setConfirmClose(false)
+            onClose()
+          }}
+        />
+      </section>
+    )
+  }
 
   return (
     <Sheet open onOpenChange={(next) => !next && requestClose()}>

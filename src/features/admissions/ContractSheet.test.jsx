@@ -11,6 +11,8 @@ let api
 beforeEach(() => {
   api = mockRoutes()
   api.on('GET', '/services', json(200, []))
+  // Người cao tuổi đã có đánh giá đầu vào mức thường xuyên (Q-478)
+  assessed('REGULAR')
   // jsdom không có scrollIntoView (form cuộn tới ô lỗi đầu tiên)
   Element.prototype.scrollIntoView = vi.fn()
 })
@@ -35,7 +37,8 @@ const roomGroup = (scope) => within(scope).getByRole('group', { name: 'Loại ph
 const pickRoom = async (scope, name) => fireEvent.click(await within(roomGroup(scope)).findByRole('button', { name }))
 const setStart = (scope, value) =>
   fireEvent.change(within(scope).getByLabelText(/^Ngày bắt đầu/), { target: { value } })
-const depositInput = (scope) => within(scope).getByLabelText(/^Khoản đặt cọc/)
+// Mức chăm sóc hiện hành của người cao tuổi (đánh giá đầu vào đã xác nhận)
+const assessed = (level) => api.on('GET', '/residents/5', json(200, { id: 5, currentCareLevel: level, careNeeds: [] }))
 const save = (scope) => pick(scope, 'Lưu hợp đồng nháp')
 
 describe('ContractSheet', () => {
@@ -47,18 +50,18 @@ describe('ContractSheet', () => {
     expect(api.calls('GET', '/residents')).toHaveLength(0)
     expect(within(dialog).getByText('01 · Lưu trú')).toBeInTheDocument()
     expect(within(dialog).getByText('02 · Mức, phòng')).toBeInTheDocument()
-    expect(within(dialog).getByText('03 · Dịch vụ, đặt cọc')).toBeInTheDocument()
+    expect(within(dialog).getByText('03 · Dịch vụ')).toBeInTheDocument()
     expect(within(dialog).queryByRole('button', { name: 'Tiếp' })).toBeNull()
     expect(within(dialog).getByRole('button', { name: 'Hủy' })).toBeInTheDocument()
 
     save(dialog)
     expect(await within(dialog).findByText('Chọn loại lưu trú')).toBeInTheDocument()
-    expect(within(dialog).getByText('Chọn đặt cọc')).toBeInTheDocument()
+    expect(within(dialog).queryByText(/đặt cọc/i)).toBeNull()
     expect(within(dialog).queryByText('Chọn người cao tuổi')).toBeNull()
     expect(api.calls('POST', '/contracts')).toHaveLength(0)
   })
 
-  // 004 FR-019: hợp đồng nội trú có loại phòng (hoặc giường), thiếu thì Gửi ký bị 409 CONTRACT_ROOM_REQUIRED (BF-01 bước 9)
+  // 004 FR-019: hợp đồng nội trú có loại phòng (hoặc giường), thiếu thì Ghi nhận đã ký bị 409 CONTRACT_ROOM_REQUIRED (Q-482) (BF-01 bước 9)
   it('noiTru_chonLoaiPhongPhucVuLoaiLuuTru_guiRoomTypeId', async () => {
     api.on('GET', '/room-types', json(200, ROOM_TYPES))
     api.on('POST', '/contracts', json(201, { id: 9 }))
@@ -66,9 +69,7 @@ describe('ContractSheet', () => {
 
     pick(dialog, 'Nội trú dài hạn')
     setStart(dialog, '20/11/2026')
-    pick(dialog, 'Thường xuyên')
     pick(dialog, 'Theo tháng')
-    pick(dialog, 'Không yêu cầu đặt cọc')
     save(dialog)
     expect(await within(dialog).findByText('Chọn loại phòng')).toBeInTheDocument()
     expect(api.calls('POST', '/contracts')).toHaveLength(0)
@@ -88,12 +89,13 @@ describe('ContractSheet', () => {
       careLevel: 'REGULAR',
       residencyFeeBillingPeriod: 'MONTH',
       roomTypeId: 1,
-      noDepositRequired: true,
     })
+    expect(JSON.parse(api.calls('POST', '/contracts')[0][1].body)).not.toHaveProperty('noDepositRequired')
   })
 
   // Q-464: phí chăm sóc ghi rõ phần đã gồm; phụ phí chăm sóc chọn được cùng dịch vụ đi kèm; tiêm (dữ liệu cũ) không chọn được
   it('phiChamSocDaGom_phuPhiChonDuoc_khongCoTiem', async () => {
+    assessed('BASIC')
     api.on(
       'GET',
       '/services',
@@ -107,9 +109,8 @@ describe('ContractSheet', () => {
     const dialog = await openNew()
 
     pick(dialog, 'Nội trú dài hạn')
-    pick(dialog, 'Cơ bản')
     expect(within(dialog).getByText(/Phí chăm sóc đã gồm: hỗ trợ vệ sinh cá nhân/)).toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm, phụ phí chăm sóc' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Phụ phí chăm sóc' }))
     expect(within(dialog).getByRole('button', { name: 'Chọn Nuôi ăn qua sonde' })).toBeInTheDocument()
     expect(within(dialog).queryByRole('button', { name: 'Chọn Tiêm theo y lệnh' })).toBeNull()
   })
@@ -136,8 +137,6 @@ describe('ContractSheet', () => {
 
     pick(dialog, 'Nội trú dài hạn')
     setStart(dialog, '20/11/2026')
-    pick(dialog, 'Cơ bản')
-    pick(dialog, 'Thường xuyên')
     pick(dialog, 'Theo tháng')
     await pickRoom(dialog, 'Phòng đôi')
 
@@ -146,7 +145,8 @@ describe('ContractSheet', () => {
     expect(within(fixed).getByText('Phí lưu trú phòng đôi')).toBeInTheDocument()
     expect(within(fixed).queryByText('Chăm sóc cơ bản')).toBeNull()
 
-    const extras = within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm, phụ phí chăm sóc' })
+    const extras = within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm' })
+    expect(within(dialog).getByText('Thêm sau được qua điều chỉnh lưu trú')).toBeInTheDocument()
     expect(extras).toHaveAttribute('aria-expanded', 'false')
     expect(within(dialog).queryByRole('button', { name: 'Chọn Phục hồi chức năng' })).toBeNull()
     fireEvent.click(extras)
@@ -155,9 +155,8 @@ describe('ContractSheet', () => {
     expect(within(dialog).queryByRole('button', { name: 'Chọn Tã người lớn' })).toBeNull()
     expect(within(dialog).queryByText(/Thuộc gói/)).toBeNull()
     pick(dialog, 'Chọn Phục hồi chức năng')
-    expect(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm, phụ phí chăm sóc (1)' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm (1)' })).toBeInTheDocument()
 
-    pick(dialog, 'Không yêu cầu đặt cọc')
     save(dialog)
     await vi.waitFor(() => expect(api.calls('POST', '/contracts')).toHaveLength(1))
     const body = JSON.parse(api.calls('POST', '/contracts')[0][1].body)
@@ -208,18 +207,15 @@ describe('ContractSheet', () => {
       'true',
     )
     await vi.waitFor(() => expect(within(dialog).getByRole('button', { name: 'Lưu hợp đồng nháp' })).not.toBeDisabled())
-    pick(dialog, 'Có đặt cọc')
-    // Demo 2026-11-25: ô tiền dạng xxx.xxx.xxx đ
-    fireEvent.change(depositInput(dialog), { target: { value: '5000000' } })
-    expect(depositInput(dialog)).toHaveValue('5.000.000')
 
     save(dialog)
     await vi.waitFor(() => expect(api.calls('PUT', '/contracts/7')).toHaveLength(1))
     const request = api.calls('PUT', '/contracts/7')[0][1]
     expect(request.headers['If-Match']).toBe('"3"')
     const body = JSON.parse(request.body)
-    expect(body.depositAmount).toBe(5000000)
-    expect(body.noDepositRequired).toBe(false)
+    // Q-479: khoản cọc do hệ thống tính, không gửi
+    expect(body).not.toHaveProperty('depositAmount')
+    expect(body).not.toHaveProperty('noDepositRequired')
     expect(body.services).toEqual([
       { serviceId: 32, inPackage: false },
       { serviceId: 41, inPackage: false },
@@ -253,6 +249,7 @@ describe('ContractSheet', () => {
 
   // Q-462: ngắn ngày giá ngày gắn phí lưu trú kỳ ngày của loại phòng, không gắn phí giá tháng
   it('nganNgayGiaNgay_ganPhiLuuTruKyNgay', async () => {
+    assessed('BASIC')
     api.on(
       'GET',
       '/services',
@@ -266,7 +263,6 @@ describe('ContractSheet', () => {
     const dialog = await openNew()
 
     pick(dialog, 'Nội trú ngắn ngày')
-    pick(dialog, 'Cơ bản')
     pick(dialog, 'Theo ngày')
     await pickRoom(dialog, 'Phòng đôi')
     const fixed = await within(dialog).findByRole('list', { name: 'Theo mức chăm sóc, loại phòng' })
@@ -276,6 +272,7 @@ describe('ContractSheet', () => {
 
   // Q-462: bán trú giá tháng gắn dòng buổi bán trú kỳ tháng, không gắn dòng giá buổi
   it('banTruGiaThang_ganDongBuoiBanTruKyThang', async () => {
+    assessed('BASIC')
     api.on(
       'GET',
       '/services',
@@ -291,9 +288,7 @@ describe('ContractSheet', () => {
 
     pick(dialog, 'Bán trú')
     setStart(dialog, '20/11/2026')
-    pick(dialog, 'Cơ bản')
     pick(dialog, 'Theo tháng')
-    pick(dialog, 'Không yêu cầu đặt cọc')
     const fixed = await within(dialog).findByRole('list', { name: 'Theo mức chăm sóc, loại phòng' })
     expect(within(fixed).getByText('Bán trú theo tháng')).toBeInTheDocument()
     expect(within(fixed).queryByText('Bán trú theo buổi')).toBeNull()
@@ -309,6 +304,7 @@ describe('ContractSheet', () => {
 
   // Bán trú tự gắn dịch vụ buổi bán trú (Q-426), không gửi loại phòng
   it('banTru_tuGanBuoiBanTru_khongGuiLoaiPhong', async () => {
+    assessed('BASIC')
     api.on(
       'GET',
       '/services',
@@ -323,9 +319,7 @@ describe('ContractSheet', () => {
 
     pick(dialog, 'Bán trú')
     setStart(dialog, '20/11/2026')
-    pick(dialog, 'Cơ bản')
     pick(dialog, 'Theo buổi')
-    pick(dialog, 'Không yêu cầu đặt cọc')
     const fixed = await within(dialog).findByRole('list', { name: 'Theo mức chăm sóc, loại phòng' })
     expect(within(fixed).getByText('Bán trú theo buổi')).toBeInTheDocument()
     save(dialog)
@@ -339,8 +333,9 @@ describe('ContractSheet', () => {
     expect(body.arrivalSchedule).toEqual([])
   })
 
-  // Tóm tắt chi phí theo đơn giá hiện hành; khoản đặt cọc tự điền 1 tháng (chăm sóc + phí lưu trú) tới khi sửa tay
-  it('tomTatChiPhiTheoDonGiaHienHanh_datCocTuDienMotThang_suaTayThiGiu', async () => {
+  // Tóm tắt chi phí theo đơn giá hiện hành; Q-479: khoản cọc tạm tính 1 tháng phí cố định (chăm sóc + phí lưu trú), dịch vụ
+  // đi kèm không vào cọc; không có ô nhập cọc
+  it('tomTatChiPhiTheoDonGiaHienHanh_cocTamTinhMotThang_khongSuaTay', async () => {
     api.on(
       'GET',
       '/services',
@@ -386,11 +381,10 @@ describe('ContractSheet', () => {
 
     pick(dialog, 'Nội trú dài hạn')
     setStart(dialog, '20/11/2026')
-    pick(dialog, 'Thường xuyên')
     // Q-462: phí lưu trú theo loại phòng và kỳ tính của hợp đồng
     pick(dialog, 'Theo tháng')
     await pickRoom(dialog, 'Phòng đôi')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm, phụ phí chăm sóc' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm' }))
     pick(dialog, 'Chọn Phục hồi chức năng')
 
     const summary = within(dialog).getByRole('region', { name: 'Tóm tắt chi phí' })
@@ -400,19 +394,14 @@ describe('ContractSheet', () => {
       expect(within(summary).getByText('Mỗi tháng').parentElement).toHaveTextContent('14.000.000 đ'),
     )
 
-    pick(dialog, 'Có đặt cọc')
-    expect(depositInput(dialog)).toHaveValue('14.000.000')
-    pick(dialog, 'Cơ bản')
-    await vi.waitFor(() => expect(depositInput(dialog)).toHaveValue('11.000.000'))
-    fireEvent.change(depositInput(dialog), { target: { value: '3000000' } })
-    pick(dialog, 'Thường xuyên')
-    expect(depositInput(dialog)).toHaveValue('3.000.000')
-    expect(within(summary).getByText('3.000.000 đ')).toBeInTheDocument()
+    expect(within(summary).getByText('Đặt cọc').parentElement).toHaveTextContent('14.000.000 đ (tạm tính)')
+    expect(within(dialog).queryByLabelText(/^Khoản đặt cọc/)).toBeNull()
   })
 
   // Tóm tắt cộng phí cố định (lưu trú, chăm sóc theo mức, phụ phí chăm sóc, buổi bán trú) theo kỳ của dòng: "Mỗi tháng",
   // "Mỗi ngày"; dịch vụ đi kèm tính theo lần chỉ hiện đơn giá, không cộng (chủ dự án duyệt 2026-11-29)
   it('tomTat_congPhiCoDinhTheoKy_khongCongDichVuDiKem', async () => {
+    assessed('BASIC')
     api.on(
       'GET',
       '/services',
@@ -449,10 +438,10 @@ describe('ContractSheet', () => {
 
     pick(dialog, 'Nội trú ngắn ngày')
     setStart(dialog, '20/11/2026')
-    pick(dialog, 'Cơ bản')
     pick(dialog, 'Theo ngày')
     await pickRoom(dialog, 'Phòng đôi')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm, phụ phí chăm sóc' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Phụ phí chăm sóc' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm' }))
     pick(dialog, 'Chọn Nuôi ăn qua sonde')
     pick(dialog, 'Chọn Đưa đi khám')
     pick(dialog, 'Chọn Phục hồi theo ngày')
@@ -467,9 +456,8 @@ describe('ContractSheet', () => {
   })
 
   // Chi phí ban đầu = tiền cọc + ứng trước tháng đầu (chủ dự án chọn 2026-11-29, chỉ là số hiển thị): ứng trước là phí cố
-  // định giá tháng (chăm sóc theo mức, phí lưu trú); phụ phí chăm sóc tính vào bảng chi phí cuối tháng nên không vào cọc,
-  // không vào ứng trước
-  it('chiPhiBanDau_cocCongUngTruoc_khongGomPhuPhi', async () => {
+  // định giá tháng (chăm sóc theo mức, phí lưu trú), không gồm phụ phí chăm sóc; Q-479: khoản cọc gồm cả phụ phí chăm sóc
+  it('Q_479_chiPhiBanDau_cocGomPhuPhi_ungTruocKhongGom', async () => {
     api.on(
       'GET',
       '/services',
@@ -502,22 +490,17 @@ describe('ContractSheet', () => {
 
     pick(dialog, 'Nội trú dài hạn')
     setStart(dialog, '20/11/2026')
-    pick(dialog, 'Thường xuyên')
     pick(dialog, 'Theo tháng')
     await pickRoom(dialog, 'Phòng đôi')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm, phụ phí chăm sóc' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Phụ phí chăm sóc' }))
     pick(dialog, 'Chọn Nuôi ăn qua sonde')
-    pick(dialog, 'Có đặt cọc')
 
     const summary = within(dialog).getByRole('region', { name: 'Tóm tắt chi phí' })
     const row = (label) => within(summary).getByText(label).parentElement
     await vi.waitFor(() => expect(row('Mỗi tháng')).toHaveTextContent('15.500.000 đ'))
-    expect(depositInput(dialog)).toHaveValue('14.000.000')
+    expect(row('Đặt cọc')).toHaveTextContent('15.500.000 đ (tạm tính)')
     expect(row('Ứng trước tháng đầu')).toHaveTextContent('14.000.000 đ')
-    expect(row('Chi phí ban đầu')).toHaveTextContent('28.000.000 đ')
-
-    pick(dialog, 'Không yêu cầu đặt cọc')
-    expect(row('Chi phí ban đầu')).toHaveTextContent('14.000.000 đ')
+    expect(row('Chi phí ban đầu')).toHaveTextContent('29.500.000 đ')
   })
 
   // 004 FR-021: hợp đồng nội trú không bắt đầu sớm hơn giường đã phân bổ; báo ngay dưới ô ngày bắt đầu
@@ -548,32 +531,158 @@ describe('ContractSheet', () => {
     expect(within(dialog).queryByText(/ngày bắt đầu hợp đồng không được sớm hơn/)).toBeNull()
   })
 
-  // defaults (chủ dự án duyệt 2026-11-27): chép lại loại lưu trú, ngày bắt đầu, mức, loại phòng đã ghi; kỳ tính phí, đặt cọc
-  // không điền sẵn
-  it('defaults_dienSanLoaiLuuTruNgayMucLoaiPhong_khongDienKyVaDatCoc', async () => {
+  // defaults (chủ dự án duyệt 2026-11-27): chép lại loại lưu trú, ngày bắt đầu, loại phòng đã ghi; kỳ tính phí không điền
+  // sẵn; mức chăm sóc là mức hiện hành, chỉ đọc (Q-478)
+  it('defaults_dienSanLoaiLuuTruNgayLoaiPhong_mucTheoDanhGia_khongDienKy', async () => {
     api.on('GET', '/room-types', json(200, ROOM_TYPES))
     const dialog = await openNew({
       defaults: {
         residenceType: 'LONG_TERM_RESIDENTIAL',
         startDate: '2026-11-20',
-        careLevel: 'REGULAR',
         roomTypeId: 1,
       },
     })
 
     expect(within(dialog).getByRole('button', { name: 'Nội trú dài hạn' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(dialog).getByLabelText(/^Ngày bắt đầu/)).toHaveValue('20/11/2026')
-    expect(within(dialog).getByRole('button', { name: 'Thường xuyên' })).toHaveAttribute('aria-pressed', 'true')
+    expect(await within(dialog).findByText('Chăm sóc thường xuyên (theo đánh giá đầu vào)')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Thường xuyên' })).toBeNull()
     expect(await within(roomGroup(dialog)).findByRole('button', { name: 'Phòng đôi' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
     expect(within(dialog).getByRole('button', { name: 'Theo tháng' })).toHaveAttribute('aria-pressed', 'false')
-    expect(within(dialog).getByRole('button', { name: 'Có đặt cọc' })).toHaveAttribute('aria-pressed', 'false')
-    expect(within(dialog).getByRole('button', { name: 'Không yêu cầu đặt cọc' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
+    expect(within(dialog).queryByRole('button', { name: 'Không yêu cầu đặt cọc' })).toBeNull()
+  })
+
+  // Q-478: chưa có đánh giá đầu vào (chưa có mức hiện hành) thì không lưu được hợp đồng
+  it('Q_478_chuaCoDanhGiaDauVao_khongLuuDuoc', async () => {
+    api.on('GET', '/residents/5', json(200, { id: 5, currentCareLevel: null, careNeeds: [] }))
+    api.on('GET', '/room-types', json(200, ROOM_TYPES))
+    const dialog = await openNew()
+
+    expect(await within(dialog).findByText('Chưa có đánh giá đầu vào')).toBeInTheDocument()
+    pick(dialog, 'Bán trú')
+    setStart(dialog, '20/11/2026')
+    pick(dialog, 'Theo buổi')
+    save(dialog)
+    expect(await within(dialog).findByText('Cần đánh giá đầu vào trước khi lập hợp đồng')).toBeInTheDocument()
+    expect(api.calls('POST', '/contracts')).toHaveLength(0)
+  })
+
+  // Q-477: dịch vụ chăm sóc theo mức hiện danh sách việc của mức (danh mục dịch vụ, includedTasks)
+  it('Q_477_hienDanhSachViecCuaMuc', async () => {
+    api.on(
+      'GET',
+      '/services',
+      json(200, [
+        {
+          id: 32,
+          type: 'CARE',
+          name: 'Chăm sóc thường xuyên',
+          careLevelCode: 'REGULAR',
+          includedTasks: 'Hỗ trợ tắm rửa\nTheo dõi chỉ số hằng ngày',
+          status: 'ACTIVE',
+        },
+      ]),
     )
+    api.on('GET', '/room-types', json(200, ROOM_TYPES))
+    const dialog = await openNew()
+
+    pick(dialog, 'Nội trú dài hạn')
+    const tasks = await within(dialog).findByRole('region', { name: 'Việc của mức chăm sóc' })
+    expect(within(tasks).getByText('Hỗ trợ tắm rửa')).toBeInTheDocument()
+    expect(within(tasks).getByText('Theo dõi chỉ số hằng ngày')).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Phí chăm sóc đã gồm/)).toBeNull()
+  })
+
+  // Mục 15: đánh giá có nhu cầu chăm sóc thì khối Phụ phí chăm sóc mở sẵn, không chọn sẵn dòng nào (Q-307)
+  it('muc15_coNhuCauChamSoc_moSanPhuPhi_khongChonSan', async () => {
+    api.on('GET', '/residents/5', json(200, { id: 5, currentCareLevel: 'REGULAR', careNeeds: ['Nuôi ăn qua sonde'] }))
+    api.on(
+      'GET',
+      '/services',
+      json(200, [
+        { id: 91, type: 'CARE_SUPPLEMENT', name: 'Nuôi ăn qua sonde', billingPeriod: 'MONTH', status: 'ACTIVE' },
+        { id: 81, type: 'REHABILITATION', name: 'Phục hồi chức năng', status: 'ACTIVE' },
+      ]),
+    )
+    const dialog = await openNew()
+
+    const supplement = await within(dialog).findByRole('button', { name: 'Chọn Nuôi ăn qua sonde' })
+    expect(supplement).toHaveAttribute('aria-pressed', 'false')
+    expect(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm' })).toHaveAttribute('aria-expanded', 'false')
+    expect(within(dialog).queryByRole('button', { name: 'Chọn Phục hồi chức năng' })).toBeNull()
+  })
+
+  // Mục 16 (Q-479): giá ngày × số ngày hợp đồng (dưới 30 ngày), giá buổi × số buổi một tuần × 4
+  it('muc16_cocTamTinh_giaNgayTheoSoNgay_giaBuoiTheoLich', async () => {
+    assessed('BASIC')
+    api.on(
+      'GET',
+      '/services',
+      json(200, [
+        { id: 31, type: 'CARE', name: 'Chăm sóc cơ bản', careLevelCode: 'BASIC', billingPeriod: 'MONTH', status: 'ACTIVE' },
+        { id: 43, type: 'RESIDENCY_FEE', name: 'Phòng đôi theo ngày', roomTypeId: 1, billingPeriod: 'DAY', status: 'ACTIVE' },
+        { id: 61, type: 'DAY_CARE_SESSION', name: 'Bán trú theo buổi', billingPeriod: 'SESSION', status: 'ACTIVE' },
+      ]),
+    )
+    api.on('GET', '/room-types', json(200, ROOM_TYPES))
+    const price = (unitPrice) => json(200, [{ id: 1, unitPrice, effectiveFrom: '2026-01-01' }])
+    api.on('GET', '/services/31/price-versions', price(5_000_000))
+    api.on('GET', '/services/43/price-versions', price(180_000))
+    api.on('GET', '/services/61/price-versions', price(200_000))
+    const dialog = await openNew()
+    const summary = within(dialog).getByRole('region', { name: 'Tóm tắt chi phí' })
+    const row = (label) => within(summary).getByText(label).parentElement
+
+    pick(dialog, 'Nội trú ngắn ngày')
+    setStart(dialog, '20/11/2026')
+    fireEvent.change(within(dialog).getByLabelText(/^Ngày kết thúc/), { target: { value: '29/11/2026' } })
+    pick(dialog, 'Theo ngày')
+    await pickRoom(dialog, 'Phòng đôi')
+    // 5.000.000 + 180.000 × 10 ngày
+    await vi.waitFor(() => expect(row('Đặt cọc')).toHaveTextContent('6.800.000 đ (tạm tính)'))
+
+    pick(dialog, 'Bán trú')
+    fireEvent.change(within(dialog).getByLabelText(/^Ngày kết thúc/), { target: { value: '' } })
+    pick(dialog, 'Theo buổi')
+    pick(dialog, 'Thêm ngày đến')
+    pick(dialog, 'Thêm ngày đến')
+    fireEvent.change(within(dialog).getByLabelText('Thứ trong tuần dòng 1'), { target: { value: '2' } })
+    fireEvent.change(within(dialog).getByLabelText('Thứ trong tuần dòng 2'), { target: { value: '4' } })
+    // 5.000.000 + 200.000 × 2 buổi × 4
+    await vi.waitFor(() => expect(row('Đặt cọc')).toHaveTextContent('6.600.000 đ (tạm tính)'))
+  })
+
+  // Q-479: hợp đồng đã lưu, chưa đổi gì thì Tóm tắt hiện khoản cọc hệ thống đã tính
+  it('Q_479_suaNhap_chuaDoi_hienCocDaTinh', async () => {
+    api.on(
+      'GET',
+      '/services',
+      json(200, [
+        { id: 32, type: 'CARE', name: 'Chăm sóc thường xuyên', careLevelCode: 'REGULAR', billingPeriod: 'MONTH', status: 'ACTIVE' },
+      ]),
+    )
+    api.on('GET', '/services/32/price-versions', json(200, [{ id: 1, unitPrice: 8_000_000, effectiveFrom: '2026-01-01' }]))
+    api.on('GET', '/room-types', json(200, ROOM_TYPES))
+    api.on('GET', '/contracts/7', json(200, { id: 7 }, { ETag: '"3"' }))
+    const contract = {
+      id: 7,
+      residentId: 5,
+      residenceType: 'DAY_CARE',
+      startDate: '2026-11-20',
+      careLevel: 'REGULAR',
+      residencyFeeBillingPeriod: 'MONTH',
+      services: [{ serviceId: 32, inPackage: false }],
+      depositAmount: 9_000_000,
+    }
+    render(<ContractSheet contract={contract} residentName="Nguyễn Thị Lan" onClose={() => {}} onDone={() => {}} />)
+    const dialog = await screen.findByRole('dialog')
+    const summary = within(dialog).getByRole('region', { name: 'Tóm tắt chi phí' })
+
+    await vi.waitFor(() => expect(within(summary).getByText('Đặt cọc').parentElement).toHaveTextContent('9.000.000 đ'))
+    expect(within(summary).queryByText(/tạm tính/)).toBeNull()
   })
 })
 
@@ -597,58 +706,92 @@ describe('ContractDetail', () => {
     api.on('GET', '/contracts/3/addenda', json(200, []))
   })
 
+  // Thu tiền ban đầu: đã thu = sổ cọc + số dư (cọc và ứng trước tháng đầu thu cùng lúc, Q-483, Q-484)
   it('dauKhung_soHopDongTrangThai_dongPhuHoTenMa_datCocCanVaDaThu', async () => {
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED', requiredAmount: 5_000_000 }))
-    api.on('GET', '/residents/5/balance', problem(404, 'NOT_FOUND'))
-    renderDetail({ status: 'PENDING_SIGNATURE' })
+    api.on('GET', '/residents/5/balance', json(200, { depositBalance: 5_000_000, balance: 1_000_000 }))
+    renderDetail({ status: 'ACTIVE' })
 
     const title = screen.getByRole('heading', { name: /Hợp đồng HD-001/ })
-    expect(within(title).getByText('Chờ ký')).toBeInTheDocument()
+    expect(within(title).getByText('Hiệu lực')).toBeInTheDocument()
     expect(screen.getByText('Nguyễn Thị Lan · NCT-0005')).toBeInTheDocument()
-    expect(await screen.findByText('Cần 5.000.000 đ · đã thu 0 đ · Chưa đặt cọc')).toBeInTheDocument()
+    expect(await screen.findByText('Cần cọc 5.000.000 đ · đã thu 6.000.000 đ')).toBeInTheDocument()
     expect(screen.queryByText(/Trường tài chính được ẩn/)).toBeNull()
     expect(screen.queryByText(/Kế toán xác nhận đặt cọc/)).toBeNull()
   })
 
-  it('ghiNhanDaKy_chiChonNguoiDaiDienConHieuLuc_kiemNgayKy', async () => {
+  // Q-482: ghi nhận đã ký từ hợp đồng Nháp, ngày ký mặc định hôm nay
+  it('ghiNhanDaKy_chiChonNguoiDaiDienConHieuLuc_ngayKyMacDinhHomNay', async () => {
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
     api.on(
       'GET',
       '/residents/5/relationships',
       json(200, [
         { id: 1, status: 'ACTIVE', representative: true, familyMember: { id: 11, fullName: 'Trần Văn Đại' } },
         { id: 2, status: 'ACTIVE', representative: false, familyMember: { id: 12, fullName: 'Trần Thị Liên' } },
+        { id: 4, status: 'ACTIVE', representative: true, familyMember: { id: 14, fullName: 'Trần Thị Hoa' } },
         { id: 3, status: 'ENDED', representative: true, familyMember: { id: 13, fullName: 'Trần Văn Cũ' } },
       ]),
     )
-    renderDetail({ status: 'PENDING_SIGNATURE', allowedCommands: ['record-signed'] }, { canUpdate: true })
+    renderDetail({ status: 'DRAFT', allowedCommands: ['record-signed'] }, { canUpdate: true })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận đã ký' }))
-    const form = screen.getByRole('form', { name: 'Ghi nhận đã ký' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Nộp bản scan' }))
+    const form = screen.getByRole('form', { name: 'Nộp bản scan hợp đồng đã ký' })
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+    expect(within(form).getByLabelText(/^Ngày ký/)).toHaveValue(today.split('-').reverse().join('/'))
     const representatives = await within(form).findByRole('radiogroup', { name: /Người đại diện ký/ })
     expect(within(representatives).getByRole('radio', { name: 'Trần Văn Đại' })).not.toBeChecked()
     expect(within(representatives).queryByRole('radio', { name: 'Trần Thị Liên' })).toBeNull()
     expect(within(representatives).queryByRole('radio', { name: 'Trần Văn Cũ' })).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu đã ký' }))
-    expect(await within(form).findByText('Nhập ngày ký')).toBeInTheDocument()
-    expect(within(form).getByText('Chọn người đại diện ký')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Hoàn tất hợp đồng' }))
+    expect(await within(form).findByText('Chọn người đại diện ký')).toBeInTheDocument()
     expect(within(form).getByText('Chọn bản scan hợp đồng đã ký')).toBeInTheDocument()
     fireEvent.change(within(form).getByLabelText(/^Ngày ký/), { target: { value: '01/01/2099' } })
     expect(within(form).getByText('Ngày ký không sau hôm nay')).toBeInTheDocument()
     expect(api.calls('POST', '/contracts/3/record-signed')).toHaveLength(0)
   })
 
-  // FR-021: hợp đồng nội trú phải có giường đã phân bổ trước khi ghi nhận đã ký: thiếu thì khóa nút
+  // Chủ dự án chọn 2026-12-01: chỉ một người đại diện Hiệu lực thì ghi sẵn tên, nộp bản scan xong bấm Hoàn tất hợp đồng
+  it('nopBanScan_motNguoiDaiDien_ghiSanTen_hoanTat', async () => {
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
+    api.on(
+      'GET',
+      '/residents/5/relationships',
+      json(200, [{ id: 1, status: 'ACTIVE', representative: true, familyMember: { id: 11, fullName: 'Trần Văn Đại' } }]),
+    )
+    api.on('POST', '/files', json(201, { fileId: 77 }))
+    api.on('POST', '/contracts/3/record-signed', json(200, { contract: { id: 3, status: 'ACTIVE' }, warnings: [] }))
+    const changed = vi.fn()
+    renderDetail({ status: 'DRAFT', allowedCommands: ['record-signed'] }, { canUpdate: true, onChanged: changed })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nộp bản scan' }))
+    const form = screen.getByRole('form', { name: 'Nộp bản scan hợp đồng đã ký' })
+    expect(await within(form).findByText('Trần Văn Đại')).toBeInTheDocument()
+    expect(within(form).queryByRole('radiogroup')).toBeNull()
+    fireEvent.change(within(form).getByLabelText(/^Bản scan hợp đồng đã ký/), {
+      target: { files: [new File(['x'], 'hd.pdf', { type: 'application/pdf' })] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Hoàn tất hợp đồng' }))
+
+    await vi.waitFor(() => expect(api.calls('POST', '/contracts/3/record-signed')).toHaveLength(1))
+    expect(JSON.parse(api.calls('POST', '/contracts/3/record-signed')[0][1].body).signingRepresentativeId).toBe(11)
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledWith('Đã nộp bản scan, hợp đồng Hiệu lực'))
+  })
+
+  // FR-021: hợp đồng nội trú phải có giường đã phân bổ trước khi hoàn tất hợp đồng: thiếu thì khóa nút
   it('ghiNhanDaKy_noiTruChuaCoGiuong_khoaNutLuu', async () => {
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
     api.on('GET', '/residents/5/relationships', json(200, []))
     api.on('GET', '/bed-allocations', json(200, []))
     api.on('GET', '/rooms', json(200, []))
     api.on('GET', '/room-types', json(200, []))
     renderDetail(
       {
-        status: 'PENDING_SIGNATURE',
+        status: 'DRAFT',
         residenceType: 'LONG_TERM_RESIDENTIAL',
         startDate: '2026-11-20',
         allowedCommands: ['record-signed'],
@@ -656,33 +799,74 @@ describe('ContractDetail', () => {
       { canUpdate: true },
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận đã ký' }))
-    expect(await screen.findByText('Chưa có giường phân bổ: chọn giường trước khi ghi nhận đã ký')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Lưu đã ký' })).toBeDisabled()
+    fireEvent.click(await screen.findByRole('button', { name: 'Nộp bản scan' }))
+    expect(await screen.findByText('Chưa có giường phân bổ: chọn giường trước khi hoàn tất hợp đồng')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hoàn tất hợp đồng' })).toBeDisabled()
   })
 
-  // FR-025: Gửi ký hỏi lại rồi mới gửi; cảnh báo backend nối vào thông báo
-  it('guiKy_hoiLaiRoiMoiGui_canhBaoNoiVaoThongBao', async () => {
-    const changed = vi.fn()
-    api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+  // Audit 2026-11-30: không có điều khoản khác chuẩn thì không có nút gửi duyệt; Nháp ghi cọc thu sau khi ký; form ký
+  // có liên kết tải PDF
+  it('audit_nhap_khongNutDuyetDieuKhoan_cocThuSauKhiKy_formKyCoTaiPdf', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED', requiredAmount: 5_000_000 }))
+    api.on('GET', '/residents/5/balance', problem(404, 'NOT_FOUND'))
     api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
-    api.on(
-      'POST',
-      '/contracts/3/send-for-signature',
-      json(200, { warnings: [{ code: 'NO_BED', description: 'Chưa có giường phân bổ' }] }),
-    )
+    api.on('GET', '/residents/5/relationships', json(200, []))
+    api.on('GET', '/contracts/3/document', json(200, {}))
     renderDetail(
-      { status: 'DRAFT', allowedCommands: ['send-for-signature', 'cancel'] },
-      { canUpdate: true, onChanged: changed },
+      { status: 'DRAFT', allowedCommands: ['update', 'submit-terms-for-approval', 'record-signed', 'cancel'] },
+      { canUpdate: true },
     )
 
-    expect(screen.getByRole('button', { name: 'Hủy hợp đồng' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi ký' }))
-    expect(screen.getByText('Gửi ký hợp đồng này?')).toBeInTheDocument()
-    expect(api.calls('POST', '/contracts/3/send-for-signature')).toHaveLength(0)
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi ký' }))
-    await vi.waitFor(() => expect(changed).toHaveBeenCalledWith('Đã gửi ký. Lưu ý: Chưa có giường phân bổ'))
-    expect(api.calls('POST', '/contracts/3/send-for-signature')[0][1].headers['Idempotency-Key']).toBeTruthy()
+    expect(await screen.findByText('Cần cọc 5.000.000 đ · Thu sau khi hoàn tất hợp đồng')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Gửi duyệt điều khoản/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Nộp bản scan' }))
+    const form = screen.getByRole('form', { name: 'Nộp bản scan hợp đồng đã ký' })
+    fireEvent.click(within(form).getByRole('button', { name: 'Tải PDF' }))
+    await vi.waitFor(() => expect(api.calls('GET', '/contracts/3/document')).toHaveLength(1))
+  })
+
+  it('audit_coDieuKhoanKhacChuan_hienNutGuiDuyet', async () => {
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'NOT_SATISFIED' }))
+    api.on(
+      'GET',
+      '/contracts/3/non-standard-terms',
+      json(200, [{ type: 'PRICE', description: 'Giá chăm sóc', standardValue: '3.000.000', proposedValue: '2.500.000' }]),
+    )
+    renderDetail({ status: 'DRAFT', allowedCommands: ['submit-terms-for-approval', 'record-signed'] }, { canUpdate: true })
+
+    expect(await screen.findByRole('button', { name: /Gửi duyệt điều khoản/ })).toBeInTheDocument()
+  })
+
+  // Q-482: không còn Gửi ký; Hành chính tải PDF hợp đồng Nháp để in, ký
+  it('taiPdfHopDong_khongConGuiKy', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
+    api.on('GET', '/contracts/3/document', json(200, {}))
+    renderDetail(
+      { status: 'DRAFT', allowedCommands: ['update', 'submit-terms-for-approval', 'record-signed', 'cancel'] },
+      { canUpdate: true },
+    )
+
+    expect(screen.queryByRole('button', { name: 'Gửi ký' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Trả về nháp' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Tải PDF hợp đồng' }))
+    await vi.waitFor(() => expect(api.calls('GET', '/contracts/3/document')).toHaveLength(1))
+    await vi.waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled())
+  })
+
+  // Nháp chưa đạt điều kiện ký: backend 409, khung hiện lỗi
+  it('taiPdfHopDong_chuaDatDieuKien_hienLoi', async () => {
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
+    api.on('GET', '/contracts/3/document', problem(409, 'CONDITION_NOT_MET'))
+    renderDetail({ status: 'DRAFT', allowedCommands: ['record-signed', 'cancel'] }, { canUpdate: true })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tải PDF hợp đồng' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
   })
 
   // 4b (chủ dự án duyệt 2026-11-21): khung chi tiết ghi loại phòng và các dịch vụ đăng ký bằng tên; Chi phí có đơn giá,
@@ -745,7 +929,7 @@ describe('ContractDetail', () => {
     api.on('GET', '/services/8/price-versions', price(4_000_000))
     api.on('GET', '/services/91/price-versions', price(1_000_000))
     renderDetail({
-      status: 'PENDING_SIGNATURE',
+      status: 'ACTIVE',
       residenceType: 'LONG_TERM_RESIDENTIAL',
       startDate: '2026-11-20',
       roomTypeId: 101,

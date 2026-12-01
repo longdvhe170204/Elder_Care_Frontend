@@ -146,7 +146,8 @@ describe('EndingsPage', () => {
     await openEnding()
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận kết thúc' }))
 
-    await waitFor(() => expect(screen.getByLabelText('Thời điểm bàn giao, kết thúc')).toHaveValue('2026-11-26T09:05'))
+    await waitFor(() => expect(screen.getByLabelText('Thời điểm bàn giao, kết thúc')).toHaveValue('26/11/2026'))
+    expect(screen.getByLabelText('Giờ')).toHaveValue('09:05')
   })
 
   // Demo 2026-11-26: yêu cầu người đại diện gửi trên app; lập hồ sơ điền sẵn

@@ -47,7 +47,7 @@ export const OPINION_SOURCE_LABELS = {
 
 // Mã lỗi nghiệp vụ → câu hiện ở ô tương ứng (backend trả 409/422)
 export const WISH_ERRORS = {
-  INVALID_SIGNER: ['signerId', 'Người ký phải khớp nhận định và là người thân có quan hệ Hiệu lực với người cao tuổi'],
+  INVALID_SIGNER: ['signerId', 'Người ký thay phải là người thân có quan hệ Hiệu lực với người cao tuổi'],
   INVALID_RESPONDENT: ['signerId', 'Người trả lời phải là người thân có quan hệ Hiệu lực với người cao tuổi'],
   COURT_DECISION_REQUIRED: ['courtNumber', 'Cần đủ số, ngày, Tòa án và tệp quyết định của Tòa án'],
   REPRESENTATIVE_SELECTION_REQUIRED: ['selection', 'Chọn cách người đại diện được chọn'],

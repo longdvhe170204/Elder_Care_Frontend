@@ -3,16 +3,17 @@ import { getMeWorkItems } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatDate } from '@/common/dateTime'
-import { sourceNavigation } from '@/common/notifications/sourceTargets'
+import { PaymentSheet } from '@/features/balance/PaymentSheet'
 import { BedAllocationSheet } from '@/features/beds/BedAllocationSheet'
 import { AdmissionTasksSheet } from '@/features/residents/AdmissionTasksSheet'
 
 // Việc của tôi (000 FR-073 → FR-076, T118; chủ dự án duyệt 2026-11-29): thẻ đầu Tổng quan, thay thẻ "Cần chú ý" (chỉ tiêu
 // cần chú ý chuyển lên đầu thẻ Tình hình). Trên là việc đang chờ bạn do backend tính lúc xem (GET /me/work-items), nhóm
-// theo luồng; dưới là thông báo chưa xem (demo 2026-11-25). Bấm Mở để xử lý ngay: lượt tiếp nhận mở màn Hồ sơ tiếp nhận;
+// theo luồng; chỉ việc cần xử lý, không liệt kê thông báo chưa xem (chủ dự án 2026-11-29, thông báo ở mục menu Thông báo).
+// Bấm Mở để xử lý ngay: lượt tiếp nhận mở màn Hồ sơ tiếp nhận, trừ việc chỉ còn Thu tiền ban đầu (Kế toán) mở thẳng popup
+// ghi nhận tiền tại chỗ (chủ dự án 2026-12-01);
 // người cao tuổi (người không xem được lượt đăng ký) mở theo bước đầu của việc: đánh giá đầu vào mở khung Việc tiếp nhận,
-// phân bổ giường (Trưởng tầng) mở khung phân bổ giường tại chỗ, người thân mở màn Người thân và quyền. Không đọc được danh sách
-// việc thì chỉ hiện thông báo.
+// phân bổ giường (Trưởng tầng) mở khung phân bổ giường tại chỗ, người thân mở màn Người thân và quyền.
 
 const FLOW_LABELS = {
   ADMISSION: 'Tiếp nhận',
@@ -31,7 +32,7 @@ const STEP_LABELS = {
   ASSESSMENT: 'Đánh giá đầu vào',
   BED: 'Chọn giường',
   CONTRACT: 'Lập hoặc sửa hợp đồng',
-  DEPOSIT: 'Ghi thu tiền cọc',
+  DEPOSIT: 'Thu tiền ban đầu',
   COMPLETE_ADMISSION: 'Hoàn tất tiếp nhận',
   APPROVE: 'Duyệt',
   ACCEPT_SWAP: 'Đồng ý nhận ca',
@@ -51,7 +52,6 @@ const STEP_LABELS = {
   HANDLE_FEEDBACK: 'Xử lý phản hồi',
   COUNT_INVENTORY: 'Kiểm kê',
 }
-const ASSIGNED_LIMIT = 5
 // Màn mở của các luồng có nguồn việc riêng (000 FR-075b): [màn, tham số theo mã đối tượng]
 const OPEN_PAGES = {
   SHIFT_SWAP: ['shift-swaps'],
@@ -62,38 +62,6 @@ const OPEN_PAGES = {
   FAMILY_STAY: ['family-stays'],
   FEEDBACK: ['feedback'],
   INVENTORY_CHECK: ['belongings', (id) => ({ tab: 'inventory', checkId: id })],
-}
-
-// Thông báo chưa xem của chính người dùng, mỗi dòng có nút Xử lý mở thẳng màn của nguồn (SOURCE_PAGES) hoặc mở chi tiết
-// thông báo (có nút tới bản ghi nguồn)
-function UnreadNotifications({ inbox, onNavigate }) {
-  if (!inbox || inbox.items.length === 0) return null
-  const open = (n) => {
-    const target = sourceNavigation(n.sourceRecord)
-    if (target) onNavigate?.(...target)
-    else onNavigate?.('notifications', { notificationId: n.id })
-  }
-  return (
-    <div className="mt-3 flex flex-col border-t pt-3 first:mt-0 first:border-t-0 first:pt-0">
-      <h3 className="type-label">{`Thông báo chưa xem (${inbox.unreadCount ?? inbox.items.length})`}</h3>
-      {inbox.items.slice(0, ASSIGNED_LIMIT).map((n) => (
-        <div key={n.id} className="flex items-center gap-3 border-t px-2 py-2.5 first-of-type:border-t-0">
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="type-body">{n.content?.find((c) => c.content)?.content ?? n.title}</span>
-            <span className="type-caption text-muted-foreground">{n.title}</span>
-          </span>
-          <Button variant="outline" size="sm" className="shrink-0" onClick={() => open(n)}>
-            Xử lý →
-          </Button>
-        </div>
-      ))}
-      {(inbox.unreadCount ?? 0) > ASSIGNED_LIMIT && (
-        <Button variant="link" className="self-start" onClick={() => onNavigate?.('notifications')}>
-          Xem tất cả thông báo
-        </Button>
-      )}
-    </div>
-  )
 }
 
 function WorkGroup({ flow, items, onOpen }) {
@@ -127,10 +95,11 @@ function WorkGroup({ flow, items, onOpen }) {
   )
 }
 
-export function MyWork({ inbox, onNavigate, reloadKey }) {
+export function MyWork({ onNavigate, reloadKey }) {
   const [work, setWork] = useState(null)
   const [tasksFor, setTasksFor] = useState(null)
   const [bedFor, setBedFor] = useState(null)
+  const [paymentFor, setPaymentFor] = useState(null)
   const [reload, setReload] = useState(0)
 
   useEffect(() => {
@@ -144,7 +113,10 @@ export function MyWork({ inbox, onNavigate, reloadKey }) {
   }, [reloadKey, reload])
 
   function open(item) {
-    if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
+    if (item.flow === 'ADMISSION' && item.steps.length === 1 && item.steps[0] === 'DEPOSIT') {
+      const [fullName, profileCode] = item.title.split(' · ')
+      setPaymentFor({ id: item.residentId, fullName, profileCode })
+    } else if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
     else if (item.subject.type === 'APPROVAL_REQUEST') onNavigate?.('approval-requests', { requestId: item.subject.id })
     else if (OPEN_PAGES[item.subject.type]) {
       const [page, params] = OPEN_PAGES[item.subject.type]
@@ -161,7 +133,6 @@ export function MyWork({ inbox, onNavigate, reloadKey }) {
 
   const items = work?.items ?? []
   const flows = [...new Set(items.map((i) => i.flow))]
-  const empty = items.length === 0 && !(inbox?.items.length > 0)
   return (
     <Card role="region" aria-labelledby="dashboard-my-work">
       <CardHeader>
@@ -170,11 +141,10 @@ export function MyWork({ inbox, onNavigate, reloadKey }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {empty && <p className="type-body text-success-foreground">Không có việc chờ bạn.</p>}
+        {items.length === 0 && <p className="type-body text-success-foreground">Không có việc chờ bạn.</p>}
         {flows.map((flow) => (
           <WorkGroup key={flow} flow={flow} items={items.filter((i) => i.flow === flow)} onOpen={open} />
         ))}
-        <UnreadNotifications inbox={inbox} onNavigate={onNavigate} />
       </CardContent>
       {bedFor && (
         <BedAllocationSheet
@@ -190,6 +160,22 @@ export function MyWork({ inbox, onNavigate, reloadKey }) {
           onOpenWaitingList={() => onNavigate?.('waiting-list')}
         />
       )}
+      {paymentFor && (
+        <PaymentSheet
+          mode="initial"
+          residentId={paymentFor.id}
+          residentName={paymentFor.fullName}
+          residentCode={paymentFor.profileCode}
+          onClose={() => {
+            setPaymentFor(null)
+            setReload((n) => n + 1)
+          }}
+          onDone={() => {
+            setPaymentFor(null)
+            setReload((n) => n + 1)
+          }}
+        />
+      )}
       {tasksFor !== null && (
         <AdmissionTasksSheet
           residentId={tasksFor}
@@ -198,6 +184,7 @@ export function MyWork({ inbox, onNavigate, reloadKey }) {
             setReload((n) => n + 1)
           }}
           onOpenProfile={(id) => onNavigate?.('residents', { residentId: id })}
+          onNavigate={onNavigate}
         />
       )}
     </Card>

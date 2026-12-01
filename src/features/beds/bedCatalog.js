@@ -17,7 +17,7 @@ export const catalogs = {
   floors: {
     label: 'tầng',
     title: 'Tầng',
-    fields: ['areaId', 'code', 'name', 'buildingName'],
+    fields: ['areaId', 'code', 'name', 'buildingName', 'careLevel'],
     list: api.getFloors,
     detail: api.getFloorsById,
     create: api.postFloors,
@@ -76,6 +76,8 @@ export const careLevels = [
   { code: 'FREQUENT', label: 'Chăm sóc thường xuyên' },
   { code: 'SPECIAL', label: 'Chăm sóc đặc biệt' },
 ]
+// Q-480: nhãn mức theo mã, dùng ở tầng, phòng và khung phân bổ giường
+export const careLevelLabel = (code) => careLevels.find((level) => level.code === code)?.label
 export const bedStates = {
   EMPTY: 'Trống',
   OCCUPIED: 'Đang sử dụng',

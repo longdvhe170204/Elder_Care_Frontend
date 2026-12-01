@@ -166,7 +166,7 @@ describe('Lịch xe', () => {
       plannedDepartureAt: '2026-11-11T09:00:00+07:00',
       plannedReturnAt: '2026-11-11T12:00:00+07:00',
     })
-    expect(within(panel).getByLabelText('Giờ đi mới')).toHaveValue('2026-11-11T09:00')
+    expect(within(panel).getByLabelText('Giờ đi mới')).toHaveValue('11/11/2026')
   })
 
   it('FR_017_datLich_chonXe_nguoiLai_mucDich', async () => {

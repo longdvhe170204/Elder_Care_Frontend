@@ -1,4 +1,5 @@
 import { formatDate, formatDateTime } from '@/common/dateTime'
+import { arrivalScheduleLabel, serviceListLabel } from './arrivalSchedule'
 
 // Nhãn tiếng Việt của enum feature 004 (api-004; glossary mục 10; thuật ngữ nghiep-vu.md mục 2.4).
 
@@ -31,7 +32,6 @@ export const WAITING_STATUS = {
 
 export const CONTRACT_STATUS = {
   DRAFT: 'Nháp',
-  PENDING_SIGNATURE: 'Chờ ký',
   ACTIVE: 'Hiệu lực',
   ENDED: 'Kết thúc',
   TERMINATED: 'Chấm dứt',
@@ -176,7 +176,8 @@ export function vietnamIso(local) {
 }
 
 // Giá trị của một loại thay đổi lưu trú thành chữ: trước, sau của yêu cầu và của phụ lục (giường lưu bedId hoặc newBedId;
-// loại "Loại phòng" có giá trị trước là roomTypeId, Q-445). `names` từ useBedChangeNames; chưa có tên thì ghi mã.
+// loại "Loại phòng" có giá trị trước là roomTypeId, Q-445). `names` từ useBedChangeNames; chưa có tên thì ghi mã. Lịch đến
+// ghi thứ và giờ, dịch vụ ghi tên (arrivalSchedule.js).
 export function changeValueText(type, value, names = {}) {
   if (!value) return '—'
   switch (type) {
@@ -193,17 +194,20 @@ export function changeValueText(type, value, names = {}) {
       return '—'
     }
     case 'SERVICE':
-      return `${(value.services ?? []).length} dịch vụ`
+      return serviceListLabel(value.services, names.services)
     default:
-      return `${(value.arrivalSchedule ?? []).length} dòng lịch`
+      return arrivalScheduleLabel(value.arrivalSchedule)
   }
 }
 
 // Khoản trong "ảnh hưởng chi phí" của yêu cầu thay đổi lưu trú (FR-038): CARE_SERVICE, RESIDENCY_FEE, SERVICE:<mã dịch vụ>
-export function costItemLabel(item) {
+export function costItemLabel(item, serviceNames = {}) {
   if (item === 'CARE_SERVICE') return 'Dịch vụ chăm sóc'
   if (item === 'RESIDENCY_FEE') return 'Phí lưu trú'
-  if (item?.startsWith('SERVICE:')) return `Dịch vụ mã ${item.slice('SERVICE:'.length)}`
+  if (item?.startsWith('SERVICE:')) {
+    const id = item.slice('SERVICE:'.length)
+    return serviceNames[id] ?? serviceNames[Number(id)] ?? `Dịch vụ mã ${id}`
+  }
   return item
 }
 

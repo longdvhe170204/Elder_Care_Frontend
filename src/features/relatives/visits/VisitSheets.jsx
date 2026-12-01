@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { slotLabel } from './visitLabels'
+import { TimeField } from '@/common/TimeField'
 
 // Khung lệnh của màn Đăng ký thăm (012 T025): đăng ký tại quầy (FR-029, FR-030; không đạt thì hiện mọi lý do, không
 // tạo lượt), ghi vào với người thực tế (FR-033), hủy kèm lý do (FR-035). Không chọn sẵn giá trị nào.
@@ -340,13 +341,7 @@ export function CheckOutSheet({ visit, onClose, onDone }) {
         <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
           <Field>
             <FieldLabel htmlFor="visit-check-out-time">Giờ ra thực tế</FieldLabel>
-            <Input
-              id="visit-check-out-time"
-              type="time"
-              className="h-11 w-40"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-            />
+            <TimeField id="visit-check-out-time" className="w-40" value={time} onChange={setTime} />
           </Field>
           <ProblemAlert problem={failure} />
           <Button type="submit" className="h-11 self-start" disabled={busy}>

@@ -18,7 +18,6 @@ const COLUMNS = [
   ['startDate', 'Ngày bắt đầu làm việc'],
   ['specialty', 'Chuyên môn'],
   ['email', 'Email'],
-  ['username', 'Tên đăng nhập'],
   ['department', 'Bộ phận'],
 ]
 // Q-473: danh sách mật khẩu tạm tạo ở trình duyệt từ phản hồi xác nhận; hệ thống không lưu (BOM để Excel đọc đúng tiếng Việt)
@@ -115,9 +114,9 @@ export function StaffImportPanel({ onDone }) {
         </Button>
       </div>
       <p className="text-muted-foreground">
-        Dùng file .xlsx đúng mẫu, tối đa 5 MB. Bốn cột đầu bắt buộc. Chức danh dùng hệ thống được tạo luôn tài khoản: để
-        trống tên đăng nhập thì lấy số điện thoại, cần ghi bộ phận (trừ Quản lý viện). Xem trước để kiểm tra; hệ thống
-        kiểm lại toàn bộ file khi xác nhận.
+        Dùng file .xlsx đúng mẫu, tối đa 5 MB. Bốn cột đầu bắt buộc. Chức danh dùng hệ thống được tạo luôn tài khoản,
+        tên đăng nhập là số điện thoại, cần ghi bộ phận (trừ Quản lý viện). Xem trước để kiểm tra; hệ thống kiểm lại
+        toàn bộ file khi xác nhận.
       </p>
       <Field>
         <FieldLabel htmlFor="staff-import-file">File Excel</FieldLabel>

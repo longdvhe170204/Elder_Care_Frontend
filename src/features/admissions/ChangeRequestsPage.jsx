@@ -412,7 +412,9 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
                     <TableCell className="tabular-nums">
                       <span className="flex items-center gap-1.5 text-foreground font-medium">
                         <CalendarDays aria-hidden className="size-4 text-primary" />
-                        {formatDate(r.requestedEffectiveDate)}
+                        {r.addendum?.effectiveDate || r.actualEffectiveDate
+                          ? formatDate(r.addendum?.effectiveDate ?? r.actualEffectiveDate)
+                          : `Mong muốn: ${formatDate(r.requestedEffectiveDate)}`}
                       </span>
                     </TableCell>
                     <TableCell className="tabular-nums">

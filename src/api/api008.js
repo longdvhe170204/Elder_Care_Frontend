@@ -6,7 +6,7 @@ import { request } from './client.js'
 /** Danh sách nhân viên (Quản lý viện toàn bộ; Trưởng tầng nhóm công khai; nhân viên chỉ người cùng ca) (FR-001, FR-052) */
 export const getStaff = (params) => request('GET', '/staff', params)
 
-/** Tạo hồ sơ nhân viên (Quản lý viện); trạng thái Đang làm việc; có username thì tạo luôn tài khoản (Q-473) (FR-001, FR-001d, FR-003) */
+/** Tạo hồ sơ nhân viên (Quản lý viện); trạng thái Đang làm việc; createAccount thì tạo luôn tài khoản (Q-473, Q-493) (FR-001, FR-001d, FR-003) */
 export const postStaff = (params) => request('POST', '/staff', params)
 
 /** Tải file mẫu import (.xlsx) (bổ sung 2026-10-22, Q-382) (FR-001b, BR-M09-18) */

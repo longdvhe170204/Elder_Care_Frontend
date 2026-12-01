@@ -18,7 +18,6 @@ const BASE = {
   previousValue: {},
   requestedEffectiveDate: '2026-11-25',
   reason: 'Gia đình đề nghị giặt là riêng',
-  minorChange: false,
   approvalRequestId: 12,
   representativeConfirmationRequired: true,
   representativeConfirmation: {
@@ -178,8 +177,12 @@ describe('BF-08 sửa đổi', () => {
     renderPage({ id: 12 })
     const panel = await screen.findByRole('dialog')
     expect(await within(panel).findByText('Theo lời người cao tuổi')).toBeInTheDocument()
-    expect(within(panel).getByText('Nhân viên quan sát')).toBeInTheDocument()
+    expect(within(panel).getByText('Hiện hành')).toBeInTheDocument()
     expect(within(panel).getByText('Ghi bởi Lê Hành Chính, 18/11/2026')).toBeInTheDocument()
+    // lịch sử trước đó thu gọn mặc định, bấm mở mới hiện
+    expect(within(panel).queryByText('Nhân viên quan sát')).not.toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xem lịch sử trước đó (1)' }))
+    expect(within(panel).getByText('Nhân viên quan sát')).toBeInTheDocument()
     // không có nút Sửa, Xóa trên ý kiến đã ghi (DESIGN.md 2.2)
     expect(within(panel).queryByRole('button', { name: /Sửa ý kiến|Xóa ý kiến/ })).not.toBeInTheDocument()
   })
@@ -293,7 +296,8 @@ describe('BF-08 sửa đổi', () => {
     api.on('GET', '/residency-change-requests', json(200, [draft]))
     api.on('GET', '/residency-change-requests/12', json(200, draft, { ETag: '"2"' }))
     renderPage({ id: 12 })
-    expect(await screen.findByText(/người đại diện xác nhận: Trần Văn Nam/)).toBeInTheDocument()
+    expect(await screen.findByText('Người đại diện xác nhận')).toBeInTheDocument()
+    expect(await screen.findByText('Trần Văn Nam')).toBeInTheDocument()
   })
 
   it('W6_huyYeuCauNhap_guiLyDo', async () => {
@@ -361,12 +365,81 @@ describe('BF-08 sửa đổi', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi ý kiến người cao tuổi' }))
     fireEvent.click(screen.getByRole('button', { name: 'Đồng ý' }))
     fireEvent.click(screen.getByRole('button', { name: 'Nhân viên ghi nhận' }))
+    fireEvent.change(screen.getByLabelText(/^Hoàn cảnh ghi nhận, người chứng kiến/), {
+      target: { value: 'Nói tại phòng, có con gái chứng kiến' },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu ý kiến' }))
     await waitFor(() => expect(api.calls('POST', '/residency-change-requests/12/resident-opinions')).toHaveLength(1))
     expect(JSON.parse(api.calls('POST', '/residency-change-requests/12/resident-opinions')[0][1].body)).toEqual({
       opinion: 'AGREE',
       source: 'STAFF_OBSERVATION',
+      note: 'Nói tại phòng, có con gái chứng kiến',
     })
+  })
+
+  // Mục 4 việc để sau BF-01 (Q-475 áp cho ý kiến ở yêu cầu điều chỉnh): người cao tuổi tự nói Đồng ý, Không đồng ý thì bắt
+  // buộc tệp bản ký hoặc điểm chỉ; tải tệp rồi gửi evidenceFileId
+  it('Q_475_nguoiCaoTuoiTuNoi_batBuocTepBanKy_guiEvidenceFileId', async () => {
+    const draft = { ...BASE, status: 'DRAFT', warnings: ['RESIDENT_OPINION_MISSING'] }
+    api.on('GET', '/residency-change-requests', json(200, [draft]))
+    api.on('GET', '/residency-change-requests/12', json(200, draft, { ETag: '"2"' }))
+    api.on('POST', '/files', json(201, { fileId: 55 }))
+    api.on('POST', '/residency-change-requests/12/resident-opinions', json(200, []))
+    renderPage({ id: 12 })
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi ý kiến người cao tuổi' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Không đồng ý' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu ý kiến' }))
+
+    expect(await screen.findByText('Chọn tệp bản ký hoặc điểm chỉ')).toBeInTheDocument()
+    expect(api.calls('POST', '/residency-change-requests/12/resident-opinions')).toHaveLength(0)
+
+    const file = new File(['x'], 'ban-ky.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByLabelText(/^Bản ký hoặc điểm chỉ của người cao tuổi/), { target: { files: [file] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu ý kiến' }))
+    await waitFor(() => expect(api.calls('POST', '/residency-change-requests/12/resident-opinions')).toHaveLength(1))
+    expect(JSON.parse(api.calls('POST', '/residency-change-requests/12/resident-opinions')[0][1].body)).toEqual({
+      opinion: 'DISAGREE',
+      source: 'RESIDENT',
+      evidenceFileId: 55,
+    })
+  })
+
+  // Q-475: nhân viên ghi nhận hoặc không bày tỏ được thì bắt buộc hoàn cảnh ghi nhận, tệp không bắt buộc; lỗi 422 của
+  // backend hiện tại ô
+  it('Q_475_khongBayToDuoc_batBuocHoanCanh_loi422TaiO', async () => {
+    const draft = { ...BASE, status: 'DRAFT', warnings: ['RESIDENT_OPINION_MISSING'] }
+    api.on('GET', '/residency-change-requests', json(200, [draft]))
+    api.on('GET', '/residency-change-requests/12', json(200, draft, { ETag: '"2"' }))
+    api.on(
+      'POST',
+      '/residency-change-requests/12/resident-opinions',
+      problem(422, 'OPINION_NOTE_REQUIRED', { detail: 'Cần ghi hoàn cảnh ghi nhận' }),
+    )
+    renderPage({ id: 12 })
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi ý kiến người cao tuổi' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Chưa nói được' }))
+    expect(screen.getByLabelText(/^Tệp bằng chứng/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu ý kiến' }))
+    expect(await screen.findByText('Ghi hoàn cảnh ghi nhận và người chứng kiến')).toBeInTheDocument()
+    expect(api.calls('POST', '/residency-change-requests/12/resident-opinions')).toHaveLength(0)
+
+    fireEvent.change(screen.getByLabelText(/^Hoàn cảnh ghi nhận, người chứng kiến/), { target: { value: ' x ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu ý kiến' }))
+    await waitFor(() => expect(api.calls('POST', '/residency-change-requests/12/resident-opinions')).toHaveLength(1))
+    expect(await screen.findByText('Cần ghi hoàn cảnh ghi nhận')).toBeInTheDocument()
+  })
+
+  it('Q_475_yKienCoTep_hienNutXemTepBangChung', async () => {
+    const draft = { ...BASE, status: 'DRAFT' }
+    api.on('GET', '/residency-change-requests', json(200, [draft]))
+    api.on('GET', '/residency-change-requests/12', json(200, draft, { ETag: '"2"' }))
+    api.on(
+      'GET',
+      '/residency-change-requests/12/resident-opinions',
+      json(200, [{ id: 3, opinion: 'AGREE', source: 'RESIDENT', recordedAt: '2026-11-20T03:00:00Z', evidenceFileId: 55 }]),
+    )
+    renderPage({ id: 12 })
+    expect(await screen.findByRole('button', { name: 'Xem tệp bằng chứng' })).toBeInTheDocument()
   })
 
   it('W9_dichVu_nhanThuocGoiTheoHopDong_khongGuiInPackage', async () => {
@@ -462,7 +535,9 @@ describe('BF-08 sửa đổi', () => {
       expect(within(dialog).queryByRole('checkbox', { name })).not.toBeInTheDocument()
     }
     expect(within(dialog).getByText('Phục hồi chức năng')).toBeInTheDocument()
-    expect(within(dialog).getByText(/tã, bỉm, thuốc, suất ăn không đăng ký ở đây/)).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Tã, bỉm, thuốc, suất ăn/)).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem thêm' }))
+    expect(within(dialog).getByText(/Tã, bỉm, thuốc, suất ăn/)).toBeInTheDocument()
   })
 
   it('W9_khongDocDuocDanhGia_chonMucTay_backendKiemKhiLuu', async () => {

@@ -19,7 +19,7 @@ const DRAFT = {
   careLevel: 'REGULAR',
   residencyFeeBillingPeriod: 'MONTH',
   status: 'DRAFT',
-  allowedCommands: ['update', 'send-for-signature', 'cancel'],
+  allowedCommands: ['update', 'record-signed', 'cancel'],
   hiddenFields: [],
 }
 const PENDING = {
@@ -27,8 +27,8 @@ const PENDING = {
   id: 32,
   residentId: 6,
   contractNumber: 'HD-032',
-  status: 'PENDING_SIGNATURE',
-  allowedCommands: ['return-to-draft', 'record-signed', 'cancel'],
+  status: 'DRAFT',
+  allowedCommands: ['update', 'submit-terms-for-approval', 'record-signed', 'cancel'],
 }
 const ACTIVE = {
   ...DRAFT,
@@ -88,6 +88,7 @@ beforeEach(() => {
   api.on('GET', '/contracts/33/deposit', json(200, { notRequired: false, status: 'SATISFIED' }))
   for (const id of [31, 32, 33]) api.on('GET', `/contracts/${id}/addenda`, json(200, []))
   api.on('GET', '/contracts/31/non-standard-terms', json(200, []))
+  api.on('GET', '/contracts/32/non-standard-terms', json(200, []))
   api.on('GET', '/services', json(200, []))
   // jsdom không có scrollIntoView (form hợp đồng cuộn tới ô lỗi đầu tiên)
   Element.prototype.scrollIntoView = vi.fn()
@@ -104,11 +105,13 @@ describe('ContractsPage', () => {
     expect(screen.getByText(/Quá hạn từ 30\/10\/2026/)).toBeInTheDocument()
   })
 
+  // Q-482: không còn Gửi ký; hợp đồng Nháp ghi nhận đã ký trực tiếp, tải được PDF
   it('FR_020_nutLenh_chiTheoAllowedCommands', async () => {
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
-    expect(await screen.findByRole('button', { name: 'Gửi ký' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Ghi nhận đã ký/ })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Nộp bản scan' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tải PDF hợp đồng' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Gửi ký' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Gửi duyệt điều khoản/ })).not.toBeInTheDocument()
   })
 
@@ -116,7 +119,8 @@ describe('ContractsPage', () => {
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
     expect(await screen.findByText(/10\.000\.000/)).toBeInTheDocument()
-    expect(screen.getByText(/Chưa đặt cọc/)).toBeInTheDocument()
+    // Q-482: hợp đồng Nháp chưa thu cọc được (sổ cọc mở khi Hiệu lực)
+    expect(screen.getByText(/Thu sau khi hoàn tất hợp đồng/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Thu cọc|Xác nhận đặt cọc/ })).not.toBeInTheDocument()
   })
 
@@ -127,7 +131,7 @@ describe('ContractsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Hiệu lực 1' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Phạm Thị Mai' }))
     expect(await screen.findByRole('heading', { name: /Hợp đồng HD-033/ })).toBeInTheDocument()
-    expect(await screen.findByText('Đã đặt cọc')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Thu tiền ban đầu' })).toBeInTheDocument()
     expect(screen.queryByText(/Trường tài chính được ẩn/)).toBeNull()
     expect(screen.queryByText(/Cần [0-9]/)).toBeNull()
   })
@@ -195,21 +199,17 @@ describe('ContractsPage', () => {
     expect(await screen.findByText('Loại phòng: Phòng 2 giường → Khu A – Tầng 2 – Phòng 202 – G2')).toBeInTheDocument()
   })
 
-  it('FR_025_guiKy409_hienDieuKienChuaThoa', async () => {
+  it('FR_025_taiPdf409_hienDieuKienChuaThoa', async () => {
     api.on(
-      'POST',
-      '/contracts/31/send-for-signature',
+      'GET',
+      '/contracts/31/document',
       problem(409, 'CONDITION_NOT_MET', {
         unmetConditions: [{ code: 'CARE_SERVICE', description: 'Cần đúng một dịch vụ chăm sóc theo mức của hợp đồng' }],
       }),
     )
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Gửi ký' }))
-    // Gửi ký hỏi lại rồi mới gửi
-    expect(screen.getByText('Gửi ký hợp đồng này?')).toBeInTheDocument()
-    expect(api.calls('POST', '/contracts/31/send-for-signature')).toHaveLength(0)
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi ký' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Tải PDF hợp đồng' }))
     expect(await screen.findByText('Cần đúng một dịch vụ chăm sóc theo mức của hợp đồng')).toBeInTheDocument()
   })
 
@@ -236,22 +236,20 @@ describe('ContractsPage', () => {
     api.on('GET', '/rooms', json(200, [{ id: 1, roomTypeId: 1 }]))
     api.on('GET', '/room-types', json(200, [{ id: 1, name: 'Phòng đôi' }]))
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Chờ ký 1' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Lê Văn Hải' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận đã ký' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Nộp bản scan' }))
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Lưu đã ký' })).toBeEnabled())
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu đã ký' }))
-    expect(await screen.findByText('Nhập ngày ký')).toBeInTheDocument()
-    expect(screen.getByText('Chọn người đại diện ký')).toBeInTheDocument()
-    expect(screen.getByText('Chọn bản scan hợp đồng đã ký')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Hoàn tất hợp đồng' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Hoàn tất hợp đồng' }))
+    // một người đại diện Hiệu lực thì ghi sẵn tên (chủ dự án chọn 2026-12-01)
+    expect(await screen.findByText('Chọn bản scan hợp đồng đã ký')).toBeInTheDocument()
+    expect(screen.getByText('Trần Văn Minh')).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText(/^Ngày ký/), { target: { value: '09/11/2026' } })
-    fireEvent.click(await screen.findByRole('radio', { name: 'Trần Văn Minh' }))
     fireEvent.change(screen.getByLabelText(/^Bản scan hợp đồng đã ký/), {
       target: { files: [new File(['x'], 'hd.pdf', { type: 'application/pdf' })] },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu đã ký' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hoàn tất hợp đồng' }))
 
     await waitFor(() => expect(api.calls('POST', '/contracts/32/record-signed')).toHaveLength(1))
     expect(JSON.parse(api.calls('POST', '/contracts/32/record-signed')[0][1].body)).toEqual({
