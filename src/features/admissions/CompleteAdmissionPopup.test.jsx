@@ -77,16 +77,12 @@ describe('CompleteAdmissionPopup: tạo tài khoản sau khi hoàn tất (Q-493)
     fireEvent.click(rows[1])
     const form = await screen.findByRole('dialog', { name: 'Tạo tài khoản người thân' })
     expect(within(form).queryByLabelText('Tên đăng nhập')).toBeNull()
-    expect(within(form).queryByLabelText('Tìm người thân')).toBeNull()
-    fireEvent.click(within(form).getByRole('radio', { name: 'Gọi lại số đã đăng ký' }))
-    fireEvent.change(within(form).getByLabelText('Số đã gọi lại'), { target: { value: '0911000001' } })
+    expect(within(form).queryByRole('combobox', { name: 'Người cao tuổi' })).toBeNull()
+    expect(within(form).queryByText('Xác minh danh tính')).toBeNull()
     fireEvent.click(within(form).getByRole('button', { name: 'Tạo tài khoản' }))
 
     expect(await within(form).findByTestId('temporary-password')).toHaveTextContent('Tam-1234')
-    expect(JSON.parse(api.calls('POST', '/family-accounts')[0][1].body)).toEqual({
-      familyMemberId: 901,
-      verification: { method: 'CALLBACK_REGISTERED_NUMBER', calledPhoneNumber: '0911000001' },
-    })
+    expect(JSON.parse(api.calls('POST', '/family-accounts')[0][1].body)).toEqual({ familyMemberId: 901 })
     fireEvent.click(within(form).getByRole('button', { name: 'Xong' }))
     expect(await within(step).findByText('Đã tạo: 0911000001')).toBeInTheDocument()
 

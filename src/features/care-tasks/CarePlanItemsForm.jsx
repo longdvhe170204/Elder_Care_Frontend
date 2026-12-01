@@ -161,9 +161,9 @@ function ItemSummary({ index, row, typeName, importance, onOpen }) {
   )
 }
 
-// leading: lệnh đặt đầu thanh dưới cố định (vd. "Bỏ bản sửa" của panel, thiết kế Figma)
 // onDirtyChange: báo khi các mục khác lúc mở (chưa lưu), để hỏi trước khi đóng hộp thoại
-export function CarePlanItemsForm({ items, taskTypes, busy, onSave, onSubmitForApproval, leading, onDirtyChange }) {
+// requireChange: chỉ cho Lưu khi đã sửa (sửa kế hoạch đang có, Q-477); lập lần đầu thì lưu được ngay cả khi giữ mẫu
+export function CarePlanItemsForm({ items, taskTypes, busy, onSave, requireChange = false, onDirtyChange }) {
   // Backend trả giờ dạng HH:mm:ss; chip và lần gửi dùng HH:mm để so trùng đúng
   const [rows, setRows] = useState(() =>
     items.map((row) => ({ ...row, times: (row.times ?? []).map((at) => String(at).slice(0, 5)) })),
@@ -214,7 +214,7 @@ export function CarePlanItemsForm({ items, taskTypes, busy, onSave, onSubmitForA
     )
     setErrors((all) => all.map((e, i) => (i === index ? {} : e)))
   }
-  // Gửi qua nút: "Lưu nháp" là submit của form, "Gửi Bác sĩ duyệt" lưu rồi gửi (Q-447)
+  // Q-477: một nút Lưu, không còn Lưu nháp, Ban hành
   function submit(event, send = onSave) {
     event.preventDefault()
     const found = rows.map(rowErrors)
@@ -417,15 +417,12 @@ export function CarePlanItemsForm({ items, taskTypes, busy, onSave, onSubmitForA
         Thêm mục công việc
       </Button>
       <div className="sticky bottom-0 -mx-6 -mb-5 flex flex-wrap items-center gap-3 border-t bg-card px-6 py-4">
-        <div className="mr-auto">{leading}</div>
-        <Button type="submit" variant={onSubmitForApproval ? 'outline' : 'default'} disabled={busy}>
-          Lưu nháp
-        </Button>
-        {onSubmitForApproval && (
-          <Button type="button" disabled={busy} onClick={(event) => submit(event, onSubmitForApproval)}>
-            Gửi Bác sĩ duyệt
-          </Button>
+        {requireChange && !dirty && (
+          <p className="mr-auto type-body-sm text-muted-foreground">Chưa có thay đổi để lưu.</p>
         )}
+        <Button type="submit" className="ml-auto" disabled={busy || (requireChange && !dirty)}>
+          Lưu
+        </Button>
       </div>
     </form>
   )

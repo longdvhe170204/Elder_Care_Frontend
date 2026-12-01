@@ -11,8 +11,8 @@ import { RELATIONSHIP_LABELS } from '@/features/relatives/relationshipLabels'
 
 // Bước sau Hoàn tất tiếp nhận (Q-493, chủ dự án chốt 2026-12-01): lối tạo tài khoản cho người cao tuổi và từng người thân
 // đang có quan hệ. Không bắt buộc, không tạo sẵn (Q-307): mỗi dòng mở form tạo của màn Tài khoản với người đã chọn sẵn,
-// vẫn cần xác nhận của chính người cao tuổi (FR-067) hoặc xác minh danh tính người thân (FR-052). Tên đăng nhập, mật
-// khẩu tạm do hệ thống sinh, hiện trong form ngay khi tạo.
+// không còn bước xác nhận hay xác minh (chủ dự án 2026-12-01). Tên đăng nhập, mật khẩu tạm do hệ thống sinh, hiện trong
+// form ngay khi tạo.
 // canResident, canFamily: quyền tạo (RESIDENT_ACCOUNT, ACCOUNT_PERMISSION_PARAMETER CREATE); không có thì ẩn dòng.
 
 function Row({ title, detail, created, onCreate }) {

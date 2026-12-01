@@ -50,7 +50,8 @@ function bodyOf(method, path) {
 }
 
 describe('Tài khoản người cao tuổi', () => {
-  it('FR_067_FR_006_tao_chonNguoiCaoTuoi_xacNhan_khongCoMatKhauTam', async () => {
+  // Chủ dự án 2026-12-01: form tạo không còn phần yêu cầu hay đồng ý, nhân viên đã nghe
+  it('FR_067_FR_006_tao_chonNguoiCaoTuoi_khongCoMatKhauTam', async () => {
     api.on('GET', '/accounts', json(200, { items: [], nextCursor: null }))
     api.on(
       'GET',
@@ -66,24 +67,21 @@ describe('Tài khoản người cao tuổi', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Tạo tài khoản người cao tuổi' }))
     const sheet = await screen.findByRole('dialog')
     await pickResident('Nguyễn Thị Hoa', { container: sheet })
-    fireEvent.click(within(sheet).getByRole('radio', { name: 'Tự yêu cầu' }))
-    fireEvent.change(within(sheet).getByLabelText('Mã hồ sơ nhân viên đã nghe'), { target: { value: '7' } })
+    expect(within(sheet).queryByRole('radio', { name: 'Tự yêu cầu' })).toBeNull()
+    expect(within(sheet).queryByLabelText('Mã hồ sơ nhân viên đã nghe')).toBeNull()
     fireEvent.click(within(sheet).getByRole('button', { name: 'Tạo tài khoản' }))
 
     // Q-493: tên đăng nhập (mã hồ sơ), mật khẩu tạm do hệ thống sinh; vẫn đăng nhập chính bằng mã QR
     expect(await within(sheet).findByText(/Tên đăng nhập: nct-hoa. Người cao tuổi đăng nhập chính bằng mã QR/)).toBeInTheDocument()
     expect(within(sheet).getByTestId('temporary-password')).toHaveTextContent('Tam-NCT-01')
     expect(within(sheet).getByText(/Nếu quét mã QR trước khi dùng thì mật khẩu này hết hiệu lực/)).toBeInTheDocument()
-    expect(bodyOf('POST', '/resident-accounts')).toEqual({
-      residentId: 501,
-      consent: { method: 'REQUESTED', withStaffId: 7 },
-    })
+    expect(bodyOf('POST', '/resident-accounts')).toEqual({ residentId: 501 })
     expect(api.calls('POST', '/resident-accounts')[0][1].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     const statusQuery = new URL(api.calls('GET', '/residents')[0][0], 'http://localhost').searchParams
     expect(statusQuery.getAll('status')).toEqual(['IN_RESIDENCE'])
   })
 
-  it('FR_067_thieuXacNhan_baoTaiO_khongGui', async () => {
+  it('FR_067_chuaChonNguoiCaoTuoi_baoTaiO_khongGui', async () => {
     api.on('GET', '/accounts', json(200, { items: [], nextCursor: null }))
     api.on('GET', '/residents', json(200, { items: [], nextCursor: null }))
     render(<DetailHost>{(host) => <AccountList canCreate={false} canCreateResident {...host} />}</DetailHost>)
@@ -93,8 +91,6 @@ describe('Tài khoản người cao tuổi', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Tạo tài khoản' }))
 
     expect(await within(sheet).findByText('Chọn một người cao tuổi')).toBeInTheDocument()
-    expect(within(sheet).getByText('Chọn người cao tuổi tự yêu cầu hay đồng ý')).toBeInTheDocument()
-    expect(within(sheet).getByText('Nhập mã hồ sơ nhân viên')).toBeInTheDocument()
     expect(api.calls('POST', '/resident-accounts')).toHaveLength(0)
   })
 

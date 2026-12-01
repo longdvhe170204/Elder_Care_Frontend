@@ -1,11 +1,6 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
-import {
-  getCarePlansCompare,
-  getResidentsByResidentIdCarePlans,
-  getTaskTypes,
-  postResidentsByResidentIdCarePlans,
-} from '@/api'
+import { getCarePlansCompare, getResidentsByResidentIdCarePlans, getTaskTypes } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -20,12 +15,18 @@ import { CarePlanDetail } from './CarePlanDetail'
 import { CarePlanQueue } from './CarePlanQueue'
 import { CarePlanReviewNotice } from './CarePlanReviewNotice'
 import { ResidentSearch } from './ResidentSearch'
-import { CARE_ROLES, IMPORTANCE, frequencyText, planLabel, planState, residentLabel } from './carePlanLabels'
+import { CARE_ROLES, IMPORTANCE, frequencyText, planState, residentLabel } from './carePlanLabels'
 
-// Kế hoạch hiện hành dạng bảng (Figma "Kế hoạch chăm sóc · Kế hoạch hiện hành")
-function CurrentItems({ plan, typeName }) {
+const dayMonth = (value) => {
+  const [, month, day] = /^\d{4}-(\d{2})-(\d{2})$/.exec(value ?? '') ?? []
+  return day ? `${day}/${month}` : ''
+}
+
+// Kế hoạch dạng bảng (Figma "Kế hoạch chăm sóc · Kế hoạch hiện hành"). Q-477: mục đã sửa chưa tới ngày áp dụng mang
+// nhãn "Áp dụng từ dd/MM" (pendingIds, pendingFrom).
+function CurrentItems({ plan, typeName, pendingIds = new Set(), pendingFrom }) {
   return (
-    <Table aria-label="Mục của kế hoạch đang áp dụng">
+    <Table aria-label="Mục của kế hoạch chăm sóc">
       <TableHeader>
         <TableRow className="bg-muted hover:bg-muted">
           <TableHead>Loại công việc</TableHead>
@@ -41,7 +42,10 @@ function CurrentItems({ plan, typeName }) {
           const { main, sub } = frequencyText(item)
           return (
             <TableRow key={item.id} className="align-top">
-              <TableCell className="font-semibold whitespace-normal">{typeName(item.taskTypeId)}</TableCell>
+              <TableCell className="font-semibold whitespace-normal">
+                <span className="block">{typeName(item.taskTypeId)}</span>
+                {pendingIds.has(item.id) && <StatusBadge status={`Áp dụng từ ${dayMonth(pendingFrom)}`} />}
+              </TableCell>
               <TableCell className="max-w-72 whitespace-normal text-muted-foreground">{item.content}</TableCell>
               <TableCell className="whitespace-normal">
                 <span className="block font-semibold">{main}</span>
@@ -60,8 +64,8 @@ function CurrentItems({ plan, typeName }) {
   )
 }
 
-// Q-447: một kế hoạch trên màn (hiện hành + bản sửa đang xử lý), không hiện phiên bản. Bản sửa mở trong hộp thoại giữa
-// màn (chủ dự án yêu cầu 2026-11-26, thay panel trượt phải của Figma; bố cục riêng của màn, DESIGN.md mục 0).
+// Q-477: một kế hoạch trên màn, không còn bản Nháp, không hiện phiên bản. Bấm Lập hoặc Sửa kế hoạch mở biểu mẫu trong hộp
+// thoại giữa màn (chủ dự án yêu cầu 2026-11-26; bố cục riêng của màn, DESIGN.md mục 0), Lưu là có tác dụng.
 export function CarePlanPage({ residentId: initialResidentId = 0 }) {
   const { can } = usePermissions()
   const [resident, setResident] = useState(initialResidentId ? { id: initialResidentId } : null)
@@ -69,14 +73,14 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
   const [plans, setPlans] = useState(null)
   const [taskTypes, setTaskTypes] = useState([])
   const [failure, setFailure] = useState(null)
-  const [selected, setSelected] = useState(null)
+  const [editing, setEditing] = useState(false)
   const [reload, setReload] = useState(0)
   // Đổi key để ô tìm xóa chữ khi quay về hàng chờ
   const [searchKey, setSearchKey] = useState(0)
-  const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [askClose, setAskClose] = useState(false)
-  const [changes, setChanges] = useState({ key: null, count: null })
+  const [changes, setChanges] = useState({ key: null, value: null })
+  const [notice, setNotice] = useState('')
   useEffect(() => {
     getTaskTypes()
       .then(({ data }) => setTaskTypes(data))
@@ -99,72 +103,56 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
       cancelled = true
     }
   }, [residentId, reload])
-  async function create() {
-    setBusy(true)
-    setFailure(null)
-    try {
-      const { data } = await postResidentsByResidentIdCarePlans({
-        path: { residentId },
-        body: {},
-        headers: { 'Idempotency-Key': crypto.randomUUID() },
-      })
-      setSelected(data.id)
-      setReload((value) => value + 1)
-    } catch (error) {
-      setFailure(problemOf(error))
-    } finally {
-      setBusy(false)
-    }
-  }
   function choose(next) {
+    setNotice('')
     setResident(next)
     setPlans(null)
-    setSelected(null)
+    setEditing(false)
     setFailure(null)
   }
   const names = Object.fromEntries(taskTypes.map((type) => [String(type.id), type.name]))
   const typeName = (id) => names[String(id)] ?? `Loại công việc mã ${id}`
-  const { current, scheduled, open } = planState(plans)
-  const hasPlan = Boolean(scheduled ?? current)
-  const canCreate = can('CARE_PLAN', 'CREATE') && !open
-  // Số thay đổi của bản nháp so với kế hoạch đang áp dụng, để người mở sau biết bản nháp đã đổi gì
-  const compareKey = current?.id && open?.id ? `${current.id}:${open.id}:${reload}` : null
+  const { current, scheduled } = planState(plans)
+  // Kế hoạch đang mở để sửa: bản chờ áp dụng nếu có, không thì bản đang áp dụng
+  const latest = scheduled ?? current
+  const canEdit = can('CARE_PLAN', 'CREATE') && plans !== null
+  // Mục thêm, đổi và bớt của bản chờ áp dụng so với bản đang áp dụng, để gắn nhãn "Áp dụng từ"
+  const compareKey = current?.id && scheduled?.id ? `${current.id}:${scheduled.id}` : null
   useEffect(() => {
     if (!compareKey) return undefined
     const [from, to] = compareKey.split(':').map(Number)
     let cancelled = false
     getCarePlansCompare({ query: { from, to } })
       .then(({ data }) => {
-        if (!cancelled)
-          setChanges({ key: compareKey, count: data.added.length + data.removed.length + data.changed.length })
+        if (!cancelled) setChanges({ key: compareKey, value: data })
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
   }, [compareKey])
-  const changeCount = changes.key === compareKey ? changes.count : null
+  const comparison = changes.key === compareKey ? changes.value : null
+  const pendingIds = new Set([
+    ...(comparison?.added ?? []).map((item) => item.id),
+    ...(comparison?.changed ?? []).map((change) => change.after?.id),
+  ])
+  const removed = comparison?.removed ?? []
   function close() {
     setAskClose(false)
     setDirty(false)
-    setSelected(null)
+    setEditing(false)
   }
   // Đóng khi còn thay đổi chưa lưu thì hỏi trước (chủ dự án 2026-11-26)
   function requestClose() {
     if (dirty) setAskClose(true)
     else close()
   }
-  const draftOpen = open?.status === 'DRAFT'
-  const draftLine = !open
-    ? ''
-    : !current
-      ? `${open.createdBy ?? 'Người lập'} ${draftOpen ? 'đang soạn' : 'đã gửi'} kế hoạch đầu tiên`
-      : `${open.createdBy ?? 'Người lập'} ${draftOpen ? 'đang soạn' : 'đã gửi'}${
-          changeCount == null ? '' : ` · ${changeCount} thay đổi so với kế hoạch đang áp dụng`
-        }`
   return (
     <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
       <PageHeader title="Kế hoạch chăm sóc" subtitle="Bác sĩ lập và sửa kế hoạch chăm sóc" />
+      <p role="status" className="type-body-sm empty:hidden">
+        {notice}
+      </p>
       <ResidentSearch key={searchKey} onChange={choose} />
       {failure?.status === 403 ? (
         <PermissionDeniedState label="kế hoạch chăm sóc" />
@@ -172,7 +160,7 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
         <>
           <ProblemAlert problem={failure} />
           {residentId ? (
-            <section className="flex flex-col gap-4 rounded-xl border bg-card p-5" aria-busy={busy || plans === null}>
+            <section className="flex flex-col gap-4 rounded-xl border bg-card p-5" aria-busy={plans === null}>
               <Button
                 variant="outline"
                 className="self-start border-2"
@@ -185,48 +173,43 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
               </Button>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex flex-col gap-1">
-                  <h2 className="type-title">Kế hoạch đang áp dụng</h2>
+                  <h2 className="type-title">Kế hoạch chăm sóc</h2>
                   {current && (
                     <p className="type-body-sm text-muted-foreground">
-                      Hiệu lực từ {formatDate(current.effectiveFrom)}
+                      Đang áp dụng từ {formatDate(current.effectiveFrom)}
+                      {scheduled && ` · phần sửa áp dụng từ ${formatDate(scheduled.effectiveFrom)}`}
                     </p>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  {scheduled && <StatusBadge status={planLabel(scheduled, true)} />}
-                  {canCreate && plans !== null && (
-                    <Button disabled={busy} onClick={create}>
-                      {hasPlan ? 'Sửa kế hoạch' : 'Lập kế hoạch'}
-                    </Button>
-                  )}
-                </div>
+                {canEdit && (
+                  <Button onClick={() => setEditing(true)}>{latest ? 'Sửa kế hoạch' : 'Lập kế hoạch'}</Button>
+                )}
               </div>
               <CarePlanReviewNotice
                 residentId={residentId}
                 reload={reload}
-                canDismiss={can('CARE_PLAN', 'CREATE') || can('CARE_PLAN', 'APPROVE')}
+                canDismiss={can('CARE_PLAN', 'CREATE')}
                 onDismissed={() => setReload((value) => value + 1)}
               />
-              {/* Bản nháp đặt ngay dưới tiêu đề để người mở sau thấy trước bảng dài */}
-              {open && (
-                <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-(--warning-foreground)/40 bg-warning/40 p-4">
-                  <div className="flex flex-col gap-1">
-                    <h3 className="type-card-title">
-                      {draftOpen ? 'Bản nháp chưa áp dụng' : 'Bản sửa chờ Bác sĩ duyệt'}
-                    </h3>
-                    <p className="type-body-sm text-muted-foreground">{draftLine}</p>
-                  </div>
-                  <Button variant="outline" onClick={() => setSelected(open.id)}>
-                    {draftOpen ? 'Mở bản nháp' : 'Xem bản sửa'}
-                  </Button>
-                </section>
-              )}
               {plans === null ? (
                 <p role="status">Đang tải kế hoạch…</p>
-              ) : current ? (
-                <CurrentItems plan={current} typeName={typeName} />
+              ) : latest ? (
+                <>
+                  <CurrentItems
+                    plan={latest}
+                    typeName={typeName}
+                    pendingIds={scheduled && current ? pendingIds : new Set()}
+                    pendingFrom={scheduled?.effectiveFrom}
+                  />
+                  {scheduled && current && removed.length > 0 && (
+                    <p className="type-body-sm text-muted-foreground">
+                      Bỏ từ {dayMonth(scheduled.effectiveFrom)}:{' '}
+                      {removed.map((item) => typeName(item.taskTypeId)).join(', ')}
+                    </p>
+                  )}
+                </>
               ) : (
-                <p>Chưa có kế hoạch chăm sóc đang hiệu lực.</p>
+                <p>Chưa có kế hoạch chăm sóc.</p>
               )}
             </section>
           ) : (
@@ -234,7 +217,7 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
           )}
         </>
       )}
-      <Dialog open={selected !== null} onOpenChange={(next) => !next && requestClose()}>
+      <Dialog open={editing} onOpenChange={(next) => !next && requestClose()}>
         <DialogContent
           showCloseButton={false}
           className="block max-h-[90vh] gap-0 overflow-y-auto p-0 sm:max-w-[960px]"
@@ -248,17 +231,25 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
           >
             <X aria-hidden="true" />
           </Button>
-          {selected !== null && (
+          {editing && (
             <CarePlanDetail
-              key={selected}
-              planId={selected}
-              currentPlanId={current?.id}
-              currentEffectiveFrom={current?.effectiveFrom}
+              key={latest?.id ?? 'new'}
+              residentId={residentId}
+              base={latest}
               resident={resident?.personalInfo ? residentLabel(resident) : null}
               Title={DialogTitle}
               Description={DialogDescription}
               onDirtyChange={setDirty}
-              onChanged={() => setReload((value) => value + 1)}
+              onReload={() => setReload((value) => value + 1)}
+              onSaved={(plan) => {
+                close()
+                setNotice(
+                  plan.status === 'EFFECTIVE'
+                    ? 'Đã lưu kế hoạch, có hiệu lực ngay.'
+                    : `Đã lưu kế hoạch, phần sửa áp dụng từ ${formatDate(plan.effectiveFrom)}.`,
+                )
+                setReload((value) => value + 1)
+              }}
             />
           )}
         </DialogContent>
@@ -267,7 +258,7 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
         <DialogContent role="alertdialog" className="sm:max-w-md">
           <DialogTitle className="type-title">Bạn có thay đổi chưa lưu</DialogTitle>
           <DialogDescription>
-            Đóng bây giờ thì phần vừa sửa sẽ mất. Muốn giữ lại, ở lại rồi bấm Lưu nháp.
+            Đóng bây giờ thì phần vừa sửa sẽ mất. Muốn giữ lại, ở lại rồi bấm Lưu.
           </DialogDescription>
           <div className="flex justify-end gap-3">
             <Button variant="outline" onClick={close}>

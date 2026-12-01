@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { AlertTriangleIcon, ChevronRightIcon } from 'lucide-react'
-import { getStaffById, postShiftsByShiftIdCareTasksPlan } from '@/api'
+import { getStaffById, postShiftsByShiftIdCareTasksPlan, postShiftsByShiftIdCareTasksPlanWeek } from '@/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
@@ -99,8 +99,13 @@ function checkRow(row, resident, shift, typeById, assignments) {
   else if (!inShift(shift, row.time)) errors.time = `Nhập giờ từ ${timeOf(shift.startsAt)} đến trước ${timeOf(shift.endsAt)}.`
   const level = importanceOf(row, resident, shift, typeById)
   if (level.choose && !level.value) errors.importance = 'Chọn mức quan trọng của việc này.'
-  if (!row.performer) errors.performer = 'Chọn người thực hiện hoặc Việc chung của tầng.'
-  else if (row.performer !== 'SHARED' && !assignments.some((a) => String(a.staffId) === row.performer))
+  // Q-475: việc của người cao tuổi không chọn người thì hệ thống tự giao theo vai trò cho người được phân công trong ca
+  if (!row.performer) {
+    if (floor) errors.performer = 'Chọn người thực hiện.'
+  } else if (
+    !['SHARED', 'AUTO'].includes(row.performer) &&
+    !assignments.some((a) => String(a.staffId) === row.performer)
+  )
     errors.performer = 'Chọn người có vai trò phù hợp với công việc.'
   if (canEditWindow(row, typeById[row.taskTypeId])) {
     for (const [field] of WINDOW_FIELDS) {
@@ -350,6 +355,7 @@ export function ShiftTaskBatchDialog({
       const basis = floor ? typeById[r.taskTypeId].group : match.basis
       const [type, id] = basis.split(':')
       const shared = r.performer === 'SHARED'
+      const auto = !floor && (!r.performer || r.performer === 'AUTO')
       return {
         residentId: floor ? undefined : Number(r.residentId),
         location: floor ? { type: 'FLOOR', id: shift.floorAreaId } : undefined,
@@ -360,7 +366,7 @@ export function ShiftTaskBatchDialog({
         ...(canEditWindow(r, typeById[r.taskTypeId]) &&
           Object.fromEntries(WINDOW_FIELDS.filter(([field]) => hasMinutes(r[field])).map(([field]) => [field, Number(r[field])]))),
         importance: importanceOf(r, residentsById[r.residentId], shift, typeById).value,
-        performerId: shared ? undefined : Number(r.performer),
+        performerId: shared || auto ? undefined : Number(r.performer),
         shared,
       }
     })
@@ -377,7 +383,29 @@ export function ShiftTaskBatchDialog({
       })
       attempt.current = null
       setChecked(false)
-      onSaved(Array.isArray(data) ? data : [], rows.length)
+      // Lập cả tuần (chủ dự án 2026-11-30, 12-01: luôn lập, bỏ ô chọn): sau khi lô của ca đã lưu, mỗi dòng lập từ mục
+      // kế hoạch được lập tiếp mốc giờ đó ở các ca đã công bố khác trong tuần, theo ngày Bác sĩ đặt
+      let week = { created: 0, failed: false }
+      for (const [index, r] of rows.entries()) {
+        const [type, id] = resolve(r, residentsById[r.residentId], shift).basis.split(':')
+        if (type !== 'CARE_PLAN_ITEM') continue
+        try {
+          const { data: copied } = await postShiftsByShiftIdCareTasksPlanWeek({
+            path: { shiftId },
+            body: {
+              residentId: Number(r.residentId),
+              planItemId: Number(id),
+              plannedAt: body[index].plannedAt,
+              performerId: body[index].performerId ?? null,
+            },
+            headers: { 'Idempotency-Key': crypto.randomUUID() },
+          })
+          week = { ...week, created: week.created + (copied?.created ?? 0) }
+        } catch {
+          week = { ...week, failed: true }
+        }
+      }
+      onSaved(Array.isArray(data) ? data : [], rows.length, week)
     } catch (error) {
       const errors = error.problem?.rowErrors || []
       setRowErrors(errors)
@@ -494,22 +522,34 @@ export function ShiftTaskBatchDialog({
                 )
               const assignments = candidateAssignments(r)
               const performerOptions = [
+                ...(!floor ? [['AUTO', 'Tự giao theo phân công']] : []),
                 ...assignments.map((a) => [String(a.staffId), staffName(a)]),
                 ...(!floor ? [['SHARED', 'Việc chung của tầng']] : []),
               ]
               const set = (field) => (value) => update(r.key, { [field]: value })
               const match = current && r.taskTypeId ? resolve(r, current, shift) : null
               const level = importanceOf(r, current, shift, typeById)
+              // Dòng chưa có loại, giờ thì điền vào dòng này; dòng đã có việc thì mỗi mốc chọn thêm là một dòng mới
+              // cùng người cao tuổi, để chọn được nhiều mốc một lần
               const selectOccurrence = (entry) => {
-                update(r.key, {
+                const fields = {
                   taskTypeId: String(entry.taskTypeId),
                   time: entry.time,
                   planAt: entry.plannedAt,
                   source: entry.basis,
                   mode: 'source',
-                })
+                }
+                let target = number
+                if (!r.taskTypeId && !r.time) update(r.key, fields)
+                else {
+                  const row = { ...newPlanningRow(), residentId: r.residentId, ...fields, edited: true }
+                  setRows((old) => [...old, row])
+                  setActiveKey(row.key)
+                  setRowErrors([])
+                  target = rows.length + 1
+                }
                 requestAnimationFrame(() =>
-                  document.getElementById(`planning-row-${number}`)?.querySelector('select[name="performer"]')?.focus(),
+                  document.getElementById(`planning-row-${target}`)?.querySelector('select[name="performer"]')?.focus(),
                 )
               }
               const sourceOptions =
@@ -627,7 +667,7 @@ export function ShiftTaskBatchDialog({
                         <Select
                           {...p}
                           name="performer"
-                          required
+                          required={floor}
                           disabled={!floor && !(current && r.taskTypeId && r.time)}
                           options={performerOptions}
                           value={r.performer}
@@ -700,6 +740,12 @@ export function ShiftTaskBatchDialog({
                         />
                       )}
                     </RowField>
+                    {match?.plan && match.basis?.startsWith('CARE_PLAN_ITEM:') && (
+                      <p className="type-body-sm text-muted-foreground md:col-span-3">
+                        Lưu sẽ lập mốc giờ này cho cả tuần (thứ Hai → Chủ nhật) ở các ca đã công bố, vào những ngày Bác sĩ
+                        đã đặt trong kế hoạch. Mốc đã có công việc được bỏ qua.
+                      </p>
+                    )}
                   </div>
                 </fieldset>
               )

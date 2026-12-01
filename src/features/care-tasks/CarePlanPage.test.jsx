@@ -46,18 +46,17 @@ function renderPage(props = { residentId: 77 }) {
   )
 }
 
-it('Q447_chuaCoKeHoach_hienNutLapKeHoachKhongCoPhienBan', async () => {
+it('Q477_chuaCoKeHoach_lapKeHoachMoBieuMauMau_khongTaoBanNhap', async () => {
   api.on('GET', '/residents/77/care-plans', json(200, []))
-  api.on('POST', '/residents/77/care-plans', json(201, { id: 12 }, { ETag: '"0"' }))
-  api.on(
-    'GET',
-    '/care-plans/12',
-    json(200, { id: 12, residentId: 77, status: 'DRAFT', items: [], riskAgreements: [], allowedCommands: [] }),
-  )
+  api.on('GET', '/residents/77/care-plan-template', json(200, [{ ...item, id: 0, content: 'Vệ sinh buổi sáng' }]))
   renderPage()
   fireEvent.click(await screen.findByRole('button', { name: 'Lập kế hoạch' }))
-  await waitFor(() => expect(api.calls('POST', '/residents/77/care-plans')).toHaveLength(1))
-  expect(JSON.parse(api.calls('POST', '/residents/77/care-plans')[0][1].body)).toEqual({})
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByRole('heading', { name: 'Lập kế hoạch chăm sóc' })).toBeInTheDocument()
+  expect(await within(dialog).findByDisplayValue('Vệ sinh buổi sáng')).toBeInTheDocument()
+  // Q-477: mở biểu mẫu không lưu gì
+  expect(api.calls('POST', '/residents/77/care-plans')).toHaveLength(0)
+  expect(api.calls('PUT', '/residents/77/care-plan')).toHaveLength(0)
   expect(screen.queryByText(/Phiên bản/)).not.toBeInTheDocument()
 })
 
@@ -79,56 +78,44 @@ it('chỉ hiện nút lập hoặc sửa kế hoạch khi tài khoản có quy�
   expect(screen.queryByRole('button', { name: 'Sửa kế hoạch' })).not.toBeInTheDocument()
 })
 
-it('Q447_dangCoBanApDungNgayMai_hienNhanVaNutSuaChepBanDo', async () => {
+it('Q477_coPhanSuaChoApDung_hienNhanApDungTuVaSuaTiepTuBanDo', async () => {
+  const changed = { ...item, id: 92, intervalHours: 3 }
   api.on(
     'GET',
     '/residents/77/care-plans',
-    json(200, [
-      effective,
-      { id: 13, revision: 3, status: 'PENDING_EFFECT', effectiveFrom: '2026-11-26', items: [item] },
-    ]),
+    json(200, [effective, { id: 13, status: 'PENDING_EFFECT', effectiveFrom: '2026-11-26', items: [changed] }]),
   )
-  api.on('POST', '/residents/77/care-plans', json(201, { id: 14 }, { ETag: '"0"' }))
   api.on(
     'GET',
-    '/care-plans/14',
-    json(200, { id: 14, residentId: 77, status: 'DRAFT', items: [], riskAgreements: [], allowedCommands: [] }),
+    '/care-plans/compare',
+    json(200, { added: [], removed: [], changed: [{ before: item, after: changed, changedFields: ['intervalHours'] }] }),
   )
   renderPage()
-  expect(await screen.findByText('Đã duyệt, áp dụng từ 26/11')).toBeInTheDocument()
+  const table = await screen.findByRole('table', { name: 'Mục của kế hoạch chăm sóc' })
+  expect(table).toHaveTextContent('Mỗi 3 giờ')
+  expect(await within(table).findByText('Áp dụng từ 26/11')).toBeInTheDocument()
+  expect(screen.getByText(/phần sửa áp dụng từ 26\/11\/2026/)).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Sửa kế hoạch' }))
-  await waitFor(() => expect(api.calls('POST', '/residents/77/care-plans')).toHaveLength(1))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByRole('heading', { name: 'Sửa kế hoạch chăm sóc' })).toBeInTheDocument()
+  expect(api.calls('POST', '/residents/77/care-plans')).toHaveLength(0)
 })
 
-it('Q447_dangCoBanSua_khongLapThemMaMoBanDo', async () => {
-  api.on(
-    'GET',
-    '/residents/77/care-plans',
-    json(200, [effective, { id: 15, revision: 3, status: 'PENDING_APPROVAL', createdBy: 'Hoàng Thị Dung', items: [] }]),
-  )
-  api.on(
-    'GET',
-    '/care-plans/15',
-    json(200, {
-      id: 15,
-      residentId: 77,
-      status: 'PENDING_APPROVAL',
-      items: [],
-      riskAgreements: [],
-      allowedCommands: [],
-    }),
-  )
-  api.on('GET', '/care-plans/compare', json(200, { added: [], removed: [item], changed: [] }))
+it('Q477_luuXong_dongHopThoaiVaBaoApDungTuNgayMai', async () => {
+  api.on('PUT', '/residents/77/care-plan', json(200, { id: 14, status: 'PENDING_EFFECT', effectiveFrom: '2026-12-02' }))
+  const full = { ...item, frequencyType: 'TIMES_PER_DAY', timesPerDay: 1, times: ['08:00'], weekdays: [], resultType: 'PERFORMED', billable: false }
+  api.on('GET', '/residents/77/care-plans', json(200, [{ ...effective, items: [full] }]))
   renderPage()
-  expect(await screen.findByRole('heading', { name: 'Bản sửa chờ Bác sĩ duyệt' })).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Sửa kế hoạch' })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Xem bản sửa' }))
-  await waitFor(() => expect(api.calls('GET', '/care-plans/15').length).toBeGreaterThan(0))
-  expect(api.calls('POST', '/residents/77/care-plans')).toHaveLength(0)
-  // Bản sửa mở trong hộp thoại giữa màn, không phải panel trượt từ phải
+  fireEvent.click(await screen.findByRole('button', { name: 'Sửa kế hoạch' }))
   const dialog = await screen.findByRole('dialog')
+  // Bản sửa mở trong hộp thoại giữa màn, không phải panel trượt từ phải
   expect(dialog).toHaveAttribute('data-slot', 'dialog-content')
-  expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull()
+  fireEvent.change(within(dialog).getByLabelText('Nội dung mục 1'), { target: { value: 'Xoay trở nhẹ' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }))
+  await waitFor(() => expect(api.calls('PUT', '/residents/77/care-plan')).toHaveLength(1))
+  expect(JSON.parse(api.calls('PUT', '/residents/77/care-plan')[0][1].body).basePlanId).toBe(11)
+  expect(await screen.findByText('Đã lưu kế hoạch, phần sửa áp dụng từ 02/12/2026.')).toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 })
 
 it('F5_timNguoiCaoTuoi_goiYHoTenVaMaHoSo_chonThiTaiKeHoach', async () => {
@@ -143,7 +130,7 @@ it('F5_timNguoiCaoTuoi_goiYHoTenVaMaHoSo_chonThiTaiKeHoach', async () => {
 
 it('Figma_keHoachHienHanhDangBang_cotTheoThietKe', async () => {
   renderPage()
-  const table = await screen.findByRole('table', { name: 'Mục của kế hoạch đang áp dụng' })
+  const table = await screen.findByRole('table', { name: 'Mục của kế hoạch chăm sóc' })
   for (const head of [
     'Loại công việc',
     'Nội dung',
@@ -158,7 +145,7 @@ it('Figma_keHoachHienHanhDangBang_cotTheoThietKe', async () => {
   expect(table).toHaveTextContent('Bắt đầu 06:00')
   expect(table).toHaveTextContent('Nhân viên chăm sóc')
   expect(table).toHaveTextContent('Bắt buộc')
-  expect(screen.getByText('Hiệu lực từ 20/10/2026')).toBeInTheDocument()
+  expect(screen.getByText('Đang áp dụng từ 20/10/2026')).toBeInTheDocument()
 })
 
 it('FR_007_khongCoQuyenXemThiKhongHienDuLieuHayLenhLap', async () => {
@@ -169,58 +156,21 @@ it('FR_007_khongCoQuyenXemThiKhongHienDuLieuHayLenhLap', async () => {
   expect(screen.queryByRole('button', { name: 'Lập kế hoạch' })).not.toBeInTheDocument()
 })
 
-it('Q447_banNhap_tachKhoiRieng_ghiNguoiLapVaSoThayDoi', async () => {
+it('Q477_banNhapCuKhongConHien', async () => {
   api.on(
     'GET',
     '/residents/77/care-plans',
-    json(200, [effective, { id: 16, status: 'DRAFT', createdBy: 'Hoàng Thị Dung', items: [item] }]),
-  )
-  api.on(
-    'GET',
-    '/care-plans/compare',
-    json(200, {
-      added: [{ id: 1, taskTypeId: 5 }],
-      removed: [],
-      changed: [{ before: item, after: item, changedFields: ['intervalHours'] }],
-    }),
+    json(200, [effective, { id: 16, status: 'DRAFT', createdBy: 'Hoàng Thị Dung', items: [] }]),
   )
   renderPage()
-  expect(await screen.findByRole('heading', { name: 'Kế hoạch đang áp dụng' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Bản nháp chưa áp dụng' })).toBeInTheDocument()
-  expect(
-    await screen.findByText('Hoàng Thị Dung đang soạn · 2 thay đổi so với kế hoạch đang áp dụng'),
-  ).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Mở bản nháp' })).toBeInTheDocument()
-  const [url] = api.calls('GET', '/care-plans/compare')[0]
-  expect(new URL(url, 'http://localhost').searchParams.get('to')).toBe('16')
+  expect(await screen.findByRole('heading', { name: 'Kế hoạch chăm sóc', level: 2 })).toBeInTheDocument()
+  expect(screen.queryByText(/Bản nháp/)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Sửa kế hoạch' })).toBeInTheDocument()
 })
 
 it('Q447_dongKhiChuaLuu_hoiTruocKhiDong', async () => {
-  api.on(
-    'GET',
-    '/residents/77/care-plans',
-    json(200, [effective, { id: 16, status: 'DRAFT', createdBy: 'Hoàng Thị Dung', items: [item] }]),
-  )
-  api.on('GET', '/care-plans/compare', json(200, { added: [], removed: [], changed: [] }))
-  api.on(
-    'GET',
-    '/care-plans/16',
-    json(
-      200,
-      {
-        id: 16,
-        residentId: 77,
-        status: 'DRAFT',
-        items: [item],
-        allowedCommands: ['replaceItems', 'submit', 'cancel'],
-        createdBy: 'Hoàng Thị Dung',
-      },
-      { ETag: '"1"' },
-    ),
-  )
   renderPage()
-  fireEvent.click(await screen.findByRole('button', { name: 'Mở bản nháp' }))
-  // Q-450: không còn ô "Lý do sửa"; thêm một mục để có thay đổi chưa lưu
+  fireEvent.click(await screen.findByRole('button', { name: 'Sửa kế hoạch' }))
   fireEvent.click(await screen.findByRole('button', { name: /Thêm mục công việc/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Đóng' }))
   const ask = await screen.findByRole('alertdialog', { name: 'Bạn có thay đổi chưa lưu' })

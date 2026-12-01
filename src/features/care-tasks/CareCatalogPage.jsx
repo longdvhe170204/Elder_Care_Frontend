@@ -70,7 +70,7 @@ function effectiveNote(row) {
   const [y, m, d] = row.effectiveFrom.split('-')
   return `${row.active ? 'Giá trị mới' : 'Ngừng'} áp dụng từ ${d}/${m}/${y}`
 }
-const NUMBERS = ['windowBeforeMinutes', 'windowAfterMinutes', 'serviceId', 'upperLimit']
+const NUMBERS = ['windowBeforeMinutes', 'windowAfterMinutes', 'serviceId', 'upperLimit', 'estimatedMinutes']
 
 function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
   const [values, setValues] = useState(() => ({
@@ -85,8 +85,25 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
     code: '',
     ruleGroup: '',
     ...row,
+    taskTypeId: row?.taskTypeId == null ? '' : String(row.taskTypeId),
     certificates: (row?.certificates ?? []).join(', '),
   }))
+  // Q-475: mốc có loại công việc thành mục mặc định của kế hoạch chăm sóc đầu tiên
+  const [taskTypes, setTaskTypes] = useState(null)
+  useEffect(() => {
+    if (kind !== 'routines' || deactivate) return undefined
+    let cancelled = false
+    getTaskTypes()
+      .then(({ data }) => {
+        if (!cancelled) setTaskTypes(data.filter((type) => type.status === 'ACTIVE' && type.group !== 'MEDICATION'))
+      })
+      .catch(() => {
+        if (!cancelled) setTaskTypes([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [kind, deactivate])
   const [reason, setReason] = useState('')
   const [error, setError] = useState(null)
   const [reasonError, setReasonError] = useState(false)
@@ -111,7 +128,7 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
     }
     let body =
       kind === 'routines'
-        ? { name: values.name, time: values.time }
+        ? { name: values.name, time: values.time, taskTypeId: values.taskTypeId ? Number(values.taskTypeId) : null }
         : kind === 'reasons'
         ? { name: values.name }
         : kind === 'results'
@@ -200,6 +217,8 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
               <CareCheck label="Có tính phí" checked={values.billable} onChange={(value) => set('billable', value)} />
               {field('windowBeforeMinutes', 'Khung trước (phút)', null, 'number')}
               {field('windowAfterMinutes', 'Khung sau (phút)', null, 'number')}
+              {/* Q-478: cộng ở màn Phân công chăm sóc trong ca để so tải nhân viên */}
+              {field('estimatedMinutes', 'Thời lượng dự kiến (phút)', null, 'number')}
               {field('serviceId', 'Mã dịch vụ', null, 'number')}
               {field('upperLimit', 'Giới hạn trên', null, 'number')}
               {field('vitalSignType', 'Loại chỉ số')}
@@ -209,6 +228,14 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
           {kind === 'routines' && (
             <>
               {field('time', 'Giờ (HH:mm)', null, 'time', true)}
+              {field(
+                'taskTypeId',
+                'Loại công việc (không bắt buộc)',
+                Object.fromEntries((taskTypes ?? []).map((type) => [String(type.id), type.name])),
+              )}
+              <p className="type-body-sm text-muted-foreground">
+                Để trống thì mốc chỉ hiện trên lịch. Có loại công việc thì mốc được điền sẵn vào kế hoạch chăm sóc đầu tiên của người cao tuổi.
+              </p>
               <p className="type-body-sm text-muted-foreground">Thay đổi áp dụng từ ngày mai; lịch hôm nay giữ giá trị cũ.</p>
             </>
           )}

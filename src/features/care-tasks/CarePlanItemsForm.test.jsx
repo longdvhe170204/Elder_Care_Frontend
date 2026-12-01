@@ -34,13 +34,13 @@ it('FR_002_mocGioDangChip_themVaBoChip_guiMangGio', () => {
   fireEvent.change(screen.getByLabelText('Các mốc giờ mục 1'), { target: { value: '20:00' } })
   fireEvent.click(screen.getByRole('button', { name: 'Thêm mốc giờ mục 1' }))
   fireEvent.click(screen.getByRole('button', { name: 'Bỏ mốc 20:00 mục 1' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
   expect(save).toHaveBeenCalledWith([expect.objectContaining({ times: ['08:00', '14:00'] })])
 })
 
 it('D14_thieuTruongBatBuoc_baoLoiTiengVietTaiO_khongDungKiemTraCuaTrinhDuyet', () => {
   const save = renderForm([{ ...base, times: [], performerRole: '' }])
-  const button = screen.getByRole('button', { name: 'Lưu nháp' })
+  const button = screen.getByRole('button', { name: 'Lưu' })
   expect(button.closest('form')).toHaveAttribute('novalidate')
   fireEvent.click(button)
   expect(save).not.toHaveBeenCalled()
@@ -65,7 +65,7 @@ it('Q447_tanSuatChiConHaiLuaChon_soLanTheoSoMocGio', () => {
   fireEvent.change(screen.getByLabelText('Các mốc giờ mục 1'), { target: { value: '14:00' } })
   fireEvent.click(screen.getByRole('button', { name: 'Thêm mốc giờ mục 1' }))
   expect(screen.getByText('Làm 2 lần mỗi ngày lúc 08:00, 14:00.')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
   expect(save).toHaveBeenCalledWith([
     expect.objectContaining({ frequencyType: 'TIMES_PER_DAY', times: ['08:00', '14:00'], timesPerDay: 2 }),
   ])
@@ -83,7 +83,7 @@ it('Q447_tanSuatCu_mocNGio_giuNguyenNeuKhongDoi', () => {
     { ...base, frequencyType: 'EVERY_N_HOURS', intervalHours: 2, startsAt: '06:00:00', times: [], timesPerDay: null },
   ])
   expect(screen.getByText('Tần suất cũ: Mỗi 2 giờ, bắt đầu 06:00. Chọn tần suất mới nếu muốn đổi.')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
   expect(save).toHaveBeenCalledWith([
     expect.objectContaining({ frequencyType: 'EVERY_N_HOURS', intervalHours: 2, startsAt: '06:00:00' }),
   ])
@@ -95,7 +95,7 @@ it('Q447_khongChonMucQuanTrong_layTheoLoaiCongViec', () => {
   fireEvent.change(screen.getByLabelText('Loại công việc mục 1'), { target: { value: '10' } })
   expect(screen.getByText('Bắt buộc')).toBeInTheDocument()
   expect(screen.getByText('Mức quan trọng theo loại công việc')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
   expect(save).toHaveBeenCalledWith([expect.objectContaining({ taskTypeId: 10, importance: 'MANDATORY' })])
 })
 
@@ -118,7 +118,7 @@ it('Figma_mucTieuNuocChiHienVoiLoaiHoTroUongNuoc', () => {
 
 it('Figma_loiOMucDangThuGon_moMucDoDeThayLoi', () => {
   const save = renderForm([base, { ...base, id: 2, content: '' }])
-  fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
   expect(save).not.toHaveBeenCalled()
   expect(screen.getByText('Nhập nội dung.')).toBeInTheDocument()
 })
@@ -129,7 +129,7 @@ it('Q447_mocGioTuBackendCoGiay_hienVaGuiDangHHmm', () => {
   expect(screen.queryByText('09:00:00')).not.toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Các mốc giờ mục 1'), { target: { value: '09:00' } })
   fireEvent.click(screen.getByRole('button', { name: 'Thêm mốc giờ mục 1' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
   expect(save).toHaveBeenCalledWith([expect.objectContaining({ times: ['09:00', '17:00'] })])
 })
 
@@ -138,7 +138,7 @@ it('Q447_mucCuCoMucKhacLoai_dongBoTheoMucCuaLoaiCongViec', () => {
   const save = renderForm([{ ...base, taskTypeId: 10, importance: 'NORMAL' }])
   expect(screen.getByText('Bắt buộc')).toBeInTheDocument()
   expect(screen.queryByText('Thường')).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
   expect(save).toHaveBeenCalledWith([expect.objectContaining({ taskTypeId: 10, importance: 'MANDATORY' })])
 })
 

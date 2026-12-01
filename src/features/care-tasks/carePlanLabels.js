@@ -77,23 +77,22 @@ export const TASK_GROUPS = {
   OTHER: 'Khác',
 }
 
-// Q-447: giao diện không hiện phiên bản; chỉ còn kế hoạch hiện hành, bản đã duyệt chờ áp dụng và bản sửa đang xử lý.
+// Q-447: giao diện không hiện phiên bản; chỉ còn kế hoạch hiện hành, bản đã ban hành chờ áp dụng và bản nháp (Q-475).
 export function planState(plans) {
   const find = (...statuses) => (plans ?? []).find((plan) => statuses.includes(plan.status)) ?? null
   return {
     current: find('EFFECTIVE'),
     scheduled: find('PENDING_EFFECT'),
-    open: find('DRAFT', 'PENDING_APPROVAL'),
+    open: find('DRAFT'),
   }
 }
 
-// Nhãn trạng thái hiển thị; hasPlan: người cao tuổi đã có kế hoạch Hiệu lực hoặc đã duyệt chờ áp dụng.
+// Nhãn trạng thái hiển thị; hasPlan: người cao tuổi đã có kế hoạch Hiệu lực hoặc đã ban hành chờ áp dụng.
 export function planLabel(plan, hasPlan) {
   if (plan.status === 'DRAFT') return hasPlan ? 'Bản sửa đang soạn' : 'Đang soạn'
-  if (plan.status === 'PENDING_APPROVAL') return 'Chờ Bác sĩ duyệt'
   if (plan.status === 'PENDING_EFFECT') {
     const [, month, day] = /^\d{4}-(\d{2})-(\d{2})$/.exec(plan.effectiveFrom ?? '') ?? []
-    return day ? `Đã duyệt, áp dụng từ ${day}/${month}` : 'Đã duyệt, chờ áp dụng'
+    return day ? `Đã ban hành, áp dụng từ ${day}/${month}` : 'Đã ban hành, chờ áp dụng'
   }
   return PLAN_STATUS[plan.status] ?? plan.status
 }

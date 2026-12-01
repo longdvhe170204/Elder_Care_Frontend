@@ -91,7 +91,8 @@ export const NAV_GROUPS = [
       },
       {
         key: 'care-task-planning',
-        label: 'Lập công việc ca',
+        // Q-478: màn Phân công chăm sóc trong ca (thiết kế Figma của chủ dự án 2026-12-01)
+        label: 'Phân công ca',
         icon: 'ClipboardCheck',
         functions: ['SHIFT_TASK_PLANNING'],
         // Q-420: chỉ Trưởng tầng lập công việc của ca; Điều dưỡng chỉ còn quyền xem (P⁴¹) nên không hiện menu.
@@ -383,7 +384,7 @@ export const NAV_GROUPS = [
       // Dòng "Bàn giao ca"
       {
         key: 'handovers',
-        label: 'Bàn giao ca',
+        label: 'Bàn giao việc còn lại',
         icon: 'ArrowLeftRight',
         functions: ['SHIFT_HANDOVER'],
         roles: [QL, TT, BS, DD, CS],
