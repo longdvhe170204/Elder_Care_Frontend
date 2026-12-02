@@ -90,6 +90,14 @@ const view = (props = { shiftId: 5 }) =>
     </PermissionsProvider>,
   )
 
+// Danh sách người cao tuổi (lấy tên) không phụ thuộc ca: tải ngay khi mở màn, song song với nguồn của ca (đo 2026-12-02:
+// chuỗi lịch ca → nguồn ca → danh sách người cao tuổi khoảng 0,8 s)
+it('taiDanhSachNguoiCaoTuoiSongSongVoiNguonCa', async () => {
+  api.on('GET', '/shifts/5/source-data', () => new Promise(() => {}))
+  view()
+  await waitFor(() => expect(api.calls('GET', '/residents')).toHaveLength(1))
+})
+
 // Chủ dự án 2026-12-01: bảng và khung nhân viên không còn hiện số phút
 it('Q478_bangPhanCong_hienNguoiPhuTrachSoViec_khongHienPhut', async () => {
   view()
