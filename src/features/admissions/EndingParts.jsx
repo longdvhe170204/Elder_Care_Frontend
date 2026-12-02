@@ -25,7 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatDate, formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { CONDITION_STATUS, END_CASES, ENDING_STATUS, SELECT, labelOf, newKey, vietnamIso } from './admissionLabels'
-import { Choices, Info, ReasonField, ResidentSelect } from './FormParts'
+import { Info, ReasonField, ResidentSelect } from './FormParts'
 import { DateTimeField } from '@/common/DateTimeField'
 
 // Hồ sơ kết thúc lưu trú (004 T061, T107; US7, FR-062 → FR-067, Q-379). Điều kiện (a) → (h); (h) có hai ý (quyết toán số dư,
@@ -548,33 +548,23 @@ function useRequesterOptions(residentId) {
 }
 
 // request: yêu cầu người đại diện gửi trên app (demo 2026-11-26), điền sẵn form và gửi kèm endingRequestId
-export function CreateEndingSheet({ role, request = null, onClose, onDone }) {
+export function CreateEndingSheet({ request = null, onClose, onDone }) {
   const [residentId, setResidentId] = useState(request ? String(request.residentId) : '')
-  const [endCase, setEndCase] = useState(request?.endCase ?? '')
-  const [medical, setMedical] = useState(false)
   const [date, setDate] = useState(request?.expectedEndDate ?? '')
-  const [destination, setDestination] = useState('')
   const [requestedBy, setRequestedBy] = useState(request ? `${request.familyMemberName} (người thân)` : '')
   const [reason, setReason] = useState(request?.reason ?? '')
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
   const requesterOptions = useRequesterOptions(residentId)
-  // Demo 2026-11-26 (E): Bác sĩ lập xuất viện, chuyển cơ sở (kèm lý do y tế, nơi chuyển đến); vai trò khác (Hành chính) chỉ
-  // lập hết hạn, chấm dứt hợp đồng, không có hai ô đó
-  const clinical = role === 'DOCTOR'
-  const cases = END_CASES.filter(([c]) => ['DISCHARGE', 'TRANSFER_TO_ANOTHER_FACILITY'].includes(c))
   // Demo BF-10 (2026-11-27): Hành chính không chọn hết hạn hay chấm dứt; theo ngày so với ngày hết hạn hợp đồng Hiệu
-  // lực (backend xét lại khi lưu)
-  const contractEnd = useContractEnd(clinical ? '' : residentId)
+  // lực (backend xét lại khi lưu). Chỉ hai trường hợp này; đường Bác sĩ (xuất viện, chuyển cơ sở) bỏ (E chốt 2026-11-28)
+  const contractEnd = useContractEnd(residentId)
   const contractCase = !date ? '' : contractEnd && date >= contractEnd ? 'CONTRACT_EXPIRED' : 'CONTRACT_TERMINATION'
-  const chosenCase = clinical ? endCase : contractCase
 
   const errors = {
     resident: !residentId && 'Chọn người cao tuổi',
-    endCase: clinical && !endCase && 'Chọn trường hợp kết thúc',
     date: !date && 'Nhập ngày kết thúc dự kiến',
-    destination: endCase === 'TRANSFER_TO_ANOTHER_FACILITY' && !destination.trim() && 'Nhập nơi chuyển đến',
     requestedBy: !requestedBy.trim() && 'Nhập người đề nghị',
     reason: !reason.trim() && 'Nhập lý do',
   }
@@ -590,10 +580,8 @@ export function CreateEndingSheet({ role, request = null, onClose, onDone }) {
         headers: newKey(),
         body: {
           residentId: Number(residentId),
-          endCase: chosenCase,
-          medicalReason: medical,
+          endCase: contractCase,
           expectedEndDate: date,
-          ...(destination.trim() && { destination: destination.trim() }),
           requestedBy: requestedBy.trim(),
           reason: reason.trim(),
           ...(request && { endingRequestId: request.id }),
@@ -623,23 +611,6 @@ export function CreateEndingSheet({ role, request = null, onClose, onDone }) {
             error={shown('resident')}
             onFailure={(e) => setFailure(problemOf(e))}
           />
-          {clinical && (
-            <Choices
-              label="Trường hợp kết thúc"
-              options={cases}
-              value={endCase}
-              onChange={setEndCase}
-              error={shown('endCase')}
-            />
-          )}
-          {clinical && (
-            <Field>
-              <label className="flex items-center gap-2 type-body-sm">
-                <input type="checkbox" checked={medical} onChange={(e) => setMedical(e.target.checked)} />
-                Vì lý do y tế
-              </label>
-            </Field>
-          )}
           <Field data-invalid={!!shown('date') || undefined}>
             <FieldLabel htmlFor="ending-date">Ngày kết thúc dự kiến</FieldLabel>
             <Input
@@ -650,7 +621,7 @@ export function CreateEndingSheet({ role, request = null, onClose, onDone }) {
               onChange={(e) => setDate(e.target.value)}
             />
             {shown('date') && <FieldError>{shown('date')}</FieldError>}
-            {!clinical && residentId && (
+            {residentId && (
               <p className="type-caption text-muted-foreground">
                 {contractEnd ? `Hợp đồng hết hạn ngày ${formatDate(contractEnd)}. ` : 'Hợp đồng không có ngày hết hạn. '}
                 {contractCase === 'CONTRACT_EXPIRED' && 'Kết thúc khi hết hạn hợp đồng: tháng cuối tính theo số ngày ở.'}
@@ -659,18 +630,6 @@ export function CreateEndingSheet({ role, request = null, onClose, onDone }) {
               </p>
             )}
           </Field>
-          {clinical && (
-            <Field data-invalid={!!shown('destination') || undefined}>
-              <FieldLabel htmlFor="ending-destination">Nơi chuyển đến</FieldLabel>
-              <Input
-                id="ending-destination"
-                className="h-11"
-                value={destination}
-                onChange={(e) => setDestination(e.target.value)}
-              />
-              {shown('destination') && <FieldError>{shown('destination')}</FieldError>}
-            </Field>
-          )}
           <SuggestField
             id="ending-requested-by"
             label="Người đề nghị"

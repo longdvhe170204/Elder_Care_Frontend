@@ -498,18 +498,14 @@ describe('EndingsPage', () => {
     expect(within(dialog).queryByText('Vì lý do y tế')).not.toBeInTheDocument()
   })
 
-  it('FR_062_lapHoSo_chuyenCoSoThieuNoiChuyenDen_baoTaiO', async () => {
+  // BF-10 (E chốt 2026-11-28, làm 2026-12-02): bỏ đường Bác sĩ; Bác sĩ không lập, không thao tác hồ sơ kết thúc (vẫn ghi
+  // nhận qua đời ở màn riêng)
+  it('FR_062_bacSi_khongLapKhongThaoTacHoSoKetThuc', async () => {
     renderPage('DOCTOR')
-    fireEvent.click(await screen.findByRole('button', { name: 'Lập hồ sơ kết thúc' }))
-    const dialog = screen.getByRole('dialog')
-    await pickResident('Nguyễn Thị Lan', { container: dialog })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Chuyển cơ sở' }))
-    fireEvent.change(within(dialog).getByLabelText('Ngày kết thúc dự kiến'), { target: { value: '2026-11-30' } })
-    fireEvent.change(within(dialog).getByLabelText('Người đề nghị'), { target: { value: 'Con gái' } })
-    fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Gia đình chuyển nơi ở' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Lập hồ sơ' }))
-    expect(await within(dialog).findByText('Nhập nơi chuyển đến')).toBeInTheDocument()
-    expect(api.calls('POST', '/residency-endings')).toHaveLength(0)
+    await openEnding()
+    expect(screen.queryByRole('button', { name: 'Lập hồ sơ kết thúc' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ghi nhận bàn giao…' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hủy hồ sơ…' })).not.toBeInTheDocument()
   })
 
   it('FR_067_hoSoDaKetThuc_khongCoNutLenh', async () => {
