@@ -124,6 +124,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
   const opened = useRef(false)
+  const residentPage = useRef(null)
   const sameStart = useRef(null)
   const view = can('SHIFT_TASK_PLANNING', 'VIEW')
   const create = can('SHIFT_TASK_PLANNING', 'CREATE')
@@ -139,6 +140,8 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     getStaff({ query: { status: 'WORKING' } })
       .then(({ data: list }) => current && setStaffNames(Object.fromEntries(list.map((s) => [s.id, s.fullName]))))
       .catch(() => {})
+    // Danh sách người cao tuổi (tên) không phụ thuộc ca: tải ngay, song song với lịch ca và nguồn của ca
+    residentPage.current = getResidents().catch(() => ({ data: { items: [] } }))
     return () => {
       current = false
     }
@@ -228,8 +231,8 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     if (!residentIds) return
     let current = true
     const ids = residentIds.split(',').map(Number)
-    getResidents()
-      .catch(() => ({ data: { items: [] } }))
+    const list = residentPage.current ?? getResidents().catch(() => ({ data: { items: [] } }))
+    list
       .then(({ data: page }) => {
         const names = Object.fromEntries(page.items.map((r) => [r.id, r.personalInfo?.fullName]))
         const missing = ids.filter((id) => !names[id])
