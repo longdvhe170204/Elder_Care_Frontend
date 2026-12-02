@@ -60,3 +60,15 @@ it('Q476_chuaDuyetKhongHienNhan_vaMatMangKhongGuiLenh', async () => {
   expect(await screen.findByText('Kết nối mạng rồi thực hiện lại lệnh bàn giao.')).toBeVisible()
   expect(api.calls('POST', '/personal-handovers/1-30-100/approve')).toHaveLength(0)
 })
+
+it('chiTaiCaQuanhHomNay_khongTaiCaThang', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2035-04-01T20:00:00Z')) // 02/04/2035 03:00 giờ Việt Nam
+  render(<HandoverPage />)
+  expect(await screen.findByRole('button', { name: 'Bàn giao việc còn lại' })).toBeVisible()
+  const [url] = api.calls('GET', '/me/shifts')[0]
+  const query = new URL(url, 'http://localhost').searchParams
+  // Từ hôm qua: ca đêm bắt đầu hôm trước vẫn có; đến hết hôm nay
+  expect([query.get('from'), query.get('to')]).toEqual(['2035-04-01', '2035-04-03'])
+  vi.useRealTimers()
+})

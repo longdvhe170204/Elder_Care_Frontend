@@ -10,6 +10,7 @@ import { StatusBadge } from '@/common/StatusBadge'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { formatDateTime } from '@/common/dateTime'
+import { addDays, todayInVietnam } from '@/features/activities/sessionView'
 
 const STATUS = { PENDING_APPROVAL: 'Chờ Trưởng tầng duyệt', APPROVED: 'Đã duyệt, chờ nhận' }
 const ROLE = { NURSING_STAFF: 'Điều dưỡng', CAREGIVER: 'Nhân viên chăm sóc' }
@@ -33,7 +34,10 @@ export function HandoverPage() {
   const allowed = (command) => selected?.allowedCommands?.includes(command)
   const load = useCallback(async () => {
     const version = ++loadVersion.current
-    const [mine, pending] = await Promise.all([getMeShifts(), getPersonalHandovers()])
+    // Chỉ ca đang làm mới bàn giao được: tải ca từ hôm qua (ca đêm) đến hết hôm nay, không tải cả tháng (đo 2026-12-02)
+    const today = todayInVietnam()
+    const [mine, pending] = await Promise.all([
+      getMeShifts({ query: { from: addDays(today, -1), to: addDays(today, 1) } }), getPersonalHandovers()])
     if (!mounted.current || version !== loadVersion.current) return
     const active = mine.data.filter((s) => s.allowedCommands?.includes('createPersonalHandover'))
     setShifts(active)
