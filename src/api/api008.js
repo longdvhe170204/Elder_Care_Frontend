@@ -159,6 +159,21 @@ export const getShiftsByIdHandovers = (params) => request('GET', '/shifts/{id}/h
 /** Lập bàn giao (Bản nháp) từ mốc CFG-M09-04 trước kết ca; không có mục lập sẵn (FR-038, FR-039, FR-042, BR-M09-06) */
 export const postShiftsByIdHandovers = (params) => request('POST', '/shifts/{id}/handovers', params)
 
+/** Bàn giao việc còn lại giữa ca (Q-467); gói gồm công việc chưa đóng của ca, sự cố, cảnh báo người gọi đang phụ trách; bấm lại thì thay gói cũ */
+export const postShiftsByIdPersonalHandover = (params) => request('POST', '/shifts/{id}/personal-handover', params)
+
+/** Hủy gói bàn giao việc còn lại đang chờ của người gọi (Q-467) */
+export const deleteShiftsByIdPersonalHandover = (params) => request('DELETE', '/shifts/{id}/personal-handover', params)
+
+/** Q-476 - Đơn của người giao, đơn chờ Trưởng tầng duyệt và đơn đã chỉ định cho người gọi; ứng viên và lệnh theo quyền */
+export const getPersonalHandovers = (params) => request('GET', '/personal-handovers', params)
+
+/** Q-476 - Trưởng tầng duyệt đơn và chỉ định người nhận; chưa chuyển trách nhiệm */
+export const postPersonalHandoversByKeyApprove = (params) => request('POST', '/personal-handovers/{key}/approve', params)
+
+/** Q-476 - Chỉ người được Trưởng tầng chỉ định nhận cả gói sau duyệt; kiểm lại điều kiện, nhận thành công mới chuyển trách nhiệm */
+export const postPersonalHandoversByKeyReceive = (params) => request('POST', '/personal-handovers/{key}/receive', params)
+
 /** Bàn giao (mục với trạng thái lúc chốt và hiện tại, phát sinh sau khi lập, ý kiến; giới hạn trường FR-047, FR-050) (FR-040, FR-045, FR-047, FR-050) */
 export const getHandoversById = (params) => request('GET', '/handovers/{id}', params)
 

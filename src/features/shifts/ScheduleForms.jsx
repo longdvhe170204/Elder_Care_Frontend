@@ -74,7 +74,6 @@ export function TemplateForm({ template, onDone, onStale }) {
   const [start, setStart] = useState(template?.startTime ?? '')
   const [end, setEnd] = useState(template?.endTime ?? '')
   const [scope, setScope] = useState(template?.scopeType ?? 'FLOOR')
-  const [handover, setHandover] = useState(template?.handoverRequired ?? true)
   const [active, setActive] = useState(template?.active ?? true)
   const [failure, setFailure] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -83,7 +82,7 @@ export function TemplateForm({ template, onDone, onStale }) {
     setBusy(true)
     setFailure(null)
     try {
-      const body = { name, startTime: start, endTime: end, scopeType: scope, handoverRequired: handover, active }
+      const body = { name, startTime: start, endTime: end, scopeType: scope, handoverRequired: false, active }
       const headers = {
         'Idempotency-Key': crypto.randomUUID(),
         ...(template && { 'If-Match': versionHeader(template.version) }),
@@ -127,10 +126,6 @@ export function TemplateForm({ template, onDone, onStale }) {
           </option>
         ))}
       </Choice>
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={handover} onChange={(e) => setHandover(e.target.checked)} />
-        Yêu cầu bàn giao
-      </label>
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
         Đang sử dụng

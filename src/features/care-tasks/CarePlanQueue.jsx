@@ -40,10 +40,9 @@ export function CarePlanQueue({ onChoose }) {
     }
   }, [])
   const now = new Date()
-  // Q-450: bản đã gửi Bác sĩ duyệt hiện ở nhóm riêng, không tính vào hàng chờ
-  const waiting = rows?.filter((row) => !row.pendingApproval)
-  const pending = rows?.filter((row) => row.pendingApproval)
-  const activeRows = { waiting, pending, approved }[tab]
+  // Q-475: không còn nhóm chờ duyệt
+  const waiting = rows
+  const activeRows = { waiting, approved }[tab]
   const activeFailure = tab === 'approved' ? approvedFailure : failure
   const loading = activeRows == null && !activeFailure
   const pages = Math.max(1, Math.ceil((activeRows?.length ?? 0) / PAGE_SIZE))
@@ -63,8 +62,7 @@ export function CarePlanQueue({ onChoose }) {
         }}
         tabs={[
           ['waiting', `Cần lập hoặc sửa${waiting ? ` (${waiting.length})` : ''}`],
-          ['pending', `Đang chờ duyệt${rows ? ` (${pending.length})` : ''}`],
-          ['approved', approved ? `Đã duyệt (${approved.length})` : 'Đã duyệt'],
+          ['approved', approved ? `Đã ban hành (${approved.length})` : 'Đã ban hành'],
         ]}
       />
       <ProblemAlert problem={activeFailure} />
@@ -114,7 +112,7 @@ export function CarePlanQueue({ onChoose }) {
                         </span>
                       </li>
                     ))}
-                    {row.draftId != null && <li>{row.draftReturned ? 'Bác sĩ trả lại' : 'Kế hoạch đang soạn dở'}</li>}
+                    {row.draftId != null && <li>Kế hoạch đang soạn dở</li>}
                   </ul>
                 </TableCell>
                 <TableCell className="whitespace-nowrap">{waitingText(row.waitingSince, now)}</TableCell>
@@ -128,62 +126,10 @@ export function CarePlanQueue({ onChoose }) {
           </TableBody>
         </Table>
       )}
-      {tab === 'pending' && pending?.length === 0 && (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>Không có kế hoạch nào đang chờ duyệt</EmptyTitle>
-            <EmptyDescription>
-              Bản kế hoạch gửi Bác sĩ duyệt sẽ hiện ở đây cho tới khi được duyệt hoặc trả lại.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      )}
-      {tab === 'pending' && pending?.length > 0 && (
-        <>
-          <Table aria-label="Kế hoạch đang chờ Bác sĩ duyệt">
-            <TableHeader>
-              <TableRow className="bg-muted hover:bg-muted">
-                <TableHead>Người cao tuổi</TableHead>
-                <TableHead>Người gửi</TableHead>
-                <TableHead>Gửi lúc</TableHead>
-                <TableHead>
-                  <span className="sr-only">Thao tác</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {pageRows.map((row) => (
-                <TableRow key={row.residentId} className="align-top">
-                  <TableCell className="whitespace-normal">
-                    <span className="block font-semibold">{row.fullName}</span>
-                    <span className="block type-body-sm text-muted-foreground">{row.profileCode}</span>
-                  </TableCell>
-                  <TableCell className="whitespace-normal">{row.createdBy ?? '—'}</TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    <span className="block">{formatDateTime(row.waitingSince)}</span>
-                    <span className="block type-body-sm text-muted-foreground">
-                      {waitingText(row.waitingSince, now)}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Button
-                      variant="outline"
-                      aria-label={`Xem bản sửa của ${row.fullName}`}
-                      onClick={() => choose(row)}
-                    >
-                      Xem bản sửa
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </>
-      )}
       {tab === 'approved' && approved?.length === 0 && (
         <Empty>
           <EmptyHeader>
-            <EmptyTitle>Chưa có kế hoạch nào được duyệt trong 7 ngày qua</EmptyTitle>
+            <EmptyTitle>Chưa có kế hoạch nào được ban hành trong 7 ngày qua</EmptyTitle>
           </EmptyHeader>
         </Empty>
       )}
@@ -212,12 +158,12 @@ const APPROVAL_EFFECT_LABELS = {
 
 function ApprovedPlansTable({ rows, onChoose }) {
   return (
-    <Table aria-label="Kế hoạch đã duyệt">
+    <Table aria-label="Kế hoạch đã ban hành">
       <TableHeader>
         <TableRow className="bg-muted hover:bg-muted">
           <TableHead>Người cao tuổi</TableHead>
-          <TableHead>Người duyệt</TableHead>
-          <TableHead>Duyệt lúc</TableHead>
+          <TableHead>Người ban hành</TableHead>
+          <TableHead>Ban hành lúc</TableHead>
           <TableHead>Áp dụng từ</TableHead>
           <TableHead>
             <span className="sr-only">Thao tác</span>
@@ -233,7 +179,6 @@ function ApprovedPlansTable({ rows, onChoose }) {
             </TableCell>
             <TableCell className="whitespace-normal">
               <span className="block">{row.approvedBy ?? '—'}</span>
-              {row.selfApproved && <span className="block type-body-sm text-muted-foreground">Tự duyệt</span>}
             </TableCell>
             <TableCell className="whitespace-nowrap">{formatDateTime(row.approvedAt)}</TableCell>
             <TableCell className="whitespace-nowrap">

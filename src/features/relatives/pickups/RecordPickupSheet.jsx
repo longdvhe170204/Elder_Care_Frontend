@@ -42,7 +42,8 @@ function blockOf(error) {
   return error instanceof ApiError ? (error.problem?.blockReason ?? null) : null
 }
 
-export function RecordPickupSheet({ residentId, residentName, pickupList, exceptions = [], onClose, onDone }) {
+// types: chỉ hiện các loại đón này (màn Điểm danh bán trú chỉ dùng loại bán trú); onDone nhận thêm bản ghi vừa ghi
+export function RecordPickupSheet({ residentId, residentName, pickupList, exceptions = [], types, onClose, onDone }) {
   const [key] = useState(() => crypto.randomUUID())
   const [type, setType] = useState('')
   const [picker, setPicker] = useState('')
@@ -83,12 +84,12 @@ export function RecordPickupSheet({ residentId, residentName, pickupList, except
     }
     body.handoverStaffId = Number(staffId)
     try {
-      await postResidentsByResidentIdPickups({
+      const { data } = await postResidentsByResidentIdPickups({
         path: { residentId },
         headers: { 'Idempotency-Key': key },
         body,
       })
-      onDone('Đã ghi đón')
+      onDone('Đã ghi đón', data)
     } catch (error) {
       setFailure(problemOf(error))
       setBlockReason(blockOf(error))
@@ -109,11 +110,13 @@ export function RecordPickupSheet({ residentId, residentName, pickupList, except
           <fieldset className="flex flex-col gap-1">
             <legend className="type-label">Loại đón</legend>
             <div className="grid gap-x-6 sm:grid-cols-2">
-              {Object.entries(PICKUP_TYPE_LABELS).map(([value, label]) => (
-                <Radio key={value} name="pickup-type" value={value} current={type} onChange={setType}>
-                  {label}
-                </Radio>
-              ))}
+              {Object.entries(PICKUP_TYPE_LABELS)
+                .filter(([value]) => !types || types.includes(value))
+                .map(([value, label]) => (
+                  <Radio key={value} name="pickup-type" value={value} current={type} onChange={setType}>
+                    {label}
+                  </Radio>
+                ))}
             </div>
             {show('type') && <p className="type-body-sm text-destructive">Chọn loại đón</p>}
           </fieldset>

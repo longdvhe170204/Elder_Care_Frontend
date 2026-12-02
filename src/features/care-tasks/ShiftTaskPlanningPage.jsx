@@ -1,36 +1,61 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { BellIcon, SearchIcon } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, SearchIcon, UsersIcon } from 'lucide-react'
 import {
-  getCareTasks,
+  deleteAssignmentsById,
   getFloorsById,
   getMeShifts,
-  getShiftsById,
-  getShiftSchedules,
   getResidents,
   getResidentsById,
-  getStaff,
-  getTaskTypes,
-  getShiftsByShiftIdSourceData,
+  getRooms,
+  getShiftSchedules,
+  getShiftsByIdAssignments,
   getShiftsByShiftIdCareTasks,
+  getShiftsByShiftIdSourceData,
+  getStaff,
+  getStaffById,
+  getTaskTypes,
+  postAssignmentsByIdCancel,
+  postAssignmentsByIdEnd,
+  postShiftsByIdAssignments,
 } from '@/api'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { PageHeader } from '@/common/PageHeader'
 import { PermissionDeniedState } from '@/common/PageState'
 import { ProblemAlert } from '@/common/ProblemAlert'
+import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { problemOf } from '@/common/problem'
 import { usePermissions } from '@/common/permissions/permissions'
+import { cn } from '@/lib/utils'
+import { ShiftDutySection } from './ShiftDutySection'
+import { ShiftResidentDetail } from './ShiftResidentDetail'
+import { ShiftSendDialog } from './ShiftSendDialog'
 import { ShiftSourceDialog } from './ShiftSourceDialog'
-import { MonthTaskPlanning } from './MonthTaskPlanning'
 import { ShiftTaskBatchDialog } from './ShiftTaskBatchDialog'
-import { dateOf, formatDate, needsOf, newPlanningRow, nextDate, shiftLabel, timeOf } from './shiftPlanning'
+import { CARE_ROLE_LABELS, CAREGIVER, NURSE, residentAssignment, shiftBoard } from './shiftAssignment'
+import { dateOf, formatDate, nextDate, shiftLabel, timeOf } from './shiftPlanning'
 
-const PAGE_SIZE = 10
-const PENDING_PLAN_PAGE_SIZE = 5
-const NO_FILTER = { residentId: '', taskTypeId: '', performerId: '' }
-const control = 'h-11 w-full rounded-lg border border-input bg-popover px-3 focus-visible:outline-ring'
+const control =
+  'h-11 w-full rounded-lg border border-input bg-popover px-3 focus-visible:outline-ring disabled:opacity-100 disabled:bg-muted disabled:text-muted-foreground aria-invalid:border-destructive aria-invalid:bg-destructive/10 aria-invalid:text-destructive'
+const REASON = { reason: 'Đổi người phụ trách ở màn Phân công chăm sóc trong ca' }
+const WEEKDAYS = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
+
+const previousDate = (date) => {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - 1)
+  return d.toISOString().slice(0, 10)
+}
+// Phút kế tiếp (ISO), mốc bắt đầu của phân công mới khi ca đã bắt đầu
+const nextMinute = () => new Date(Math.ceil(Date.now() / 60_000) * 60_000).toISOString()
+const hasStarted = (shift) => new Date(shift.startsAt) <= new Date()
+const weekday = (date) => WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]
+const fold = (text) =>
+  text
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
 
 // Ca chứa thời điểm, hoặc ca đầu tiên bắt đầu sau đó, hoặc ca đầu ngày
 function pickShift(list, target) {
@@ -42,103 +67,35 @@ function pickShift(list, target) {
   )
 }
 
-// Số trang hiện trên thanh phân trang: trang đầu, cuối, trang đang xem và hai trang kề; khoảng bỏ qua là "…"
-function pageItems(current, pages) {
-  const shown = [...new Set([1, current - 1, current, current + 1, pages])]
-    .filter((n) => n >= 1 && n <= pages)
-    .sort((a, b) => a - b)
-  return shown.flatMap((n, i) => (i && n - shown[i - 1] > 1 ? [`gap-${n}`, n] : [n]))
+// Ca đã công bố bắt đầu trong ngày: Trưởng tầng, Quản lý viện theo lịch của tháng (kèm tầng), người khác theo ca của mình
+async function shiftsOn(date, manager) {
+  const all = manager
+    ? (await getShiftSchedules({ query: { month: date.slice(0, 7) } })).data
+        .filter((s) => s.status === 'PUBLISHED')
+        .flatMap((s) => s.shifts.map((x) => ({ ...x, floorId: s.scopeType === 'FLOOR' ? s.scopeId : null })))
+        .filter((s) => s.status !== 'CANCELLED')
+    : (await getMeShifts({ query: { from: date, to: nextDate(date) } })).data.filter(
+        (s) => !['DRAFT', 'CANCELLED'].includes(s.status),
+      )
+  return all
+    .filter((s) => dateOf(s.startsAt) === date)
+    .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt) || (a.floorId ?? 0) - (b.floorId ?? 0))
 }
 
-// Tìm người cao tuổi theo tên: gõ tên thì gợi ý hồ sơ khớp; khớp đúng một người hoặc chọn một gợi ý thì lọc theo người đó
-function ResidentSearch({ onPick }) {
-  const [text, setText] = useState('')
-  const [query, setQuery] = useState('')
-  const [chosen, setChosen] = useState(null)
-  const [results, setResults] = useState(null)
-  const listId = useId()
-  const hintId = useId()
-  useEffect(() => {
-    if (!query) return
-    let current = true
-    const timer = setTimeout(() => {
-      getResidents({ query: { q: query } })
-        .then(({ data }) => current && setResults(data.items))
-        .catch(() => current && setResults([]))
-    }, 300)
-    return () => {
-      current = false
-      clearTimeout(timer)
-    }
-  }, [query])
-  const found = query ? (results ?? []) : []
-  const label = (r) => `${r.personalInfo?.fullName} · ${r.profileCode}`
-  const picked = chosen ?? (found.length === 1 ? found[0] : null)
-  const pickedId = query && picked ? String(picked.id) : ''
-  useEffect(() => {
-    onPick(pickedId)
-  }, [pickedId, onPick])
-  const hint =
-    !query || !results
-      ? ''
-      : !found.length
-        ? 'Không tìm thấy người cao tuổi.'
-        : !picked
-          ? `Có ${found.length} người khớp, chọn một trong gợi ý.`
-          : ''
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <InputGroup className="h-11 bg-popover">
-        <InputGroupAddon>
-          <SearchIcon aria-hidden="true" />
-        </InputGroupAddon>
-        <InputGroupInput
-          type="search"
-          aria-label="Tìm người cao tuổi theo tên"
-          aria-describedby={hint ? hintId : undefined}
-          placeholder="Tìm theo tên người cao tuổi"
-          list={listId}
-          value={text}
-          onChange={(e) => {
-            const value = e.target.value
-            // Chọn một gợi ý: giữ người đó, không tìm lại theo chuỗi "tên · mã hồ sơ"
-            const match = found.find((r) => label(r) === value)
-            setText(value)
-            setChosen(match ?? null)
-            if (!match) setQuery(value.trim())
-          }}
-        />
-      </InputGroup>
-      <datalist id={listId}>
-        {found.map((r) => (
-          <option key={r.id} value={label(r)} />
-        ))}
-      </datalist>
-      {hint && (
-        <p id={hintId} className="type-caption text-muted-foreground">
-          {hint}
-        </p>
-      )}
-    </div>
-  )
+function SummaryItem({ tone, children }) {
+  const tones = {
+    ok: 'text-success-foreground',
+    missing: 'text-destructive',
+    note: 'text-warning-foreground',
+    muted: 'text-muted-foreground',
+  }
+  return <li className={cn('type-label tabular-nums', tones[tone])}>{children}</li>
 }
 
-function FilterSelect({ label, value, options, onChange }) {
-  return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={control}>
-      <option value="">{label}: tất cả</option>
-      {options.map(([id, text]) => (
-        <option key={id} value={id}>
-          {text}
-        </option>
-      ))}
-    </select>
-  )
-}
-
-// Lập công việc ca (005, BF-02 bước 1): lịch sử công việc đã lập không theo ca, ngày (lọc theo người cao tuổi, công việc,
-// người làm); ngày, ca đã công bố xác định danh sách cần lập. residentId, at: mở từ thông báo cần lập công việc
-// (BF-01 bước 15).
+// Phân công chăm sóc trong ca (005 BF-02 bước 1, Q-478; thiết kế Figma của chủ dự án 2026-12-01): Trưởng tầng phân một
+// nhân viên chăm sóc và một điều dưỡng (khi có việc y tế) cho từng người cao tuổi của ca (phân công 008), phân giờ
+// trực chung, rồi gửi: việc của ca lập từ kế hoạch, giao theo người đã phân. residentId, at: mở từ thông báo cần lập
+// công việc (BF-01 bước 15), mở sẵn chi tiết người đó.
 export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: focusResidentId, at: focusAt }) {
   const { status, can } = usePermissions()
   const [target] = useState(() => {
@@ -147,106 +104,53 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     return from > now ? from : now
   })
   const [date, setDate] = useState(() => (initialShiftId ? '' : dateOf(target)))
-  const [, setShifts] = useState([])
-  const [shiftId, setShiftId] = useState(initialShiftId || '')
-  const [source, setSource] = useState(null)
-  const [shiftTasks, setShiftTasks] = useState([])
-  const [shiftMembers, setShiftMembers] = useState([])
+  const [shifts, setShifts] = useState([])
+  const [shiftId, setShiftId] = useState(initialShiftId ? Number(initialShiftId) : null)
+  const [data, setData] = useState(null)
   const [floorName, setFloorName] = useState('')
-  const [, setFloorNames] = useState({})
-  const [residents, setResidents] = useState([])
-  const [residentsReady, setResidentsReady] = useState(false)
+  const [floorNames, setFloorNames] = useState({})
+  const [rooms, setRooms] = useState([])
   const [types, setTypes] = useState([])
-  const [staff, setStaff] = useState([])
+  const [residents, setResidents] = useState({})
+  const [staffNames, setStaffNames] = useState({})
+  const [revision, setRevision] = useState(0)
+  const [query, setQuery] = useState('')
+  const [detailId, setDetailId] = useState(null)
+  const [dialog, setDialog] = useState(null)
   const [rows, setRows] = useState([])
   const [activeKey, setActiveKey] = useState(null)
-  const [history, setHistory] = useState({ items: [], total: 0 })
-  const [page, setPage] = useState(0)
-  const [pendingPlanPage, setPendingPlanPage] = useState(1)
-  const [filter, setFilter] = useState(NO_FILTER)
-  const [revision, setRevision] = useState(0)
-  const [fresh, setFresh] = useState([])
-  const [dialog, setDialog] = useState(null)
+  const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
+  const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
-  const [historyLoading, setHistoryLoading] = useState(true)
-  const [success, setSuccess] = useState('')
-  const first = useRef(true)
-  const openedBatch = useRef(false)
+  const opened = useRef(false)
+  const sameStart = useRef(null)
   const view = can('SHIFT_TASK_PLANNING', 'VIEW')
   const create = can('SHIFT_TASK_PLANNING', 'CREATE')
   const manager = can('SHIFT_SCHEDULE', 'CREATE')
 
+  // Danh mục loại công việc (thời lượng dự kiến, vai trò mặc định)
   useEffect(() => {
     if (status !== 'ready' || !view) return
     let current = true
-    // Tải riêng từng danh mục để danh mục nhanh không phải chờ danh sách hồ sơ (khoảng 1–2 giây)
     getTaskTypes()
-      .then(({ data }) => current && setTypes(data.filter((t) => t.status === 'ACTIVE')))
+      .then(({ data: list }) => current && setTypes(list.filter((t) => t.status === 'ACTIVE')))
       .catch((error) => current && setFailure(problemOf(error)))
-    getResidents()
-      .then((people) => {
-        if (!current) return
-        setResidents(people.data.items)
-        setResidentsReady(true)
-        // Mở từ thông báo: người đó chưa có ở trang hồ sơ đầu thì tải riêng để hiện tên
-        if (focusResidentId && !people.data.items.some((r) => r.id === focusResidentId))
-          getResidentsById({ path: { id: focusResidentId } })
-            .then(({ data }) => current && setResidents((old) => [...old, data]))
-            .catch(() => {})
-      })
-      .catch((error) => {
-        if (!current) return
-        setResidentsReady(true)
-        setFailure(problemOf(error))
-      })
-    // Danh sách người làm cho bộ lọc; không tải được thì bộ lọc chỉ có "tất cả"
     getStaff({ query: { status: 'WORKING' } })
-      .then(({ data }) => current && setStaff(data))
+      .then(({ data: list }) => current && setStaffNames(Object.fromEntries(list.map((s) => [s.id, s.fullName]))))
       .catch(() => {})
     return () => {
       current = false
     }
-  }, [status, view, focusResidentId])
+  }, [status, view])
 
-  // Lịch sử công việc đã lập: việc lập gần nhất trước, phân trang ở máy chủ
+  // Ca đã công bố của ngày; lần đầu chọn ca chứa thời điểm thông báo (hoặc bây giờ), đổi ngày thì giữ ca cùng giờ
   useEffect(() => {
-    if (status !== 'ready' || !view) return
+    if (status !== 'ready' || !view || !date) return
     let current = true
-    const query = { page, size: PAGE_SIZE }
-    Object.entries(filter).forEach(([key, value]) => {
-      if (value) query[key] = Number(value)
-    })
-    Promise.resolve().then(() => current && setHistoryLoading(true))
-    getCareTasks({ query })
-      .then(({ data }) => current && setHistory(data))
-      .catch((error) => current && setFailure(problemOf(error)))
-      .finally(() => current && setHistoryLoading(false))
-    return () => {
-      current = false
-    }
-  }, [status, view, page, filter, revision])
-
-  // Ca đã công bố bắt đầu trong ngày lập; lần đầu chọn ca chứa thời điểm thông báo (hoặc bây giờ)
-  useEffect(() => {
-    if (status !== 'ready' || !view || initialShiftId || !date) return
-    let current = true
-    const request = manager
-      ? getShiftSchedules({ query: { month: date.slice(0, 7) } }).then(({ data }) =>
-          data
-            .filter((s) => s.status === 'PUBLISHED')
-            // Ca của lịch tầng mang theo mã tầng để phân biệt các ca cùng giờ ở nhiều tầng
-            .flatMap((s) => s.shifts.map((x) => ({ ...x, floorId: s.scopeType === 'FLOOR' ? s.scopeId : null })))
-            .filter((s) => s.status !== 'CANCELLED'),
-        )
-      : getMeShifts({ query: { from: date, to: nextDate(date) } }).then(({ data }) =>
-          data.filter((s) => !['DRAFT', 'CANCELLED'].includes(s.status)),
-        )
-    request
-      .then((all) => {
+    shiftsOn(date, manager)
+      .then((list) => {
         if (!current) return
-        const list = all.filter((s) => dateOf(s.startsAt) === date)
-        list.sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt) || (a.floorId ?? 0) - (b.floorId ?? 0))
         setShifts(list)
         const floors = [...new Set(list.map((x) => x.floorId).filter(Boolean))]
         if (floors.length > 1)
@@ -258,18 +162,24 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
             })
             setFloorNames((old) => ({ ...old, ...names }))
           })
-        const chosen = pickShift(list, first.current ? target : new Date())
-        first.current = false
-        setShiftId(chosen ? chosen.id : '')
-        if (!chosen) setSource(null)
+        // Mở thẳng một ca: giữ ca đó ở lần tải đầu, đổi ngày sau đó thì chọn lại
+        if (initialShiftId && !opened.current) {
+          opened.current = true
+          return
+        }
+        const same = sameStart.current && list.find((s) => timeOf(s.startsAt) === sameStart.current)
+        const chosen = same ?? pickShift(list, opened.current ? new Date(`${date}T00:00:00+07:00`) : target)
+        opened.current = true
+        setShiftId(chosen ? chosen.id : null)
+        if (!chosen) setData(null)
       })
       .catch((error) => current && setFailure(problemOf(error)))
     return () => {
       current = false
     }
-  }, [status, view, initialShiftId, date, manager, target])
+  }, [status, view, date, manager, target, initialShiftId])
 
-  // Nguồn, công việc, thành viên của ca đang chọn để lập
+  // Nguồn, việc, phân công của ca đang chọn
   useEffect(() => {
     if (status !== 'ready' || !view || !shiftId) return
     let current = true
@@ -277,367 +187,672 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     Promise.all([
       getShiftsByShiftIdSourceData({ path: { shiftId } }),
       getShiftsByShiftIdCareTasks({ path: { shiftId } }),
-      getShiftsById({ path: { id: shiftId } }),
+      getShiftsByIdAssignments({ path: { id: shiftId } }).catch(() => ({ data: [] })),
     ])
-      .then(([data, work, roster]) => {
+      .then(([source, tasks, assignments]) => {
         if (!current) return
-        setSource(data.data)
-        setShiftTasks(work.data)
-        setShiftMembers(roster.data.staff.filter((m) => !m.absent && !m.approvedLeave))
-        if (initialShiftId) setDate(dateOf(data.data.shift.startsAt))
-        getFloorsById({ path: { id: data.data.shift.floorAreaId } })
-          .then(({ data: floor }) => current && setFloorName(floor.name))
-          .catch(() => current && setFloorName(''))
+        setData({ source: source.data, tasks: tasks.data, assignments: assignments.data })
+        setDate((old) => old || dateOf(source.data.shift.startsAt))
       })
       .catch((error) => {
         if (!current) return
-        setSource(null)
+        setData(null)
         setFailure(problemOf(error))
       })
       .finally(() => current && setLoading(false))
     return () => {
       current = false
     }
-  }, [status, view, shiftId, initialShiftId])
+  }, [status, view, shiftId, revision])
 
-  // Tên người cao tuổi trong ca chưa có ở trang hồ sơ đầu: tải riêng từng hồ sơ còn thiếu, sau khi trang đầu đã về
-  const known = residents.map((r) => r.id).join(',')
+  // Tên tầng, phòng của tầng (nơi trực chung)
+  const floorId = data?.source.shift.floorAreaId
   useEffect(() => {
-    if (!source || !residentsReady) return
-    const have = new Set(known.split(',').filter(Boolean).map(Number))
-    const missing = source.residents.map((r) => r.residentId).filter((id) => !have.has(id))
-    if (!missing.length) return
+    if (!floorId) return
     let current = true
-    Promise.allSettled(missing.map((id) => getResidentsById({ path: { id } }))).then((results) => {
-      const found = results.filter((r) => r.status === 'fulfilled').map((r) => r.value.data)
-      if (current && found.length)
-        setResidents((old) => [...old, ...found.filter((f) => !old.some((o) => o.id === f.id))])
+    getFloorsById({ path: { id: floorId } })
+      .then(({ data: floor }) => current && setFloorName(floor.name))
+      .catch(() => current && setFloorName(''))
+    getRooms({ query: { floorId } })
+      .then(({ data: list }) => current && setRooms(Array.isArray(list) ? list : (list?.items ?? [])))
+      .catch(() => current && setRooms([]))
+    return () => {
+      current = false
+    }
+  }, [floorId])
+
+  // Tên người cao tuổi và nhân viên của ca còn thiếu: tải riêng từng hồ sơ
+  const residentIds = (data?.source.residents ?? []).map((r) => r.residentId).join(',')
+  const memberIds = (data?.source.members ?? []).map((m) => m.staffId).join(',')
+  useEffect(() => {
+    if (!residentIds) return
+    let current = true
+    const ids = residentIds.split(',').map(Number)
+    getResidents()
+      .catch(() => ({ data: { items: [] } }))
+      .then(({ data: page }) => {
+        const names = Object.fromEntries(page.items.map((r) => [r.id, r.personalInfo?.fullName]))
+        const missing = ids.filter((id) => !names[id])
+        return Promise.allSettled(missing.map((id) => getResidentsById({ path: { id } }))).then((results) => {
+          results.forEach((r) => {
+            if (r.status === 'fulfilled') names[r.value.data.id] = r.value.data.personalInfo?.fullName
+          })
+          if (current) setResidents((old) => ({ ...old, ...names }))
+        })
+      })
+    return () => {
+      current = false
+    }
+  }, [residentIds])
+  useEffect(() => {
+    if (!memberIds) return
+    let current = true
+    const missing = memberIds
+      .split(',')
+      .map(Number)
+      .filter((id) => !staffNames[id])
+    if (!missing.length) return
+    Promise.allSettled(missing.map((id) => getStaffById({ path: { id } }))).then((results) => {
+      const names = {}
+      results.forEach((r, i) => {
+        if (r.status === 'fulfilled') names[missing[i]] = r.value.data.fullName
+      })
+      if (current && Object.keys(names).length) setStaffNames((old) => ({ ...old, ...names }))
     })
     return () => {
       current = false
     }
-  }, [source, known, residentsReady])
+  }, [memberIds, staffNames])
 
-  function closeBatch() {
-    setRows([])
-    setActiveKey(null)
-    setDialog(null)
+  const board = useMemo(
+    () => (data ? shiftBoard({ source: data.source, tasks: data.tasks, assignments: data.assignments, types }) : null),
+    [data, types],
+  )
+
+  // Mở từ thông báo: mở sẵn chi tiết người cao tuổi đó khi người đó có trong ca
+  const focused = useRef(false)
+  useEffect(() => {
+    if (focused.current || !focusResidentId || !data) return
+    focused.current = true
+    if (data.source.residents.some((r) => String(r.residentId) === String(focusResidentId)))
+      Promise.resolve().then(() => setDetailId(Number(focusResidentId)))
+  }, [data, focusResidentId])
+
+  if (status === 'ready' && !view) return <PermissionDeniedState label="Phân công chăm sóc trong ca" />
+
+  const shift = data?.source.shift
+  const members = (data?.source.members ?? []).filter((m) => m.role === CAREGIVER || m.role === NURSE)
+  const staffName = (id) => staffNames[id] || `Nhân viên · mã ${id}`
+  const residentName = (id) => residents[id] || `Người cao tuổi · mã ${id}`
+  const shiftName = (s) => `${shiftLabel(s)}${s.floorId && floorNames[s.floorId] ? ` · ${floorNames[s.floorId]}` : ''}`
+  const context = shift ? [shiftLabel(shift), floorName, formatDate(dateOf(shift.startsAt))].filter(Boolean).join(' · ') : ''
+  const ready = board && String(shift.id) === String(shiftId) && !loading
+  const places = [
+    ...(floorId ? [{ key: `FLOOR:${floorId}`, targetType: 'FLOOR', targetId: floorId, name: floorName || 'Cả tầng' }] : []),
+    ...rooms.map((r) => ({ key: `ROOM:${r.id}`, targetType: 'ROOM', targetId: r.id, name: r.name || `Phòng ${r.code}` })),
+  ]
+
+  // Thôi phân công cũ: Nháp thì xóa, đang hiệu lực thì kết thúc, chưa tới giờ thì hủy (008 FR-027)
+  async function retire(a) {
+    const key = { 'Idempotency-Key': crypto.randomUUID() }
+    if (a.status === 'DRAFT') await deleteAssignmentsById({ path: { id: a.id } })
+    else if (a.status === 'ACTIVE') await postAssignmentsByIdEnd({ path: { id: a.id }, headers: key, body: REASON })
+    else await postAssignmentsByIdCancel({ path: { id: a.id }, headers: key, body: REASON })
   }
 
-  // Gửi lô xong: về trang đầu, bỏ lọc để thấy ngay các việc vừa lập (lịch sử xếp việc lập gần nhất trước)
-  async function saved(created, count) {
-    closeBatch()
-    setSuccess(`Đã lập ${count} công việc của ca.`)
-    setFresh(created.map((t) => t.id))
-    setFilter(NO_FILTER)
-    setPage(0)
-    setRevision((n) => n + 1)
+  // Ca đã bắt đầu thì phân công mới tính từ phút kế tiếp tới hết ca
+  function bodyOf(next) {
+    if (next.startsAt || !hasStarted(shift)) return next
+    return { ...next, startsAt: nextMinute(), endsAt: new Date(shift.endsAt).toISOString() }
+  }
+
+  async function replace(current, next, message) {
+    setBusy(true)
+    setFailure(null)
+    setNotice('')
     try {
-      const { data } = await getShiftsByShiftIdCareTasks({ path: { shiftId } })
-      setShiftTasks(data)
-      // Số việc theo nguồn của ca còn chưa lập, để Trưởng tầng biết còn ai thiếu (số liệu hiển thị, không tự lập)
-      const missing = source.residents.map((r) => needsOf(r, source.shift, data, []).todo).filter(Boolean)
-      if (missing.length)
-        setSuccess(
-          `Đã lập ${count} công việc của ca. Ca còn ${missing.reduce((a, b) => a + b, 0)} việc theo nguồn chưa lập (${missing.length} người).`,
-        )
+      if (current) await retire(current)
+      if (next)
+        await postShiftsByIdAssignments({
+          path: { id: shift.id },
+          headers: { 'Idempotency-Key': crypto.randomUUID() },
+          body: bodyOf(next),
+        })
+      setNotice(message)
     } catch (error) {
       setFailure(problemOf(error))
+    } finally {
+      setBusy(false)
+      setRevision((n) => n + 1)
     }
   }
 
-  // Lọc theo người cao tuổi tìm được theo tên; đổi người thì về trang đầu
-  const pickResident = useCallback((residentId) => {
-    setFilter((old) => (old.residentId === residentId ? old : { ...old, residentId }))
-    setPage(0)
-  }, [])
+  function choose(row, role, staffId) {
+    const current = role === NURSE ? row.nurse : row.caregiver
+    const name = residentName(row.resident.residentId)
+    replace(
+      current,
+      staffId
+        ? { staffId, targetType: 'RESIDENT', targetId: row.resident.residentId, role, assignmentKind: 'PRIMARY', assignedNurse: false }
+        : null,
+      staffId
+        ? `Đã phân ${staffName(staffId)} ${role === NURSE ? 'làm điều dưỡng' : 'chăm sóc'} cho ${name}.`
+        : `Đã bỏ người ${role === NURSE ? 'điều dưỡng' : 'chăm sóc'} của ${name}.`,
+    )
+  }
 
-  if (status === 'ready' && !view) return <PermissionDeniedState label="Lập công việc của ca" />
-  const people = Object.fromEntries(
-    residents.map((r) => [r.id, r.personalInfo?.fullName || `Người cao tuổi · mã ${r.id}`]),
-  )
-  const shift = source?.shift
-  const subtitle = shift ? [formatDate(dateOf(shift.startsAt)), floorName].filter(Boolean).join(' · ') : ''
-  const focusName = focusResidentId && (people[focusResidentId] || `Người cao tuổi · mã ${focusResidentId}`)
-  const focusInShift = source?.residents.some((r) => r.residentId === focusResidentId)
-  const readyForShift = source && String(shift.id) === String(shiftId) && !loading
-  const residentsWithPendingPlan = readyForShift
-    ? source.residents
-        .filter((r) => !r.attendance || r.attendance === 'IN_RESIDENCE')
-        .map((r) => ({
-          id: r.residentId,
-          name: people[r.residentId] || `Người cao tuổi · mã ${r.residentId}`,
-          count: needsOf(r, shift, shiftTasks, []).entries.filter((e) => e.planItemId && e.state === 'TODO').length,
-        }))
-        .filter((r) => r.count > 0)
-        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'vi'))
+  // Chép người phụ trách từ ca cùng giờ, cùng tầng của ngày hôm trước cho người cao tuổi chưa có người (008 phân công)
+  async function copyPrevious() {
+    setBusy(true)
+    setFailure(null)
+    setNotice('')
+    try {
+      const before = (await shiftsOn(previousDate(dateOf(shift.startsAt)), manager)).find(
+        (s) => timeOf(s.startsAt) === timeOf(shift.startsAt) && (s.floorId ?? floorId) === floorId,
+      )
+      if (!before) {
+        setNotice('Không có ca cùng giờ của ngày hôm trước để chép.')
+        return
+      }
+      const { data: old } = await getShiftsByIdAssignments({ path: { id: before.id } })
+      let copied = 0
+      let skipped = 0
+      for (const a of old) {
+        if (a.targetType !== 'RESIDENT' || a.assignmentKind !== 'PRIMARY' || a.status === 'CANCELLED') continue
+        if (![CAREGIVER, NURSE].includes(a.role)) continue
+        const row = board.rows.find((r) => r.resident.residentId === a.targetId && r.present)
+        if (!row || residentAssignment(data.assignments, a.targetId, a.role)) continue
+        if (!members.some((m) => m.staffId === a.staffId && (m.role === a.role || a.role === CAREGIVER))) {
+          skipped++
+          continue
+        }
+        try {
+          await postShiftsByIdAssignments({
+            path: { id: shift.id },
+            headers: { 'Idempotency-Key': crypto.randomUUID() },
+            body: bodyOf({
+              staffId: a.staffId,
+              targetType: 'RESIDENT',
+              targetId: a.targetId,
+              role: a.role,
+              assignmentKind: 'PRIMARY',
+              assignedNurse: false,
+            }),
+          })
+          copied++
+        } catch {
+          skipped++
+        }
+      }
+      setNotice(
+        `Đã chép ${copied} người phụ trách từ ca hôm trước.${skipped ? ` ${skipped} phân công không chép vì người đó không có ca này hoặc không còn hợp lệ.` : ''}`,
+      )
+    } catch (error) {
+      setFailure(problemOf(error))
+    } finally {
+      setBusy(false)
+      setRevision((n) => n + 1)
+    }
+  }
+
+  function changeDate(next) {
+    sameStart.current = shift ? timeOf(shift.startsAt) : null
+    setDetailId(null)
+    setNotice('')
+    setDate(next)
+  }
+
+  const visible = board
+    ? board.rows.filter((r) => !query.trim() || fold(residentName(r.resident.residentId)).includes(fold(query.trim())))
     : []
-  const pendingPlanPages = Math.max(1, Math.ceil(residentsWithPendingPlan.length / PENDING_PLAN_PAGE_SIZE))
-  const currentPendingPlanPage = Math.min(pendingPlanPage, pendingPlanPages)
-  const pendingPlanStart = (currentPendingPlanPage - 1) * PENDING_PLAN_PAGE_SIZE
-  const pendingPlanRows = residentsWithPendingPlan.slice(pendingPlanStart, pendingPlanStart + PENDING_PLAN_PAGE_SIZE)
-  const pages = Math.max(1, Math.ceil(history.total / PAGE_SIZE))
-  const setFilterOf = (key) => (value) => {
-    setFilter((old) => ({ ...old, [key]: value }))
-    setPage(0)
-    setFresh([])
-  }
-  const openBatch = (residentId) => {
-    const row = residentId ? { ...newPlanningRow(), residentId: String(residentId) } : null
-    openedBatch.current = true
-    setSuccess('')
-    setRows(row ? [row] : [])
-    setActiveKey(row?.key ?? null)
-    setDialog('batch')
-  }
+  const detailRow = board?.rows.find((r) => r.resident.residentId === detailId) ?? null
+  const missing = board?.missing.length ?? 0
+  const state = !board
+    ? null
+    : missing
+      ? ['Chưa phân đủ', 'text-destructive']
+      : board.pending && board.sent
+        ? ['Có thay đổi chưa gửi', 'text-warning-foreground']
+        : board.pending
+          ? ['Bản nháp · Chưa gửi', 'text-foreground']
+          : board.sent
+            ? ['Đã gửi', 'text-success-foreground']
+            : ['Chưa có việc trong ca', 'text-muted-foreground']
+  const sendLabel = missing
+    ? `Còn ${missing} vị trí chưa phân`
+    : !board?.pending
+      ? board?.sent
+        ? 'Đã gửi'
+        : 'Chưa có việc để gửi'
+      : board.sent
+        ? 'Gửi cập nhật'
+        : 'Rà soát và gửi'
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader title="Lập công việc ca" subtitle="Xem việc còn thiếu, phân công và lưu công việc của ca." />
-      {/* Q-453: lập công việc cho cả tháng; phần theo ca bên dưới để bổ sung, việc phát sinh */}
-      {create && (
-        <MonthTaskPlanning people={people} types={types} staff={staff} onPublished={() => setRevision((n) => n + 1)} />
-      )}
-      {focusResidentId && source && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center gap-3 rounded-xl bg-accent p-4 text-accent-foreground"
-        >
-          <BellIcon aria-hidden="true" className="size-5 shrink-0" />
-          <div className="min-w-0 flex-1">
-            <p className="type-label text-foreground">{focusName} cần lập công việc</p>
-            <p className="type-body-sm">
-              {focusInShift
-                ? `Bấm Lập công việc: ${shiftLabel(shift).toLowerCase()} ngày ${formatDate(dateOf(shift.startsAt))} đã được chọn sẵn.`
-                : `${focusName} không có trong ${shiftLabel(shift).toLowerCase()}, chọn ca khác khi lập.`}
-            </p>
-          </div>
-          <Badge variant="neutral-outline" className="bg-card">
-            Từ thông báo
-          </Badge>
+    <div className="flex flex-col gap-4 pb-28">
+      <PageHeader
+        title="Phân công chăm sóc trong ca"
+        subtitle="Rà soát người phụ trách và công việc trước khi gửi cho nhân viên."
+        aside={
+          state && (
+            <span role="status" className={cn('rounded-full bg-card px-4 py-2 type-label', state[1])}>
+              {state[0]}
+            </span>
+          )
+        }
+      />
+
+      <section
+        aria-label="Ca đang phân công"
+        className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-4 py-3"
+      >
+        <div className="flex items-center gap-1">
+          <CalendarIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+          <Button variant="ghost" size="icon" aria-label="Ngày trước" disabled={!date} onClick={() => changeDate(previousDate(date))}>
+            <ChevronLeftIcon aria-hidden="true" />
+          </Button>
+          <span className="type-label tabular-nums">{date ? `${weekday(date)}, ${formatDate(date)}` : '…'}</span>
+          <Button variant="ghost" size="icon" aria-label="Ngày sau" disabled={!date} onClick={() => changeDate(nextDate(date))}>
+            <ChevronRightIcon aria-hidden="true" />
+          </Button>
         </div>
-      )}
-      <section aria-labelledby="pending-care-plans" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 id="pending-care-plans" className="type-title">
-              Kế hoạch còn việc chưa lập
-            </h2>
-            {/* Q-453: bỏ ô ngày, ô ca ở màn (chủ dự án 2026-11-26); màn theo ca hiện tại, đổi ca trong hộp thoại lập */}
-            {readyForShift && (
-              <p className="type-body-sm text-muted-foreground">
-                {[floorName, shift && `${shiftLabel(shift)} ngày ${formatDate(dateOf(shift.startsAt))}`]
-                  .filter(Boolean)
-                  .join(', ')}
-              </p>
-            )}
-          </div>
-        </div>
-        {readyForShift && residentsWithPendingPlan.length > 0 ? (
-          <>
-            <Table aria-label="Người còn mốc kế hoạch chưa lập">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Người cao tuổi</TableHead>
-                  <TableHead>Mốc chưa lập</TableHead>
-                  {create && (
-                    <TableHead>
-                      <span className="sr-only">Thao tác</span>
-                    </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {pendingPlanRows.map((r) => (
-                  <TableRow key={r.id}>
-                    <TableCell>{r.name}</TableCell>
-                    <TableCell className="tabular-nums">{r.count}</TableCell>
-                    {create && (
-                      <TableCell className="text-right">
-                        <Button variant="outline" aria-label={`Lập việc cho ${r.name}`} onClick={() => openBatch(r.id)}>
-                          Lập việc
-                        </Button>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            {pendingPlanPages > 1 && (
-              <nav
-                aria-label="Phân trang kế hoạch còn việc chưa lập"
-                className="flex flex-wrap items-center justify-end gap-2"
-              >
-                <Button
-                  variant="outline"
-                  disabled={currentPendingPlanPage === 1}
-                  onClick={() => setPendingPlanPage(currentPendingPlanPage - 1)}
-                >
-                  Trang trước
-                </Button>
-                <span className="type-body-sm tabular-nums" aria-live="polite">
-                  Trang {currentPendingPlanPage}/{pendingPlanPages}
-                </span>
-                <Button
-                  variant="outline"
-                  disabled={currentPendingPlanPage === pendingPlanPages}
-                  onClick={() => setPendingPlanPage(currentPendingPlanPage + 1)}
-                >
-                  Trang sau
-                </Button>
-              </nav>
-            )}
-          </>
-        ) : (
-          <p className="type-body-sm text-muted-foreground">
-            {readyForShift
-              ? 'Không còn mốc kế hoạch nào cần lập trong ca này.'
-              : shiftId && !failure
-                ? 'Đang tải kế hoạch của ca…'
-                : 'Chọn ngày và ca để xem công việc cần lập.'}
-          </p>
+        <label className="flex min-w-56 items-center gap-2">
+          <ClockIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+          <span className="sr-only">Ca</span>
+          <select
+            value={shiftId ?? ''}
+            onChange={(e) => {
+              setDetailId(null)
+              setNotice('')
+              setShiftId(Number(e.target.value))
+            }}
+            className={control}
+          >
+            {!shifts.some((s) => s.id === shiftId) && shift && <option value={shift.id}>{shiftLabel(shift)}</option>}
+            {!shifts.length && !shift && <option value="">Không có ca đã công bố</option>}
+            {shifts.map((s) => (
+              <option key={s.id} value={s.id}>
+                {shiftName(s)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {board && (
+          <span className="flex items-center gap-2 type-label">
+            <UsersIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+            {[floorName, `${board.rows.length} người`].filter(Boolean).join(' · ')}
+          </span>
+        )}
+        {board && <span className="type-caption text-success-foreground">Ca trực đã công bố</span>}
+        {create && (
+          <Button
+            variant="outline"
+            className="ml-auto h-11"
+            disabled={!ready}
+            onClick={() => {
+              setRows([])
+              setActiveKey(null)
+              setDialog('batch')
+            }}
+          >
+            Việc phát sinh
+          </Button>
         )}
       </section>
-      <section aria-label="Lọc công việc đã lập" className="rounded-xl border bg-card p-4">
-        <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]">
-          <ResidentSearch key={revision} onPick={pickResident} />
-          <FilterSelect
-            label="Công việc"
-            value={filter.taskTypeId}
-            options={types.map((t) => [String(t.id), t.name])}
-            onChange={setFilterOf('taskTypeId')}
-          />
-          <FilterSelect
-            label="Người làm"
-            value={filter.performerId}
-            options={staff.map((s) => [String(s.id), s.fullName])}
-            onChange={setFilterOf('performerId')}
-          />
+
+      {board && (
+        <ul
+          aria-label="Mức độ hoàn tất"
+          className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl border bg-card px-4 py-3"
+        >
+          <SummaryItem tone={board.withCaregiver === board.present ? 'ok' : 'missing'}>
+            {board.withCaregiver}/{board.present} có người chăm sóc
+          </SummaryItem>
+          <SummaryItem tone={board.withNurse === board.needNurse ? 'ok' : 'missing'}>
+            {board.withNurse}/{board.needNurse} có điều dưỡng
+          </SummaryItem>
+          <SummaryItem tone="ok">{board.duties.length} giờ trực chung</SummaryItem>
+          <SummaryItem tone={missing ? 'missing' : 'muted'}>
+            {missing ? `${missing} vị trí chưa có người` : 'Không có lưu ý'}
+          </SummaryItem>
+        </ul>
+      )}
+
+      <ProblemAlert problem={failure} />
+      {notice && (
+        <p role="status" className="rounded-xl bg-success p-4 text-success-foreground">
+          {notice}
+        </p>
+      )}
+
+      {!board ? (
+        <p className="rounded-xl border bg-card p-4 text-muted-foreground">
+          {shiftId && !failure ? 'Đang tải phân công của ca…' : 'Ngày này chưa có ca đã công bố để phân công.'}
+        </p>
+      ) : (
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <section aria-labelledby="shift-residents" className="overflow-hidden rounded-xl border bg-card">
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+                <div>
+                  <h2 id="shift-residents" className="type-title">
+                    Người cao tuổi trong tầng
+                  </h2>
+                  <p className="type-body-sm text-muted-foreground">Chọn người phụ trách · Bấm tên để xem từng việc</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <InputGroup className="h-11 w-64 bg-popover">
+                    <InputGroupAddon>
+                      <SearchIcon aria-hidden="true" />
+                    </InputGroupAddon>
+                    <InputGroupInput
+                      type="search"
+                      aria-label="Tìm người cao tuổi theo tên"
+                      placeholder="Tìm tên…"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                  </InputGroup>
+                  {manager && (
+                    <Button variant="outline" className="h-11" disabled={busy || !ready} onClick={copyPrevious}>
+                      Chép phân công ca trước
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <table className="w-full table-fixed text-left" aria-label="Phân công theo người cao tuổi">
+                <thead className="bg-muted">
+                  <tr className="type-caption text-muted-foreground uppercase">
+                    <th scope="col" className="w-[40%] px-4 py-2 font-medium">
+                      Người cao tuổi
+                    </th>
+                    <th scope="col" className="px-2 py-2 font-medium">
+                      Người chăm sóc
+                    </th>
+                    <th scope="col" className="px-4 py-2 pl-2 font-medium">
+                      Điều dưỡng
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((row) => {
+                    const id = row.resident.residentId
+                    const name = residentName(id)
+                    const sub = !row.present
+                      ? 'Vắng mặt trong ca'
+                      : [
+                          !row.work.hasPlan && 'Chưa có kế hoạch',
+                          // Chủ dự án 2026-12-01: ẩn số phút, chỉ hiện số việc
+                          (row.work.count || row.work.hasPlan) && `${row.work.count} việc`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                    const nurseNeeded = row.work.needsNurse || row.nurse
+                    return (
+                      <tr key={id} id={`resident-${id}`} className="border-t">
+                        <td className="px-4 py-2">
+                          <button
+                            type="button"
+                            className="flex min-h-11 w-full items-center gap-3 rounded-lg text-left hover:bg-muted focus-visible:outline-ring"
+                            onClick={() => setDetailId(id)}
+                          >
+                            <ResidentAvatar name={name} code={String(id)} className="size-9" />
+                            <span className="flex min-w-0 flex-col">
+                              <span className="type-label truncate">{name}</span>
+                              <span className="type-caption text-muted-foreground">{sub}</span>
+                            </span>
+                          </button>
+                        </td>
+                        <td className="px-2 py-2">
+                          {row.present ? (
+                            <select
+                              aria-label={`Người chăm sóc cho ${name}`}
+                              aria-invalid={!row.caregiver || undefined}
+                              value={row.caregiver ? String(row.caregiver.staffId) : ''}
+                              disabled={!manager || busy}
+                              onChange={(e) => choose(row, CAREGIVER, Number(e.target.value) || null)}
+                              className={control}
+                            >
+                              <option value="">Chọn người chăm sóc</option>
+                              {members.map((m) => (
+                                <option key={m.staffId} value={m.staffId}>
+                                  {staffName(m.staffId)}
+                                  {m.role === NURSE ? ' · Điều dưỡng' : ''}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span className="type-body-sm text-muted-foreground">Không cần trong ca</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2 pl-2">
+                          {row.present && nurseNeeded ? (
+                            <select
+                              aria-label={`Điều dưỡng cho ${name}`}
+                              aria-invalid={!row.nurse || undefined}
+                              value={row.nurse ? String(row.nurse.staffId) : ''}
+                              disabled={!manager || busy}
+                              onChange={(e) => choose(row, NURSE, Number(e.target.value) || null)}
+                              className={control}
+                            >
+                              <option value="">Chọn điều dưỡng</option>
+                              {members
+                                .filter((m) => m.role === NURSE)
+                                .map((m) => (
+                                  <option key={m.staffId} value={m.staffId}>
+                                    {staffName(m.staffId)}
+                                  </option>
+                                ))}
+                            </select>
+                          ) : (
+                            <span className="flex h-11 items-center rounded-lg bg-muted px-3 type-body-sm text-muted-foreground">
+                              {row.present ? 'Không có việc y tế' : 'Không cần trong ca'}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+              {!visible.length && (
+                <p className="border-t px-4 py-3 text-muted-foreground">
+                  {board.rows.length ? 'Không có người cao tuổi khớp tên.' : 'Ca này chưa có người cao tuổi.'}
+                </p>
+              )}
+            </section>
+
+            <ShiftDutySection
+              key={shift.id}
+              shift={shift}
+              duties={board.duties}
+              places={places}
+              members={members}
+              staffName={staffName}
+              canEdit={manager}
+              busy={busy}
+              onChange={(d, staffId) => {
+                const member = members.find((m) => m.staffId === staffId)
+                replace(
+                  d,
+                  {
+                    staffId,
+                    targetType: d.targetType,
+                    targetId: d.targetId,
+                    role: member?.role ?? d.role,
+                    assignmentKind: d.assignmentKind,
+                    assignedNurse: false,
+                    startsAt: new Date(d.startsAt) < new Date() ? nextMinute() : d.startsAt,
+                    endsAt: d.endsAt,
+                  },
+                  `Đã đổi người trực ${timeOf(d.startsAt)}–${timeOf(d.endsAt)} thành ${staffName(staffId)}.`,
+                )
+              }}
+              onRemove={(d) => replace(d, null, `Đã bỏ giờ trực ${timeOf(d.startsAt)}–${timeOf(d.endsAt)}.`)}
+              onAdd={(duty) =>
+                replace(
+                  null,
+                  { ...duty, assignmentKind: 'SUPPORT', assignedNurse: false },
+                  `Đã thêm giờ trực ${timeOf(duty.startsAt)}–${timeOf(duty.endsAt)} cho ${staffName(duty.staffId)}.`,
+                )
+              }
+            />
+          </div>
+
+          <aside className="flex flex-col gap-4">
+            <section aria-labelledby="shift-staff" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+              <div>
+                <h2 id="shift-staff" className="type-title">
+                  Nhân viên trong ca
+                </h2>
+                <p className="type-body-sm text-muted-foreground">
+                  {board.load.filter((l) => l.role === NURSE).length} điều dưỡng ·{' '}
+                  {board.load.filter((l) => l.role === CAREGIVER).length} người chăm sóc
+                </p>
+              </div>
+              <ul className="flex flex-col gap-3">
+                {[...board.load]
+                  .sort((a, b) => (a.role === b.role ? 0 : a.role === NURSE ? -1 : 1))
+                  .map((l) => (
+                    // Chủ dự án 2026-12-01: ẩn số phút và thanh thời lượng, chỉ hiện vai trò và số cụ
+                    <li key={l.staffId} className="flex flex-col">
+                      <span className="type-label">{staffName(l.staffId)}</span>
+                      <span className="type-caption text-muted-foreground">
+                        {CARE_ROLE_LABELS[l.role]} · {l.residents} cụ
+                      </span>
+                    </li>
+                  ))}
+              </ul>
+              {!board.load.length && (
+                <p className="type-body-sm text-muted-foreground">Ca chưa có điều dưỡng, nhân viên chăm sóc.</p>
+              )}
+            </section>
+
+            {missing > 0 && (
+              <section aria-labelledby="shift-notes" className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+                <h2 id="shift-notes" className="type-title text-destructive">
+                  {missing} vị trí chưa có người
+                </h2>
+                <p className="type-label">Cần bổ sung người phụ trách</p>
+                <p className="type-body-sm text-muted-foreground">
+                  {board.missing
+                    .slice(0, 3)
+                    .map((m) => `${residentName(m.row.resident.residentId)} thiếu ${m.role === NURSE ? 'điều dưỡng' : 'người chăm sóc'}`)
+                    .join('. ')}
+                  {missing > 3 ? `. Còn ${missing - 3} vị trí khác.` : '.'}
+                </p>
+                <Button
+                  variant="link"
+                  className="h-auto self-start p-0"
+                  onClick={() => {
+                    const first = board.missing[0]
+                    setQuery('')
+                    const role = first.role === NURSE ? 'Điều dưỡng' : 'Người chăm sóc'
+                    const name = residentName(first.row.resident.residentId)
+                    requestAnimationFrame(() =>
+                      document.querySelector(`select[aria-label="${role} cho ${name}"]`)?.focus(),
+                    )
+                  }}
+                >
+                  Đi tới vị trí còn thiếu
+                </Button>
+              </section>
+            )}
+          </aside>
+        </div>
+      )}
+
+      {board && (
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 shadow-md">
+          <div className="flex flex-col">
+            <p className="type-label text-success-foreground">
+              {board.pending
+                ? `Còn ${board.pending} việc chưa gửi`
+                : board.sent
+                  ? `Đã gửi ${board.sent} việc cho nhân viên`
+                  : 'Chưa có việc theo kế hoạch trong ca'}
+            </p>
+            <p className="type-caption text-muted-foreground">
+              Đổi người phụ trách được lưu ngay. Nhân viên chỉ thấy công việc sau khi anh/chị gửi.
+            </p>
+          </div>
           {create && (
             <Button
-              className="h-11 px-6"
-              disabled={!readyForShift}
-              onClick={() => openBatch(!openedBatch.current && focusInShift ? focusResidentId : undefined)}
+              className="h-11 min-w-52"
+              disabled={!ready || busy || missing > 0 || !board.pending}
+              onClick={() => setDialog('send')}
             >
-              Lập công việc
+              {sendLabel}
             </Button>
           )}
         </div>
-      </section>
-      <ProblemAlert problem={failure} />
-      {success && (
-        <p role="status" className="rounded-xl bg-success p-4 text-success-foreground">
-          {success}
-        </p>
       )}
-      <section aria-label="Công việc đã lập" className="overflow-hidden rounded-xl border bg-card">
-        <div className="flex items-center justify-between gap-3 p-4">
-          <div className="flex flex-col gap-1">
-            <h2 className="type-title">Công việc đã lập</h2>
-            <p className="type-body-sm text-muted-foreground">Mọi ca, việc lập gần nhất trước.</p>
-          </div>
-          <Badge variant="held">{history.total} việc</Badge>
-        </div>
-        {historyLoading ? (
-          <p role="status" className="border-t px-4 py-3">
-            Đang tải công việc đã lập…
-          </p>
-        ) : history.items.length ? (
-          <Table>
-            <TableHeader className="bg-muted">
-              <TableRow>
-                <TableHead>Người cao tuổi</TableHead>
-                <TableHead>Công việc</TableHead>
-                <TableHead>Ngày, giờ</TableHead>
-                <TableHead>Người làm</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {history.items.map((t) => (
-                <TableRow key={t.id} className={fresh.includes(t.id) ? 'bg-accent/40' : undefined}>
-                  <TableCell>
-                    <span className="flex flex-wrap items-center gap-2">
-                      {t.residentCard?.fullName || t.location || 'Cả tầng'}
-                      {fresh.includes(t.id) && <Badge variant="held">Mới lập</Badge>}
-                    </span>
-                  </TableCell>
-                  <TableCell className="type-label">{t.content || t.taskType}</TableCell>
-                  <TableCell className="tabular-nums">
-                    {formatDate(dateOf(t.plannedAt))} {timeOf(t.plannedAt)}
-                  </TableCell>
-                  <TableCell>{t.performer || 'Việc chung của tầng'}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        ) : (
-          <p className="border-t px-4 py-3 text-muted-foreground">
-            {Object.values(filter).some(Boolean) ? 'Không có công việc khớp bộ lọc.' : 'Chưa có công việc đã lập.'}
-          </p>
-        )}
-        {history.total > 0 && (
-          <div className="flex flex-wrap items-center gap-3 border-t p-4">
-            <span className="type-body-sm text-muted-foreground">
-              Hiển thị {page * PAGE_SIZE + 1}–{page * PAGE_SIZE + history.items.length} / {history.total} công việc
-            </span>
-            {pages > 1 && (
-              <nav aria-label="Phân trang công việc đã lập" className="ml-auto flex items-center gap-2">
-                <Button variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>
-                  Trước
-                </Button>
-                {pageItems(page + 1, pages).map((n) =>
-                  typeof n === 'string' ? (
-                    <span key={n} aria-hidden="true" className="px-1 text-muted-foreground">
-                      …
-                    </span>
-                  ) : (
-                    <Button
-                      key={n}
-                      variant="outline"
-                      className={`min-w-11 tabular-nums ${n === page + 1 ? 'border-accent-foreground bg-accent text-accent-foreground' : ''}`}
-                      aria-label={`Trang ${n}`}
-                      aria-current={n === page + 1 ? 'page' : undefined}
-                      onClick={() => setPage(n - 1)}
-                    >
-                      {n}
-                    </Button>
-                  ),
-                )}
-                <Button variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
-                  Sau
-                </Button>
-              </nav>
-            )}
-          </div>
-        )}
-      </section>
-      {source && (
+
+      {board && (
+        <ShiftResidentDetail
+          row={detailRow}
+          shift={shift}
+          shiftName={shiftLabel(shift)}
+          members={members}
+          staffName={staffName}
+          residentName={residentName}
+          canReassign={create}
+          onClose={() => setDetailId(null)}
+          onChanged={() => setRevision((n) => n + 1)}
+        />
+      )}
+      {create && board && dialog === 'send' && (
+        <ShiftSendDialog
+          open
+          onOpenChange={(next) => !next && setDialog(null)}
+          shiftId={shift.id}
+          context={context}
+          board={board}
+          onSent={(result) => {
+            setDialog(null)
+            setNotice(
+              `Đã gửi ${result.created} việc cho nhân viên trong ca.${result.skipped ? ` ${result.skipped} mốc không lập được (đã có việc, đã qua giờ hoặc không còn hợp lệ).` : ''}`,
+            )
+            setRevision((n) => n + 1)
+          }}
+        />
+      )}
+      {data && (
         <ShiftSourceDialog
           open={dialog === 'batch-source'}
           onOpenChange={(open) => !open && setDialog('batch')}
-          subtitle={subtitle}
-          source={source}
-          tasks={shiftTasks}
-          people={people}
-          focusResidentId={focusInShift ? focusResidentId : undefined}
+          subtitle={context}
+          source={data.source}
+          tasks={data.tasks}
+          people={residents}
         />
       )}
-      {create && source && dialog !== null && (
+      {create && data && (dialog === 'batch' || dialog === 'batch-source') && (
         <ShiftTaskBatchDialog
           open={dialog === 'batch'}
-          onClose={closeBatch}
-          subtitle={subtitle}
-          shiftId={shiftId}
-          source={source}
-          tasks={shiftTasks}
-          shiftMembers={shiftMembers}
-          people={people}
+          onClose={() => setDialog(null)}
+          subtitle={context}
+          shiftId={shift.id}
+          source={data.source}
+          tasks={data.tasks}
+          shiftMembers={members}
+          people={residents}
           types={types}
           rows={rows}
           setRows={setRows}
           activeKey={activeKey}
           setActiveKey={setActiveKey}
-          onSaved={saved}
+          onSaved={(created, count, week = { created: 0, failed: false }) => {
+            setDialog(null)
+            setRows([])
+            const weekText = week.failed
+              ? ' Chưa lập được hết các ca khác trong tuần, mở ca đó để lập tiếp.'
+              : week.created
+                ? ` Lập thêm ${week.created} công việc ở các ca khác trong tuần.`
+                : ''
+            setNotice(`Đã lập ${count} công việc của ca.${weekText}`)
+            setRevision((n) => n + 1)
+          }}
           onCompare={() => setDialog('batch-source')}
         />
       )}

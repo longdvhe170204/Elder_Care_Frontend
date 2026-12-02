@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import { PermissionsProvider } from '@/common/permissions/permissions'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { CareChecklistPage } from './CareChecklistPage'
@@ -235,13 +235,21 @@ it('FR_030_hienNguonThuocCanhBaoVaBanGiao', async () => {
       ],
       openAlerts: [{ id: 22, residentId: 77 }],
       handoverTasks: { receiveAtStart: true, prepareAtEnd: true },
+      commonSchedule: [
+        { at: '2026-11-01T05:30:00Z', kind: 'ROUTINE', name: 'Ngủ trưa' },
+        { at: '2026-11-01T07:00:00Z', kind: 'ACTIVITY', name: 'Hát karaoke' },
+      ],
     }),
   )
   view()
   expect(await screen.findByText('Liều thuốc kiểm thử')).toBeInTheDocument()
+  const common = screen.getByRole('region', { name: 'Lịch chung của viện' })
+  expect(within(common).getByText('Ngủ trưa')).toBeInTheDocument()
+  expect(within(common).getByText('Hát karaoke')).toBeInTheDocument()
+  expect(within(common).getByText('Hoạt động toàn viện')).toBeInTheDocument()
   expect(screen.getByText('Cảnh báo #22')).toBeInTheDocument()
-  expect(screen.getByText('Nhận bàn giao đầu ca')).toBeInTheDocument()
-  expect(screen.getByText('Lập bàn giao cuối ca')).toBeInTheDocument()
+  expect(screen.queryByText('Nhận bàn giao đầu ca')).not.toBeInTheDocument()
+  expect(screen.queryByText('Lập bàn giao cuối ca')).not.toBeInTheDocument()
 })
 
 it('FR_030_responseTaiLaiCaCuKhongGhiDeCaMoi', async () => {
