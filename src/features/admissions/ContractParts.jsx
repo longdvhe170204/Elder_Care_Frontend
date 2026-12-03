@@ -22,7 +22,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { CARE_INCLUDES } from '@/common/careIncludes'
 import { formatDate } from '@/common/dateTime'
-import { uploadFile } from '@/common/files'
+import { openFile, uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
 import {
   ADDENDUM_STATUS,
@@ -239,6 +239,74 @@ const STATUS_DOT = {
   ACTIVE: 'bg-success-foreground',
 }
 
+// Một trường của chi tiết hợp đồng: tên trường in đậm, giá trị chữ thường (chủ dự án yêu cầu 2026-12-03)
+function DetailItem({ label, children }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="type-body-sm font-semibold">{label}</span>
+      <span className="type-body-sm tabular-nums">{children}</span>
+    </div>
+  )
+}
+
+// Một phụ lục: số phụ lục, ngày hiệu lực, trạng thái; mỗi thay đổi một dòng "cũ → mới"; ngày ký và nút xem bản phụ lục đã
+// ký (signedFileId, bằng chứng ký; chủ dự án yêu cầu 2026-12-03)
+function AddendumItem({ addendum: a, bedNames }) {
+  const [opening, setOpening] = useState(false)
+  const [failure, setFailure] = useState(null)
+
+  async function viewSigned() {
+    setOpening(true)
+    setFailure(null)
+    try {
+      await openFile(a.signedFileId)
+    } catch (e) {
+      setFailure(problemOf(e))
+    } finally {
+      setOpening(false)
+    }
+  }
+
+  return (
+    <li className="flex flex-col gap-2 rounded-xl border p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <span className="type-body-sm font-semibold">
+          {`Phụ lục${a.addendumNo ? ` số ${a.addendumNo}` : ''} · hiệu lực ${formatDate(a.effectiveDate)}`}
+        </span>
+        <span className="type-caption text-muted-foreground">{ADDENDUM_STATUS[a.status] ?? a.status}</span>
+      </div>
+      <dl className="grid grid-cols-[minmax(8rem,auto)_1fr] gap-x-4 gap-y-1 type-body-sm">
+        {(a.changeTypes ?? []).map((type) => (
+          <div key={type} className="contents">
+            <dt className="font-semibold">{labelOf(CHANGE_TYPES, type)}</dt>
+            <dd className="break-words">
+              {`${changeValueText(type, a.contentBefore, bedNames)} → ${changeValueText(type, a.contentAfter, bedNames)}`}
+            </dd>
+          </div>
+        ))}
+        <div className="contents">
+          <dt className="font-semibold">Ngày ký</dt>
+          <dd>
+            {a.signedDate
+              ? formatDate(a.signedDate)
+              : a.status === 'PENDING_SIGNATURE'
+                ? 'Chưa ký'
+                : a.signatureRequired === false
+                  ? 'Không cần ký'
+                  : 'Chưa ghi nhận'}
+          </dd>
+        </div>
+      </dl>
+      {a.signedFileId && (
+        <Button type="button" variant="outline" className="h-9 self-start" disabled={opening} onClick={viewSigned}>
+          {opening ? 'Đang mở…' : 'Xem bản phụ lục đã ký'}
+        </Button>
+      )}
+      {failure && <ProblemAlert problem={failure} />}
+    </li>
+  )
+}
+
 // Chi tiết hợp đồng (audit BF-01 2026-11-27, chủ dự án duyệt bản phác): đầu khung số hợp đồng và chấm trạng thái; phần lệnh
 // (Nộp bản scan, Hủy, Gửi duyệt điều khoản) mở ngay dưới đầu khung; thông tin hai cột;
 // Chi phí có đơn giá và tổng phí cố định theo kỳ ("Mỗi tháng", "Mỗi ngày", "Mỗi buổi"); Đặt cọc "Cần … · đã thu …"; chân khung: "Hủy hợp đồng…" chữ đỏ bên trái, lệnh khác bên
@@ -449,19 +517,19 @@ export function ContractDetail({
       {contract.overdueSince && (
         <p className="type-body-sm text-destructive">{`Quá hạn từ ${formatDate(contract.overdueSince)}`}</p>
       )}
-      <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-        <Info label="Loại lưu trú">{labelOf(RESIDENCE_TYPES, shown.residenceType)}</Info>
-        <Info label="Thời gian">
+      <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+        <DetailItem label="Loại lưu trú">{labelOf(RESIDENCE_TYPES, shown.residenceType)}</DetailItem>
+        <DetailItem label="Thời gian">
           {`Từ ${formatDate(shown.startDate)}${shown.endDate ? ` đến ${formatDate(shown.endDate)}` : ''}`}
-        </Info>
-        <Info label="Mức chăm sóc">{labelOf(CARE_LEVELS, shown.careLevel)}</Info>
-        <Info label="Kỳ tính phí lưu trú">{labelOf(BILLING_PERIODS, shown.residencyFeeBillingPeriod)}</Info>
+        </DetailItem>
+        <DetailItem label="Mức chăm sóc">{labelOf(CARE_LEVELS, shown.careLevel)}</DetailItem>
+        <DetailItem label="Kỳ tính phí lưu trú">{labelOf(BILLING_PERIODS, shown.residencyFeeBillingPeriod)}</DetailItem>
         {contract.roomTypeId && (
-          <Info label="Loại phòng">{roomTypeName ?? `Loại phòng mã ${contract.roomTypeId}`}</Info>
+          <DetailItem label="Loại phòng">{roomTypeName ?? `Loại phòng mã ${contract.roomTypeId}`}</DetailItem>
         )}
-        {bed && <Info label="Giường đã phân bổ">{bedText(bed.location)}</Info>}
-        {contract.signedDate && <Info label="Ngày ký">{formatDate(contract.signedDate)}</Info>}
-        {contract.terminationReason && <Info label="Lý do chấm dứt">{contract.terminationReason}</Info>}
+        {bed && <DetailItem label="Giường đã phân bổ">{bedText(bed.location)}</DetailItem>}
+        {contract.signedDate && <DetailItem label="Ngày ký">{formatDate(contract.signedDate)}</DetailItem>}
+        {contract.terminationReason && <DetailItem label="Lý do chấm dứt">{contract.terminationReason}</DetailItem>}
       </div>
       {mismatch && (
         <p className="type-body-sm rounded-md border border-warning-foreground/40 bg-warning px-3 py-2 text-warning-foreground">
@@ -491,8 +559,8 @@ export function ContractDetail({
           {totals.length > 0 && (
             <div className="flex flex-col border-t pt-2">
               {totals.map((t) => (
-                <p key={t.period} className="flex justify-between gap-4 type-body-sm font-medium">
-                  <span>{t.label}</span>
+                <p key={t.period} className="flex justify-between gap-4 type-body-sm">
+                  <span className="font-semibold">{t.label}</span>
                   <span className="tabular-nums">{money(t.total)}</span>
                 </p>
               ))}
@@ -501,15 +569,15 @@ export function ContractDetail({
           {initialCost != null && (
             <div className="flex flex-col border-t pt-2">
               <p className="flex justify-between gap-4 type-body-sm">
-                <span>Ứng trước tháng đầu</span>
+                <span className="font-semibold">Ứng trước tháng đầu</span>
                 <span className="tabular-nums">{money(advance)}</span>
               </p>
               <p className="flex justify-between gap-4 type-body-sm">
-                <span>Đặt cọc</span>
+                <span className="font-semibold">Đặt cọc</span>
                 <span className="tabular-nums">{money(depositRequired)}</span>
               </p>
-              <p className="flex justify-between gap-4 type-body-sm font-medium">
-                <span>Chi phí ban đầu</span>
+              <p className="flex justify-between gap-4 type-body-sm">
+                <span className="font-semibold">Chi phí ban đầu</span>
                 <span className="tabular-nums">{money(initialCost)}</span>
               </p>
             </div>
@@ -552,19 +620,9 @@ export function ContractDetail({
       {addenda.length > 0 && (
         <section className="flex flex-col gap-2">
           <h3 className="type-label">Phụ lục</h3>
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-3">
             {addenda.map((a) => (
-              <li key={a.id} className="type-body-sm">
-                {`Hiệu lực ${formatDate(a.effectiveDate)}`}
-                {(a.changeTypes ?? []).map((type) => (
-                  <span key={type} className="block">
-                    {`${labelOf(CHANGE_TYPES, type)}: ${changeValueText(type, a.contentBefore, bedNames)} → ${changeValueText(type, a.contentAfter, bedNames)}`}
-                  </span>
-                ))}
-                <span className="block type-caption text-muted-foreground">
-                  {ADDENDUM_STATUS[a.status] ?? a.status}
-                </span>
-              </li>
+              <AddendumItem key={a.id} addendum={a} bedNames={bedNames} />
             ))}
           </ul>
         </section>

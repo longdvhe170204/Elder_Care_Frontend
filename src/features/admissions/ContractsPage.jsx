@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Search } from 'lucide-react'
 import { getContracts, getResidentsById } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { DetailLayout } from '@/common/DetailLayout'
 import { PageHeader } from '@/common/PageHeader'
 import { PermissionDeniedState } from '@/common/PageState'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -16,15 +18,26 @@ import { problemOf } from '@/common/problem'
 import { CONTRACT_STATUS, RESIDENCE_TYPES, labelOf } from './admissionLabels'
 import { ContractDetail, ContractSheet } from './ContractParts'
 
-// Hợp đồng (004 T038; US3, US4, FR-019 → FR-031): bảng hợp đồng lọc theo trạng thái kèm số đếm, khung chi tiết có lệnh theo
-// allowedCommands của hợp đồng (DESIGN.md mục 5, 7.2 detail-panel). Hành chính lập, Quản lý viện xem và duyệt, Kế toán xem
-// theo Phụ lục 27 dòng "Tiếp nhận, hợp đồng, đặt cọc"; trường tài chính bị bỏ theo hiddenFields.
+// Hợp đồng (004 T038; US3, US4, FR-019 → FR-031): bảng hợp đồng lọc theo trạng thái kèm số đếm, tìm theo tên người cao
+// tuổi hoặc số hợp đồng, phân trang; chi tiết mở bằng popup giữa màn (chủ dự án yêu cầu 2026-12-03, như màn Hồ sơ tiếp
+// nhận) có lệnh theo allowedCommands của hợp đồng. Hành chính lập, Quản lý viện xem và duyệt, Kế toán xem theo Phụ lục 27
+// dòng "Tiếp nhận, hợp đồng, đặt cọc"; trường tài chính bị bỏ theo hiddenFields.
 
 const FILTERS = [
   ['DRAFT', 'Nháp', ['DRAFT']],
   ['ACTIVE', 'Hiệu lực', ['ACTIVE']],
   ['DONE', 'Đã xong', ['ENDED', 'TERMINATED', 'CANCELLED']],
 ]
+const PAGE_SIZE = 10
+
+// Bỏ dấu, chữ thường để tìm "le thi cuc" ra "Lê Thị Cúc"
+const plain = (text) =>
+  (text ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
 
 // contractId: mở từ thông báo nhắc hợp đồng sắp hết hạn, quá hạn (demo 2026-11-25), chọn sẵn bộ lọc và mở chi tiết
 export function ContractsPage({ contractId = null } = {}) {
@@ -36,6 +49,8 @@ export function ContractsPage({ contractId = null } = {}) {
   const [sheet, setSheet] = useState(null)
   const [announcement, setAnnouncement] = useState('')
   const [names, setNames] = useState({})
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(0)
   const requested = useRef(new Set())
 
   const loadNames = useCallback((rows) => {
@@ -73,7 +88,14 @@ export function ContractsPage({ contractId = null } = {}) {
 
   const nameOf = (c) => names[c.residentId] ?? `Người cao tuổi mã ${c.residentId}`
   const statusesOf = (key) => FILTERS.find(([k]) => k === key)[2]
-  const rows = (contracts ?? []).filter((c) => statusesOf(filter).includes(c.status))
+  const needle = plain(query.trim())
+  const rows = (contracts ?? [])
+    .filter((c) => statusesOf(filter).includes(c.status))
+    .filter((c) => !needle || plain(`${nameOf(c)} ${c.contractNumber ?? ''}`).includes(needle))
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const shownPage = Math.min(page, pages - 1)
+  const from = shownPage * PAGE_SIZE
+  const pageRows = rows.slice(from, from + PAGE_SIZE)
   const current = (contracts ?? []).find((c) => c.id === opened)
 
   function changed(message) {
@@ -82,23 +104,7 @@ export function ContractsPage({ contractId = null } = {}) {
   }
 
   return (
-    <DetailLayout
-      open={!!current}
-      detailKey={opened}
-      onClose={() => setOpened(null)}
-      label="Chi tiết hợp đồng"
-      renderDetail={(titles) => (
-        <ContractDetail
-          key={opened}
-          contract={current}
-          residentName={nameOf(current)}
-          canUpdate={can('ADMISSION_CONTRACT_DEPOSIT', 'UPDATE')}
-          onChanged={changed}
-          onEdit={(contract) => setSheet({ contract })}
-          {...titles}
-        />
-      )}
-    >
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
       <PageHeader
         title="Hợp đồng"
         subtitle="Hợp đồng lưu trú, điều khoản, đặt cọc và phụ lục của từng người cao tuổi."
@@ -121,11 +127,32 @@ export function ContractsPage({ contractId = null } = {}) {
           }}
         />
       )}
+      <Sheet open={!!current} onOpenChange={(open) => !open && setOpened(null)}>
+        <SheetContent side="center" className="gap-0 p-0 sm:max-w-3xl">
+          {current && (
+            <ContractDetail
+              key={opened}
+              framed
+              contract={current}
+              residentName={nameOf(current)}
+              canUpdate={can('ADMISSION_CONTRACT_DEPOSIT', 'UPDATE')}
+              onChanged={changed}
+              // form sửa là popup riêng: đóng chi tiết để không chồng hai popup
+              onEdit={(contract) => {
+                setOpened(null)
+                setSheet({ contract })
+              }}
+              Title={SheetTitle}
+              Description={SheetDescription}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
       <ToggleGroup
         variant="filter"
         size="lg"
         value={[filter]}
-        onValueChange={(n) => n[0] && setFilter(n[0])}
+        onValueChange={(n) => n[0] && (setPage(0), setFilter(n[0]))}
         aria-label="Lọc hợp đồng theo trạng thái"
       >
         {FILTERS.map(([key, label, statuses]) => (
@@ -138,12 +165,32 @@ export function ContractsPage({ contractId = null } = {}) {
         {announcement}
       </p>
       <ProblemAlert problem={failure} />
-      {contracts === null ? (
-        <Skeleton className="h-24 w-full" />
-      ) : rows.length === 0 ? (
-        !failure && <p className="type-body-sm text-muted-foreground">Không có hợp đồng nào trong nhóm này.</p>
-      ) : (
-        <Card className="py-0">
+      <Card className="gap-0 py-0">
+        <div className="p-4">
+          <div className="relative md:max-w-sm">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              type="search"
+              className="h-11 pl-9"
+              placeholder="Tìm theo tên người cao tuổi, số hợp đồng..."
+              aria-label="Tìm theo tên người cao tuổi, số hợp đồng"
+              value={query}
+              onChange={(e) => (setPage(0), setQuery(e.target.value))}
+            />
+          </div>
+        </div>
+        {contracts === null ? (
+          <Skeleton className="m-4 h-24" />
+        ) : rows.length === 0 ? (
+          !failure && (
+            <p className="border-t p-4 type-body-sm text-muted-foreground">
+              {needle ? 'Không có hợp đồng nào khớp từ khóa.' : 'Không có hợp đồng nào trong nhóm này.'}
+            </p>
+          )
+        ) : (
           <Table aria-label="Hợp đồng">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -154,7 +201,7 @@ export function ContractsPage({ contractId = null } = {}) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((c) => (
+              {pageRows.map((c) => (
                 <TableRow key={c.id} className={c.id === opened ? 'bg-accent/40' : undefined}>
                   <TableCell className="whitespace-normal pl-4">
                     <button
@@ -181,8 +228,34 @@ export function ContractsPage({ contractId = null } = {}) {
               ))}
             </TableBody>
           </Table>
-        </Card>
-      )}
-    </DetailLayout>
+        )}
+        {pages > 1 && (
+          <nav
+            aria-label="Phân trang hợp đồng"
+            className="flex flex-wrap items-center justify-between gap-3 border-t p-4"
+          >
+            <span className="type-caption tabular-nums text-muted-foreground">
+              {from + 1}–{Math.min(from + PAGE_SIZE, rows.length)} trên {rows.length} hợp đồng
+            </span>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" className="h-11" disabled={shownPage === 0} onClick={() => setPage(shownPage - 1)}>
+                Trước
+              </Button>
+              <span className="type-caption tabular-nums">
+                Trang {shownPage + 1} / {pages}
+              </span>
+              <Button
+                variant="outline"
+                className="h-11"
+                disabled={shownPage >= pages - 1}
+                onClick={() => setPage(shownPage + 1)}
+              >
+                Sau
+              </Button>
+            </div>
+          </nav>
+        )}
+      </Card>
+    </div>
   )
 }

@@ -132,9 +132,11 @@ export const REQUEST_STATUS = {
 }
 
 export const ADDENDUM_STATUS = {
+  PENDING_SIGNATURE: 'Chờ ký',
   PENDING_EFFECTIVE: 'Chờ hiệu lực',
   APPLIED: 'Đã áp dụng',
   NOT_APPLICABLE: 'Áp dụng không thành',
+  CANCELLED: 'Đã hủy',
 }
 
 export const ABSENCE_TYPES = {

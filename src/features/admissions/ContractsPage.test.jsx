@@ -169,7 +169,9 @@ describe('ContractsPage', () => {
 
     expect(await screen.findByText('Theo phụ lục hiệu lực từ 18/11/2026; bản gốc giữ nguyên.')).toBeInTheDocument()
     expect(screen.getByText('Đặc biệt')).toBeInTheDocument()
-    expect(screen.getByText('Mức chăm sóc: Thường xuyên → Đặc biệt')).toBeInTheDocument()
+    const addendum = screen.getByText(/^Phụ lục · hiệu lực 18\/11\/2026/).closest('li')
+    expect(within(addendum).getByText('Mức chăm sóc')).toBeInTheDocument()
+    expect(within(addendum).getByText('Thường xuyên → Đặc biệt')).toBeInTheDocument()
     expect(api.calls('GET', '/contracts/33/content')[0][0]).toMatch(/date=\d{4}-\d{2}-\d{2}/)
   })
 
@@ -196,7 +198,92 @@ describe('ContractsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Hiệu lực 1' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Phạm Thị Mai' }))
 
-    expect(await screen.findByText('Loại phòng: Phòng 2 giường → Khu A – Tầng 2 – Phòng 202 – G2')).toBeInTheDocument()
+    expect(await screen.findByText('Phòng 2 giường → Khu A – Tầng 2 – Phòng 202 – G2')).toBeInTheDocument()
+  })
+
+  // Chủ dự án yêu cầu 2026-12-03: phụ lục có ngày ký và nút xem bản phụ lục đã ký (bằng chứng ký)
+  it('phuLucDaKy_hienNgayKy_vaXemBanKy', async () => {
+    api.on(
+      'GET',
+      '/contracts/33/addenda',
+      json(200, [
+        {
+          id: 5,
+          addendumNo: 2,
+          changeTypes: ['CARE_LEVEL'],
+          contentBefore: { careLevel: 'REGULAR' },
+          contentAfter: { careLevel: 'SPECIAL' },
+          effectiveDate: '2026-11-18',
+          status: 'APPLIED',
+          signedDate: '2026-11-16',
+          signedFileId: 88,
+        },
+        {
+          id: 6,
+          addendumNo: 3,
+          changeTypes: ['CARE_LEVEL'],
+          contentBefore: { careLevel: 'SPECIAL' },
+          contentAfter: { careLevel: 'REGULAR' },
+          effectiveDate: '2026-12-20',
+          status: 'PENDING_SIGNATURE',
+        },
+      ]),
+    )
+    api.on('GET', '/files/88', () => new Response(new Blob(['pdf']), { status: 200 }))
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+    URL.createObjectURL = vi.fn(() => 'blob:signed')
+    URL.revokeObjectURL = vi.fn()
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Hiệu lực 1' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Phạm Thị Mai' }))
+
+    const signed = (await screen.findByText(/^Phụ lục số 2/)).closest('li')
+    expect(within(signed).getByText('16/11/2026')).toBeInTheDocument()
+    const pending = screen.getByText(/^Phụ lục số 3/).closest('li')
+    expect(within(pending).getByText('Chờ ký')).toBeInTheDocument()
+    expect(within(pending).getByText('Chưa ký')).toBeInTheDocument()
+    expect(within(pending).queryByRole('button', { name: 'Xem bản phụ lục đã ký' })).toBeNull()
+
+    fireEvent.click(within(signed).getByRole('button', { name: 'Xem bản phụ lục đã ký' }))
+    await waitFor(() => expect(open).toHaveBeenCalledWith('blob:signed', '_blank', 'noopener'))
+    open.mockRestore()
+  })
+
+  it('timKiem_theoTenKhongDau_vaSoHopDong', async () => {
+    renderPage()
+    await screen.findByRole('button', { name: 'Nguyễn Thị Lan' })
+    await screen.findByRole('button', { name: 'Lê Văn Hải' })
+    const search = screen.getByRole('searchbox', { name: /Tìm theo tên người cao tuổi/ })
+
+    fireEvent.change(search, { target: { value: 'le van hai' } })
+    expect(screen.getByRole('button', { name: 'Lê Văn Hải' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Nguyễn Thị Lan' })).toBeNull()
+
+    fireEvent.change(search, { target: { value: 'HD-031' } })
+    expect(screen.getByRole('button', { name: 'Nguyễn Thị Lan' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Lê Văn Hải' })).toBeNull()
+
+    fireEvent.change(search, { target: { value: 'không có ai' } })
+    expect(screen.getByText('Không có hợp đồng nào khớp từ khóa.')).toBeInTheDocument()
+  })
+
+  it('phanTrang_10HopDongMotTrang', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      ...DRAFT,
+      id: 100 + i,
+      residentId: 5,
+      contractNumber: `HD-${100 + i}`,
+    }))
+    api.on('GET', '/contracts', json(200, many))
+    renderPage()
+    expect(await screen.findByText('HD-100')).toBeInTheDocument()
+    expect(screen.queryByText('HD-110')).toBeNull()
+    expect(screen.getByText('1–10 trên 12 hợp đồng')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sau' }))
+    expect(screen.getByText('HD-110')).toBeInTheDocument()
+    expect(screen.queryByText('HD-100')).toBeNull()
+    expect(screen.getByText('Trang 2 / 2')).toBeInTheDocument()
   })
 
   it('FR_025_taiPdf409_hienDieuKienChuaThoa', async () => {
