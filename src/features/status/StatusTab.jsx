@@ -33,6 +33,8 @@ import { uploadProblem } from '../wishes/wishUtils'
 import { OpinionBlock } from '../admissions/ApplicationParts'
 import { OPEN_STATUSES, vietnamIso } from '../admissions/admissionLabels'
 import { AbsenceFields } from './AbsenceFields'
+import { DeathFields } from './DeathFields'
+import { EMPTY_DEATH, deathDetails, deathErrors } from './deathDetails'
 import { EMPTY_ABSENCE, absenceDetails, absenceErrors } from './absenceDetails'
 import {
   BASIS_KINDS,
@@ -133,6 +135,8 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
   // Cho tạm vắng: details của 004 (test BF-12 2026-11-24; trước đây chỉ gửi lý do nên lệnh luôn bị chặn)
   const [absence, setAbsence] = useState(EMPTY_ABSENCE)
   const grantsAbsence = command === 'GRANT_TEMPORARY_ABSENCE'
+  // Ghi nhận qua đời: details bắt buộc của 004 FR-069 (test luồng qua đời 2026-12-03; trước đây chỉ gửi tệp bằng chứng)
+  const [death, setDeath] = useState(EMPTY_DEATH)
   const [errors, setErrors] = useState({})
   const [failure, setFailure] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -184,7 +188,9 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
       const value = basisText.trim()
       return { basis: { [basisKind]: kind.numeric ? Number(value) : value } }
     }
-    if (evidenceFileId !== undefined) return { evidenceFileId }
+    if (command === 'RECORD_DEATH') {
+      return { ...deathDetails(death, vietnamIso), ...(evidenceFileId !== undefined && { evidenceFileId }) }
+    }
     return {}
   }
 
@@ -194,6 +200,7 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
     if (!reason.trim()) next.reason = reasonField(command, status).error
     if (command === 'END_RESIDENCY' && !endAt) next.endAt = 'Nhập thời điểm kết thúc'
     if (grantsAbsence) Object.assign(next, absenceErrors(absence))
+    if (command === 'RECORD_DEATH') Object.assign(next, deathErrors(death))
     if (command === 'TRANSFER_OUT') {
       const kind = BASIS_KINDS.find((k) => k.value === basisKind)
       const value = basisText.trim()
@@ -348,6 +355,8 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
           {errors.basis && <FieldError>{errors.basis}</FieldError>}
         </Field>
       )}
+
+      {command === 'RECORD_DEATH' && <DeathFields value={death} onChange={setDeath} errors={errors} />}
 
       {command === 'RECORD_DEATH' && (
         <FileField
