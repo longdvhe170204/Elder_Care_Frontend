@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, getResidentsById, getResidentsByIdLinkedProfiles, postResidentsByIdUpdatePersonalInfo } from '@/api'
+import {
+  ApiError,
+  getResidentsById,
+  getResidentsByIdLinkedProfiles,
+  getResidentsByResidentIdRelationships,
+  postResidentsByIdUpdatePersonalInfo,
+} from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -22,6 +28,7 @@ import { FINAL_STATUSES } from '../wishes/wishLabels'
 import { WishTab } from '../wishes/WishTab'
 import { HealthTab } from './HealthTab'
 import { GENDER_LABELS, ID_DOCUMENT_LABELS, STATUS_LABELS } from './residentLabels'
+import { RELATIONSHIP_LABELS } from '../relatives/relationshipLabels'
 import { VN_PHONE, normalizePhone } from './vnPhone'
 
 // Hồ sơ trong khung chi tiết (001 T022; US1 #6 → #9; FR-006 → FR-009; DESIGN.md 5, 6.7.0; hợp đồng GET /residents/{id},
@@ -221,6 +228,8 @@ export function ResidentDetail({ residentId, onChanged, Title = 'h2', Descriptio
   const [profile, setProfile] = useState(null)
   const [etag, setEtag] = useState(null)
   const [linked, setLinked] = useState([])
+  // Người đại diện có quan hệ Hiệu lực (chủ dự án yêu cầu 2026-12-03); null khi vai trò không được xem quan hệ (403)
+  const [representatives, setRepresentatives] = useState(null)
   const [failure, setFailure] = useState(null)
   // Phần đang xem giữ lại sau khi đóng để tiêu đề không mất trong lúc Sheet đang đóng
   const [part, setPart] = useState(null)
@@ -246,6 +255,12 @@ export function ResidentDetail({ residentId, onChanged, Title = 'h2', Descriptio
       setLinked(data)
     } catch {
       setLinked([])
+    }
+    try {
+      const { data } = await getResidentsByResidentIdRelationships({ path: { residentId } })
+      setRepresentatives(data.filter((r) => r.status === 'ACTIVE' && r.representative))
+    } catch {
+      setRepresentatives(null)
     }
   }, [residentId])
 
@@ -436,6 +451,28 @@ export function ResidentDetail({ residentId, onChanged, Title = 'h2', Descriptio
             </p>
             {profile.careNeeds?.length > 0 && <p className="type-body-sm">{profile.careNeeds.join(', ')}</p>}
           </Section>
+
+          {representatives && (
+            <Section title="Người đại diện">
+              {representatives.length === 0 ? (
+                <p className="type-body-sm">Chưa có người đại diện</p>
+              ) : (
+                <ul className="flex flex-col gap-1">
+                  {representatives.map((r) => (
+                    <li key={r.id} className="type-body-sm">
+                      {[
+                        r.familyMember.fullName,
+                        RELATIONSHIP_LABELS[r.relationship] ?? r.relationship,
+                        r.familyMember.phoneNumber,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+          )}
 
           <Section title="Thông tin cá nhân">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3">

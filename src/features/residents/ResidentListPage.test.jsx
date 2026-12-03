@@ -55,6 +55,34 @@ const HOSPITAL = { residentId: 1, status: 'DUE', dueAt: null, overdueSince: null
 const rowOf = async (name) => (await screen.findByText(name)).closest('tr')
 
 describe('ResidentListPage', () => {
+  // Chủ dự án yêu cầu 2026-12-03: 10 hồ sơ một trang; trang sau chưa nạp thì nạp thêm theo con trỏ; hồ sơ mở giữa màn
+  it('phanTrang_10HoSoMotTrang_napThemTheoConTro_moHoSoGiuaMan', async () => {
+    const first = Array.from({ length: 12 }, (_, i) => profile(i + 1, `Người số ${i + 1}`))
+    const second = Array.from({ length: 3 }, (_, i) => profile(i + 13, `Người số ${i + 13}`))
+    api.on('GET', '/residents', (url) =>
+      url.searchParams.get('cursor') === 'c2'
+        ? json(200, { items: second, nextCursor: null })
+        : json(200, { items: first, nextCursor: 'c2' }),
+    )
+    api.on('GET', '/reassessments/due', json(200, []))
+    api.on('GET', '/residents/11', json(200, profile(11, 'Người số 11')))
+    render(<ResidentListPage role="NURSING_STAFF" />)
+
+    expect(await screen.findByText('Người số 10')).toBeTruthy()
+    expect(screen.queryByText('Người số 11')).toBeNull()
+    expect(screen.getByText('Trang 1')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sau' }))
+    expect(await screen.findByText('Người số 15')).toBeTruthy()
+    expect(screen.queryByText('Người số 1')).toBeNull()
+    expect(screen.getByText('Trang 2 / 2')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sau' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: /^Người số 11,/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByRole('heading', { name: 'Người số 11' })).toBeTruthy()
+  })
+
   it('BUG-10: chỉ Hành chính có nút Tạo hồ sơ, Quản lý viện chỉ có quyền xem (Phụ lục 27)', async () => {
     setup()
     const manager = render(<ResidentListPage role="NURSING_HOME_MANAGER" />)

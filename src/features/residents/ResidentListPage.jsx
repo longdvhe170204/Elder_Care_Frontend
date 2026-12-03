@@ -8,7 +8,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { DetailLayout } from '@/common/DetailLayout'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { PageHeader } from '@/common/PageHeader'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
@@ -32,6 +32,8 @@ import { useInitialAssessmentQueue } from './useInitialAssessmentQueue'
 // (Chưa lập phiếu, Có phiếu nháp, Đã xác nhận; kèm trạng thái sức khỏe ban đầu); bấm dòng mở khung Việc tiếp nhận
 // (AdmissionTasksSheet, chủ dự án duyệt 2026-11-26). Tính ở web, không thông báo (useInitialAssessmentQueue).
 
+// Phân trang 10 hồ sơ (chủ dự án yêu cầu 2026-12-03); backend trả theo con trỏ nên trang sau chưa nạp thì nạp thêm
+const PAGE_SIZE = 10
 const STATUS_FILTERS = ['ADMISSION_IN_PROGRESS', 'IN_RESIDENCE', 'TEMPORARILY_ABSENT', 'HOSPITALIZED']
 const ASSESSORS = ['DOCTOR', 'NURSING_STAFF']
 const HEALTH_TEXT = {
@@ -84,6 +86,8 @@ export function ResidentListPage({ role, onNavigate = () => {}, residentId = nul
   const [creating, setCreating] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [tasksFor, setTasksFor] = useState(null)
+  const [page, setPage] = useState(0)
+  const [loadingMore, setLoadingMore] = useState(false)
   const queue = useInitialAssessmentQueue(ASSESSORS.includes(role), reloadKey)
 
   const status = STATUS_FILTERS.includes(filter) ? filter : undefined
@@ -121,30 +125,46 @@ export function ResidentListPage({ role, onNavigate = () => {}, residentId = nul
 
   const dueById = new Map((due ?? []).map((d) => [d.residentId, d]))
   const queueById = new Map((queue ?? []).map((e) => [e.profile.id, e]))
-  const rows = items
+  const loadedPages = Math.max(1, Math.ceil((items?.length ?? 0) / PAGE_SIZE))
+  const shownPage = Math.min(page, loadedPages - 1)
+  const from = shownPage * PAGE_SIZE
+  const rows = items?.slice(from, from + PAGE_SIZE)
+  const hasNext = shownPage < loadedPages - 1 || !!nextCursor
   const lastColumn = showInitial ? 'Đánh giá đầu vào' : due?.length > 0 ? 'Đánh giá lại' : null
   const open = (id) => (showInitial ? setTasksFor(id) : setSelectedId(id))
 
   function submit(event) {
     event.preventDefault()
+    setPage(0)
     setApplied(text.trim())
   }
 
+  // Trang sau chưa nạp đủ thì nạp thêm theo con trỏ rồi mới sang
+  async function next() {
+    if ((shownPage + 2) * PAGE_SIZE > items.length && nextCursor) {
+      setLoadingMore(true)
+      await load(nextCursor)
+      setLoadingMore(false)
+    }
+    setPage(shownPage + 1)
+  }
+
   return (
-    <DetailLayout
-      open={selectedId !== null}
-      detailKey={selectedId}
-      onClose={() => setSelectedId(null)}
-      label="Hồ sơ người cao tuổi"
-      renderDetail={(titles) => (
-        <ResidentDetail
-          key={selectedId}
-          residentId={selectedId}
-          {...titles}
-          onChanged={() => setReloadKey((k) => k + 1)}
-        />
-      )}
-    >
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
+      {/* Hồ sơ mở bằng popup giữa màn (chủ dự án yêu cầu 2026-12-03), thay khung bên phải */}
+      <Sheet open={selectedId !== null} onOpenChange={(isOpen) => !isOpen && setSelectedId(null)}>
+        <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-3xl [&_[data-slot=sheet-title]]:pr-8">
+          {selectedId !== null && (
+            <ResidentDetail
+              key={selectedId}
+              residentId={selectedId}
+              Title={SheetTitle}
+              Description={SheetDescription}
+              onChanged={() => setReloadKey((k) => k + 1)}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
       <PageHeader
         title="Người cao tuổi"
         subtitle="Hồ sơ trong phạm vi bạn được xem"
@@ -176,7 +196,7 @@ export function ResidentListPage({ role, onNavigate = () => {}, residentId = nul
         <ToggleGroup
           variant="filter"
           value={[filter]}
-          onValueChange={(next) => next[0] && setFilter(next[0])}
+          onValueChange={(value) => value[0] && (setPage(0), setFilter(value[0]))}
           aria-label="Lọc hồ sơ"
         >
           <ToggleGroupItem value="ALL" className="h-11">
@@ -272,12 +292,32 @@ export function ResidentListPage({ role, onNavigate = () => {}, residentId = nul
             </Table>
           )
         )}
+        {(shownPage > 0 || hasNext) && (
+          <nav aria-label="Phân trang hồ sơ" className="flex flex-wrap items-center justify-between gap-3 border-t p-4">
+            <span className="type-caption tabular-nums text-muted-foreground">
+              {nextCursor
+                ? `${from + 1}–${from + rows.length}`
+                : `${from + 1}–${from + rows.length} trên ${items.length} hồ sơ`}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                className="h-11"
+                disabled={shownPage === 0}
+                onClick={() => setPage(shownPage - 1)}
+              >
+                Trước
+              </Button>
+              <span className="type-caption tabular-nums">
+                {nextCursor ? `Trang ${shownPage + 1}` : `Trang ${shownPage + 1} / ${loadedPages}`}
+              </span>
+              <Button variant="outline" className="h-11" disabled={!hasNext || loadingMore} onClick={next}>
+                {loadingMore ? 'Đang tải…' : 'Sau'}
+              </Button>
+            </div>
+          </nav>
+        )}
       </Card>
-      {nextCursor && (
-        <Button variant="outline" className="h-11 self-start" onClick={() => load(nextCursor)}>
-          Xem thêm
-        </Button>
-      )}
 
       {tasksFor !== null && (
         <AdmissionTasksSheet
@@ -308,6 +348,6 @@ export function ResidentListPage({ role, onNavigate = () => {}, residentId = nul
           }}
         />
       )}
-    </DetailLayout>
+    </div>
   )
 }

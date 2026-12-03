@@ -52,6 +52,52 @@ function routes({ view = profile(), linked = [] } = {}) {
 }
 
 describe('ResidentDetail', () => {
+  // Chủ dự án yêu cầu 2026-12-03: hồ sơ ghi người đại diện có quan hệ Hiệu lực; vai trò không được xem quan hệ thì bỏ mục
+  it('nguoiDaiDien_chiQuanHeHieuLuc_coQuanHeVaDienThoai', async () => {
+    routes()
+    api.on(
+      'GET',
+      '/residents/7/relationships',
+      json(200, [
+        {
+          id: 1,
+          status: 'ACTIVE',
+          representative: true,
+          relationship: 'CHILD',
+          familyMember: { id: 41, fullName: 'Trần Văn Minh', phoneNumber: '0912345678' },
+        },
+        {
+          id: 2,
+          status: 'ACTIVE',
+          representative: false,
+          relationship: 'GRANDCHILD',
+          familyMember: { id: 42, fullName: 'Trần Thị Hoa', phoneNumber: '0987654321' },
+        },
+        {
+          id: 3,
+          status: 'ENDED',
+          representative: true,
+          relationship: 'SPOUSE',
+          familyMember: { id: 43, fullName: 'Lê Thị Cũ', phoneNumber: '0900000000' },
+        },
+      ]),
+    )
+    open()
+    expect(await screen.findByText('Trần Văn Minh · Con · 0912345678')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Người đại diện' })).toBeTruthy()
+    expect(screen.queryByText(/Trần Thị Hoa/)).toBeNull()
+    expect(screen.queryByText(/Lê Thị Cũ/)).toBeNull()
+  })
+
+  it('nguoiDaiDien_khongDuocXemQuanHe_boMuc', async () => {
+    routes()
+    api.on('GET', '/residents/7/relationships', problem(403, 'PERMISSION_DENIED'))
+    open()
+    expect(await screen.findByText('NCT-2026-000007')).toBeTruthy()
+    await waitFor(() => expect(api.calls('GET', '/residents/7/relationships')).toHaveLength(1))
+    expect(screen.queryByRole('heading', { name: 'Người đại diện' })).toBeNull()
+  })
+
   it('FR_050a_hoSo_baSiGhiDauNguyKichKhiChuaCoSuCo', async () => {
     routes({ view: profile({ status: 'IN_RESIDENCE' }) })
     api.on('GET', '/me/permissions', json(200, [{ function: 'CRITICAL_SIGN', operation: 'CREATE' }]))
