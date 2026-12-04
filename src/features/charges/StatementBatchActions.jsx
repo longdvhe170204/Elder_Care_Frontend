@@ -1,5 +1,10 @@
 import { useState } from 'react'
-import { postCostsStatementsBatchFinalize, postCostsStatementsBatchSubmitForFinalization } from '@/api'
+import {
+  getCostsStatementsById,
+  postCostsItemsCheck,
+  postCostsStatementsBatchFinalize,
+  postCostsStatementsBatchSubmitForFinalization,
+} from '@/api'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -13,50 +18,84 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { money } from './chargeLabels'
 
-// Q-486 (chủ dự án chốt 2026-11-30), BF-09 bước 6, 7: Hành chính Gửi chốt, Quản lý viện Chốt nhiều bảng một lệnh. Người dùng
-// tự chọn bảng (hệ thống không chọn thay); mỗi bảng đi qua đúng lệnh của từng bảng nên bảng không đủ điều kiện bị bỏ qua kèm
-// lý do. Quản lý viện gửi kèm tổng đã xem: tổng khác lúc xem thì bảng bị bỏ qua STATEMENT_CHANGED và danh sách được tải lại.
+// Q-486 (chủ dự án chốt 2026-11-30), BF-09 bước 4, 6, 7: Hành chính kiểm tra khoản nháp và gửi chốt nhiều bảng, Quản lý
+// viện duyệt và chốt nhiều bảng một lệnh. Người dùng tự chọn bảng (hệ thống không chọn thay); mỗi bảng, mỗi khoản đi qua
+// đúng lệnh của nó nên bảng, khoản không đủ điều kiện bị bỏ qua kèm lý do. Quản lý viện gửi kèm tổng đã xem: tổng khác lúc
+// xem thì bảng bị bỏ qua STATEMENT_CHANGED và danh sách được tải lại.
 const ACTIONS = {
+  CHECK: {
+    open: 'Kiểm tra khoản nháp của bảng đã chọn',
+    title: 'Kiểm tra khoản nháp của các bảng',
+    note: 'Mọi khoản Nháp của các bảng dưới đây chuyển sang Đã kiểm tra. Khoản thiếu đơn giá bị bỏ qua kèm lý do.',
+    confirm: 'Xác nhận kiểm tra',
+    variant: 'tonal',
+  },
   SUBMIT: {
-    open: 'Gửi chốt các bảng đã chọn',
-    title: 'Xác nhận gửi chốt các bảng',
-    confirm: 'Xác nhận gửi chốt',
-    done: 'gửi chốt',
+    open: 'Gửi Quản lý viện chốt bảng đã chọn',
+    title: 'Gửi Quản lý viện chốt các bảng',
+    note: 'Bảng chuyển sang Chờ chốt, Quản lý viện được báo. Bảng còn khoản nháp bị bỏ qua kèm lý do.',
+    confirm: 'Xác nhận gửi',
   },
   FINALIZE: {
-    open: 'Chốt các bảng đã chọn',
-    title: 'Xác nhận chốt các bảng',
-    confirm: 'Xác nhận chốt các bảng',
-    done: 'chốt',
+    open: 'Duyệt và chốt bảng đã chọn',
+    title: 'Duyệt và chốt các bảng',
+    note: 'Khoản theo sự kiện đã kiểm tra được duyệt cùng lệnh; bảng khóa lại và trừ ngay vào số dư. Bảng còn khoản nhập tay, mua hộ, điều chỉnh chưa duyệt riêng bị bỏ qua kèm lý do.',
+    confirm: 'Xác nhận duyệt và chốt',
   },
 }
 
-export function StatementBatchActions({ action, rows, selected, labelOf, onChanged }) {
-  const [nonce, setNonce] = useState(null)
+export function StatementBatchActions({ actions, rows, selected, labelOf, onChanged }) {
+  const [intent, setIntent] = useState(null)
   const [pending, setPending] = useState(false)
   const [problem, setProblem] = useState(null)
   const [result, setResult] = useState(null)
-  const labels = ACTIONS[action]
   const chosen = rows.filter((row) => selected.includes(row.id))
+  const labels = intent && ACTIONS[intent.action]
+
+  async function check(headers) {
+    const details = await Promise.all(chosen.map((row) => getCostsStatementsById({ path: { id: row.id } })))
+    const itemIds = details.flatMap(({ data }) =>
+      (data.items ?? []).filter((item) => item.status === 'DRAFT').map((item) => item.id),
+    )
+    if (itemIds.length === 0) return { message: 'Các bảng đã chọn không còn khoản nháp.', skipped: [] }
+    const { data } = await postCostsItemsCheck({ headers, body: { itemIds } })
+    return {
+      message: `Đã kiểm tra ${data.succeededIds?.length ?? 0} khoản của ${chosen.length} bảng.`,
+      skipped: (data.skipped ?? []).map((skip) => `Khoản #${skip.itemId}: ${skip.reason}`),
+    }
+  }
 
   async function confirm() {
     setPending(true)
     setProblem(null)
-    const headers = { 'Idempotency-Key': nonce }
+    const headers = { 'Idempotency-Key': intent.nonce }
     try {
-      const { data } =
-        action === 'SUBMIT'
-          ? await postCostsStatementsBatchSubmitForFinalization({
-              headers,
-              body: { statementIds: chosen.map((row) => row.id) },
-            })
-          : await postCostsStatementsBatchFinalize({
-              headers,
-              body: { statements: chosen.map((row) => ({ statementId: row.id, expectedTotal: row.total })) },
-            })
-      setResult(data)
-      setNonce(null)
-      onChanged(`Đã ${labels.done} ${data.succeededIds?.length ?? 0} bảng.`)
+      let outcome
+      if (intent.action === 'CHECK') outcome = await check(headers)
+      else {
+        const { data } =
+          intent.action === 'SUBMIT'
+            ? await postCostsStatementsBatchSubmitForFinalization({
+                headers,
+                body: { statementIds: chosen.map((row) => row.id) },
+              })
+            : await postCostsStatementsBatchFinalize({
+                headers,
+                body: { statements: chosen.map((row) => ({ statementId: row.id, expectedTotal: row.total })) },
+              })
+        outcome = {
+          message: `Đã ${intent.action === 'SUBMIT' ? 'gửi Quản lý viện chốt' : 'duyệt và chốt'} ${data.succeededIds?.length ?? 0} bảng.`,
+          skipped: (data.skipped ?? []).map(
+            (skip) =>
+              `Bảng #${skip.statementId} (${labelOf(skip.statementId)}) bị bỏ qua: ${skip.reason}${
+                skip.errorCode === 'STATEMENT_CHANGED' ? ' Danh sách đã được tải lại, hãy xem lại tổng mới.' : ''
+              }`,
+          ),
+        }
+      }
+      setResult(outcome)
+      setIntent(null)
+      onChanged(outcome.message)
     } catch (error) {
       setProblem(problemOf(error))
     } finally {
@@ -68,37 +107,36 @@ export function StatementBatchActions({ action, rows, selected, labelOf, onChang
     <>
       <div className="flex flex-wrap items-center gap-3">
         <p className="type-body-sm text-muted-foreground">
-          {selected.length > 0 ? `Đã chọn ${selected.length} bảng` : 'Chưa chọn bảng nào'}
+          {selected.length > 0 ? `Đã chọn ${selected.length} bảng` : 'Tích ô Chọn ở các bảng để làm nhiều bảng một lần'}
         </p>
-        <Button
-          disabled={selected.length === 0}
-          onClick={() => {
-            setProblem(null)
-            setResult(null)
-            setNonce(crypto.randomUUID())
-          }}
-        >
-          {labels.open}
-        </Button>
+        {actions.map((action) => (
+          <Button
+            key={action}
+            variant={ACTIONS[action].variant}
+            disabled={selected.length === 0}
+            onClick={() => {
+              setProblem(null)
+              setResult(null)
+              setIntent({ action, nonce: crypto.randomUUID() })
+            }}
+          >
+            {ACTIONS[action].open}
+          </Button>
+        ))}
       </div>
       {result && (
         <div role="status" className="rounded-md border p-3 type-body-sm">
-          <p>
-            Đã {labels.done} {result.succeededIds?.length ?? 0} bảng.
-          </p>
-          {result.skipped?.map((skip) => (
-            <p key={skip.statementId}>
-              Bảng #{skip.statementId} ({labelOf(skip.statementId)}) bị bỏ qua: {skip.reason}
-              {skip.errorCode === 'STATEMENT_CHANGED' && ' Danh sách đã được tải lại, hãy xem lại tổng mới.'}
-            </p>
+          <p>{result.message}</p>
+          {result.skipped.map((line) => (
+            <p key={line}>{line}</p>
           ))}
         </div>
       )}
-      {nonce && (
+      {intent && (
         <Dialog
           open
           onOpenChange={(open) => {
-            if (!open && !pending) setNonce(null)
+            if (!open && !pending) setIntent(null)
           }}
         >
           <DialogContent showCloseButton={false}>
@@ -106,21 +144,24 @@ export function StatementBatchActions({ action, rows, selected, labelOf, onChang
               <DialogTitle>{labels.title}</DialogTitle>
               <DialogDescription>
                 {chosen.length} bảng, tổng{' '}
-                <span className="tabular-nums">{money(chosen.reduce((sum, row) => sum + (row.total ?? 0), 0))}</span>.
-                Hãy xem lại trước khi thực hiện. Bảng không đủ điều kiện sẽ bị bỏ qua kèm lý do, không chặn bảng khác.
+                <span className="tabular-nums">{money(chosen.reduce((sum, row) => sum + (row.total ?? 0), 0))}</span>.{' '}
+                {labels.note}
               </DialogDescription>
             </DialogHeader>
             <ul className="flex flex-col gap-1 type-body-sm">
               {chosen.map((row) => (
                 <li key={row.id} className="flex justify-between gap-3">
-                  <span>{labelOf(row.id)}</span>
+                  <span>
+                    {labelOf(row.id)}
+                    {intent.action === 'CHECK' && row.progress && `, ${row.progress.draftItems} khoản nháp`}
+                  </span>
                   <span className="tabular-nums">{money(row.total)}</span>
                 </li>
               ))}
             </ul>
             <ProblemAlert problem={problem} />
             <DialogFooter>
-              <Button type="button" variant="outline" disabled={pending} onClick={() => setNonce(null)}>
+              <Button type="button" variant="outline" disabled={pending} onClick={() => setIntent(null)}>
                 Quay lại
               </Button>
               <Button type="button" disabled={pending} onClick={confirm}>
