@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getDepartments, getProcurementRequests, getProcurementUrgentItems, getResidentsById } from '@/api'
+import { getAssetTypes, getDepartments, getProcurementRequests, getProcurementUrgentItems, getResidentsById } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -13,32 +13,50 @@ import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate, formatDateTime } from '@/common/dateTime'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
+import { CreateAssetSheet } from './AssetParts'
 import { CreateProcurementSheet, ProcurementDetail } from './ProcurementParts'
 import { UrgentItemsSheet } from './UrgentItemsSheet'
 import {
+  MINE,
   PROCUREMENT_FILTERS,
   PROCUREMENT_STATUS_LABELS,
+  inFilter,
   money,
   priorityLabel,
-  receivedLabel,
   typeLabel,
+  waitingFor,
 } from './procurementLabels'
 
-// Yêu cầu mua sắm (019 T008 màn web; US7, FR-008 → FR-008d; bố cục duyệt 2026-11-09 mục (8): danh sách, DetailLayout,
-// lệnh trong khung). Backend trả yêu cầu người xem được thấy (Quản lý viện, Kế toán mọi yêu cầu; Phụ trách bộ phận của
-// bộ phận mình; người khác yêu cầu mình lập). Nút lệnh trong khung theo allowedCommands backend trả (api-019 bổ sung
-// 2026-11-10, DESIGN.md 7.4); sửa Nháp gửi If-Match theo version. Nút "Lập yêu cầu" theo quyền Lập. Tên bộ phận đọc từ
-// GET /departments (008), họ tên người cao tuổi từ hồ sơ (001); không đọc được thì hiện mã (người dùng chọn 2026-11-10).
+// Yêu cầu mua sắm (019 T008 màn web; US7, FR-008 → FR-008c; luồng BF-18; bố cục duyệt 2026-11-09 mục (8): danh sách,
+// DetailLayout, lệnh trong khung). Backend trả yêu cầu người xem được thấy (Quản lý viện, Kế toán mọi yêu cầu; Phụ trách bộ
+// phận của bộ phận mình; người khác yêu cầu mình lập). Nút lệnh trong khung theo allowedCommands backend trả (api-019 bổ
+// sung 2026-11-10, DESIGN.md 7.4); sửa Nháp gửi If-Match theo version. Nút "Lập yêu cầu" theo quyền Lập. Tên bộ phận đọc
+// từ GET /departments (008), họ tên người cao tuổi (dòng thuốc cũ) từ hồ sơ (001); không đọc được thì hiện mã.
+// BF-18 dễ dùng (2026-12-04): lọc "Cần tôi xử lý" mặc định khi có việc; cột trạng thái ghi bước đang chờ ai; lập yêu cầu
+// chọn sẵn bộ phận; mua gấp lưu nháp xong mở ngay khung ghi mua gấp; ghi tăng tài sản mở từ yêu cầu loại tài sản.
+
+const LAST_DEPARTMENT = 'procurement.lastDepartmentId'
+
+function rememberedDepartment() {
+  try {
+    return window.localStorage.getItem(LAST_DEPARTMENT) ?? ''
+  } catch {
+    return ''
+  }
+}
 
 // requestId: mở thẳng một yêu cầu (016 Q12, từ dòng chi tiết báo cáo)
 export function ProcurementRequestsPage({ role, requestId = null }) {
   const { can } = usePermissions()
-  const [filter, setFilter] = useState('ALL')
+  const [filter, setFilter] = useState(null)
   const [requests, setRequests] = useState(null)
   const [failure, setFailure] = useState(null)
   const [opened, setOpened] = useState(requestId)
+  const [openMode, setOpenMode] = useState(null)
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState(null)
+  const [assetFor, setAssetFor] = useState(null)
+  const [assetTypes, setAssetTypes] = useState(null)
   const [announcement, setAnnouncement] = useState('')
   const [departments, setDepartments] = useState(null)
   const [residents, setResidents] = useState({})
@@ -64,15 +82,20 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
           setRequests(data)
           setFailure(null)
           loadResidents(data)
+          // Lần tải đầu: có việc cần mình làm thì mở sẵn nhóm "Cần tôi xử lý"
+          setFilter((current) => current ?? (data.some(inFilter(MINE)) ? MINE : 'ALL'))
+          return data
         })
         .catch((e) => {
           setRequests([])
           setFailure(problemOf(e))
+          setFilter((current) => current ?? 'ALL')
+          return []
         }),
     [loadResidents],
   )
 
-  // Q-464: tên mục trong bảng Hàng được phép mua gấp để hiện ở dòng yêu cầu; người không xem được thì bỏ qua
+  // Q-469: tên mục trong bảng Hàng được phép mua gấp để hiện ở dòng yêu cầu; người không xem được thì bỏ qua
   const loadUrgent = useCallback(
     () =>
       getProcurementUrgentItems({ query: {} })
@@ -93,40 +116,83 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
 
   const departmentName = (id) => departments?.find((d) => d.id === id)?.name ?? `Bộ phận mã ${id}`
   const residentName = (id) => residents[id] ?? `Người cao tuổi mã ${id}`
-  const statusesOf = (key) => PROCUREMENT_FILTERS.find(([k]) => k === key)[2]
-  const inFilter = (statuses) => (r) => !statuses || statuses.includes(r.status)
-  const rows = (requests ?? []).filter(inFilter(statusesOf(filter)))
-  const current = (requests ?? []).find((r) => r.id === opened)
+  const current = filter ?? 'ALL'
+  const rows = (requests ?? []).filter(inFilter(current))
+  const shown = (requests ?? []).find((r) => r.id === opened)
   // Kế toán không lập yêu cầu (Q-293); quyền lập theo vai trò và nhiệm vụ Phụ trách bộ phận, backend kiểm lại
   const canCreate = can('PURCHASE_REQUEST', 'CREATE') && role !== 'ACCOUNTANT'
+  // Bộ phận chọn sẵn: bộ phận lần trước; không có thì bộ phận duy nhất trong các yêu cầu người xem thấy (Phụ trách bộ phận
+  // chỉ thấy yêu cầu của bộ phận mình)
+  const ownDepartments = [...new Set((requests ?? []).map((r) => r.departmentId))]
+  const defaultDepartmentId =
+    rememberedDepartment() ||
+    (role !== 'NURSING_HOME_MANAGER' && ownDepartments.length === 1 ? String(ownDepartments[0]) : '')
 
   function changed(message) {
     setAnnouncement(message)
     load()
   }
 
+  async function created(message, after) {
+    setCreating(false)
+    setEditing(null)
+    setAnnouncement(message)
+    const data = await load()
+    if (after?.departmentId) {
+      try {
+        window.localStorage.setItem(LAST_DEPARTMENT, String(after.departmentId))
+      } catch {
+        // trình duyệt chặn lưu trữ: bỏ qua
+      }
+    }
+    if (after?.urgent) {
+      // Backend không trả mã yêu cầu vừa lập; yêu cầu Nháp mới nhất của bộ phận là yêu cầu vừa lưu
+      const newest = data
+        .filter((r) => r.status === 'DRAFT' && r.departmentId === after.departmentId)
+        .sort((a, b) => b.id - a.id)[0]
+      if (newest) {
+        setOpenMode('urgent')
+        setOpened(newest.id)
+      }
+    }
+  }
+
+  function addAsset(request) {
+    setAssetFor(request)
+    if (assetTypes === null) {
+      getAssetTypes()
+        .then(({ data }) => setAssetTypes(data))
+        .catch(() => setAssetTypes([]))
+    }
+  }
+
   return (
     <DetailLayout
-      open={!!current}
+      open={!!shown}
       detailKey={opened}
-      onClose={() => setOpened(null)}
+      onClose={() => {
+        setOpened(null)
+        setOpenMode(null)
+      }}
       label="Chi tiết yêu cầu mua sắm"
       renderDetail={(titles) => (
         <ProcurementDetail
           key={opened}
-          request={current}
-          departmentName={departmentName(current.departmentId)}
+          request={shown}
+          departmentName={departmentName(shown.departmentId)}
           residentName={residentName}
           urgentItems={urgentItems}
+          initialMode={openMode}
           onChanged={changed}
-          onEdit={() => setEditing(current)}
+          onEdit={() => setEditing(shown)}
+          onAddAsset={addAsset}
           {...titles}
         />
       )}
     >
       <PageHeader
         title="Yêu cầu mua sắm"
-        subtitle="Bộ phận lập và tự mua; Quản lý viện duyệt chi phí, Kế toán đối chiếu chứng từ."
+        subtitle="Bộ phận lập và tự mua; Quản lý viện duyệt chi phí, Kế toán đối chiếu chứng từ. Mua thuốc hoặc đồ dùng cho người cao tuổi: dùng Đề nghị mua hộ."
         aside={
           <div className="flex flex-wrap gap-3">
             <Button variant="tonal" className="h-11" onClick={() => setUrgentOpen(true)}>
@@ -153,27 +219,37 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
           key={editing?.id ?? 'new'}
           departments={departments}
           editing={editing}
+          defaultDepartmentId={defaultDepartmentId}
+          requests={requests ?? []}
           onClose={() => {
             setCreating(false)
             setEditing(null)
           }}
+          onDone={created}
+        />
+      )}
+      {assetFor && (
+        <CreateAssetSheet
+          types={assetTypes}
+          departments={departments}
+          fromRequest={assetFor}
+          onClose={() => setAssetFor(null)}
           onDone={(message) => {
-            setCreating(false)
-            setEditing(null)
-            changed(message)
+            setAssetFor(null)
+            changed(`${message}. Đã gắn vào yêu cầu #${assetFor.id}`)
           }}
         />
       )}
       <ToggleGroup
         variant="filter"
         size="lg"
-        value={[filter]}
+        value={[current]}
         onValueChange={(n) => n[0] && setFilter(n[0])}
         aria-label="Lọc yêu cầu mua sắm"
       >
-        {PROCUREMENT_FILTERS.map(([key, label, statuses]) => (
+        {PROCUREMENT_FILTERS.map(([key, label]) => (
           <ToggleGroupItem key={key} value={key} className="h-11 px-4">
-            {`${label} ${(requests ?? []).filter(inFilter(statuses)).length}`}
+            {`${label} ${(requests ?? []).filter(inFilter(key)).length}`}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -186,7 +262,9 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
       ) : rows.length === 0 ? (
         !failure && (
           <Card className="p-6">
-            <p className="type-body-sm text-muted-foreground">Chưa có yêu cầu nào trong nhóm này.</p>
+            <p className="type-body-sm text-muted-foreground">
+              {current === MINE ? 'Không có yêu cầu nào đang chờ bạn.' : 'Chưa có yêu cầu nào trong nhóm này.'}
+            </p>
           </Card>
         )
       ) : (
@@ -209,7 +287,10 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
                       type="button"
                       className="text-left type-label underline-offset-4 hover:underline"
                       aria-pressed={r.id === opened}
-                      onClick={() => setOpened(r.id)}
+                      onClick={() => {
+                        setOpenMode(null)
+                        setOpened(r.id)
+                      }}
                     >
                       {`Yêu cầu #${r.id}`}
                     </button>
@@ -219,9 +300,9 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
                   </TableCell>
                   <TableCell className="whitespace-normal">{departmentName(r.departmentId)}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {money(r.approvedAmount ?? r.estimatedTotal)}
+                    {money(r.actualAmount ?? r.approvedAmount ?? r.estimatedTotal)}
                     <span className="block type-caption text-muted-foreground">
-                      {r.approvedAmount != null ? 'được duyệt' : 'dự kiến'}
+                      {r.actualAmount != null ? 'thực tế' : r.approvedAmount != null ? 'được duyệt' : 'dự kiến'}
                     </span>
                   </TableCell>
                   <TableCell className="whitespace-normal tabular-nums">
@@ -230,10 +311,10 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
                       <span className="block type-caption text-muted-foreground">{priorityLabel(r.priority)}</span>
                     )}
                   </TableCell>
-                  <TableCell className="pr-4">
+                  <TableCell className="whitespace-normal pr-4">
                     <StatusBadge status={PROCUREMENT_STATUS_LABELS[r.status] ?? r.status} />
-                    {receivedLabel(r) && (
-                      <span className="block type-caption text-muted-foreground">{receivedLabel(r)}</span>
+                    {waitingFor(r) && (
+                      <span className="block type-caption text-muted-foreground">{`Chờ: ${waitingFor(r)}`}</span>
                     )}
                   </TableCell>
                 </TableRow>

@@ -1200,10 +1200,13 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
     setIssues([])
     try {
       const { etag: next } = await saveItems(id, etag, body, keyFor({ etag, body }))
-      await updateReconciliationNotes(id, {
-        ...(nurseNote.trim() && { nurseNote: nurseNote.trim() }),
-        ...(doctorConclusion.trim() && { doctorConclusion: doctorConclusion.trim() }),
-      }).catch(() => null)
+      // Lỗi lưu ghi chú, kết luận phải hiện ra (trước đây bị nuốt, kết luận mất mà không báo; audit BF-07 2026-12-04)
+      if (nurseNote.trim() || doctorConclusion.trim()) {
+        await updateReconciliationNotes(id, {
+          ...(nurseNote.trim() && { nurseNote: nurseNote.trim() }),
+          ...(doctorConclusion.trim() && { doctorConclusion: doctorConclusion.trim() }),
+        })
+      }
       if (doctorMode && allowed('LUU_NHAP')) {
         await saveReconciliationDraft(id, keyFor({ draft: id, next })).catch(() => null)
       }
@@ -1241,9 +1244,7 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
       try {
         const body = itemsBody(items)
         await saveItems(id, etag, body, keyFor({ etag, body }))
-        await updateReconciliationNotes(id, {
-          ...(nurseNote.trim() && { nurseNote: nurseNote.trim() }),
-        }).catch(() => null)
+        if (nurseNote.trim()) await updateReconciliationNotes(id, { nurseNote: nurseNote.trim() })
         setDirty(false)
       } catch (error) {
         setProblem(problemOf(error))
@@ -1271,7 +1272,7 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
         setDirty(false)
       }
       if (doctorConclusion.trim()) {
-        await updateReconciliationNotes(id, { doctorConclusion: doctorConclusion.trim() }).catch(() => null)
+        await updateReconciliationNotes(id, { doctorConclusion: doctorConclusion.trim() })
       }
       if (ticket.status === 'OPEN') await saveReconciliationDraft(id, keyFor({ draft: id }))
       await confirmReconciliation(id, keyFor({ confirm: id }))

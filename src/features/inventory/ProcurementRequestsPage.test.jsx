@@ -124,11 +124,14 @@ function openRequest(table, name) {
 }
 
 describe('Yêu cầu mua sắm', () => {
-  it('FR_008_bangYeuCau_locTheoTrangThai_tenBoPhan_daNhan', async () => {
+  it('FR_008_bangYeuCau_locTheoTrangThai_tenBoPhan_choAi', async () => {
     permissions([['PURCHASE_REQUEST', 'VIEW']])
     const table = await renderPage('NURSING_HOME_MANAGER')
 
-    expect(screen.getByRole('button', { name: 'Tất cả 4' })).toBeInTheDocument()
+    // BF-18 (2026-12-04): mặc định lọc "Cần tôi xử lý" (yêu cầu có nút lệnh cho người đang xem)
+    expect(screen.getByRole('button', { name: 'Cần tôi xử lý 3' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(table).queryByRole('row', { name: /Yêu cầu #44/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tất cả 4' }))
     expect(screen.getByRole('button', { name: 'Chờ duyệt 1' })).toBeInTheDocument()
     const row = await within(table).findByRole('row', { name: /Yêu cầu #41/ })
     expect(row).toHaveTextContent('Nguyên liệu')
@@ -136,9 +139,12 @@ describe('Yêu cầu mua sắm', () => {
     expect(await within(row).findByText('Bếp')).toBeInTheDocument()
     expect(row).toHaveTextContent('2.000.000 đ')
     expect(row).toHaveTextContent('Chờ duyệt')
+    expect(row).toHaveTextContent('Chờ: Quản lý viện duyệt')
     const medication = within(table).getByRole('row', { name: /Yêu cầu #44/ })
-    expect(medication).toHaveTextContent('Đã nhận')
-    expect(medication).toHaveTextContent('Gấp')
+    // Q-461: loại Thuốc đã bỏ; không còn nhãn "Đã nhận"; mức ưu tiên đổi tên để khỏi lẫn với Mua gấp theo bảng
+    expect(medication).toHaveTextContent('Thuốc (loại đã bỏ)')
+    expect(medication).not.toHaveTextContent('Đã nhận')
+    expect(medication).toHaveTextContent('Cần sớm')
     expect(screen.queryByRole('button', { name: 'Lập yêu cầu' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Chờ đối chiếu 1' }))
@@ -159,7 +165,7 @@ describe('Yêu cầu mua sắm', () => {
     expect(within(panel).queryByRole('button', { name: 'Gửi duyệt' })).not.toBeInTheDocument()
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Duyệt…' }))
-    fireEvent.change(within(panel).getByLabelText('Số được duyệt (đồng)'), { target: { value: '1800000' } })
+    fireEvent.change(within(panel).getByLabelText('Số được duyệt'), { target: { value: '1800000' } })
     fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận duyệt' }))
     expect(await within(panel).findByText('Giảm số được duyệt thì nhập lý do')).toBeInTheDocument()
     expect(api.calls('POST', '/procurement-requests/41/approve')).toHaveLength(0)
@@ -293,7 +299,7 @@ describe('Yêu cầu mua sắm', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Ghi lệch…' }))
     fireEvent.click(within(panel).getByRole('button', { name: 'Lưu lệch' }))
     expect(await within(panel).findByText('Nhập số tiền lệch')).toBeInTheDocument()
-    fireEvent.change(within(panel).getByLabelText('Số tiền lệch (đồng)'), { target: { value: '50000' } })
+    fireEvent.change(within(panel).getByLabelText('Số tiền lệch'), { target: { value: '50000' } })
     fireEvent.change(within(panel).getByLabelText('Lý do'), { target: { value: 'Hóa đơn ghi 1.800.000' } })
     fireEvent.click(within(panel).getByRole('button', { name: 'Lưu lệch' }))
     await waitFor(() => expect(api.calls('POST', '/procurement-requests/43/record-discrepancy')).toHaveLength(1))
@@ -341,6 +347,7 @@ describe('Yêu cầu mua sắm', () => {
     api.on('GET', '/procurement-requests', json(200, [draft, other]))
     api.on('PUT', '/procurement-requests/45', json(200, {}))
     const table = await renderPage('KITCHEN_STAFF')
+    fireEvent.click(screen.getByRole('button', { name: 'Tất cả 2' }))
 
     // Nháp của người khác: không có nút lệnh nào
     let panel = await openRequest(table, 'Yêu cầu #46')
@@ -362,6 +369,78 @@ describe('Yêu cầu mua sắm', () => {
     expect(body.reason).toBe('Hết gạo, thêm thịt')
     expect(body.lines).toHaveLength(2)
     expect(body.departmentId).toBe(3)
+  })
+
+  it('BF18_duyet0Dong_bichan_khongGuiLenh', async () => {
+    permissions([
+      ['PURCHASE_REQUEST', 'VIEW'],
+      ['PURCHASE_REQUEST', 'APPROVE'],
+    ])
+    const table = await renderPage('NURSING_HOME_MANAGER')
+    api.on('POST', '/procurement-requests/41/approve', json(200, {}))
+    const panel = await openRequest(table, 'Yêu cầu #41')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Duyệt…' }))
+    fireEvent.change(within(panel).getByLabelText('Số được duyệt'), { target: { value: '0' } })
+    fireEvent.change(within(panel).getByLabelText('Lý do'), { target: { value: 'Không cần' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận duyệt' }))
+    expect(await within(panel).findByText(/Nhập số lớn hơn 0 và không quá 2.000.000 đ/)).toBeInTheDocument()
+    expect(api.calls('POST', '/procurement-requests/41/approve')).toHaveLength(0)
+  })
+
+  it('BF18_ngayMuaSauHomNay_bichan', async () => {
+    permissions(LEAD)
+    const table = await renderPage('KITCHEN_STAFF')
+    api.on('POST', '/files', json(201, { fileId: 701 }))
+    api.on('POST', '/procurement-requests/42/record-purchased', json(200, {}))
+    const panel = await openRequest(table, 'Yêu cầu #42')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Ghi đã mua…' }))
+    fireEvent.change(within(panel).getByLabelText('Số tiền thực tế'), { target: { value: '1700000' } })
+    fireEvent.change(within(panel).getByLabelText('Ngày mua'), { target: { value: '2099-01-01' } })
+    fireEvent.change(within(panel).getByLabelText('Nhà cung cấp'), { target: { value: 'Chợ' } })
+    const file = new File(['%PDF'], 'hoa-don.pdf', { type: 'application/pdf' })
+    fireEvent.change(within(panel).getByLabelText('Chứng từ'), { target: { files: [file] } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đã mua' }))
+    expect(await within(panel).findByText('Ngày mua không sau hôm nay')).toBeInTheDocument()
+    expect(api.calls('POST', '/procurement-requests/42/record-purchased')).toHaveLength(0)
+  })
+
+  it('BF18_vuotSoDuocDuyet_hienSoVaPhanTram', async () => {
+    permissions(LEAD)
+    const table = await renderPage('KITCHEN_STAFF')
+    const panel = await openRequest(table, 'Yêu cầu #42')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Ghi đã mua…' }))
+    fireEvent.change(within(panel).getByLabelText('Số tiền thực tế'), { target: { value: '1980000' } })
+    expect(within(panel).getByText(/Vượt số được duyệt 180.000 đ \(10%\)/)).toBeInTheDocument()
+  })
+
+  it('BF18_keToanDoiChieu_thayNgayMuaNhaCungCapChungTuVaCacBuoc', async () => {
+    permissions([
+      ['PURCHASE_REQUEST', 'VIEW'],
+      ['PURCHASE_REQUEST', 'UPDATE'],
+    ])
+    const recorded = { ...TO_RECONCILE, purchasedOn: '2026-11-05', supplier: 'Chợ Bến Thành', receiptFileIds: [701, 702] }
+    api.on('GET', '/procurement-requests', json(200, [recorded]))
+    const table = await renderPage('ACCOUNTANT')
+    const panel = await openRequest(table, 'Yêu cầu #43')
+    expect(within(panel).getByText('05/11/2026')).toBeInTheDocument()
+    expect(within(panel).getByText('Chợ Bến Thành')).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: 'Mở chứng từ 1' })).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: 'Mở chứng từ 2' })).toBeInTheDocument()
+    const steps = within(panel).getByRole('list', { name: 'Các bước của yêu cầu' })
+    expect(within(steps).getAllByRole('listitem')).toHaveLength(4)
+    expect(within(panel).getByText('Đang chờ: Kế toán đối chiếu chứng từ')).toBeInTheDocument()
+  })
+
+  it('Q461_yeuCauThuocCu_chiConHuy_kemGhiChu', async () => {
+    permissions(LEAD)
+    const legacy = { ...MEDICATION, id: 55, status: 'DRAFT', allowedCommands: ['update', 'submit', 'cancel'] }
+    api.on('GET', '/procurement-requests', json(200, [legacy]))
+    const table = await renderPage('NURSING_STAFF')
+    const panel = await openRequest(table, 'Yêu cầu #55')
+    expect(within(panel).getByRole('note')).toHaveTextContent(/Loại Thuốc đã bỏ/)
+    expect(within(panel).getByRole('button', { name: 'Hủy yêu cầu…' })).toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: 'Sửa nháp…' })).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: 'Gửi duyệt' })).not.toBeInTheDocument()
   })
 })
 
@@ -455,7 +534,7 @@ describe('Mua gấp theo bảng và chi tiền', () => {
     expect(within(sheet).getByLabelText('Tên hàng hoặc dịch vụ')).toHaveValue('Gas bếp')
     expect(within(sheet).getByText('Hạn mức mỗi lần: 500.000 đ')).toBeInTheDocument()
     fireEvent.change(within(sheet).getByLabelText('Số lượng'), { target: { value: '1' } })
-    fireEvent.change(within(sheet).getByLabelText('Đơn giá dự kiến (đồng)'), { target: { value: '450000' } })
+    fireEvent.change(within(sheet).getByLabelText('Đơn giá dự kiến'), { target: { value: '450000' } })
     fireEvent.change(within(sheet).getByLabelText('Lý do'), { target: { value: 'Hết gas' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu nháp' }))
     await waitFor(() => expect(api.calls('POST', '/procurement-requests')).toHaveLength(1))
@@ -471,7 +550,7 @@ describe('Mua gấp theo bảng và chi tiền', () => {
     expect(within(sheet).queryByText(/Hạn mức mỗi lần/)).not.toBeInTheDocument()
     expect(within(sheet).getByLabelText('Chọn từ bảng mua gấp')).toHaveValue('')
     fireEvent.change(within(sheet).getByLabelText('Số lượng'), { target: { value: '1' } })
-    fireEvent.change(within(sheet).getByLabelText('Đơn giá dự kiến (đồng)'), { target: { value: '450000' } })
+    fireEvent.change(within(sheet).getByLabelText('Đơn giá dự kiến'), { target: { value: '450000' } })
     fireEvent.change(within(sheet).getByLabelText('Lý do'), { target: { value: 'Hỏng bếp' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu nháp' }))
     await waitFor(() => expect(api.calls('POST', '/procurement-requests')).toHaveLength(1))
@@ -650,5 +729,29 @@ describe('Mua gấp theo bảng và chi tiền', () => {
     expect(
       within(panel).getByText('Người mua tự ứng tiền túi; Kế toán thanh toán lại sau khi đối chiếu'),
     ).toBeInTheDocument()
+  })
+  it('BF18_cachMuaGap_luuRoiMoNgayKhungMuaGap', async () => {
+    const created = { ...URGENT_DRAFT, id: 60 }
+    api.on('POST', '/procurement-requests', () => {
+      api.on('GET', '/procurement-requests', json(200, [created]))
+      return json(201, {}, { Location: '/api/v1/procurement-requests/60' })
+    })
+    const sheet = await pickLeadLine()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Mua gấp theo bảng (không chờ duyệt)' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Nguyên liệu' }))
+    expect(within(sheet).queryByRole('button', { name: 'Tài sản' })).not.toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu và ghi mua gấp' }))
+    expect(await within(sheet).findByText('Chọn mục trong bảng mua gấp')).toBeInTheDocument()
+    expect(api.calls('POST', '/procurement-requests')).toHaveLength(0)
+
+    fireEvent.change(within(sheet).getByLabelText('Chọn từ bảng mua gấp'), { target: { value: '11' } })
+    fireEvent.change(within(sheet).getByLabelText('Số lượng'), { target: { value: '1' } })
+    fireEvent.change(within(sheet).getByLabelText('Đơn giá dự kiến'), { target: { value: '450000' } })
+    fireEvent.change(within(sheet).getByLabelText('Lý do cần mua'), { target: { value: 'Hết gas' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu và ghi mua gấp' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests')).toHaveLength(1))
+    // Mở ngay yêu cầu vừa lưu ở khung Mua gấp theo bảng
+    expect(await screen.findByLabelText('Lý do không chờ duyệt được')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: /Yêu cầu #60/ })).toBeInTheDocument()
   })
 })

@@ -15,15 +15,21 @@ import { money } from './chargeLabels'
 const ACTIONS = {
   CHECK: ['Xác nhận kiểm tra chi phí', 'Xác nhận kiểm tra'],
   APPROVE: ['Xác nhận duyệt chi phí', 'Xác nhận duyệt'],
-  SUBMIT: ['Xác nhận gửi chốt bảng', 'Xác nhận gửi chốt'],
-  FINALIZE: ['Xác nhận chốt bảng', 'Xác nhận chốt bảng'],
-  RETURN_STATEMENT: ['Xác nhận trả lại bảng', 'Xác nhận trả lại bảng'],
+  SUBMIT: ['Gửi Quản lý viện chốt bảng', 'Xác nhận gửi'],
+  FINALIZE: ['Duyệt và chốt bảng', 'Xác nhận duyệt và chốt'],
+  RETURN_STATEMENT: ['Trả lại bảng cho Hành chính', 'Xác nhận trả lại bảng'],
   RETURN: ['Xác nhận trả lại khoản', 'Xác nhận trả lại khoản'],
   UNCHECK: ['Xác nhận bỏ kiểm tra', 'Xác nhận bỏ kiểm tra'],
   CANCEL: ['Xác nhận hủy khoản', 'Xác nhận hủy khoản'],
 }
-// Demo 2026-11-25 (E, chờ chủ dự án duyệt): bảng kỳ cuối do Hành chính chốt luôn khi gửi
-const FINAL_SUBMIT = ['Xác nhận chốt bảng kỳ cuối', 'Xác nhận chốt bảng kỳ cuối']
+// Q-467: Hành chính không chốt bảng nào, kể cả bảng kỳ cuối; bảng kỳ cuối cũng gửi Quản lý viện chốt
+const NOTES = {
+  SUBMIT: 'Bảng chuyển sang Chờ chốt, Quản lý viện được báo. Bảng còn khoản nháp thì không gửi được.',
+  FINALIZE:
+    'Khoản theo sự kiện đã kiểm tra được duyệt cùng lệnh. Bảng khóa lại, tổng bảng trừ ngay vào số dư, người thân có quyền xem chi phí được báo, Kế toán xuất file và phát hành phiếu báo phí.',
+  RETURN_STATEMENT:
+    'Bảng về Đang mở để Hành chính sửa. Chọn khoản cần sửa trước khi trả lại: khoản được chọn về Nháp.',
+}
 
 export function ChargeConfirmation({
   intent,
@@ -38,7 +44,7 @@ export function ChargeConfirmation({
   onClose,
 }) {
   const required = ['RETURN_STATEMENT', 'RETURN', 'UNCHECK', 'CANCEL'].includes(intent.operation) || intent.excess
-  const labels = intent.operation === 'SUBMIT' && statement.finalPeriod ? FINAL_SUBMIT : ACTIONS[intent.operation]
+  const labels = ACTIONS[intent.operation]
   const reasonLabel = intent.excess ? 'Lý do chấp nhận phần vượt (bắt buộc)' : 'Lý do (bắt buộc)'
   return (
     <Dialog
@@ -52,8 +58,7 @@ export function ChargeConfirmation({
           <DialogTitle>{labels[0]}</DialogTitle>
           <DialogDescription>
             Bảng #{statement.id}, người cao tuổi mã {statement.residentId}. Hãy xem lại trước khi thực hiện.
-            {labels === FINAL_SUBMIT &&
-              ' Bảng được chốt luôn, Quản lý viện được báo. Khoản nhập tay, mua hộ, điều chỉnh phải được Quản lý viện duyệt trước; còn khoản như vậy chưa duyệt thì bảng chờ Quản lý viện chốt.'}
+            {NOTES[intent.operation] && ` ${NOTES[intent.operation]}`}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -76,7 +81,13 @@ export function ChargeConfirmation({
           )}
           {intent.operation === 'FINALIZE' && (
             <p className="type-body-sm">
-              Sau khi chốt, bảng và khoản đã chốt không sửa trực tiếp. Sai sót xử lý bằng khoản điều chỉnh.
+              Sau khi chốt, bảng và khoản đã chốt không sửa trực tiếp. Sai sót xử lý bằng khoản điều chỉnh ở mục Biến
+              động sau chốt.
+            </p>
+          )}
+          {intent.operation === 'RETURN_STATEMENT' && intent.ids?.length === 0 && (
+            <p className="type-body-sm text-(--warning-foreground)">
+              Chưa chọn khoản nào: bảng về Đang mở, các khoản giữ nguyên trạng thái.
             </p>
           )}
           {required && (

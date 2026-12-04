@@ -16,7 +16,8 @@ import { STATEMENT_TYPE_LABELS, formatMoney, labelOf } from './balanceLabels'
 // chưa có phiếu. Kế toán phát hành (PDF và Excel dựng một lần ở máy chủ, mỗi bảng tối đa một phiếu); Quản lý viện xem.
 // Phiếu đã phát hành xem theo người cao tuổi (ResidentNotices).
 
-export function PaymentNotices() {
+// onIssued: màn Chi phí tải lại danh sách để cột Việc tiếp theo bỏ "phát hành phiếu báo phí" (BF-09 bước 12)
+export function PaymentNotices({ onIssued } = {}) {
   const { can } = usePermissions()
   const [state, setState] = useState({ status: 'loading', items: [] })
   const [busyId, setBusyId] = useState(null)
@@ -52,6 +53,7 @@ export function PaymentNotices() {
       keys.current.delete(item.costStatementId)
       setNotice(`Đã phát hành phiếu ${data.noticeCode} cho ${item.fullName}, kỳ ${item.period}.`)
       await load()
+      onIssued?.(item.costStatementId)
     } catch (error) {
       setFailure(problemOf(error))
       if (error?.status === 409) keys.current.delete(item.costStatementId)
