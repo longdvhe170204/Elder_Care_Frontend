@@ -28,7 +28,9 @@ import { ACTOR_LABEL, blockers, nextStep, progressOf, stepsOf } from './statemen
 import { StatementSteps } from './StatementSteps'
 
 // after: { exported, noticePending } của bảng lấy từ danh sách (BF-09 bước 9, 12) để thanh tiến độ nêu việc sau chốt
-export function StatementDetail({ id, residents, Title, Description, onChanged, onDenied, after = {} }) {
+const ITEM_PAGE_SIZE = 10
+
+export function StatementDetail({ id, residents, Title, Description, onChanged, onDenied, onOpenBalance = null, after = {} }) {
   const { can } = usePermissions()
   const update = can('COST_ADJUSTMENT', 'UPDATE')
   const approve = can('COST_ADJUSTMENT', 'APPROVE')
@@ -36,6 +38,8 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
   const [etag, setEtag] = useState(null)
   const [revision, setRevision] = useState(0)
   const [selected, setSelected] = useState([])
+  const [itemPage, setItemPage] = useState(1)
+  const [onlyNeedApproval, setOnlyNeedApproval] = useState(false)
   const [filter, setFilter] = useState({})
   const [itemId, setItemId] = useState(null)
   const [intent, setIntent] = useState(null)
@@ -182,12 +186,20 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
       (statement.status === 'OPEN' && can('PERIOD_CLOSING', 'UPDATE')) ||
       (statement.status === 'AWAITING_FINALIZATION' &&
         (can('PERIOD_CLOSING', 'FINALIZE') || can('PERIOD_CLOSING', 'APPROVE'))))
-  const items = (statement.items ?? []).filter(
+  const baseItems = (statement.items ?? []).filter(
     (item) =>
       (!filter.costType || item.costType === filter.costType) &&
       (!filter.origin || item.origin === filter.origin) &&
       (!filter.flags || item.flags?.includes(filter.flags)),
   )
+  const needApprovalItems = baseItems.filter(
+    (item) =>
+      item.status !== 'APPROVED' &&
+      item.status !== 'FINALIZED' &&
+      item.status !== 'CANCELLED' &&
+      ['MANUAL', 'PURCHASE', 'ADJUSTMENT'].includes(item.origin),
+  )
+  const items = onlyNeedApproval ? needApprovalItems : baseItems
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex items-center gap-3">
@@ -220,14 +232,35 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
         </div>
       </div>
       <StatementSteps steps={stepsOf(statement, progress, after)} />
-      <p role="note" className="rounded-md border border-primary/40 bg-accent p-3 type-body-sm">
-        {next.done ? (
-          'Bảng đã xong: đã chốt, đã xuất file kế toán và đã phát hành phiếu báo phí.'
-        ) : (
-          <>
-            <span className="type-label">Việc tiếp theo, {ACTOR_LABEL[next.actor]}:</span> {next.text}.
-          </>
-        )}
+      <p role="note" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/40 bg-accent p-3 type-body-sm">
+        <span>
+          {next.done ? (
+            'Bảng đã xong: đã chốt, đã xuất file kế toán và đã phát hành phiếu báo phí.'
+          ) : (
+            <>
+              <span className="type-label">Việc tiếp theo, {ACTOR_LABEL[next.actor]}:</span> {next.text}.
+            </>
+          )}
+        </span>
+        <span className="flex flex-wrap items-center gap-2">
+          {approve && statement.status === 'AWAITING_FINALIZATION' && needApprovalItems.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setOnlyNeedApproval((v) => !v)
+                setItemPage(1)
+              }}
+            >
+              {onlyNeedApproval ? 'Hiện tất cả khoản' : `Lọc khoản cần duyệt (${needApprovalItems.length})`}
+            </Button>
+          )}
+          {onOpenBalance && can('BALANCE_LEDGER', 'VIEW') && (
+            <Button variant="outline" size="sm" onClick={() => onOpenBalance(statement.residentId)}>
+              Xem số dư
+            </Button>
+          )}
+        </span>
       </p>
       <ProblemAlert problem={!intent ? problem : null} />
       {result && (
@@ -272,6 +305,7 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
                 value={filter[key] ?? ''}
                 onChange={(event) => {
                   setSelected([])
+                  setItemPage(1)
                   setFilter((current) => ({
                     ...current,
                     [key]: event.target.value || undefined,
@@ -289,8 +323,24 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
           ))}
         </CollapsibleContent>
       </Collapsible>
+      {editable && (update || approve) && items.length > 0 && (
+        <label className="flex items-center gap-3 py-1 type-body-sm">
+          <Checkbox
+            aria-label="Chọn tất cả khoản"
+            checked={items.length > 0 && items.every((item) => selected.includes(item.id))}
+            disabled={pending || stale}
+            onCheckedChange={(checked) => setSelected(checked ? items.map((item) => item.id) : [])}
+          />
+          <span>Chọn tất cả ({items.length} khoản)</span>
+        </label>
+      )}
       <ul className="flex flex-col divide-y">
-        {items.map((item) => (
+        {items
+          .slice(
+            (Math.min(itemPage, Math.max(1, Math.ceil(items.length / ITEM_PAGE_SIZE))) - 1) * ITEM_PAGE_SIZE,
+            Math.min(itemPage, Math.max(1, Math.ceil(items.length / ITEM_PAGE_SIZE))) * ITEM_PAGE_SIZE,
+          )
+          .map((item) => (
           <li key={item.id} className="flex gap-3 py-3">
             {editable && (update || approve) && (
               <Checkbox
@@ -327,6 +377,35 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
           </li>
         ))}
       </ul>
+      {items.length > ITEM_PAGE_SIZE && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 type-body-sm">
+          <p className="text-muted-foreground">
+            Trang {Math.min(itemPage, Math.ceil(items.length / ITEM_PAGE_SIZE))} /{' '}
+            {Math.ceil(items.length / ITEM_PAGE_SIZE)} ({items.length} khoản)
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={Math.min(itemPage, Math.ceil(items.length / ITEM_PAGE_SIZE)) <= 1}
+              onClick={() => setItemPage(Math.min(itemPage, Math.ceil(items.length / ITEM_PAGE_SIZE)) - 1)}
+            >
+              Trước
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={
+                Math.min(itemPage, Math.ceil(items.length / ITEM_PAGE_SIZE)) >=
+                Math.ceil(items.length / ITEM_PAGE_SIZE)
+              }
+              onClick={() => setItemPage(Math.min(itemPage, Math.ceil(items.length / ITEM_PAGE_SIZE)) + 1)}
+            >
+              Sau
+            </Button>
+          </div>
+        </div>
+      )}
       {items.length === 0 && <p className="type-body-sm">Không có khoản khớp bộ lọc.</p>}
       {selected.length > 0 && <p className="type-caption text-muted-foreground">Đã chọn {selected.length} khoản.</p>}
       {showCommands && (

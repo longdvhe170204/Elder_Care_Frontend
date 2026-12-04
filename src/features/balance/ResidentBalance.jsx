@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { CheckIcon, ClipboardCheckIcon, CopyIcon, FileTextIcon, HistoryIcon } from 'lucide-react'
 import {
   getBalanceTransactionsByIdReceipt,
   getResidentsByResidentIdBalance,
@@ -13,6 +14,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { formatDateTime } from '@/common/dateTime'
@@ -20,6 +22,7 @@ import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import { saveBlob } from './download'
 import { OffsetForm } from './OffsetForm'
+import { PaymentSheet } from './PaymentSheet'
 import { ResidentNotices } from './ResidentNotices'
 import { SettlementPanel } from './SettlementPanel'
 import { TransactionForm } from './TransactionForm'
@@ -39,6 +42,7 @@ import {
 // FR-015, BR-M11-10, 14). Hành chính chỉ nhận số dư, số dư cọc, trạng thái đặt cọc (hiddenFields liệt kê phần ẩn).
 
 const STATUS_TONES = { NORMAL: 'settled', RUNNING_LOW: 'attention', IN_DEBT: 'urgent' }
+const TX_PAGE_SIZE = 10
 
 function Figure({ label, children }) {
   return (
@@ -55,6 +59,9 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
   const [sheet, setSheet] = useState(null)
   const [notice, setNotice] = useState('')
   const [receiptFailure, setReceiptFailure] = useState(null)
+  const [tab, setTab] = useState('transactions')
+  const [txPage, setTxPage] = useState(1)
+  const [copiedCode, setCopiedCode] = useState(false)
 
   // Q-460: biên nhận nộp tiền dựng ở backend, số theo mã giao dịch
   async function downloadReceipt(t) {
@@ -112,6 +119,14 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
   const balance = state.balance
   // Hành chính chỉ thấy một phần sổ (hiddenFields) nên không tải biên nhận
   const fullView = !balance?.hiddenFields?.length
+  const statusLabel =
+    balance?.status === 'IN_DEBT' && (balance?.balance ?? 0) >= 0
+      ? 'Cần nạp thêm tiền cho kỳ mới'
+      : labelOf(BALANCE_STATUS_LABELS, balance?.status)
+  const transactions = state.transactions ?? []
+  const totalTxPages = Math.max(1, Math.ceil(transactions.length / TX_PAGE_SIZE))
+  const currentTxPage = Math.min(txPage, totalTxPages)
+  const pagedTransactions = transactions.slice((currentTxPage - 1) * TX_PAGE_SIZE, currentTxPage * TX_PAGE_SIZE)
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-center gap-3">
@@ -140,36 +155,69 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
           {state.status === 'ready' && (
             <>
               <div className="grid gap-4 sm:grid-cols-3 sm:gap-0 sm:divide-x">
-                <Figure label="Số dư">{formatMoney(balance.balance)}</Figure>
-                <Figure label="Số dư cọc">{formatMoney(balance.depositBalance)}</Figure>
+                <Figure label="Số dư hiện tại">{formatMoney(balance.balance)}</Figure>
+                <Figure label="Tiền cọc đang giữ">{formatMoney(balance.depositBalance)}</Figure>
                 {balance.depositStatus && (
                   <Figure label="Đặt cọc">{labelOf(DEPOSIT_STATUS_LABELS, balance.depositStatus)}</Figure>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                {balance.status && (
-                  <Badge variant={STATUS_TONES[balance.status] ?? 'neutral'}>
-                    {labelOf(BALANCE_STATUS_LABELS, balance.status)}
-                  </Badge>
-                )}
-                {balance.debt != null && <span className="type-body">Còn nợ {formatMoney(balance.debt)}</span>}
-                {balance.daysCovered != null && (
-                  <span className="type-body">Đủ tiền cho {balance.daysCovered} ngày</span>
-                )}
+              <div className="grid gap-3 rounded-lg border bg-muted/40 px-4 py-3 sm:grid-cols-3 sm:gap-0 sm:divide-x">
+                <div className="flex flex-col gap-1 sm:pr-5">
+                  <span className="type-caption text-muted-foreground">Tình trạng</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {balance.status && (
+                      <Badge variant={STATUS_TONES[balance.status] ?? 'neutral'}>{statusLabel}</Badge>
+                    )}
+                    {balance.debt != null && (
+                      <span className="type-body-sm font-medium tabular-nums text-foreground">
+                        Còn nợ {formatMoney(balance.debt)}
+                      </span>
+                    )}
+                    {balance.daysCovered != null && (
+                      <span className="type-body-sm font-medium text-foreground">
+                        Đủ tiền cho {balance.daysCovered} ngày
+                      </span>
+                    )}
+                  </div>
+                </div>
                 {balance.unfinalizedTotal != null && (
-                  <span className="type-body-sm text-muted-foreground">
-                    Chi phí chưa chốt {formatMoney(balance.unfinalizedTotal)}
-                  </span>
+                  <div className="flex flex-col gap-1 sm:px-5">
+                    <span className="type-caption text-muted-foreground">Chi phí chưa chốt</span>
+                    <span className="type-body font-semibold tabular-nums text-foreground">
+                      {formatMoney(balance.unfinalizedTotal)}
+                    </span>
+                  </div>
                 )}
                 {balance.paymentCode && (
-                  <span className="type-body-sm text-muted-foreground">
-                    Mã nộp tiền <span className="tabular-nums">{balance.paymentCode}</span>
-                  </span>
+                  <div className="flex flex-col gap-1 sm:pl-5">
+                    <span className="type-caption text-muted-foreground">Mã nộp tiền</span>
+                    <div className="flex items-center gap-1.5">
+                      <code className="w-fit rounded border bg-background px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-foreground">
+                        {balance.paymentCode}
+                      </code>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Sao chép mã nộp tiền"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(balance.paymentCode)
+                          setCopiedCode(true)
+                          setTimeout(() => setCopiedCode(false), 1800)
+                        }}
+                      >
+                        {copiedCode ? <CheckIcon className="size-3.5 text-primary" /> : <CopyIcon className="size-3.5" />}
+                      </Button>
+                    </div>
+                  </div>
                 )}
               </div>
               {canCreate && (
                 <div className="flex flex-wrap gap-2 border-t pt-4">
-                  <Button className="h-11" onClick={() => setSheet('transaction')}>
+                  <Button className="h-11" onClick={() => setSheet('payment')}>
+                    Ghi nhận tiền nộp
+                  </Button>
+                  <Button variant="tonal" className="h-11" onClick={() => setSheet('transaction')}>
                     Lập hoàn tiền, điều chỉnh
                   </Button>
                   <Button variant="tonal" className="h-11" onClick={() => setSheet('offset')}>
@@ -183,18 +231,49 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
       </Card>
 
       {state.status === 'ready' && (
+        <ToggleGroup
+          variant="filter"
+          value={[tab]}
+          onValueChange={(value) => {
+            if (value[0]) setTab(value[0])
+          }}
+          aria-label="Mục chi tiết số dư"
+        >
+          <ToggleGroupItem value="transactions" className="gap-1.5">
+            <HistoryIcon aria-hidden="true" className="size-4" />
+            Lịch sử giao dịch ({transactions.length})
+          </ToggleGroupItem>
+          {can('PAYMENT_NOTICE', 'VIEW') && (
+            <ToggleGroupItem value="notices" className="gap-1.5">
+              <FileTextIcon aria-hidden="true" className="size-4" />
+              Phiếu báo phí
+            </ToggleGroupItem>
+          )}
+          {can('SETTLEMENT_RECORD', 'VIEW') && (
+            <ToggleGroupItem value="settlement" className="gap-1.5">
+              <ClipboardCheckIcon aria-hidden="true" className="size-4" />
+              Quyết toán ra viện
+            </ToggleGroupItem>
+          )}
+        </ToggleGroup>
+      )}
+
+      {state.status === 'ready' && tab === 'transactions' && (
         <Card>
           <CardContent className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="type-title">Giao dịch</h3>
-              {fullView && state.transactions.length > 0 && (
+              <h3 className="flex items-center gap-2 type-title">
+                <HistoryIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+                Lịch sử giao dịch
+              </h3>
+              {fullView && transactions.length > 0 && (
                 <Button variant="tonal" className="h-11" disabled={picked.length === 0} onClick={printSummary}>
                   {`In bảng kê (${picked.length})`}
                 </Button>
               )}
             </div>
             <ProblemAlert problem={receiptFailure} />
-            {state.transactions.length === 0 ? (
+            {transactions.length === 0 ? (
               <Empty>
                 <EmptyHeader>
                   <EmptyTitle>Chưa có giao dịch</EmptyTitle>
@@ -220,7 +299,7 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {state.transactions.map((t) => (
+                  {pagedTransactions.map((t) => (
                     <TableRow key={t.id}>
                       {fullView && (
                         <TableCell>
@@ -269,28 +348,69 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
                 </TableBody>
               </Table>
             )}
+            {totalTxPages > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 type-body-sm">
+                <p className="text-muted-foreground">
+                  Trang {currentTxPage} / {totalTxPages} ({transactions.length} giao dịch)
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={currentTxPage <= 1}
+                    onClick={() => setTxPage(currentTxPage - 1)}
+                  >
+                    Trước
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={currentTxPage >= totalTxPages}
+                    onClick={() => setTxPage(currentTxPage + 1)}
+                  >
+                    Sau
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
 
-      {can('SETTLEMENT_RECORD', 'VIEW') && (
+      {state.status === 'ready' && tab === 'settlement' && can('SETTLEMENT_RECORD', 'VIEW') && (
         <Card>
           <CardContent className="flex flex-col gap-3">
-            <h3 className="type-title">Quyết toán</h3>
+            <h3 className="flex items-center gap-2 type-title">
+              <ClipboardCheckIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+              Quyết toán ra viện
+            </h3>
             <SettlementPanel residentId={residentId} />
           </CardContent>
         </Card>
       )}
-      {can('PAYMENT_NOTICE', 'VIEW') && (
+      {state.status === 'ready' && tab === 'notices' && can('PAYMENT_NOTICE', 'VIEW') && (
         <Card>
           <CardContent className="flex flex-col gap-3">
-            <h3 className="type-title">Phiếu báo phí đã phát hành</h3>
+            <h3 className="flex items-center gap-2 type-title">
+              <FileTextIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+              Phiếu báo phí
+            </h3>
             <ResidentNotices residentId={residentId} />
           </CardContent>
         </Card>
       )}
 
-      <Sheet open={sheet != null} onOpenChange={(next) => !next && setSheet(null)}>
+      {sheet === 'payment' && (
+        <PaymentSheet
+          mode="regular"
+          residentId={residentId}
+          residentName={fullName}
+          residentCode={profileCode}
+          onClose={() => setSheet(null)}
+          onDone={(message) => done(message)}
+        />
+      )}
+      <Sheet open={sheet === 'transaction' || sheet === 'offset'} onOpenChange={(next) => !next && setSheet(null)}>
         <SheetContent className="overflow-y-auto p-6 sm:max-w-lg [&_[data-slot=sheet-title]]:pr-8">
           <SheetHeader className="p-0">
             <SheetTitle className="type-title">

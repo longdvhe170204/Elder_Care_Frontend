@@ -598,3 +598,32 @@ it('BF09_keToan_viecSauChot_xuatFileVaPhatHanhPhieu', async () => {
   const table = await screen.findByRole('table', { name: 'Bảng chi phí' })
   expect(await within(table).findByText('Phát hành phiếu báo phí')).toBeInTheDocument()
 })
+
+it('chonTatCaVaPhanTrang_chonBangTrenTrangVaChuyenTrang', async () => {
+  const many = Array.from({ length: 11 }, (_, i) => ({
+    ...statement,
+    id: 100 + i,
+    residentId: 5,
+    items: undefined,
+    progress: { draft: 1, checked: 0, approved: 0, totalItems: 1 },
+  }))
+  api.on('GET', '/costs/statements', () => json(200, many))
+  render(
+    <PermissionsProvider>
+      <ChargesPage />
+    </PermissionsProvider>,
+  )
+  await screen.findByRole('option', { name: /10\/2026/ })
+  fireEvent.change(screen.getByLabelText('Kỳ chi phí'), { target: { value: '10' } })
+  expect(await screen.findByText('Trang 1 / 2 (11 bảng)')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn tất cả bảng trên trang' }))
+  expect(screen.getByText('Đã chọn 8 bảng')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Sau' }))
+  expect(screen.getByText('Trang 2 / 2 (11 bảng)')).toBeInTheDocument()
+})
+
+it('chiTiet_chonTatCaKhoan', async () => {
+  await openStatement()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn tất cả khoản' }))
+  expect(screen.getByText('Đã chọn 3 khoản.')).toBeInTheDocument()
+})

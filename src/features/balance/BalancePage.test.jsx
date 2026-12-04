@@ -92,6 +92,7 @@ describe('BalancePage (017)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Theo người cao tuổi' }))
     fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Ánh/ }))
     expect(await screen.findByRole('heading', { name: 'Số dư của Nguyễn Thị Ánh' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Phiếu báo phí' }))
     expect(await screen.findByText('Chưa có phiếu báo phí')).toBeInTheDocument()
   })
 

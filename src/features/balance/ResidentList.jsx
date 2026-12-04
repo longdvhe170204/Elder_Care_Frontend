@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { SearchIcon } from 'lucide-react'
 import { getResidents } from '@/api'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -21,10 +22,13 @@ const fold = (text) =>
     .replace(/Đ/g, 'D')
     .toLowerCase()
 
+const PAGE_SIZE = 10
+
 export function ResidentList({ selectedId, onPick }) {
   const [items, setItems] = useState(null)
   const [failure, setFailure] = useState(null)
   const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
 
   useEffect(() => {
     let live = true
@@ -44,6 +48,9 @@ export function ResidentList({ selectedId, onPick }) {
   const shown = (items ?? []).filter(
     (r) => !q || fold(r.personalInfo?.fullName).includes(q) || fold(r.profileCode).includes(q),
   )
+  const totalPages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const paged = shown.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
   return (
     <Card className="gap-0 overflow-hidden py-0">
@@ -57,7 +64,10 @@ export function ResidentList({ selectedId, onPick }) {
             aria-label="Tìm người cao tuổi"
             placeholder="Gõ tên hoặc mã hồ sơ"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setPage(1)
+            }}
           />
         </InputGroup>
       </div>
@@ -67,27 +77,56 @@ export function ResidentList({ selectedId, onPick }) {
       ) : shown.length === 0 ? (
         <p className="p-4 type-body-sm text-muted-foreground">Không tìm thấy người cao tuổi.</p>
       ) : (
-        <ul aria-label="Người cao tuổi" className="max-h-80 overflow-y-auto lg:max-h-[calc(100vh-14rem)]">
-          {shown.map((r) => {
-            const fullName = r.personalInfo?.fullName ?? `Mã ${r.id}`
-            return (
-              <li key={r.id} className="border-b last:border-b-0">
-                <button
-                  type="button"
-                  aria-pressed={selectedId === r.id}
-                  onClick={() => onPick({ residentId: r.id, fullName, profileCode: r.profileCode })}
-                  className="flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-muted"
+        <>
+          <ul aria-label="Người cao tuổi">
+            {paged.map((r) => {
+              const fullName = r.personalInfo?.fullName ?? `Mã ${r.id}`
+              return (
+                <li key={r.id} className="border-b last:border-b-0">
+                  <button
+                    type="button"
+                    aria-pressed={selectedId === r.id}
+                    onClick={() => onPick({ residentId: r.id, fullName, profileCode: r.profileCode })}
+                    className="flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-muted"
+                  >
+                    <ResidentAvatar name={fullName} code={String(r.id)} className="size-9 type-label" />
+                    <span className="min-w-0">
+                      <span className="type-card-title block">{fullName}</span>
+                      {r.profileCode && (
+                        <span className="type-caption block text-muted-foreground">{r.profileCode}</span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between gap-2 border-t px-3 py-2 type-caption text-muted-foreground">
+              <span>
+                Trang {currentPage}/{totalPages} ({shown.length})
+              </span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage(currentPage - 1)}
                 >
-                  <ResidentAvatar name={fullName} code={String(r.id)} className="size-9 type-label" />
-                  <span className="min-w-0">
-                    <span className="type-card-title block">{fullName}</span>
-                    {r.profileCode && <span className="type-caption block text-muted-foreground">{r.profileCode}</span>}
-                  </span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+                  Trước
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setPage(currentPage + 1)}
+                >
+                  Sau
+                </Button>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </Card>
   )

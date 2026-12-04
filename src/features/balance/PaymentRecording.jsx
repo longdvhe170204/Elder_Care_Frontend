@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ApiError, getBalancesByPaymentCode, getResidentsById, getResidentsByResidentIdBalance } from '@/api'
+import { ApiError, getBalancesByPaymentCode, getResidents, getResidentsById, getResidentsByResidentIdBalance } from '@/api'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -41,12 +41,34 @@ function Found({ found }) {
 }
 
 // residentId: mở từ nơi đã biết hồ sơ thì nạp sẵn hồ sơ đó, không phải tìm theo mã nộp tiền (audit 2026-11-18)
+const fold = (text) =>
+  String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+
 export function PaymentRecording({ residentId: presetResidentId = null } = {}) {
   const [code, setCode] = useState('')
   const [found, setFound] = useState(null)
   const [searchError, setSearchError] = useState('')
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState('')
+  const [residents, setResidents] = useState([])
+  const [nameQuery, setNameQuery] = useState('')
+
+  useEffect(() => {
+    let active = true
+    getResidents({ query: {} })
+      .then(({ data }) => {
+        if (active) setResidents(data.items ?? [])
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     if (presetResidentId == null) return
@@ -98,35 +120,96 @@ export function PaymentRecording({ residentId: presetResidentId = null } = {}) {
     }
   }
 
+  async function selectResident(r) {
+    setSearchError('')
+    setFound(null)
+    setNotice('')
+    try {
+      const { data } = await getResidentsByResidentIdBalance({ path: { residentId: r.id } })
+      if (data.paymentCode) setCode(data.paymentCode)
+      setFound({ balance: data, fullName: r.personalInfo?.fullName ?? null })
+      setNameQuery('')
+    } catch (error) {
+      setSearchError(problemOf(error).title)
+    }
+  }
+
+  const qName = fold(nameQuery.trim())
+  const matchingResidents = qName
+    ? residents
+        .filter((r) => fold(r.personalInfo?.fullName).includes(qName) || fold(r.profileCode).includes(qName))
+        .slice(0, 6)
+    : []
+
   return (
     <div className="flex flex-col gap-5">
       <Card>
         <CardHeader>
-          <CardTitle>Tìm theo mã nộp tiền</CardTitle>
+          <CardTitle>Bước 1: Tìm hồ sơ người cao tuổi</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <form onSubmit={search} noValidate className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <Field data-invalid={!!searchError || undefined} className="sm:max-w-sm">
-              <FieldLabel htmlFor="payment-code">Mã nộp tiền</FieldLabel>
-              <Input
-                id="payment-code"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                aria-invalid={!!searchError || undefined}
-                autoComplete="off"
-              />
-              <FieldDescription>Không phân biệt chữ hoa, chữ thường; bỏ khoảng trắng, gạch nối.</FieldDescription>
+        <CardContent className="flex flex-col gap-5">
+          <div className="grid gap-5 md:grid-cols-2 md:gap-6">
+            <form onSubmit={search} noValidate className="flex flex-col gap-3 rounded-lg border p-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <Field data-invalid={!!searchError || undefined} className="flex-1">
+                  <FieldLabel htmlFor="payment-code">Mã nộp tiền</FieldLabel>
+                  <Input
+                    id="payment-code"
+                    placeholder="Ví dụ: NCTDEMB03H"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    aria-invalid={!!searchError || undefined}
+                    autoComplete="off"
+                  />
+                </Field>
+                <Button type="submit" variant="outline" className="shrink-0">
+                  Tìm hồ sơ
+                </Button>
+              </div>
+              <FieldDescription>Dùng khi đối chiếu bill chuyển khoản (không phân biệt hoa thường).</FieldDescription>
               {searchError && <FieldError>{searchError}</FieldError>}
-            </Field>
-            <Button type="submit" variant="outline">
-              Tìm hồ sơ
-            </Button>
-          </form>
-          {found && <Found found={found} />}
+            </form>
+            {residents.length > 0 && (
+              <div className="flex flex-col gap-3 rounded-lg border p-4">
+                <Field>
+                  <FieldLabel htmlFor="payment-resident-search">Hoặc tìm theo tên / mã hồ sơ</FieldLabel>
+                  <Input
+                    id="payment-resident-search"
+                    type="search"
+                    placeholder="Gõ tên hoặc mã hồ sơ, ví dụ: Em"
+                    value={nameQuery}
+                    onChange={(e) => setNameQuery(e.target.value)}
+                    autoComplete="off"
+                  />
+                </Field>
+                {matchingResidents.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {matchingResidents.map((r) => (
+                      <Button key={r.id} type="button" variant="outline" size="sm" onClick={() => selectResident(r)}>
+                        {r.personalInfo?.fullName ?? `Mã ${r.id}`}
+                        {r.profileCode ? ` (${r.profileCode})` : ''}
+                      </Button>
+                    ))}
+                  </div>
+                ) : qName ? (
+                  <p className="type-caption text-muted-foreground">Không tìm thấy người cao tuổi khớp tên/mã.</p>
+                ) : (
+                  <p className="type-caption text-muted-foreground">
+                    Dùng khi thu tiền mặt trực tiếp hoặc không nhớ mã nộp tiền.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
           {found && (
-            <Button className="self-start" size="lg" onClick={() => setOpen(true)}>
-              Ghi nhận tiền nộp
-            </Button>
+            <div className="flex flex-col gap-4 rounded-lg border bg-muted/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 flex-1">
+                <Found found={found} />
+              </div>
+              <Button className="shrink-0 self-start sm:self-center" size="lg" onClick={() => setOpen(true)}>
+                Ghi nhận tiền nộp
+              </Button>
+            </div>
           )}
           {notice && (
             <Alert>

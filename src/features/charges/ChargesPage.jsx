@@ -6,10 +6,10 @@ import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { DetailLayout } from '@/common/DetailLayout'
 import { PageHeader } from '@/common/PageHeader'
 import { EmptyState } from '@/common/PageState'
 import { PermissionDeniedState } from '@/common/PageState'
@@ -71,12 +71,15 @@ function subline(code, row) {
 // residentId, workspace, until (demo 2026-11-26): mở từ điều kiện (a) của Kết thúc lưu trú, vào thẳng Gom chi phí của người
 // đó với khoảng ngày tự tính (BillingSources preset)
 // statementId (demo 2026-11-26): mở từ nút Xử lý của thông báo bảng chi phí, hiện ngay bảng đó
+const PAGE_SIZE = 8
+
 export function ChargesPage({
   role,
   residentId = null,
   workspace: initialWorkspace = 'statements',
   until = null,
   statementId = null,
+  onNavigate = null,
 }) {
   const { status, can } = usePermissions()
   const canView = can('COST_ADJUSTMENT', 'VIEW')
@@ -98,6 +101,7 @@ export function ChargesPage({
   const [announcement, setAnnouncement] = useState('')
   const [workspace, setWorkspace] = useState(initialWorkspace)
   const [picked, setPicked] = useState([])
+  const [page, setPage] = useState(1)
   const preset = useMemo(() => (residentId && until ? { residentId, until } : null), [residentId, until])
   const deny = useCallback(() => {
     setDenied(true)
@@ -189,13 +193,37 @@ export function ChargesPage({
   // Người dùng tự chọn bảng.
   const batchActions = can('PERIOD_CLOSING', 'FINALIZE')
     ? ['FINALIZE']
-    : can('PERIOD_CLOSING', 'UPDATE')
+    : role !== 'ACCOUNTANT' && can('PERIOD_CLOSING', 'UPDATE')
       ? [...(can('COST_ADJUSTMENT', 'UPDATE') ? ['CHECK'] : []), 'SUBMIT']
       : []
   const batchStatus = batchActions.includes('FINALIZE') ? 'AWAITING_FINALIZATION' : 'OPEN'
   const pickable = batchActions.length ? (rows ?? []).filter((row) => row.status === batchStatus) : []
   const pickedRows = pickable.filter((row) => picked.includes(row.id))
+  const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const paged = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  const visiblePickable = batchActions.length ? paged.filter((row) => row.status === batchStatus) : []
+  const allPagePicked = visiblePickable.length > 0 && visiblePickable.every((row) => picked.includes(row.id))
   const openedRow = (rows ?? []).find((row) => row.id === opened)
+  const showAfterClosing = role === ROLE.ACCOUNTANT && (can('PERIOD_CLOSING', 'CREATE') || can('PAYMENT_NOTICE', 'VIEW'))
+  const searchBox = (
+    <InputGroup className="h-10 w-full border-2 border-foreground/60 bg-popover sm:w-85">
+      <InputGroupAddon>
+        <SearchIcon aria-hidden="true" />
+      </InputGroupAddon>
+      <InputGroupInput
+        id="charge-resident"
+        type="search"
+        aria-label="Tìm theo tên, mã hồ sơ"
+        placeholder="Gõ tên hoặc mã hồ sơ, ví dụ: Lan"
+        value={search}
+        onChange={(event) => {
+          setSearch(event.target.value)
+          setPage(1)
+        }}
+      />
+    </InputGroup>
+  )
 
   if (workspace === 'purchases' && can('PURCHASE_ON_BEHALF', 'VIEW'))
     return (
@@ -234,23 +262,7 @@ export function ChargesPage({
     )
 
   return (
-    <DetailLayout
-      open={opened !== null}
-      detailKey={opened}
-      onClose={() => setOpened(null)}
-      label="Chi tiết bảng chi phí"
-      renderDetail={(titles) => (
-        <StatementDetail
-          key={opened}
-          id={opened}
-          residents={residents}
-          onChanged={changed}
-          onDenied={deny}
-          after={afterOf(openedRow)}
-          {...titles}
-        />
-      )}
-    >
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
       <PageHeader
         title="Chi phí"
         subtitle="Hành chính kiểm tra khoản và gửi chốt, Quản lý viện duyệt và chốt, Kế toán xuất file và phát hành phiếu báo phí."
@@ -277,19 +289,7 @@ export function ChargesPage({
               </Button>
             )}
           </div>
-          <InputGroup className="h-10 w-full bg-popover sm:w-85">
-            <InputGroupAddon>
-              <SearchIcon aria-hidden="true" />
-            </InputGroupAddon>
-            <InputGroupInput
-              id="charge-resident"
-              type="search"
-              aria-label="Tìm theo tên, mã hồ sơ"
-              placeholder="Gõ tên hoặc mã hồ sơ, ví dụ: Lan"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </InputGroup>
+          {!showAfterClosing && searchBox}
         </div>
       </PageHeader>
       <Card role="region" aria-label="Tổng quan kỳ chi phí" className="gap-3 p-4">
@@ -308,6 +308,7 @@ export function ChargesPage({
                 setRows(null)
                 setOpened(null)
                 setPicked([])
+                setPage(1)
               }}
             >
               <option value="">Chọn kỳ chi phí</option>
@@ -357,7 +358,7 @@ export function ChargesPage({
           </>
         )}
       </Card>
-      {role === ROLE.ACCOUNTANT && (can('PERIOD_CLOSING', 'CREATE') || can('PAYMENT_NOTICE', 'VIEW')) && (
+      {showAfterClosing && (
         <section aria-label="Việc sau chốt" className="flex flex-col gap-3">
           <h2 className="type-title">Việc sau chốt</h2>
           <p className="type-body-sm text-muted-foreground">
@@ -374,9 +375,22 @@ export function ChargesPage({
           </div>
         </section>
       )}
-      <p role="status" className="empty:hidden type-body-sm">
-        {announcement}
-      </p>
+      <div role="status" className="flex flex-wrap items-center gap-2 empty:hidden type-body-sm">
+        {announcement && <span>{announcement}</span>}
+        {announcement && filter === 'MINE' && /gửi/i.test(announcement) && (
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto p-0"
+            onClick={() => {
+              setFilter('AWAITING_FINALIZATION')
+              setPage(1)
+            }}
+          >
+            Xem Chờ chốt
+          </Button>
+        )}
+      </div>
       <ProblemAlert problem={failure} />
       {failure && (
         <Button
@@ -397,24 +411,30 @@ export function ChargesPage({
         <EmptyState title="Chưa chọn kỳ chi phí" description="Chọn kỳ chi phí để xem các bảng của kỳ đó." />
       ) : (
         <>
-          <ToggleGroup
-            variant="filter"
-            value={[filter]}
-            onValueChange={(value) => {
-              if (value[0]) setFilter(value[0])
-            }}
-            aria-label="Trạng thái bảng"
-          >
-            {Object.entries({
-              ...(mine && { MINE: `Việc của tôi (${mineCount})` }),
-              ALL: 'Tất cả',
-              ...STATEMENT_STATUS,
-            }).map(([key, label]) => (
-              <ToggleGroupItem key={key} value={key}>
-                {label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <ToggleGroup
+              variant="filter"
+              value={[filter]}
+              onValueChange={(value) => {
+                if (value[0]) {
+                  setFilter(value[0])
+                  setPage(1)
+                }
+              }}
+              aria-label="Trạng thái bảng"
+            >
+              {Object.entries({
+                ...(mine && { MINE: `Việc của tôi (${mineCount})` }),
+                ALL: 'Tất cả',
+                ...STATEMENT_STATUS,
+              }).map(([key, label]) => (
+                <ToggleGroupItem key={key} value={key}>
+                  {label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            {showAfterClosing && searchBox}
+          </div>
           {batchActions.length > 0 && pickable.length > 0 && (
             <StatementBatchActions
               actions={batchActions}
@@ -444,15 +464,31 @@ export function ChargesPage({
             <Table variant="grid" aria-label="Bảng chi phí">
               <TableHeader>
                 <TableRow>
-                  {batchActions.length > 0 && pickable.length > 0 && <TableHead className="w-10">Chọn</TableHead>}
-                  <TableHead>Người cao tuổi</TableHead>
-                  <TableHead className="text-right">Tổng</TableHead>
-                  <TableHead>Trạng thái</TableHead>
-                  <TableHead>Việc tiếp theo</TableHead>
+                  {batchActions.length > 0 && pickable.length > 0 && (
+                    <TableHead className="w-10">
+                      <Checkbox
+                        aria-label="Chọn tất cả bảng trên trang"
+                        checked={allPagePicked}
+                        disabled={visiblePickable.length === 0}
+                        onCheckedChange={(checked) => {
+                          const pageIds = visiblePickable.map((row) => row.id)
+                          setPicked((current) =>
+                            checked
+                              ? [...new Set([...current, ...pageIds])]
+                              : current.filter((value) => !pageIds.includes(value)),
+                          )
+                        }}
+                      />
+                    </TableHead>
+                  )}
+                  <TableHead className="min-w-52">Người cao tuổi</TableHead>
+                  <TableHead className="w-36 text-right">Tổng</TableHead>
+                  <TableHead className="w-32">Trạng thái</TableHead>
+                  <TableHead className="min-w-52">Việc tiếp theo</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visible.map((row) => {
+                {paged.map((row) => {
                   const name = residentFullName(residents, row.residentId) || residentLabel(residents, row.residentId)
                   const step = stepOf(row)
                   return (
@@ -517,8 +553,45 @@ export function ChargesPage({
               </TableBody>
             </Table>
           )}
+          {totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 type-body-sm">
+              <p className="text-muted-foreground">
+                Trang {currentPage} / {totalPages} ({visible.length} bảng)
+              </p>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>
+                  Trước
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setPage(currentPage + 1)}
+                >
+                  Sau
+                </Button>
+              </div>
+            </div>
+          )}
         </>
       )}
-    </DetailLayout>
+      <Sheet open={opened !== null} onOpenChange={(next) => !next && setOpened(null)}>
+        <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-2xl [&_[data-slot=sheet-title]]:pr-8">
+          {opened !== null && (
+            <StatementDetail
+              key={opened}
+              id={opened}
+              residents={residents}
+              onChanged={changed}
+              onDenied={deny}
+              onOpenBalance={onNavigate ? (id) => onNavigate('balance', { residentId: id, focus: 'resident' }) : null}
+              after={afterOf(openedRow)}
+              Title={SheetTitle}
+              Description={SheetDescription}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+    </div>
   )
 }

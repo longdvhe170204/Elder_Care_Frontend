@@ -35,7 +35,7 @@ export function CostItemSheet({ id, onClose, onAction, canUpdate, canApprove, st
   }, [id, onDenied, revision])
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-lg">
+      <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-lg">
         <SheetTitle className="pr-8">Khoản #{id}</SheetTitle>
         <SheetDescription>Giá trị và lịch sử của khoản chi phí.</SheetDescription>
         <ProblemAlert problem={failure} />
