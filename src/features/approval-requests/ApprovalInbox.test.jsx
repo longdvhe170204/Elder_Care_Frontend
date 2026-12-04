@@ -356,9 +356,9 @@ describe('ApprovalInbox', () => {
     api.on('GET', '/residents/9005/belongings', json(200, [{ id: 9, description: 'Bộ quần áo cũ', quantity: 1 }]))
     api.on(
       'GET',
-      '/residents/9005/relationships',
+      '/residents/9005/belongings/family-contacts',
       json(200, [
-        { id: 1, familyMember: { id: 9005, fullName: 'Phạm Thị Đại Diện' }, representative: true, rights: {} },
+        { familyMemberId: 9005, fullName: 'Phạm Thị Đại Diện', representative: true, pickupAllowed: false },
       ]),
     )
     render(<ApprovalInbox />)

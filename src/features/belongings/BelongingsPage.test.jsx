@@ -291,9 +291,13 @@ describe('BelongingsPage (013 T011, US1)', () => {
       json(200, [{ ...PHONE, id: 91, description: 'Kính lão', status: 'LOST', holder: null }]),
     )
     api.on('POST', '/belongings/handovers/301/link-incident', json(200, {}))
+    // Q-503: chọn trong sự cố đang mở thay cho ô nhập mã
+    api.on('GET', '/incidents', json(200, [{ id: 44, content: { description: 'Mất kính lão' } }]))
     await openResident()
     fireEvent.click(await screen.findByRole('button', { name: 'Chi tiết Kính lão' }))
-    fireEvent.change(await screen.findByLabelText('Mã sự cố cho báo thất lạc'), { target: { value: '44' } })
+    const picker = await screen.findByLabelText('Sự cố cho báo thất lạc')
+    await within(picker).findByRole('option', { name: 'Mất kính lão' })
+    fireEvent.change(picker, { target: { value: '44' } })
     fireEvent.click(screen.getByRole('button', { name: 'Liên kết sự cố' }))
 
     await waitFor(() => expect(api.calls('POST', '/belongings/handovers/301/link-incident')).toHaveLength(1))
@@ -393,13 +397,13 @@ describe('BelongingsPage: trả đồ bằng xác nhận người nhận khác (
     const section = await screen.findByRole('region', { name: 'Xác nhận người nhận khác' })
     fireEvent.click(screen.getByRole('button', { name: 'Trả đồ' }))
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Trả Áo len A, mã 18' }))
-    fireEvent.change(screen.getByLabelText('Mức tình trạng lúc trả của Áo len A'), { target: { value: '11' } })
+    fireEvent.change(screen.getByLabelText('Tình trạng lúc trả của Áo len A'), { target: { value: '11' } })
     fireEvent.change(screen.getByLabelText('Người nhận'), { target: { value: 'OTHER_PERSON' } })
     return section
   }
 
   function signAndSave() {
-    fireEvent.change(screen.getByLabelText('Bản ký của người nhận'), {
+    fireEvent.change(screen.getByLabelText('Phiếu trả có chữ ký người nhận'), {
       target: { files: [new File(['k'], 'chu-ky.pdf', { type: 'application/pdf' })] },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu trả đồ' }))
@@ -415,7 +419,9 @@ describe('BelongingsPage: trả đồ bằng xác nhận người nhận khác (
     expect(await screen.findByText('Đã trả đồ.')).toBeInTheDocument()
     expect(await within(section).findByText('Đã dùng')).toBeInTheDocument()
     expect(within(section).queryByText('Hiệu lực')).not.toBeInTheDocument()
-    const row = screen.getByText('Áo len A').closest('tr')
+    // Q-503: đồ đã trả xem ở bộ lọc "Đã trả, đã xử lý"
+    fireEvent.click(screen.getByText(/^Đã trả, đã xử lý/))
+    const row = (await screen.findByText('Áo len A')).closest('tr')
     expect(within(row).getByText('Đã trả')).toBeInTheDocument()
     expect(outerCalls(api)).toHaveLength(2)
   })
@@ -452,5 +458,44 @@ describe('BelongingsPage: trả đồ bằng xác nhận người nhận khác (
     expect(await screen.findByRole('button', { name: 'Chọn xác nhận mã 9' })).toHaveAttribute('aria-pressed', 'true')
     expect(await within(section).findByText(/Mã 9/)).toBeInTheDocument()
     expect(within(screen.getByText('Áo len A').closest('tr')).getByText('Đang giữ')).toBeInTheDocument()
+  })
+})
+
+// Q-503 (test luồng BF-14 2026-12-04): danh sách có tên người giữ, đơn vị; lọc đồ còn ở viện; mỗi việc bàn giao một nút
+describe('BelongingsPage: dễ thao tác (Q-503)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('Q_503_danhSach_tenNguoiGiu_donVi_locDoConOVien_phanTach', async () => {
+    const api = setup()
+    api.on(
+      'GET',
+      '/residents/7/belongings',
+      json(200, [
+        { ...PHONE, typeId: 1, description: 'Áo len', quantity: 4, unit: 'cái', holderName: 'Trần Thu Hà' },
+        { ...PHONE, id: 91, typeId: 1, description: 'Áo len', quantity: 1, unit: 'cái', originalBelongingId: 90 },
+        { ...PHONE, id: 92, description: 'Kính lão', status: 'RETURNED', holder: null },
+      ]),
+    )
+    await openResident()
+    expect(await screen.findByText('Trần Thu Hà')).toBeInTheDocument()
+    expect(screen.getByText('4 cái')).toBeInTheDocument()
+    expect(screen.getByText('Phần tách từ đồ cùng tên')).toBeInTheDocument()
+    expect(screen.queryByText('Kính lão')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText(/^Đã trả, đã xử lý/))
+    expect(await screen.findByText('Kính lão')).toBeInTheDocument()
+    expect(screen.queryByText('4 cái')).not.toBeInTheDocument()
+  })
+
+  it('Q_503_chiTiet_moiViecMotNut_giaoDoCanDongY_baoTruoc', async () => {
+    setup()
+    await openResident()
+    fireEvent.click(await screen.findByRole('button', { name: 'Chi tiết Điện thoại Nokia' }))
+    for (const name of ['Giao người cao tuổi dùng', 'Chuyển người giữ, vị trí', 'Báo thất lạc', 'Ghi hư hỏng'])
+      expect(await screen.findByRole('button', { name })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Thu lại' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Giao người cao tuổi dùng' }))
+    expect(await screen.findByText('Cần giấy đồng ý cho tự giữ trước khi giao')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi đồng ý' }))
+    expect(await screen.findByRole('region', { name: 'Ghi đồng ý cho tự giữ' })).toBeInTheDocument()
   })
 })

@@ -267,6 +267,7 @@ export function IntakeForm({ residentId, types, levels, locations, onDone }) {
           options={activeOptions(locations)}
           error={errors.storageLocationId}
           placeholder={giveNow ? 'Không ghi vị trí' : 'Chọn…'}
+          hint={type?.valuable && !giveNow ? 'Đồ có giá trị: cất ở nơi có khóa (két, tủ khóa).' : undefined}
         />
         <FilesField
           id="intake-photos"

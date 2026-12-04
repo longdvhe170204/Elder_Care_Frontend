@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { getBelongingsById, postBelongingsReturns } from '@/api'
+import { getBelongingsById, getResidentsByResidentIdBelongingsReturnDocument, postBelongingsReturns } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -7,8 +7,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
-import { FilesField, MemberField, SelectField } from './BelongingFields'
-import { activeOptions, confirmationFit, pickLabel } from './belongingLabels'
+import { FilesField, MemberField, PdfButton, SelectField } from './BelongingFields'
+import { activeOptions, confirmationFit, focusFirstError, pickLabel, statusLabel } from './belongingLabels'
 import { useFamilyContacts } from './useFamilyContacts'
 import { ReturnConfirmation } from './ReturnConfirmation'
 import { useOpenConfirmations } from './useOpenConfirmations'
@@ -20,6 +20,8 @@ import { useOpenConfirmations } from './useOpenConfirmations'
 // nhận (FR-016a). Bản ký của người nhận bắt buộc, trừ người cao tuổi không ký thì ghi lý do (FR-019). Lệnh bị chặn vì
 // người nhận thì backend vẫn ghi lần chặn (FR-016): màn báo lý do, tải lại danh sách và giữ form để sửa. Demo 2026-11-25 (chủ dự án chốt): bỏ ô họ tên, loại và
 // số giấy tờ; người thân chọn trong danh sách (họ tên lấy theo hồ sơ), người nhận khác lấy họ tên, giấy tờ từ xác nhận đã chọn.
+// Q-503 (test luồng BF-14 2026-12-04): mỗi đồ ghi trạng thái, có "Chọn tất cả", mức tình trạng điền sẵn tình trạng hiện
+// tại của đồ (người trả sửa nếu khác); in phiếu trả PDF cho các đồ đã chọn để người nhận ký rồi tải bản ký lên.
 
 const RECIPIENTS = [
   { value: 'FAMILY_MEMBER', label: 'Người thân' },
@@ -57,13 +59,18 @@ export function ReturnForm({
   const [blocked, setBlocked] = useState(false)
   const [busy, setBusy] = useState(false)
   const key = useRef(crypto.randomUUID())
+  const form = useRef(null)
   const set = (name) => (value) => setV((s) => ({ ...s, [name]: value }))
   const setItem = (id, patch) => setChosen((c) => ({ ...c, [id]: { ...c[id], ...patch } }))
   const contacts = useFamilyContacts(residentId)
   const familyMember = contacts.members.find((m) => String(m.id) === v.familyMemberId)
   // FR-020: tình trạng lúc tiếp nhận để so với lúc trả; không đọc được thì bỏ qua, lệnh trả vẫn làm được
   function toggle(id, on) {
-    setItem(id, { on })
+    const b = belongings.find((x) => x.id === id)
+    setItem(id, {
+      on,
+      ...(on && !chosen[id]?.levelId && b?.conditionLevelId != null && { levelId: String(b.conditionLevelId) }),
+    })
     if (!on || chosen[id]?.intake !== undefined) return
     getBelongingsById({ path: { id } }).then(
       ({ data }) => setItem(id, { intake: data.handovers.find((h) => h.kind === 'INTAKE') ?? null }),
@@ -136,7 +143,10 @@ export function ReturnForm({
     setErrors(found)
     setFailure(null)
     setBlocked(false)
-    if (Object.keys(found).length > 0) return
+    if (Object.keys(found).length > 0) {
+      focusFirstError(form.current)
+      return
+    }
     setBusy(true)
     try {
       const signatureFileId = signature.length > 0 ? await uploadFile(signature[0]) : undefined
@@ -186,10 +196,20 @@ export function ReturnForm({
   }
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
+    <form ref={form} className="flex flex-col gap-4" onSubmit={submit} noValidate>
       <FieldGroup>
         <fieldset className="flex flex-col gap-3">
           <legend className="type-label">Đồ trả</legend>
+          {belongings.length > 1 && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 self-start"
+              onClick={() => belongings.forEach((b) => !chosen[b.id]?.on && toggle(b.id, true))}
+            >
+              Chọn tất cả
+            </Button>
+          )}
           {errors.items && <FieldError>{errors.items}</FieldError>}
           {belongings.map((b) => (
             <div key={b.id} className="flex flex-col gap-2 rounded-lg border p-3">
@@ -199,7 +219,10 @@ export function ReturnForm({
                   onCheckedChange={(on) => toggle(b.id, on)}
                   aria-label={`Trả ${b.description}, mã ${b.id}`}
                 />
-                <span className="type-body-sm">{pickLabel(b, locationName)}</span>
+                <span className="type-body-sm">
+                  {pickLabel(b, locationName)}
+                  <span className="block text-muted-foreground">{statusLabel(b.status)}</span>
+                </span>
               </label>
               {chosen[b.id]?.on && intakeText(chosen[b.id].intake) && (
                 <p className="type-body-sm text-muted-foreground">Lúc tiếp nhận: {intakeText(chosen[b.id].intake)}</p>
@@ -208,7 +231,7 @@ export function ReturnForm({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <SelectField
                     id={`return-level-${b.id}`}
-                    label={`Mức tình trạng lúc trả của ${b.description}`}
+                    label={`Tình trạng lúc trả của ${b.description}`}
                     value={chosen[b.id].levelId ?? ''}
                     onChange={(levelId) => setItem(b.id, { levelId })}
                     options={levelOptions}
@@ -243,7 +266,7 @@ export function ReturnForm({
         {!office && consentItems && (
           <p className="type-body-sm text-warning-foreground">
             Đồ loại cần đồng ý (tiền mặt, trang sức) trả cho chính người cao tuổi phải có xác nhận người nhận khác, chỉ
-            Hành chính trả (FR-016a).
+            Hành chính trả.
           </p>
         )}
         {v.type === 'FAMILY_MEMBER' && (
@@ -277,9 +300,21 @@ export function ReturnForm({
             error={errors.confirmation}
           />
         )}
+        <PdfButton
+          label="In phiếu trả cho người nhận ký"
+          fileName="phieu-tra-do-gui.pdf"
+          disabled={selected.length === 0}
+          load={() =>
+            getResidentsByResidentIdBelongingsReturnDocument({
+              path: { residentId },
+              query: { belongingIds: selected.map((b) => b.id) },
+              responseType: 'blob',
+            })
+          }
+        />
         <FilesField
           id="return-signature"
-          label="Bản ký của người nhận"
+          label="Phiếu trả có chữ ký người nhận"
           files={signature}
           onChange={setSignature}
           error={errors.signature}

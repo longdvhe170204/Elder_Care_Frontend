@@ -68,6 +68,12 @@ function useLineNames(lines) {
   return names
 }
 
+// Kỳ "2026-12" thành "tháng 12/2026" (Q-503, test luồng BF-14 2026-12-04)
+function periodText(code) {
+  const m = /^(\d{4})-(\d{2})$/.exec(code ?? '')
+  return m ? `tháng ${m[2]}/${m[1]}` : code
+}
+
 function CheckDetail({ checkId, catalogs, onChanged }) {
   const [check, setCheck] = useState(null)
   const [failure, setFailure] = useState(null)
@@ -94,6 +100,13 @@ function CheckDetail({ checkId, catalogs, onChanged }) {
   }, [load])
 
   const names = useLineNames(check?.content?.lines)
+
+  // Tên đồ, người cao tuổi thay cho mã trong nhãn ô (Q-503); chưa tải được tên thì "đồ mã …"
+
+  const itemName = (l) =>
+    [names.belongings[l.belongingId] ?? `đồ mã ${l.belongingId}`, names.residents[l.residentId]]
+      .filter(Boolean)
+      .join(', ')
 
   if (!check) return failure ? <ProblemAlert problem={failure} /> : <Skeleton className="h-24 w-full" />
   const waiting = check.status === 'WAITING_CHECK'
@@ -160,23 +173,36 @@ function CheckDetail({ checkId, catalogs, onChanged }) {
     <section className="flex flex-col gap-4 rounded-xl border p-3" aria-label="Phiếu kiểm kê">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="type-card-title">
-          Phiếu {catalogs.locationName(check.content.storageLocationId)}, kỳ {check.content.periodCode}
+          Phiếu {catalogs.locationName(check.content.storageLocationId)}, kỳ {periodText(check.content.periodCode)}
         </h3>
         <StatusBadge status={CHECK_STATUS[check.status] ?? check.status} />
       </div>
+      {waiting && check.content.lines.length > 1 && (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 self-start"
+          onClick={() =>
+            check.content.lines.forEach(
+              (l) => !lines[l.belongingId]?.result && setLine(l.belongingId, { result: 'MATCHED' }),
+            )
+          }
+        >
+          Đánh dấu các đồ chưa chọn là Đúng
+        </Button>
+      )}
       <ul className="flex flex-col gap-3">
         {check.content.lines.map((l) => (
           <li key={l.belongingId} className="flex flex-col gap-2 rounded-lg border p-3">
             <span className="type-label">
-              {names.belongings[l.belongingId] ?? `Đồ #${l.belongingId}`},{' '}
-              {names.residents[l.residentId] ?? `người cao tuổi #${l.residentId}`}, số lượng lúc lập{' '}
-              {l.amountAtCreation}
+              {names.belongings[l.belongingId] ?? 'Đồ gửi'}, {names.residents[l.residentId] ?? 'người cao tuổi'}, số
+              lượng lúc lập {l.amountAtCreation}
             </span>
             {waiting ? (
               <>
                 <SelectField
                   id={`line-result-${l.belongingId}`}
-                  label={`Kết quả đồ #${l.belongingId}`}
+                  label={`Kết quả: ${itemName(l)}`}
                   value={lines[l.belongingId]?.result ?? ''}
                   onChange={(result) => setLine(l.belongingId, { result })}
                   options={RESULTS}
@@ -186,7 +212,7 @@ function CheckDetail({ checkId, catalogs, onChanged }) {
                   <>
                     <SelectField
                       id={`line-level-${l.belongingId}`}
-                      label={`Mức mới của đồ #${l.belongingId}`}
+                      label={`Mức mới: ${itemName(l)}`}
                       value={lines[l.belongingId]?.levelId ?? ''}
                       onChange={(levelId) => setLine(l.belongingId, { levelId })}
                       options={activeOptions(catalogs.levels)}
@@ -195,7 +221,7 @@ function CheckDetail({ checkId, catalogs, onChanged }) {
                       <Checkbox
                         checked={!!lines[l.belongingId]?.damage}
                         onCheckedChange={(damage) => setLine(l.belongingId, { damage })}
-                        aria-label={`Ghi hư hỏng đồ #${l.belongingId}`}
+                        aria-label={`Ghi hư hỏng: ${itemName(l)}`}
                       />
                       <span className="type-body-sm">Ghi hư hỏng</span>
                     </label>
@@ -203,7 +229,7 @@ function CheckDetail({ checkId, catalogs, onChanged }) {
                 )}
                 <FilesField
                   id={`line-photos-${l.belongingId}`}
-                  label={`Ảnh đồ #${l.belongingId}`}
+                  label={`Ảnh: ${itemName(l)}`}
                   files={lines[l.belongingId]?.photos ?? []}
                   onChange={(photos) => setLine(l.belongingId, { photos })}
                   multiple
@@ -367,7 +393,7 @@ export function InventoryChecks({ catalogs, initialCheckId = null }) {
     <Card>
       <CardContent className="flex flex-col gap-4">
         <h2 className="type-title">
-          Kỳ {state.periodCode}, hạn hoàn thành {formatDate(state.dueDate)}
+          Kiểm kê {periodText(state.periodCode)}, hạn hoàn thành {formatDate(state.dueDate)}
         </h2>
         {overdue && (
           <p className="flex flex-wrap items-center gap-2 type-body-sm">

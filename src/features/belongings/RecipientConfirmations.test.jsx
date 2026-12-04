@@ -73,16 +73,16 @@ describe('RecipientConfirmations (013 T019, FR-017 → FR-017b)', () => {
     api.on('GET', '/me/permissions', json(200, [{ function: 'BELONGINGS', operation: 'UPDATE' }]))
     api.on(
       'GET',
-      '/residents/7/relationships',
+      '/residents/7/belongings/family-contacts',
       json(200, [
         {
-          id: 1,
-          familyMember: { id: 33, fullName: 'Trần Thị Đại Diện' },
+          familyMemberId: 33,
+          fullName: 'Trần Thị Đại Diện',
           representative: true,
           primaryContact: true,
-          rights: {},
+          pickupAllowed: false,
         },
-        { id: 2, familyMember: { id: 34, fullName: 'Lê Văn Cháu' }, representative: false, rights: {} },
+        { familyMemberId: 34, fullName: 'Lê Văn Cháu', representative: false, pickupAllowed: false },
       ]),
     )
     api.on(
