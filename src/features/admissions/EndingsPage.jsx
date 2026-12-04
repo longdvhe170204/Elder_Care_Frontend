@@ -104,7 +104,7 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
     <div className="mx-auto flex max-w-[1600px] flex-col gap-5">
       <PageHeader
         title="Kết thúc lưu trú"
-        subtitle="Hồ sơ kết thúc lưu trú của người cao tuổi: điều kiện, bàn giao, ngoại lệ."
+        subtitle="Hồ sơ kết thúc lưu trú của người cao tuổi: điều kiện, bàn giao."
         aside={
           manages &&
           can('RESIDENCY_END_DEATH', 'CREATE') && (
