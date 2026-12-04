@@ -64,7 +64,7 @@ const ACCOUNTANT = [
   { function: 'BALANCE_LEDGER', operation: 'CREATE' },
 ]
 
-function setup({ perms = ACCOUNTANT, balance = BALANCE } = {}) {
+function setup({ perms = ACCOUNTANT, balance = BALANCE, props = {} } = {}) {
   const api = mockRoutes()
   api.on('GET', '/me/permissions', json(200, perms))
   api.on('GET', '/residents/7/balance', json(200, balance))
@@ -73,7 +73,7 @@ function setup({ perms = ACCOUNTANT, balance = BALANCE } = {}) {
   api.on('GET', '/residents/7/payment-notices', json(200, []))
   render(
     <PermissionsProvider>
-      <ResidentBalance residentId={7} fullName="Nguyễn Thị Ánh" />
+      <ResidentBalance residentId={7} fullName="Nguyễn Thị Ánh" {...props} />
     </PermissionsProvider>,
   )
   return api
@@ -107,11 +107,11 @@ describe('ResidentBalance (017)', () => {
     URL.revokeObjectURL = vi.fn()
     const api = setup()
     api.on('GET', '/residents/7/balance-transactions/summary', json(200, {}))
-    const print = await screen.findByRole('button', { name: 'In bảng kê (0)' })
-    expect(print).toBeDisabled()
-    const boxes = screen.getAllByRole('checkbox', { name: /Chọn giao dịch/ })
+    // Gọn màn 2026-12-04: nút In bảng kê chỉ hiện khi đã chọn ít nhất một dòng
+    const boxes = await screen.findAllByRole('checkbox', { name: /Chọn giao dịch/ })
     // khoản hoàn còn Chờ duyệt không chọn được
     expect(boxes).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /In bảng kê/ })).not.toBeInTheDocument()
 
     fireEvent.click(boxes[0])
     fireEvent.click(boxes[1])
@@ -130,10 +130,66 @@ describe('ResidentBalance (017)', () => {
   it('FR_002_hienSoDuCocNoMaNopTienVaTinhTrang', async () => {
     setup()
     expect(await screen.findByText('NCT7K2M9X4A')).toBeInTheDocument()
-    expect(screen.getByText('-1.250.000 đ')).toBeInTheDocument()
-    expect(screen.getByText('3.000.000 đ')).toBeInTheDocument()
-    expect(screen.getByText('Còn nợ')).toBeInTheDocument()
-    expect(screen.getByText('Còn nợ 1.250.000 đ')).toBeInTheDocument()
+    // Phương án A (2026-12-04): dòng phụ ghi số dư âm là Còn nợ, chi phí chưa chốt, số dư cọc; số tiền trong span riêng
+    expect(screen.getByText('Còn nợ', { selector: '[data-slot=badge]' })).toBeInTheDocument()
+    expect(screen.getByText('1.250.000 đ').parentElement).toHaveTextContent('Còn nợ 1.250.000 đ')
+    expect(screen.getByText('400.000 đ').parentElement).toHaveTextContent('Chi phí chưa chốt 400.000 đ')
+    expect(screen.getByText('3.000.000 đ').parentElement).toHaveTextContent('Số dư cọc 3.000.000 đ (đã đáp ứng)')
+  })
+
+  // Audit 2026-12-04, Q-499: cạnh tình trạng ghi số cần nộp thêm (cọc còn thiếu + chi phí chưa chốt − số dư), cùng số
+  // popup Ghi nhận tiền nộp điền sẵn; đủ tiền thì không ghi
+  it('Q499_hienCanNopThem_canhTinhTrang', async () => {
+    setup()
+    expect(await screen.findByText('Cần nộp thêm 1.650.000 đ')).toBeInTheDocument()
+  })
+
+  it('Q499_duTien_khongHienCanNopThem', async () => {
+    setup({ balance: POSITIVE })
+    await screen.findByText('Bình thường')
+    expect(screen.queryByText(/Cần nộp thêm/)).not.toBeInTheDocument()
+  })
+
+  // Audit 2026-12-04 (FR-034): người đang lưu trú thì khối Quyết toán thu gọn, không có nút Xác nhận quyết toán; mở thẳng
+  // từ Kết thúc lưu trú (focused) hoặc hồ sơ trạng thái cuối thì hiện đủ
+  it('FR_034_dangLuuTru_quyetToanThuGon_khongCoNutXacNhan', async () => {
+    const api = setup({
+      perms: [
+        ...ACCOUNTANT,
+        { function: 'SETTLEMENT_RECORD', operation: 'VIEW' },
+        { function: 'SETTLEMENT_RECORD', operation: 'CREATE' },
+      ],
+      props: { residentStatus: 'IN_RESIDENCE' },
+    })
+    expect(await screen.findByText('Làm khi kết thúc lưu trú hoặc qua đời.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Xác nhận quyết toán' })).not.toBeInTheDocument()
+    expect(api.calls('GET', '/residents/7/settlement')).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Xem điều kiện quyết toán' }))
+    expect(await screen.findByRole('button', { name: 'Xác nhận quyết toán' })).toBeInTheDocument()
+  })
+
+  it('FR_034_daQuaDoi_hienDuQuyetToan', async () => {
+    setup({
+      perms: [
+        ...ACCOUNTANT,
+        { function: 'SETTLEMENT_RECORD', operation: 'VIEW' },
+        { function: 'SETTLEMENT_RECORD', operation: 'CREATE' },
+      ],
+      props: { residentStatus: 'DECEASED' },
+    })
+    expect(await screen.findByRole('button', { name: 'Xác nhận quyết toán' })).toBeInTheDocument()
+  })
+
+  it('FR_034_moTuKetThucLuuTru_hienDuQuyetToan', async () => {
+    setup({
+      perms: [
+        ...ACCOUNTANT,
+        { function: 'SETTLEMENT_RECORD', operation: 'VIEW' },
+        { function: 'SETTLEMENT_RECORD', operation: 'CREATE' },
+      ],
+      props: { residentStatus: 'IN_RESIDENCE', focused: true },
+    })
+    expect(await screen.findByRole('button', { name: 'Xác nhận quyết toán' })).toBeInTheDocument()
   })
 
   it('FR_010_bangGiaoDich_hienLoaiSoTienVaTrangThai', async () => {
@@ -200,9 +256,9 @@ describe('ResidentBalance (017)', () => {
   })
 
   // Demo 2026-11-26: mở form là "Hoàn số dư và tiền cọc", điền sẵn toàn bộ số còn hoàn được (bỏ nút Hoàn toàn bộ), vẫn
-  // sửa tay được
-  it('moForm_macDinhHoanSoDuVaCoc_dienSanToanBo_guiHaiGiaoDich', async () => {
-    const api = setup({ balance: { ...POSITIVE, balance: 800000 } })
+  // sửa tay được. Từ 2026-12-04 chỉ với hồ sơ đã kết thúc lưu trú hoặc mở từ Kết thúc lưu trú
+  it('moForm_hoSoKetThuc_macDinhHoanSoDuVaCoc_dienSanToanBo_guiHaiGiaoDich', async () => {
+    const api = setup({ balance: { ...POSITIVE, balance: 800000 }, props: { residentStatus: 'RESIDENCY_ENDED' } })
     api.on('POST', '/balance-transactions', json(201, { id: 12, status: 'PENDING_APPROVAL' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Lập hoàn tiền, điều chỉnh' }))
     expect(screen.getByLabelText('Loại giao dịch')).toHaveValue('BOTH')
@@ -221,6 +277,15 @@ describe('ResidentBalance (017)', () => {
     expect(a.headers['Idempotency-Key']).not.toBe(b.headers['Idempotency-Key'])
   })
 
+  // BF-16 demo 2026-12-04 (chủ dự án duyệt): người còn lưu trú mở form ở "Hoàn số dư", không điền sẵn tiền cọc
+  it('moForm_dangLuuTru_macDinhHoanSoDu_khongDienSanCoc', async () => {
+    setup({ balance: { ...POSITIVE, balance: 800000 }, props: { residentStatus: 'IN_RESIDENCE' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập hoàn tiền, điều chỉnh' }))
+    expect(screen.getByLabelText('Loại giao dịch')).toHaveValue('REFUND')
+    expect(screen.getByLabelText('Số tiền')).toHaveValue('800.000')
+    expect(screen.queryByLabelText('Hoàn từ tiền cọc')).not.toBeInTheDocument()
+  })
+
   it('hoanCoc_conNo_dienSanDaTruNo', async () => {
     setup()
     fireEvent.click(await screen.findByRole('button', { name: 'Lập hoàn tiền, điều chỉnh' }))
@@ -232,7 +297,7 @@ describe('ResidentBalance (017)', () => {
 
   // Demo 2026-11-26: vượt số dư hoặc tiền cọc còn hoàn được thì báo đỏ ngay tại ô, không gửi
   it('BR_M11_14_vuotSoConHoanDuoc_baoDoNgay_khongGui', async () => {
-    const api = setup({ balance: { ...POSITIVE, balance: 800000 } })
+    const api = setup({ balance: { ...POSITIVE, balance: 800000 }, props: { focused: true } })
     fireEvent.click(await screen.findByRole('button', { name: 'Lập hoàn tiền, điều chỉnh' }))
     fill('Hoàn từ số dư', '900000')
     expect(screen.getByText('Vượt số dư còn hoàn được (800.000 đ).')).toBeInTheDocument()

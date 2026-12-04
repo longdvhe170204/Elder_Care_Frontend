@@ -142,6 +142,17 @@ describe('FamilyMembersPage', () => {
     expect(within(minh).queryAllByLabelText('Được yêu cầu thay đổi dịch vụ')).toHaveLength(0)
   })
 
+  // Q-498 (2026-12-03, FR-010a): người đại diện tự có quyền xem chi phí nên phiếu không ghi quyền này cho họ
+  it('Q_498_phieuDangKy_khongCoXemChiPhiChoNguoiDaiDien', async () => {
+    await openResident()
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi phiếu đăng ký' }))
+
+    const ha = await screen.findByRole('group', { name: 'Trần Thu Hà' })
+    expect(within(ha).queryAllByLabelText('Xem chi phí')).not.toHaveLength(0)
+    const minh = screen.getByRole('group', { name: 'Trần Văn Minh' })
+    expect(within(minh).queryAllByLabelText('Xem chi phí')).toHaveLength(0)
+  })
+
   // Test BF-12 C-1 (2026-11-24): sửa hồ sơ người thân (thêm giấy tờ) qua PUT /family-members/{id} có If-Match (FR-001)
   it('FR_001_suaThongTinLienHe_guiIfMatch_vaDuTruong', async () => {
     const table = await openResident()

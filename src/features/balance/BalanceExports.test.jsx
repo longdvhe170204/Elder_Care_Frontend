@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { PermissionsProvider } from '@/common/permissions/permissions'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { pickResident as pickFromList } from '@/test/pickResident'
 import { BalanceExports } from './BalanceExports'
 
-// Xuất sao kê và báo cáo thu chi (017 T039; FR-025, FR-027, Q-381, Q-386; quickstart Q29 → Q31).
+// Xuất sao kê và tổng hợp số dư (017 T039; FR-025, FR-027, Q-381, Q-386; quickstart Q29 → Q31).
 
 const CAN = [{ function: 'STATEMENT_REPORT', operation: 'CREATE' }]
 const RESIDENTS = {
@@ -27,10 +27,16 @@ function setup(perms = CAN) {
 }
 
 async function ready() {
-  await screen.findByRole('button', { name: 'Xuất báo cáo thu chi' })
+  await screen.findByRole('button', { name: 'Xuất tổng hợp số dư' })
 }
 
-const fill = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+// Audit 2026-12-04 (chủ dự án duyệt): hai khối riêng "Sao kê số dư" (chọn người, khoảng ngày) và "Tổng hợp số dư" (chỉ
+// khoảng ngày); ô ngày DD/MM/YYYY (DateField) thay ô ngày của trình duyệt; định dạng là nút chọn thay select
+const section = (name) => screen.getByRole('region', { name })
+const fill = (name, label, value) =>
+  fireEvent.change(within(section(name)).getByLabelText(label), { target: { value } })
+const STATEMENT = 'Sao kê số dư'
+const REPORT = 'Tổng hợp số dư'
 
 async function pickResident() {
   await pickFromList('Nguyễn Thị Ánh', { label: 'Tìm người cao tuổi' })
@@ -42,7 +48,8 @@ describe('BalanceExports (017)', () => {
     vi.restoreAllMocks()
   })
 
-  it('FR_025_saoKe_guiDanhSachHoSoKhoangNgayDinhDang_roiTaiFile', async () => {
+  // Demo BF-16 2026-12-04 (chủ dự án góp ý): bấm Xuất thì tải file ngay, không còn bảng lần xuất
+  it('FR_025_saoKe_guiDanhSachHoSoKhoangNgayDinhDang_taiFileNgay', async () => {
     const api = setup()
     api.on(
       'POST',
@@ -64,22 +71,22 @@ describe('BalanceExports (017)', () => {
     )
     await ready()
     await pickResident()
-    fill('Từ ngày', '2026-10-01')
-    fill('Đến ngày', '2026-10-31')
+    fill(STATEMENT, 'Từ ngày', '01/10/2026')
+    fill(STATEMENT, 'Đến ngày', '31/10/2026')
     fireEvent.click(screen.getByRole('button', { name: 'Xuất sao kê' }))
-    expect(await screen.findByText('2 dòng')).toBeInTheDocument()
+    await waitFor(() => expect(api.calls('GET', '/balance-exports/9/file')).toHaveLength(1))
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled()
+    expect(screen.queryByText('Lần xuất trong phiên này')).toBeNull()
     const init = api.calls('POST', '/balance-exports/statement')[0][1]
     expect(JSON.parse(init.body)).toEqual({ residentIds: [7], from: '2026-10-01', to: '2026-10-31', format: 'XLSX' })
     expect(init.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    fireEvent.click(screen.getByRole('button', { name: /Tải lần xuất/ }))
-    await waitFor(() => expect(api.calls('GET', '/balance-exports/9/file')).toHaveLength(1))
   })
 
   it('FR_025_saoKeChuaChonNguoi_baoLoiTaiOKhongGoiApi', async () => {
     const api = setup()
     await ready()
-    fill('Từ ngày', '2026-10-01')
-    fill('Đến ngày', '2026-10-31')
+    fill(STATEMENT, 'Từ ngày', '01/10/2026')
+    fill(STATEMENT, 'Đến ngày', '31/10/2026')
     fireEvent.click(screen.getByRole('button', { name: 'Xuất sao kê' }))
     expect(await screen.findByText('Chọn ít nhất một người cao tuổi.')).toBeInTheDocument()
     expect(api.calls('POST', '/balance-exports/statement')).toHaveLength(0)
@@ -100,12 +107,18 @@ describe('BalanceExports (017)', () => {
         at: '2026-11-01T03:00:00Z',
       }),
     )
+    api.on(
+      'GET',
+      '/balance-exports/10/file',
+      () => new Response(new Blob(['x']), { status: 200, headers: { 'Content-Type': 'application/pdf' } }),
+    )
     await ready()
-    fill('Từ ngày', '2026-10-01')
-    fill('Đến ngày', '2026-10-31')
-    fireEvent.change(screen.getByLabelText('Định dạng'), { target: { value: 'PDF' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Xuất báo cáo thu chi' }))
-    expect(await screen.findByText('3 dòng')).toBeInTheDocument()
+    expect(within(section(REPORT)).queryByLabelText('Tìm người cao tuổi')).toBeNull()
+    fill(REPORT, 'Từ ngày', '01/10/2026')
+    fill(REPORT, 'Đến ngày', '31/10/2026')
+    fireEvent.click(within(section(REPORT)).getByRole('button', { name: 'PDF' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xuất tổng hợp số dư' }))
+    await waitFor(() => expect(api.calls('GET', '/balance-exports/10/file')).toHaveLength(1))
     expect(JSON.parse(api.calls('POST', '/balance-exports/income-expense-report')[0][1].body)).toEqual({
       from: '2026-10-01',
       to: '2026-10-31',
@@ -121,9 +134,9 @@ describe('BalanceExports (017)', () => {
       problem(422, 'EXPORT_RANGE_EXCEEDED', { detail: 'Khoảng xuất dài hơn 12 tháng.' }),
     )
     await ready()
-    fill('Từ ngày', '2025-09-01')
-    fill('Đến ngày', '2026-10-31')
-    fireEvent.click(screen.getByRole('button', { name: 'Xuất báo cáo thu chi' }))
+    fill(REPORT, 'Từ ngày', '01/09/2025')
+    fill(REPORT, 'Đến ngày', '31/10/2026')
+    fireEvent.click(screen.getByRole('button', { name: 'Xuất tổng hợp số dư' }))
     expect(await screen.findByText('Khoảng xuất dài hơn 12 tháng.')).toBeInTheDocument()
   })
 

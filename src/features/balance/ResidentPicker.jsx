@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { getResidents } from '@/api'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentCombobox } from '@/common/ResidentCombobox'
 import { problemOf } from '@/common/problem'
+import { allResidents } from './allResidents'
 
 // Chọn người cao tuổi (GET /residents của api-001, trong phạm vi quyền của người dùng); chọn một người thì gọi
 // onPick({ residentId, fullName }). Demo 2026-11-26 (E): ô tìm theo tên hoặc mã hồ sơ, danh sách hiện ngay khi gõ
@@ -14,8 +14,8 @@ export function ResidentPicker({ onPick }) {
 
   useEffect(() => {
     let live = true
-    getResidents({ query: {} })
-      .then(({ data }) => live && setItems(data.items ?? []))
+    allResidents()
+      .then((list) => live && setItems(list))
       .catch((error) => {
         if (!live) return
         setItems([])
