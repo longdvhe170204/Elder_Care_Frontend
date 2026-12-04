@@ -9,6 +9,7 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { problemOf } from '@/common/problem'
 import { Choices, Info, ReasonField, SELECT, TextField } from './FormParts'
+import { ProcurementPicker } from './ProcurementPicker'
 import {
   BED_CODE,
   IMPACT_LEVELS,
@@ -313,7 +314,7 @@ export function AssetDetail({
     content: !content.trim() && 'Nhập nội dung',
     performedBy: !performedBy.trim() && 'Nhập đơn vị thực hiện',
     cost: cost.trim() !== '' && wholeNumber(cost) === null && 'Nhập chi phí là số đồng',
-    procurement: cost.trim() !== '' && !wholeNumber(procurementRequestId) && 'Nhập số yêu cầu mua sắm Đã duyệt',
+    procurement: cost.trim() !== '' && !wholeNumber(procurementRequestId) && 'Chọn yêu cầu mua sắm Đã duyệt',
   }
 
   function recordResult() {
@@ -488,12 +489,13 @@ export function AssetDetail({
               error={show(true, resultErrors.cost)}
             />
             {cost.trim() !== '' && (
-              <TextField
+              <ProcurementPicker
                 id="asset-procurement"
-                label="Yêu cầu mua sắm đã duyệt (số)"
-                inputMode="numeric"
+                label="Yêu cầu mua sắm đã duyệt"
                 value={procurementRequestId}
                 onChange={setProcurementRequestId}
+                departmentId={asset.departmentId}
+                types={['SERVICE']}
                 error={show(true, resultErrors.procurement)}
               />
             )}
@@ -681,16 +683,22 @@ function EditAssetSheet({ assetId, types, departments, onClose, onDone }) {
 
 const text = (v) => (v == null ? '' : String(v))
 
-/** Ghi tăng tài sản (FR-011, FR-008c): không phải loại giường; mua mới gắn yêu cầu mua sắm Đã duyệt và nguyên giá. */
-export function CreateAssetSheet({ types, departments, onClose, onDone, editing = null }) {
+/**
+ * Ghi tăng tài sản (FR-011, FR-008c): không phải loại giường; mua mới gắn yêu cầu mua sắm Đã duyệt và nguyên giá.
+ * {@code fromRequest} (BF-18 bước 5, 2026-12-04): mở từ yêu cầu mua sắm loại tài sản thì điền sẵn bộ phận, nguồn Mua mới
+ * và yêu cầu đó.
+ */
+export function CreateAssetSheet({ types, departments, onClose, onDone, editing = null, fromRequest = null }) {
   const [key] = useState(() => crypto.randomUUID())
   const [code, setCode] = useState(text(editing?.code))
-  const [name, setName] = useState(text(editing?.name))
+  const [name, setName] = useState(text(editing?.name ?? fromRequest?.lines?.[0]?.name))
   const [typeId, setTypeId] = useState(text(editing?.typeId))
-  const [departmentId, setDepartmentId] = useState(text(editing?.departmentId))
-  const [source, setSource] = useState(text(editing?.source))
+  const [departmentId, setDepartmentId] = useState(text(editing?.departmentId ?? fromRequest?.departmentId))
+  const [source, setSource] = useState(text(editing?.source ?? (fromRequest ? 'PURCHASED' : null)))
   const [sourceDescription, setSourceDescription] = useState(text(editing?.sourceDescription))
-  const [procurementRequestId, setProcurementRequestId] = useState(text(editing?.procurementRequestId))
+  const [procurementRequestId, setProcurementRequestId] = useState(
+    text(editing?.procurementRequestId ?? fromRequest?.id),
+  )
   const [acquisitionCost, setAcquisitionCost] = useState(text(editing?.acquisitionCost))
   const [inServiceOn, setInServiceOn] = useState(text(editing?.inServiceOn))
   const [interval, setInterval] = useState(text(editing?.maintenanceIntervalDays))
@@ -718,7 +726,7 @@ export function CreateAssetSheet({ types, departments, onClose, onDone, editing 
     department: !departmentId && 'Chọn bộ phận quản lý',
     source: !source && 'Chọn nguồn',
     description: source && !purchased && !sourceDescription.trim() && 'Ghi nguồn của tài sản được tặng hoặc chuyển tới',
-    request: purchased && !wholeNumber(procurementRequestId) && 'Nhập số yêu cầu mua sắm Đã duyệt',
+    request: purchased && !wholeNumber(procurementRequestId) && 'Chọn yêu cầu mua sắm Đã duyệt',
     cost: purchased && wholeNumber(acquisitionCost) === null && 'Nhập nguyên giá',
     interval: interval.trim() !== '' && !wholeNumber(interval) && 'Nhập số ngày',
     seats: seats.trim() !== '' && !wholeNumber(seats) && 'Nhập số chỗ',
@@ -836,13 +844,14 @@ export function CreateAssetSheet({ types, departments, onClose, onDone, editing 
             )}
             {purchased ? (
               <>
-                <TextField
+                <ProcurementPicker
                   id="asset-request"
-                  label="Yêu cầu mua sắm đã duyệt (số)"
-                  inputMode="numeric"
+                  label="Yêu cầu mua sắm đã duyệt"
                   value={procurementRequestId}
                   onChange={setProcurementRequestId}
-                  disabled={!!editing}
+                  departmentId={departmentId}
+                  types={['ASSET']}
+                  disabled={!!editing || !!fromRequest}
                   error={show('request')}
                 />
                 <TextField

@@ -115,10 +115,26 @@ function errorsOf(dose, entry, now) {
   return e
 }
 
+// FR-044 (Q-393): liều nguồn gia đình gửi chưa có lô Được sử dụng còn hạn thì backend chặn Đã dùng, Từ chối; báo trước
+// và khóa Nhận thuốc thay vì để Điều dưỡng biết lỗi ở bước cuối (audit BF-07 2026-12-04)
+const lacksFamilyLot = (dose) => dose.source === 'Gia đình gửi' && (dose.lots ?? []).length === 0
+
 function ReceiptBar({ dose, onReceive, onReturn }) {
   const [returning, setReturning] = useState(false)
   const [reason, setReason] = useState('')
   const [error, setError] = useState(null)
+  if (!dose.received && lacksFamilyLot(dose)) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="type-caption text-destructive">
+          Chưa có thuốc gia đình gửi dùng được cho liều này. Tiếp nhận lô ở tab Thuốc gia đình gửi rồi mới cho dùng.
+        </span>
+        <Button type="button" variant="outline" className="h-11" disabled>
+          Nhận thuốc
+        </Button>
+      </div>
+    )
+  }
   if (!dose.received) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -413,7 +429,7 @@ function SheetBody({ group, now, onSave, onReceive, onReturn }) {
     }))
     onReceive?.(doses)
   }
-  const notReceived = open.filter((d) => !d.received)
+  const notReceived = open.filter((d) => !d.received && !lacksFamilyLot(d))
 
   function submit(event) {
     event.preventDefault()
