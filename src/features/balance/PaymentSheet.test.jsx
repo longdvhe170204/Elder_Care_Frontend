@@ -130,4 +130,41 @@ describe('PaymentSheet', () => {
     // Q-485: Kế toán không đọc hợp đồng, số cần thu lấy ở sổ số dư
     expect(api.calls('GET', '/contracts')).toHaveLength(0)
   })
+
+  // Q-499 (chủ dự án chốt 2026-12-04, test BF-16): số dư còn dương nhưng chưa đủ trả chi phí chưa chốt (tình trạng Còn nợ
+  // theo BR-M11-13) thì điền sẵn phần thiếu so với chi phí chưa chốt, trước đây điền 0
+  it('Q499_hangThang_soDuDuongChuaDuChiPhiChuaChot_dienSanPhanThieu', async () => {
+    api.on(
+      'GET',
+      '/residents/5/balance',
+      json(200, {
+        depositBalance: 27_000_000,
+        balance: 27_000_000,
+        unfinalizedTotal: 54_000_000,
+        depositRequired: 27_000_000,
+      }),
+    )
+    open({ mode: 'regular' })
+
+    const summary = await screen.findByLabelText('Số cần thu')
+    expect(valueOf(summary, 'Số dư hiện tại')).toHaveTextContent('27.000.000 đ')
+    expect(valueOf(summary, 'Chi phí chưa chốt')).toHaveTextContent('54.000.000 đ')
+    expect(within(summary).queryByText('Còn nợ')).toBeNull()
+    expect(valueOf(summary, 'Tổng cần thu')).toHaveTextContent('27.000.000 đ')
+    expect(screen.getByLabelText(/^Số tiền nhận/)).toHaveValue('27.000.000')
+  })
+
+  it('Q499_hangThang_soDuAmVaChiPhiChuaChot_congCaHai', async () => {
+    api.on(
+      'GET',
+      '/residents/5/balance',
+      json(200, { depositBalance: 0, balance: -8_500_000, unfinalizedTotal: 10_000_000, depositRequired: 5_000_000 }),
+    )
+    open({ mode: 'regular' })
+
+    const summary = await screen.findByLabelText('Số cần thu')
+    expect(valueOf(summary, 'Còn nợ')).toHaveTextContent('8.500.000 đ')
+    expect(valueOf(summary, 'Tổng cần thu')).toHaveTextContent('23.500.000 đ')
+    expect(screen.getByText('Vào sổ cọc 5.000.000 đ · Vào số dư 18.500.000 đ')).toBeInTheDocument()
+  })
 })

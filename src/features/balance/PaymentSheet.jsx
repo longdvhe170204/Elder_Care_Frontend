@@ -26,7 +26,7 @@ import { TimeField } from '@/common/TimeField'
 // của Hồ sơ tiếp nhận, mode "initial") và tiền hằng tháng (mở từ màn Số dư, mode "regular"). Đầu khung là số cần thu: cọc
 // còn thiếu (khoản cọc của hợp đồng Hiệu lực trừ sổ cọc), rồi ứng trước tháng đầu còn thiếu (initial, ứng trước trừ số
 // dư; cả hai lấy ở sổ số dư depositRequired, advanceRequired vì Kế toán không xem hợp đồng, Q-485) hoặc số còn nợ
-// (regular, số dư âm). Một ô "Số tiền nhận" điền sẵn tổng cần thu, sửa được; hệ thống lấp đủ cọc còn thiếu trước, phần còn lại vào số dư; dòng phụ ghi cách chia. Tiền mặt và chuyển khoản đều một lệnh (lines); chuyển
+// (regular, số dư âm; từ Q-499 là phần thiếu so với chi phí chưa chốt: chi phí chưa chốt − số dư, nhỏ nhất 0). Một ô "Số tiền nhận" điền sẵn tổng cần thu, sửa được; hệ thống lấp đủ cọc còn thiếu trước, phần còn lại vào số dư; dòng phụ ghi cách chia. Tiền mặt và chuyển khoản đều một lệnh (lines); chuyển
 // khoản nộp bill, không còn mã giao dịch ngân hàng (Q-483). Cách nộp không chọn sẵn (Q-307); người nộp điền sẵn người đại
 // diện; ngày không sau hôm nay.
 const FORM_ID = 'payment-sheet-form'
@@ -102,7 +102,10 @@ export function PaymentSheet({ mode = 'regular', residentId, residentName, resid
   const depositMissing = Math.max(requiredDeposit - (balance?.depositBalance ?? 0), 0)
   const advanceMissing = mode === 'initial' ? Math.max((balance?.advanceRequired ?? 0) - current, 0) : 0
   const debt = mode === 'regular' ? Math.max(-current, 0) : 0
-  const due = depositMissing + advanceMissing + debt
+  // Q-499: từ màn Số dư điền sẵn phần thiếu so với chi phí chưa chốt (cùng cách tính Còn nợ của BR-M11-13), gồm cả số còn nợ
+  const unfinalized = mode === 'regular' ? (balance?.unfinalizedTotal ?? 0) : 0
+  const shortfall = mode === 'regular' ? Math.max(unfinalized - current, 0) : 0
+  const due = depositMissing + advanceMissing + shortfall
   const amount = amountInput ?? (due ? String(due) : '')
   const received = Number(amount || 0)
   const toDeposit = Math.min(received, depositMissing)
@@ -210,6 +213,7 @@ export function PaymentSheet({ mode = 'regular', residentId, residentName, resid
     mode === 'initial' && ['Ứng trước tháng đầu còn thiếu', advanceMissing],
     mode === 'regular' && ['Số dư hiện tại', current],
     mode === 'regular' && debt > 0 && ['Còn nợ', debt],
+    mode === 'regular' && unfinalized > 0 && ['Chi phí chưa chốt', unfinalized],
   ].filter(Boolean)
 
   return (
@@ -273,7 +277,10 @@ export function PaymentSheet({ mode = 'regular', residentId, residentName, resid
                     />
                     {received > 0 && (
                       <span className="type-caption text-muted-foreground tabular-nums">
-                        {[toDeposit > 0 && `Vào sổ cọc ${money(toDeposit)}`, toBalance > 0 && `Vào số dư ${money(toBalance)}`]
+                        {[
+                          toDeposit > 0 && `Vào sổ cọc ${money(toDeposit)}`,
+                          toBalance > 0 && `Vào số dư ${money(toBalance)}`,
+                        ]
                           .filter(Boolean)
                           .join(' · ')}
                       </span>

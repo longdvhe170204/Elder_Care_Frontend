@@ -101,11 +101,19 @@ function Timeline({ request }) {
 const MONEY = new Intl.NumberFormat('vi-VN')
 
 // Góp ý demo BF-10 (2026-11-29): nội dung giao dịch số dư (api-017 NewBalanceTransaction) bằng tiếng Việt; số tiền ghi
-// dương (hoàn ghi âm vào sổ), người cao tuổi đã hiện ở trên
+// dương (hoàn ghi âm vào sổ), người cao tuổi đã hiện ở trên. Demo BF-16 (2026-12-04): điều chỉnh có thể tăng hoặc giảm số
+// dư nên ghi dấu và chiều, người duyệt không phải mở sổ giao dịch mới biết
+function amountText({ type, amount }) {
+  if (typeof amount !== 'number') return null
+  const money = `${MONEY.format(Math.abs(amount))} đồng`
+  if (type !== 'ADJUSTMENT') return money
+  return amount < 0 ? `−${money} (giảm số dư)` : `+${money} (tăng số dư)`
+}
+
 function BalanceTransactionContent({ content }) {
   const rows = [
     ['Loại giao dịch', BALANCE_TRANSACTION_LABELS[content.type] ?? content.type],
-    ['Số tiền', typeof content.amount === 'number' ? `${MONEY.format(Math.abs(content.amount))} đồng` : null],
+    ['Số tiền', amountText(content)],
     ['Mã giao dịch', content.transactionId],
   ].filter(([, value]) => value !== null && value !== undefined && value !== '')
   return (
@@ -336,7 +344,12 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
               </Button>
             )}
             {allowed.includes('reject') && (
-              <Button variant="outline" className="h-10 px-4 font-semibold" disabled={busy} onClick={() => ask('reject')}>
+              <Button
+                variant="outline"
+                className="h-10 px-4 font-semibold"
+                disabled={busy}
+                onClick={() => ask('reject')}
+              >
                 Từ chối
               </Button>
             )}
@@ -359,7 +372,9 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
           <DialogHeader>
             <DialogTitle>{CONFIRM_TITLES[confirming] ?? ''}</DialogTitle>
             <DialogDescription>
-              {[typeLabel(request.type, request.content), subject?.residentName, request.displayCode].filter(Boolean).join(' · ')}
+              {[typeLabel(request.type, request.content), subject?.residentName, request.displayCode]
+                .filter(Boolean)
+                .join(' · ')}
             </DialogDescription>
           </DialogHeader>
           <Field data-invalid={!!errors.comment || undefined}>

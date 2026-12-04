@@ -1,4 +1,4 @@
-import { hasReceipt, receiptName } from './balanceLabels'
+import { hasReceipt, receiptName, transactionTime } from './balanceLabels'
 import { describe, expect, it } from 'vitest'
 import {
   BALANCE_STATUS_LABELS,
@@ -61,5 +61,18 @@ describe('biên nhận', () => {
     expect(hasReceipt({ ...paid, type: 'STATEMENT_PAYMENT', amount: -100 })).toBe(false)
     expect(receiptName(paid)).toBe('BN-000007.pdf')
     expect(receiptName(refund)).toBe('HT-000008.pdf')
+  })
+})
+
+// BF-16 demo 2026-12-04: khoản nộp chuyển khoản chỉ có ngày nhận (Q-483), hiện ngày, không hiện 00:00
+describe('transactionTime', () => {
+  it('BF16_chuyenKhoan_chiHienNgay_conLaiHienNgayGio', () => {
+    const at = '2026-12-03T17:00:00Z'
+    expect(transactionTime({ type: 'BANK_TRANSFER_PAYMENT', method: 'BANK_TRANSFER', at })).toBe('04/12/2026')
+    expect(transactionTime({ type: 'DEPOSIT_RECEIPT', method: 'BANK_TRANSFER', at })).toBe('04/12/2026')
+    expect(transactionTime({ type: 'CASH_PAYMENT', method: 'CASH', at: '2026-12-03T18:49:00Z' })).toBe(
+      '04/12/2026 01:49',
+    )
+    expect(transactionTime({ type: 'REFUND', method: 'BANK_TRANSFER', at })).toBe('04/12/2026 00:00')
   })
 })

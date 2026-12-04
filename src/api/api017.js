@@ -72,7 +72,7 @@ export const getPaymentNoticesByIdFile = (params) => request('GET', '/payment-no
 /** Xuất sao kê số dư (gồm giao dịch tiền cọc) của một hoặc nhiều hồ sơ, Excel hoặc PDF (Kế toán; Quản lý viện xem được) (FR-025, FR-027) */
 export const postBalanceExportsStatement = (params) => request('POST', '/balance-exports/statement', params)
 
-/** Xuất báo cáo thu chi thu gọn theo khoảng, Excel hoặc PDF (Q-386) (FR-025, FR-027) */
+/** Xuất tổng hợp số dư thu gọn theo khoảng, Excel hoặc PDF (Q-386) (FR-025, FR-027) */
 export const postBalanceExportsIncomeExpenseReport = (params) => request('POST', '/balance-exports/income-expense-report', params)
 
 /** Tải file của một lần xuất (đúng file đã dựng) (FR-027) */

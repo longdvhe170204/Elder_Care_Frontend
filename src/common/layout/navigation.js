@@ -261,7 +261,7 @@ export const NAV_GROUPS = [
         roles: [QL, TT, BS, DD, CS, HC, NT, KT],
       },
       // Dòng "Tiếp nhận, hợp đồng, đặt cọc" (004 T019, T038; Hành chính lập, Quản lý viện xem và duyệt; Kế toán không có
-      // quyền ở dòng này, thu tiền ban đầu ở Số dư, thu chi, Q-485)
+      // quyền ở dòng này, thu tiền ban đầu ở Số dư, Q-485)
       {
         key: 'admission-applications',
         label: 'Đăng ký tiếp nhận',
@@ -405,8 +405,8 @@ export const NAV_GROUPS = [
       },
       // Dòng "Chi phí, khoản điều chỉnh"
       { key: 'charges', label: 'Chi phí', icon: 'Receipt', functions: ['COST_ADJUSTMENT'], roles: [QL, HC, NT, KT] },
-      // Dòng "Số dư, thu chi" (017): Kế toán thực hiện, Quản lý viện duyệt và xem, Hành chính xem số dư
-      { key: 'balance', label: 'Số dư, thu chi', icon: 'Banknote', functions: ['BALANCE_LEDGER'], roles: [QL, HC, KT] },
+      // Dòng "Số dư" (017; trước Q-500 là "Số dư, thu chi"): Kế toán thực hiện, Quản lý viện duyệt và xem, Hành chính xem số dư
+      { key: 'balance', label: 'Số dư', icon: 'Banknote', functions: ['BALANCE_LEDGER'], roles: [QL, HC, KT] },
       // Dòng "Dịch vụ, đơn giá" (004 T068)
       { key: 'services', label: 'Dịch vụ, đơn giá', icon: 'Receipt', functions: ['SERVICE_PRICE'], roles: [QL, HC] },
       // Dòng "Yêu cầu mua sắm" (019 T008): mọi nhân viên khi giữ nhiệm vụ Phụ trách bộ phận (³⁷), Điều dưỡng loại thuốc (⁴⁴),
