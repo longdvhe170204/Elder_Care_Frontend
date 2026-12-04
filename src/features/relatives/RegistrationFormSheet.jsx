@@ -15,9 +15,12 @@ import { FileInput } from '@/common/FileInput'
 // Được yêu cầu thay đổi dịch vụ tự theo vai trò người đại diện (FR-010) nên không có trên phiếu; nhận thông báo khẩn chỉ tự
 // bật với người liên hệ chính (FR-009), người thân khác ghi được trên phiếu (FR-007, FR-008; test BF-12 2026-11-24).
 
+// Q-498 (2026-12-03, FR-010a): người đại diện tự có quyền xem chi phí nên phiếu không ghi quyền này cho họ.
 const FORM_RIGHTS = RIGHT_ORDER.filter((r) => r !== 'REQUEST_SERVICES')
 const rightsOnForm = (relationship) =>
-  relationship.primaryContact ? FORM_RIGHTS.filter((r) => r !== 'RECEIVE_URGENT') : FORM_RIGHTS
+  FORM_RIGHTS.filter(
+    (r) => !(relationship.primaryContact && r === 'RECEIVE_URGENT') && !(relationship.representative && r === 'VIEW_COSTS'),
+  )
 
 export function RegistrationFormSheet({ open, residentId, residentName, relationships, onClose, onDone }) {
   const [key] = useState(() => crypto.randomUUID())

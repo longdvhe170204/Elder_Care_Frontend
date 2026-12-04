@@ -1,20 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   getProcurementUrgentItems,
-  getResidents,
-  getResidentsByResidentIdPrescriptions,
   postProcurementRequests,
   postProcurementRequestsByIdByCommand,
   putProcurementRequestsById,
 } from '@/api'
 import { Button } from '@/components/ui/button'
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate, formatDateTime } from '@/common/dateTime'
-import { uploadFile } from '@/common/files'
+import { openFile, uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
 import {
   METHODS,
@@ -22,36 +20,80 @@ import {
   PROCUREMENT_STATUS_LABELS,
   PROCUREMENT_TYPES,
   RESOLUTIONS,
-  facilityUnended,
+  URGENT_ITEM_TYPES,
+  excessOf,
+  isFinal,
+  legacyMedication,
   lineAmount,
   methodLabel,
   money,
   priorityLabel,
-  receivedLabel,
+  todayVn,
   typeLabel,
-  vietnamIso,
 } from './procurementLabels'
 import { Choices, Info, ReasonField, SELECT, TextField } from './FormParts'
 import { FileInput } from '@/common/FileInput'
 import { MoneyInput } from '@/common/MoneyInput'
+import { ProcurementPicker } from './ProcurementPicker'
+import { ProcurementSteps } from './ProcurementSteps'
 
-// Khung chi tiết và khung lập, sửa yêu cầu mua sắm (019 T008; bảng FR-008, FR-008a, FR-008b, FR-008d). Nút lệnh chỉ
-// theo allowedCommands backend trả (api-019 bổ sung 2026-11-10; DESIGN.md 7.4), backend kiểm lại khi gọi; sửa Nháp gửi
-// If-Match theo version.
+// Khung chi tiết và khung lập, sửa yêu cầu mua sắm (019 T008; bảng FR-008 → FR-008c; luồng BF-18). Nút lệnh chỉ theo
+// allowedCommands backend trả (api-019 bổ sung 2026-11-10; DESIGN.md 7.4), backend kiểm lại khi gọi; sửa Nháp gửi If-Match
+// theo version. BF-18 dễ dùng (2026-12-04): thanh các bước và "Đang chờ"; hiện ngày mua, nhà cung cấp, chứng từ cho Kế toán
+// đối chiếu; gợi ý cách chi tiền và gắn tài sản; yêu cầu loại thuốc cũ (Q-461) chỉ còn Hủy.
 
-const wholeNumber = (text) => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : null)
+const wholeNumber = (text) => (/^\d+$/.test(String(text).trim()) ? Number(String(text).trim()) : null)
+
+function MoneyField({ id, label, value, onChange, error, description, ...rest }) {
+  return (
+    <Field data-invalid={!!error || undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <MoneyInput id={id} value={value} onChange={onChange} aria-invalid={!!error || undefined} {...rest} />
+      {description && <FieldDescription>{description}</FieldDescription>}
+      {error && <FieldError>{error}</FieldError>}
+    </Field>
+  )
+}
+
+function Receipts({ ids }) {
+  const [failure, setFailure] = useState(null)
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="type-caption text-muted-foreground">Chứng từ</span>
+      <div className="flex flex-wrap gap-2">
+        {ids.map((id, index) => (
+          <Button
+            key={id}
+            type="button"
+            variant="outline"
+            className="h-11"
+            onClick={() => openFile(id).catch((e) => setFailure(problemOf(e)))}
+          >
+            {`Mở chứng từ ${index + 1}`}
+          </Button>
+        ))}
+      </div>
+      <ProblemAlert problem={failure} />
+    </div>
+  )
+}
 
 export function ProcurementDetail({
   request,
   departmentName,
   residentName,
   urgentItems = [],
+  initialMode = null,
   onChanged,
   onEdit,
+  onAddAsset,
   Title,
   Description,
 }) {
-  const [mode, setMode] = useState(null)
+  // Vừa lưu nháp mua gấp thì vào ngay khung "Mua gấp theo bảng"
+  const [mode, setMode] = useState(() =>
+    initialMode === 'urgent' && (request.allowedCommands ?? []).includes('record-urgent-purchase') ? 'urgent' : null,
+  )
   const [reason, setReason] = useState('')
   const [approved, setApproved] = useState('')
   const [actual, setActual] = useState('')
@@ -72,9 +114,10 @@ export function ProcurementDetail({
 
   const status = request.status
   const allowed = (command) => (request.allowedCommands ?? []).includes(command)
-  const medication = request.type === 'MEDICATION'
+  const legacy = legacyMedication(request)
   const waitingRefund = status === 'DISCREPANCY' && request.discrepancyResolution === 'REQUEST_REFUND'
   const label = `yêu cầu #${request.id}`
+  const today = todayVn()
 
   function open(next) {
     setMode(next)
@@ -114,13 +157,13 @@ export function ProcurementDetail({
     run(command, { reason: reason.trim() }, message)
   }
 
-  // Để trống là duyệt đúng tổng dự kiến; giảm thì bắt buộc lý do; không duyệt tăng (FR-008)
+  // Để trống là duyệt đúng tổng dự kiến; giảm thì bắt buộc lý do; không duyệt tăng, không duyệt 0 đồng (không chi thì Từ chối)
   const approvedValue = approved.trim() === '' ? null : wholeNumber(approved)
   const approveErrors = {
     amount:
       approved.trim() !== '' &&
-      (approvedValue === null || approvedValue > request.estimatedTotal) &&
-      `Nhập số từ 0 tới ${money(request.estimatedTotal)}`,
+      (approvedValue === null || approvedValue <= 0 || approvedValue > request.estimatedTotal) &&
+      `Nhập số lớn hơn 0 và không quá ${money(request.estimatedTotal)}. Không chi thì bấm Từ chối.`,
     reason:
       approvedValue !== null &&
       approvedValue < request.estimatedTotal &&
@@ -139,22 +182,21 @@ export function ProcurementDetail({
 
   const purchaseErrors = {
     actual: wholeNumber(actual) === null && 'Nhập số tiền thực tế',
-    date: !purchasedOn && 'Chọn ngày mua',
+    date: !purchasedOn ? 'Chọn ngày mua' : purchasedOn > today && 'Ngày mua không sau hôm nay',
     supplier: !supplier.trim() && 'Nhập nhà cung cấp',
     receipts: receipts.length === 0 && 'Chọn ảnh hóa đơn hoặc phiếu bán hàng',
   }
 
-  // BR-M11-18, Q-463: vượt số được duyệt thì ghi lý do; mức cho phép do backend (CFG-M11-07) quyết, vượt quá mức thì thiếu lý do bị từ chối
-  const exceedsApproved =
-    wholeNumber(actual) !== null && request.approvedAmount != null && wholeNumber(actual) > request.approvedAmount
+  // BR-M11-18, Q-468: vượt số được duyệt thì ghi lý do; mức cho phép do backend (CFG-M11-07) quyết, vượt quá mức thì thiếu lý do bị từ chối
+  const excess = excessOf(wholeNumber(actual), request.approvedAmount)
 
-  async function recordPurchased() {
+  async function recordWith(errors, command, body, message) {
     setSubmitted(true)
-    if (Object.values(purchaseErrors).some(Boolean)) return
+    if (Object.values(errors).some(Boolean)) return
     setBusy(true)
     setFailure(null)
     try {
-      // Tệp đã tải ở lần gửi trước (bị chặn 409) thì dùng lại, không tải lần nữa
+      // Tệp đã tải ở lần gửi trước (bị chặn) thì dùng lại, không tải lần nữa
       if (uploaded.current.files !== receipts) {
         uploaded.current = { files: receipts, ids: await Promise.all(receipts.map((f) => uploadFile(f))) }
       }
@@ -164,52 +206,37 @@ export function ProcurementDetail({
       return
     }
     setBusy(false)
-    run(
+    run(command, { ...body, receiptFileIds: uploaded.current.ids }, message)
+  }
+
+  const purchaseBody = () => ({ actualAmount: wholeNumber(actual), purchasedOn, supplier: supplier.trim() })
+
+  function recordPurchased() {
+    recordWith(
+      purchaseErrors,
       'record-purchased',
       {
-        actualAmount: wholeNumber(actual),
-        purchasedOn,
-        supplier: supplier.trim(),
-        receiptFileIds: uploaded.current.ids,
-        ...(exceedsApproved && reason.trim() && { reason: reason.trim() }),
+        ...purchaseBody(),
+        ...(excess && reason.trim() && { reason: reason.trim() }),
         ...(selfAdv && !request.advance && { selfAdvanced: true }),
       },
       `Đã ghi đã mua ${label}, chờ Kế toán đối chiếu`,
     )
   }
 
-  // Q-464 (BR-M11-24): mua gấp trước khi duyệt, chỉ khi mọi dòng thuộc bảng Hàng được phép mua gấp; backend kiểm hạn mức
+  // Q-469 (BR-M11-24): mua gấp trước khi duyệt, chỉ khi mọi dòng thuộc bảng Hàng được phép mua gấp; backend kiểm hạn mức
   const urgentErrors = { ...purchaseErrors, reason: !reason.trim() && 'Nhập lý do không chờ duyệt được' }
 
-  async function recordUrgent() {
-    setSubmitted(true)
-    if (Object.values(urgentErrors).some(Boolean)) return
-    setBusy(true)
-    setFailure(null)
-    try {
-      if (uploaded.current.files !== receipts) {
-        uploaded.current = { files: receipts, ids: await Promise.all(receipts.map((f) => uploadFile(f))) }
-      }
-    } catch (e) {
-      setFailure(problemOf(e))
-      setBusy(false)
-      return
-    }
-    setBusy(false)
-    run(
+  function recordUrgent() {
+    recordWith(
+      urgentErrors,
       'record-urgent-purchase',
-      {
-        actualAmount: wholeNumber(actual),
-        purchasedOn,
-        supplier: supplier.trim(),
-        receiptFileIds: uploaded.current.ids,
-        reason: reason.trim(),
-      },
+      { ...purchaseBody(), reason: reason.trim() },
       `Đã ghi mua gấp theo bảng ${label}, chờ Kế toán đối chiếu`,
     )
   }
 
-  // Q-465 (BR-M11-25): Kế toán ghi đã đưa tiền cho bộ phận (đường tạm ứng)
+  // Q-470 (BR-M11-25): Kế toán ghi đã đưa tiền cho bộ phận (đường tạm ứng)
   const advanceErrors = {
     amount: !(wholeNumber(advanceAmount) > 0) && 'Nhập số tiền đã đưa',
     date: !moneyOn && 'Chọn ngày đưa tiền',
@@ -226,7 +253,7 @@ export function ProcurementDetail({
     )
   }
 
-  // Q-465: Kế toán xác nhận đã thanh toán cho người mua tự ứng; ít hơn số đã ghi mua thì bắt buộc lý do
+  // Q-470: Kế toán xác nhận đã thanh toán cho người mua tự ứng; ít hơn số đã ghi mua thì bắt buộc lý do
   const payValue = wholeNumber(payAmount)
   const payLess = payValue !== null && request.actualAmount != null && payValue < request.actualAmount
   const payErrors = {
@@ -241,21 +268,16 @@ export function ProcurementDetail({
     if (Object.values(payErrors).some(Boolean)) return
     run(
       'confirm-reimbursement',
-      {
-        reimbursedAmount: payValue,
-        reimbursedOn: moneyOn,
-        method,
-        ...(reason.trim() && { reason: reason.trim() }),
-      },
+      { reimbursedAmount: payValue, reimbursedOn: moneyOn, method, ...(reason.trim() && { reason: reason.trim() }) },
       `Đã xác nhận thanh toán cho người mua ${label}`,
     )
   }
 
-  const discrepancyError = submitted && !wholeNumber(discrepancy) ? 'Nhập số tiền lệch' : null
+  const discrepancyError = submitted && !(wholeNumber(discrepancy) > 0) ? 'Nhập số tiền lệch' : null
 
   function recordDiscrepancy() {
     setSubmitted(true)
-    if (!wholeNumber(discrepancy) || !reason.trim()) return
+    if (!(wholeNumber(discrepancy) > 0) || !reason.trim()) return
     run(
       'record-discrepancy',
       { discrepancyAmount: wholeNumber(discrepancy), reason: reason.trim() },
@@ -276,6 +298,16 @@ export function ProcurementDetail({
     </Button>
   )
 
+  const linkable = ['ASSET', 'SERVICE'].includes(request.type)
+  const noLinkYet = linkable && !(request.linkedSourceTotal > 0)
+  const linkHint =
+    request.type === 'ASSET'
+      ? 'Chưa gắn tài sản nào. Ghi tăng tài sản mua mới (nguồn Mua mới) và chọn yêu cầu này trước khi ghi đã mua: Kế toán đối chiếu chứng từ với tổng nguyên giá.'
+      : 'Chưa gắn kết quả bảo trì nào. Ghi kết quả bảo trì thuê ngoài ở màn Tài sản và chọn yêu cầu này trước khi ghi đã mua.'
+  // Đường chi tiền (Q-470) cho người mới: chưa đưa tiền, chưa tự ứng thì nói rõ hai cách
+  const moneyHint =
+    status === 'APPROVED' && !request.advance && !request.selfAdvanced && request.approvalBasis !== 'URGENT_LIST'
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
@@ -283,31 +315,51 @@ export function ProcurementDetail({
         <Title className="type-title">{`Yêu cầu #${request.id}: ${typeLabel(request.type)}`}</Title>
         <Description className="type-body-sm text-muted-foreground">{departmentName}</Description>
       </div>
+      <ProcurementSteps request={request} />
+      {legacy && !isFinal(request) && (
+        <p role="note" className="rounded-lg border p-3 type-body-sm">
+          Loại Thuốc đã bỏ từ 28/11/2026 vì viện không cấp thuốc (Q-461). Yêu cầu này không gửi duyệt, không sửa được nữa,
+          chỉ còn Hủy. Mua thuốc hoặc đồ dùng cho người cao tuổi: dùng Đề nghị mua hộ.
+        </p>
+      )}
       <div className="grid gap-3">
         <Info label="Lý do">{request.reason}</Info>
-        {medication ? (
-          <Info label="Thời điểm cần thuốc">
-            {request.neededBy ? formatDateTime(request.neededBy) : '—'}
-            {request.priority ? `, ${priorityLabel(request.priority)}` : ''}
+        {(request.neededOn || request.neededBy) && (
+          <Info label="Cần lúc">
+            {request.neededBy ? formatDateTime(request.neededBy) : formatDate(request.neededOn)}
+            {request.priority ? `, ${priorityLabel(request.priority).toLowerCase()}` : ''}
           </Info>
-        ) : (
-          request.neededOn && <Info label="Ngày cần">{formatDate(request.neededOn)}</Info>
         )}
         <div className="grid grid-cols-2 gap-3">
           <Info label="Tổng dự kiến">{money(request.estimatedTotal)}</Info>
           {request.approvedAmount != null && <Info label="Số được duyệt">{money(request.approvedAmount)}</Info>}
           {request.actualAmount != null && <Info label="Số tiền thực tế">{money(request.actualAmount)}</Info>}
-          {['ASSET', 'SERVICE'].includes(request.type) && request.linkedSourceTotal > 0 && (
-            <Info label="Đã gắn tài sản, bảo trì">{money(request.linkedSourceTotal)}</Info>
+          {linkable && request.linkedSourceTotal > 0 && (
+            <Info label={request.type === 'ASSET' ? 'Tổng nguyên giá đã gắn' : 'Chi phí bảo trì đã gắn'}>
+              {money(request.linkedSourceTotal)}
+            </Info>
           )}
+          {request.purchasedOn && <Info label="Ngày mua">{formatDate(request.purchasedOn)}</Info>}
+          {request.supplier && <Info label="Nhà cung cấp">{request.supplier}</Info>}
         </div>
+        {request.receiptFileIds?.length > 0 && <Receipts ids={request.receiptFileIds} />}
+        {noLinkYet && ['APPROVED', 'PENDING_RECONCILIATION'].includes(status) && (
+          <p role="note" className="rounded-lg border p-3 type-body-sm">
+            {linkHint}
+          </p>
+        )}
+        {moneyHint && (
+          <Info label="Cách chi tiền">
+            Chưa đưa tiền. Cần tạm ứng thì báo Kế toán ghi đã đưa tiền rồi mới đi mua; tự trả bằng tiền túi thì đánh dấu khi
+            ghi đã mua, viện thanh toán lại sau khi đối chiếu.
+          </Info>
+        )}
         {request.excessReason && (
           <Info label="Phần vượt số được duyệt">
             {`${request.excessApproved ? 'Quản lý viện đã chấp nhận' : 'Chờ Quản lý viện chấp nhận'}. Lý do: ${request.excessReason}`}
           </Info>
         )}
         {waitingRefund && <Info label="Hoàn tiền">Chờ bộ phận hoàn tiền; Kế toán xác nhận khi đã hoàn.</Info>}
-        {receivedLabel(request) && <Info label="Tiếp nhận thuốc">{receivedLabel(request)}</Info>}
         {request.originalRequestId && <Info label="Bổ sung cho">{`Yêu cầu #${request.originalRequestId}`}</Info>}
         {request.approvalBasis === 'URGENT_LIST' && (
           <Info label="Mua gấp theo bảng">
@@ -326,9 +378,6 @@ export function ProcurementDetail({
           <Info label="Đã thanh toán cho người mua">
             {`${money(request.reimbursement.amount)}, ${formatDate(request.reimbursement.date)}, ${methodLabel(request.reimbursement.method).toLowerCase()}`}
           </Info>
-        )}
-        {status === 'AWAITING_REIMBURSEMENT' && (
-          <Info label="Thanh toán">Chờ Kế toán thanh toán cho người mua; yêu cầu đóng sau khi thanh toán.</Info>
         )}
       </div>
 
@@ -365,21 +414,16 @@ export function ProcurementDetail({
 
       {mode === 'approve' && (
         <div className="flex flex-col gap-3 border-t pt-4">
-          <TextField
+          <MoneyField
             id="procurement-approved"
-            label="Số được duyệt (đồng)"
-            inputMode="numeric"
+            label="Số được duyệt"
             value={approved}
             onChange={setApproved}
             error={show(approveErrors, 'amount')}
             placeholder={`Để trống là duyệt ${money(request.estimatedTotal)}`}
+            description="Được giảm, không được tăng. Không chi thì dùng Từ chối."
           />
-          <ReasonField
-            id="procurement-reason"
-            value={reason}
-            onChange={setReason}
-            error={show(approveErrors, 'reason')}
-          />
+          <ReasonField id="procurement-reason" value={reason} onChange={setReason} error={show(approveErrors, 'reason')} />
           <div className="flex justify-end gap-2">
             {back}
             <Button className="h-11" disabled={busy} onClick={approve}>
@@ -439,22 +483,22 @@ export function ProcurementDetail({
 
       {(mode === 'purchase' || mode === 'urgent') && (
         <div className="flex flex-col gap-3 border-t pt-4">
+          {mode === 'purchase' && noLinkYet && <p className="type-body-sm">{linkHint}</p>}
           <FieldGroup>
             {/* Demo 2026-11-25: ô tiền dạng xxx.xxx.xxx đ */}
-            <Field data-invalid={!!show(purchaseErrors, 'actual') || undefined}>
-              <FieldLabel htmlFor="procurement-actual">Số tiền thực tế</FieldLabel>
-              <MoneyInput
-                id="procurement-actual"
-                value={actual}
-                onChange={setActual}
-                aria-invalid={!!show(purchaseErrors, 'actual') || undefined}
-              />
-              {show(purchaseErrors, 'actual') && <FieldError>{show(purchaseErrors, 'actual')}</FieldError>}
-            </Field>
+            <MoneyField
+              id="procurement-actual"
+              label="Số tiền thực tế"
+              value={actual}
+              onChange={setActual}
+              error={show(purchaseErrors, 'actual')}
+              description={request.approvedAmount != null ? `Số được duyệt: ${money(request.approvedAmount)}` : null}
+            />
             <TextField
               id="procurement-date"
               label="Ngày mua"
               type="date"
+              max={today}
               value={purchasedOn}
               onChange={setPurchasedOn}
               error={show(purchaseErrors, 'date')}
@@ -477,14 +521,19 @@ export function ProcurementDetail({
               />
               {show(purchaseErrors, 'receipts') && <FieldError>{purchaseErrors.receipts}</FieldError>}
             </Field>
-            {mode === 'purchase' && exceedsApproved && (
-              <ReasonField
-                id="procurement-excess-reason"
-                label="Lý do vượt số được duyệt (bắt buộc khi vượt quá mức cho phép)"
-                value={reason}
-                onChange={setReason}
-                error={null}
-              />
+            {mode === 'purchase' && excess && (
+              <>
+                <p role="status" className="type-body-sm">
+                  {`Vượt số được duyệt ${money(excess.over)}${excess.percent != null ? ` (${excess.percent}%)` : ''}.`}
+                </p>
+                <ReasonField
+                  id="procurement-excess-reason"
+                  label="Lý do vượt số được duyệt (bắt buộc khi vượt quá mức viện cho phép, mặc định 10%)"
+                  value={reason}
+                  onChange={setReason}
+                  error={null}
+                />
+              </>
             )}
             {mode === 'urgent' && (
               <ReasonField
@@ -509,7 +558,7 @@ export function ProcurementDetail({
           )}
           <p className="type-body-sm text-muted-foreground">
             {mode === 'urgent'
-              ? 'Mọi dòng thuộc bảng Hàng được phép mua gấp và trong hạn mức thì yêu cầu mặc nhiên được duyệt theo bảng, sang thẳng Chờ đối chiếu; Quản lý viện được báo. Đây là đường tự ứng: viện thanh toán lại sau khi đối chiếu.'
+              ? 'Mọi dòng thuộc bảng Hàng được phép mua gấp và trong hạn mức thì yêu cầu mặc nhiên được duyệt theo bảng, sang thẳng Chờ đối chiếu; Quản lý viện được báo. Đây là đường tự ứng: viện thanh toán lại sau khi đối chiếu. Ngày mua không trước ngày lập yêu cầu, không sau hôm nay.'
               : 'Vượt số được duyệt quá mức cho phép vẫn ghi được nhưng phải có lý do; Quản lý viện chấp nhận phần vượt trước khi Kế toán đối chiếu.'}
           </p>
           <div className="flex justify-end gap-2">
@@ -530,20 +579,18 @@ export function ProcurementDetail({
       {mode === 'advance' && (
         <div className="flex flex-col gap-3 border-t pt-4">
           <FieldGroup>
-            <Field data-invalid={!!show(advanceErrors, 'amount') || undefined}>
-              <FieldLabel htmlFor="procurement-advance-amount">Số tiền đã đưa</FieldLabel>
-              <MoneyInput
-                id="procurement-advance-amount"
-                value={advanceAmount}
-                onChange={setAdvanceAmount}
-                aria-invalid={!!show(advanceErrors, 'amount') || undefined}
-              />
-              {show(advanceErrors, 'amount') && <FieldError>{advanceErrors.amount}</FieldError>}
-            </Field>
+            <MoneyField
+              id="procurement-advance-amount"
+              label="Số tiền đã đưa"
+              value={advanceAmount}
+              onChange={setAdvanceAmount}
+              error={show(advanceErrors, 'amount')}
+            />
             <TextField
               id="procurement-advance-on"
               label="Ngày đưa tiền"
               type="date"
+              max={today}
               value={moneyOn}
               onChange={setMoneyOn}
               error={show(advanceErrors, 'date')}
@@ -571,20 +618,18 @@ export function ProcurementDetail({
       {mode === 'reimburse' && (
         <div className="flex flex-col gap-3 border-t pt-4">
           <FieldGroup>
-            <Field data-invalid={!!show(payErrors, 'amount') || undefined}>
-              <FieldLabel htmlFor="procurement-pay-amount">Số tiền thanh toán</FieldLabel>
-              <MoneyInput
-                id="procurement-pay-amount"
-                value={payAmount}
-                onChange={setPayAmount}
-                aria-invalid={!!show(payErrors, 'amount') || undefined}
-              />
-              {show(payErrors, 'amount') && <FieldError>{payErrors.amount}</FieldError>}
-            </Field>
+            <MoneyField
+              id="procurement-pay-amount"
+              label="Số tiền thanh toán"
+              value={payAmount}
+              onChange={setPayAmount}
+              error={show(payErrors, 'amount')}
+            />
             <TextField
               id="procurement-pay-on"
               label="Ngày thanh toán"
               type="date"
+              max={today}
               value={moneyOn}
               onChange={setMoneyOn}
               error={show(payErrors, 'date')}
@@ -638,13 +683,13 @@ export function ProcurementDetail({
 
       {mode === 'discrepancy' && (
         <div className="flex flex-col gap-3 border-t pt-4">
-          <TextField
+          <MoneyField
             id="procurement-discrepancy"
-            label="Số tiền lệch (đồng)"
-            inputMode="numeric"
+            label="Số tiền lệch"
             value={discrepancy}
             onChange={setDiscrepancy}
             error={discrepancyError}
+            description="Chênh lệch giữa chứng từ và số đã ghi, nhập số dương. Ghi rõ trong lý do chứng từ nhiều hơn hay ít hơn."
           />
           <ReasonField id="procurement-reason" value={reason} onChange={setReason} error={reasonError} />
           <div className="flex justify-end gap-2">
@@ -682,12 +727,12 @@ export function ProcurementDetail({
               Hủy yêu cầu…
             </Button>
           )}
-          {allowed('update') && (
+          {allowed('update') && !legacy && (
             <Button variant="outline" className="h-11" onClick={onEdit}>
               Sửa nháp…
             </Button>
           )}
-          {allowed('submit') && (
+          {allowed('submit') && !legacy && (
             <Button className="h-11" disabled={busy} onClick={() => run('submit', undefined, `Đã gửi duyệt ${label}`)}>
               Gửi duyệt
             </Button>
@@ -707,7 +752,7 @@ export function ProcurementDetail({
               Từ chối…
             </Button>
           )}
-          {allowed('approve') && (
+          {allowed('approve') && !legacy && (
             <Button className="h-11" onClick={() => open('approve')}>
               Duyệt…
             </Button>
@@ -717,12 +762,17 @@ export function ProcurementDetail({
               Hủy yêu cầu…
             </Button>
           )}
-          {allowed('record-purchased') && (
+          {request.type === 'ASSET' && status === 'APPROVED' && allowed('record-purchased') && onAddAsset && (
+            <Button variant="outline" className="h-11" onClick={() => onAddAsset(request)}>
+              Ghi tăng tài sản cho yêu cầu này…
+            </Button>
+          )}
+          {allowed('record-purchased') && !legacy && (
             <Button className="h-11" onClick={() => open('purchase')}>
               Ghi đã mua…
             </Button>
           )}
-          {allowed('record-urgent-purchase') && (
+          {allowed('record-urgent-purchase') && !legacy && (
             <Button variant="outline" className="h-11" onClick={() => open('urgent')}>
               Mua gấp theo bảng…
             </Button>
@@ -777,97 +827,33 @@ export function ProcurementDetail({
   )
 }
 
-const EMPTY_LINE = {
-  name: '',
-  quantity: '',
-  estimatedUnitPrice: '',
-  residentId: '',
-  prescriptionId: '',
-  activeIngredient: '',
-  strength: '',
-  dosageForm: '',
-  unit: '',
-  urgentItemId: '',
-}
+const EMPTY_LINE = { name: '', quantity: '', estimatedUnitPrice: '', urgentItemId: '' }
 
-function lineErrors(line, medication) {
-  const errors = {
-    name: !line.name.trim() && (medication ? 'Nhập tên thuốc' : 'Nhập tên hàng hoặc dịch vụ'),
+// Cách mua (BF-18 bước 2 và 4b): chờ duyệt rồi mua, hoặc mua gấp theo bảng (lưu nháp rồi ghi mua gấp ngay)
+const HOW = [
+  ['APPROVAL', 'Chờ duyệt rồi mới mua'],
+  ['URGENT', 'Mua gấp theo bảng (không chờ duyệt)'],
+]
+
+function lineErrors(line, urgent) {
+  return {
+    urgent: urgent && !line.urgentItemId && 'Chọn mục trong bảng mua gấp',
+    name: !line.name.trim() && 'Nhập tên hàng hoặc dịch vụ',
     quantity: !(Number(line.quantity) > 0) && 'Nhập số lượng lớn hơn 0',
     estimatedUnitPrice: wholeNumber(String(line.estimatedUnitPrice)) === null && 'Nhập đơn giá dự kiến',
   }
-  if (medication) {
-    errors.residentId = !line.residentId && 'Chọn người cao tuổi'
-    errors.prescriptionId = !line.prescriptionId && 'Chọn đơn thuốc'
-    errors.activeIngredient = !line.activeIngredient.trim() && 'Nhập hoạt chất'
-    errors.strength = !line.strength.trim() && 'Nhập hàm lượng'
-    errors.dosageForm = !line.dosageForm.trim() && 'Nhập dạng thuốc'
-    errors.unit = !line.unit.trim() && 'Nhập đơn vị'
-  }
-  return errors
 }
 
-function LineFields({
-  index,
-  line,
-  medication,
-  residents,
-  prescriptions,
-  urgentChoices,
-  onChange,
-  onPickResident,
-  onRemove,
-  errors,
-}) {
+function LineFields({ index, line, urgent, urgentChoices, onChange, onRemove, errors }) {
   const id = (name) => `procurement-line-${index}-${name}`
   const set = (name) => (value) => onChange({ ...line, [name]: value })
   const err = (name) => errors?.[name] || null
-  const picked = (urgentChoices ?? []).find((c) => String(c.id) === String(line.urgentItemId))
+  const picked = urgentChoices.find((c) => String(c.id) === String(line.urgentItemId))
   return (
     <fieldset className="flex flex-col gap-3 rounded-lg border p-4">
       <legend className="px-1 type-label">{`Dòng ${index + 1}`}</legend>
-      {medication && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field data-invalid={!!err('residentId') || undefined}>
-            <FieldLabel htmlFor={id('resident')}>Người cao tuổi</FieldLabel>
-            <select
-              id={id('resident')}
-              value={line.residentId}
-              onChange={(e) => onPickResident(e.target.value)}
-              aria-invalid={!!err('residentId') || undefined}
-              className={SELECT}
-            >
-              <option value="">{residents === null ? 'Đang tải…' : 'Chọn người'}</option>
-              {(residents ?? []).map((r) => (
-                <option key={r.id} value={r.id}>
-                  {`${r.personalInfo.fullName}, ${r.profileCode}`}
-                </option>
-              ))}
-            </select>
-            {err('residentId') && <FieldError>{err('residentId')}</FieldError>}
-          </Field>
-          <Field data-invalid={!!err('prescriptionId') || undefined}>
-            <FieldLabel htmlFor={id('prescription')}>Đơn thuốc nguồn viện</FieldLabel>
-            <select
-              id={id('prescription')}
-              value={line.prescriptionId}
-              onChange={(e) => set('prescriptionId')(e.target.value)}
-              aria-invalid={!!err('prescriptionId') || undefined}
-              className={SELECT}
-            >
-              <option value="">Chọn đơn Hiệu lực, Tạm dừng, Chờ hiệu lực</option>
-              {(prescriptions ?? []).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {`Đơn #${p.id}, từ ${formatDate(p.startedAt)}`}
-                </option>
-              ))}
-            </select>
-            {err('prescriptionId') && <FieldError>{err('prescriptionId')}</FieldError>}
-          </Field>
-        </div>
-      )}
-      {!medication && urgentChoices?.length > 0 && (
-        <Field>
+      {(urgent || urgentChoices.length > 0) && (
+        <Field data-invalid={!!err('urgent') || undefined}>
           <FieldLabel htmlFor={id('urgent')}>Chọn từ bảng mua gấp</FieldLabel>
           <select
             id={id('urgent')}
@@ -878,9 +864,16 @@ function LineFields({
                 item ? { ...line, urgentItemId: String(item.id), name: item.name } : { ...line, urgentItemId: '' },
               )
             }}
+            aria-invalid={!!err('urgent') || undefined}
             className={SELECT}
           >
-            <option value="">Không chọn, nhập tay</option>
+            <option value="">
+              {!urgent
+                ? 'Không chọn, nhập tay'
+                : urgentChoices.length === 0
+                  ? 'Bộ phận chưa có mục mua gấp loại này'
+                  : 'Chọn một mục'}
+            </option>
             {urgentChoices.map((c) => (
               <option key={c.id} value={c.id}>
                 {`${c.name}, tối đa ${money(c.maxAmount)}`}
@@ -890,43 +883,20 @@ function LineFields({
           {picked && (
             <span className="type-body-sm text-muted-foreground">{`Hạn mức mỗi lần: ${money(picked.maxAmount)}`}</span>
           )}
+          {err('urgent') && <FieldError>{err('urgent')}</FieldError>}
         </Field>
       )}
       <TextField
         id={id('name')}
-        label={medication ? 'Tên thuốc' : 'Tên hàng hoặc dịch vụ'}
+        label="Tên hàng hoặc dịch vụ"
         value={line.name}
+        readOnly={urgent}
         onChange={(value) =>
           onChange({ ...line, name: value, urgentItemId: picked && value === picked.name ? line.urgentItemId : '' })
         }
         error={err('name')}
       />
-      {medication && (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <TextField
-            id={id('ingredient')}
-            label="Hoạt chất"
-            value={line.activeIngredient}
-            onChange={set('activeIngredient')}
-            error={err('activeIngredient')}
-          />
-          <TextField
-            id={id('strength')}
-            label="Hàm lượng"
-            value={line.strength}
-            onChange={set('strength')}
-            error={err('strength')}
-          />
-          <TextField
-            id={id('form')}
-            label="Dạng"
-            value={line.dosageForm}
-            onChange={set('dosageForm')}
-            error={err('dosageForm')}
-          />
-        </div>
-      )}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <TextField
           id={id('quantity')}
           label="Số lượng"
@@ -935,14 +905,10 @@ function LineFields({
           onChange={set('quantity')}
           error={err('quantity')}
         />
-        {medication && (
-          <TextField id={id('unit')} label="Đơn vị" value={line.unit} onChange={set('unit')} error={err('unit')} />
-        )}
-        <TextField
+        <MoneyField
           id={id('price')}
-          label="Đơn giá dự kiến (đồng)"
-          inputMode="numeric"
-          value={line.estimatedUnitPrice}
+          label="Đơn giá dự kiến"
+          value={String(line.estimatedUnitPrice)}
           onChange={set('estimatedUnitPrice')}
           error={err('estimatedUnitPrice')}
         />
@@ -963,61 +929,45 @@ function LineFields({
 
 const text = (value) => (value == null ? '' : String(value))
 
-// ISO có múi giờ → giá trị ô datetime-local theo giờ Việt Nam (ngược của vietnamIso)
-const vietnamLocal = (iso) => (iso ? new Date(Date.parse(iso) + 7 * 3600_000).toISOString().slice(0, 16) : '')
-
 const formLine = (line) => ({
   name: text(line.name),
   quantity: text(line.quantity),
   estimatedUnitPrice: text(line.estimatedUnitPrice),
-  residentId: text(line.residentId),
-  prescriptionId: text(line.prescriptionId),
-  activeIngredient: text(line.activeIngredient),
-  strength: text(line.strength),
-  dosageForm: text(line.dosageForm),
-  unit: text(line.unit),
   urgentItemId: text(line.urgentItemId),
 })
 
+const ORIGINAL_STATUSES = ['APPROVED', 'PENDING_RECONCILIATION', 'DISCREPANCY', 'AWAITING_REIMBURSEMENT', 'RECONCILED']
+
 /**
- * Lập yêu cầu Nháp (FR-008; FR-008d với loại thuốc), hoặc sửa Nháp khi có {@code editing}: điền lại nội dung đã lưu, gửi
- * PUT kèm If-Match theo version (api-019 bổ sung 2026-11-10). Backend tính lại thành tiền, tổng và kiểm quyền người lập.
+ * Lập yêu cầu Nháp (FR-008), hoặc sửa Nháp khi có {@code editing}: điền lại nội dung đã lưu, gửi PUT kèm If-Match theo
+ * version (api-019 bổ sung 2026-11-10). Backend tính lại thành tiền, tổng và kiểm quyền người lập. Không còn loại thuốc
+ * (Q-461). Chọn "Mua gấp theo bảng" thì mọi dòng chọn từ bảng; lưu xong trang mở ngay yêu cầu để ghi mua gấp
+ * (onDone(message, { urgent: true, departmentId })).
  */
-export function CreateProcurementSheet({ departments, editing = null, onClose, onDone }) {
+export function CreateProcurementSheet({
+  departments,
+  editing = null,
+  defaultDepartmentId = '',
+  requests = [],
+  onClose,
+  onDone,
+}) {
   const [key] = useState(() => crypto.randomUUID())
-  const [departmentId, setDepartmentId] = useState(text(editing?.departmentId))
+  const [how, setHow] = useState('APPROVAL')
+  const [departmentId, setDepartmentId] = useState(text(editing?.departmentId ?? defaultDepartmentId))
   const [type, setType] = useState(text(editing?.type))
   const [priority, setPriority] = useState(text(editing?.priority))
-  const [neededBy, setNeededBy] = useState(vietnamLocal(editing?.neededBy))
   const [neededOn, setNeededOn] = useState(text(editing?.neededOn))
   const [reason, setReason] = useState(text(editing?.reason))
   const [originalRequestId, setOriginalRequestId] = useState(text(editing?.originalRequestId))
   const [lines, setLines] = useState(editing ? editing.lines.map(formLine) : [EMPTY_LINE])
-  const [residents, setResidents] = useState(null)
-  const [prescriptions, setPrescriptions] = useState({})
   const [urgentItems, setUrgentItems] = useState([])
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
-  const medication = type === 'MEDICATION'
+  const urgent = how === 'URGENT'
 
-  useEffect(() => {
-    if (!medication || residents !== null) return undefined
-    let cancelled = false
-    getResidents({ query: { status: ['IN_RESIDENCE'] } })
-      .then(({ data }) => !cancelled && setResidents(data.items))
-      .catch((e) => {
-        if (!cancelled) {
-          setResidents([])
-          setFailure(problemOf(e))
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [medication, residents])
-
-  // Q-464: bảng Hàng được phép mua gấp của bộ phận đã chọn; chỉ liệt kê để chọn, không điền sẵn, không xếp hạng
+  // Q-469: bảng Hàng được phép mua gấp của bộ phận đã chọn; chỉ liệt kê để chọn, không điền sẵn, không xếp hạng
   useEffect(() => {
     if (!departmentId) return undefined
     let cancelled = false
@@ -1029,31 +979,30 @@ export function CreateProcurementSheet({ departments, editing = null, onClose, o
     }
   }, [departmentId])
 
-  function pickResident(index, residentId) {
-    setLines((all) => all.map((l, i) => (i === index ? { ...l, residentId, prescriptionId: '' } : l)))
-    if (!residentId || prescriptions[residentId]) return
-    getResidentsByResidentIdPrescriptions({ path: { residentId: Number(residentId) } })
-      .then(({ data }) => setPrescriptions((p) => ({ ...p, [residentId]: data.filter(facilityUnended) })))
-      .catch((e) => setFailure(problemOf(e)))
-  }
-
-  const urgentChoices =
-    medication || !departmentId
-      ? []
-      : urgentItems.filter(
-          (i) => i.status === 'ACTIVE' && String(i.departmentId) === String(departmentId) && i.type === type,
-        )
+  const urgentChoices = !departmentId
+    ? []
+    : urgentItems.filter(
+        (i) => i.status === 'ACTIVE' && String(i.departmentId) === String(departmentId) && i.type === type,
+      )
+  const types = urgent ? URGENT_ITEM_TYPES : PROCUREMENT_TYPES
   const total = lines.reduce((sum, l) => sum + lineAmount(l), 0)
   const errors = {
     department: !departmentId && 'Chọn bộ phận',
     type: !type && 'Chọn loại yêu cầu',
-    priority: medication && !priority && 'Chọn mức ưu tiên',
-    neededBy: medication && !neededBy && 'Chọn thời điểm cần thuốc',
-    reason: !reason.trim() && 'Nhập lý do',
-    original: originalRequestId.trim() !== '' && wholeNumber(originalRequestId) === null && 'Nhập số yêu cầu gốc',
+    reason: !reason.trim() && (urgent ? 'Nhập lý do cần mua' : 'Nhập lý do'),
   }
-  const linesErrors = lines.map((l) => lineErrors(l, medication))
+  const linesErrors = lines.map((l) => lineErrors(l, urgent))
   const show = (name) => (submitted && errors[name]) || null
+
+  function pickHow(next) {
+    setHow(next)
+    if (next === 'URGENT') {
+      setPriority('')
+      setNeededOn('')
+      setOriginalRequestId('')
+      if (!URGENT_ITEM_TYPES.some(([c]) => c === type)) setType('')
+    }
+  }
 
   async function submit(event) {
     event.preventDefault()
@@ -1062,32 +1011,14 @@ export function CreateProcurementSheet({ departments, editing = null, onClose, o
     setBusy(true)
     setFailure(null)
     const body = { departmentId: Number(departmentId), type }
-    if (medication) {
-      body.priority = priority
-      body.neededBy = vietnamIso(neededBy)
-    } else {
-      if (priority) body.priority = priority
-      if (neededOn) body.neededOn = neededOn
-    }
+    if (priority) body.priority = priority
+    if (neededOn) body.neededOn = neededOn
     body.reason = reason.trim()
     body.lines = lines.map((l) => {
-      const line = {
-        name: l.name.trim(),
-        quantity: Number(l.quantity),
-        estimatedUnitPrice: Number(l.estimatedUnitPrice),
-      }
-      if (!medication) return l.urgentItemId ? { ...line, urgentItemId: Number(l.urgentItemId) } : line
-      return {
-        ...line,
-        residentId: Number(l.residentId),
-        prescriptionId: Number(l.prescriptionId),
-        activeIngredient: l.activeIngredient.trim(),
-        strength: l.strength.trim(),
-        dosageForm: l.dosageForm.trim(),
-        unit: l.unit.trim(),
-      }
+      const line = { name: l.name.trim(), quantity: Number(l.quantity), estimatedUnitPrice: Number(l.estimatedUnitPrice) }
+      return l.urgentItemId ? { ...line, urgentItemId: Number(l.urgentItemId) } : line
     })
-    if (originalRequestId.trim()) body.originalRequestId = wholeNumber(originalRequestId)
+    if (originalRequestId) body.originalRequestId = Number(originalRequestId)
     try {
       if (editing) {
         await putProcurementRequestsById({
@@ -1099,7 +1030,14 @@ export function CreateProcurementSheet({ departments, editing = null, onClose, o
         return
       }
       await postProcurementRequests({ headers: { 'Idempotency-Key': key }, body })
-      onDone('Đã lập yêu cầu ở Nháp; gửi duyệt khi đủ thông tin')
+      if (urgent) {
+        onDone('Đã lưu nháp; ghi số tiền, chứng từ để hoàn tất mua gấp', {
+          urgent: true,
+          departmentId: Number(departmentId),
+        })
+        return
+      }
+      onDone('Đã lập yêu cầu ở Nháp; bấm Gửi duyệt khi đủ thông tin')
     } catch (e) {
       setFailure(problemOf(e))
     } finally {
@@ -1114,10 +1052,13 @@ export function CreateProcurementSheet({ departments, editing = null, onClose, o
           {editing ? `Sửa yêu cầu mua sắm #${editing.id}` : 'Lập yêu cầu mua sắm'}
         </SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
-          Yêu cầu lưu ở Nháp; gửi duyệt rồi thì không sửa được nội dung, muốn đổi thì rút lại về Nháp.
+          {urgent
+            ? 'Chỉ mua được các mục trong bảng Hàng được phép mua gấp của bộ phận, trong hạn mức. Lưu xong ghi ngay số tiền và chứng từ; yêu cầu mặc nhiên được duyệt theo bảng.'
+            : 'Yêu cầu lưu ở Nháp; gửi duyệt rồi thì không sửa được nội dung, muốn đổi thì rút lại về Nháp.'}
         </SheetDescription>
         <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
           <FieldGroup>
+            {!editing && <Choices label="Cách mua" options={HOW} value={how} onChange={pickHow} />}
             <Field data-invalid={!!show('department') || undefined}>
               <FieldLabel htmlFor="procurement-department">Bộ phận</FieldLabel>
               {departments === null || departments.length > 0 ? (
@@ -1150,47 +1091,46 @@ export function CreateProcurementSheet({ departments, editing = null, onClose, o
               )}
               {show('department') && <FieldError>{errors.department}</FieldError>}
             </Field>
-            <Choices
-              label="Loại yêu cầu"
-              options={PROCUREMENT_TYPES.filter(([code]) => code !== 'MEDICATION')}
-              value={type}
-              onChange={setType}
-              error={show('type')}
+            <Choices label="Loại yêu cầu" options={types} value={type} onChange={setType} error={show('type')} />
+            {!urgent && (
+              <>
+                <Choices
+                  label="Mức ưu tiên (không bắt buộc)"
+                  options={PRIORITIES}
+                  value={priority}
+                  onChange={setPriority}
+                />
+                <TextField
+                  id="procurement-needed-on"
+                  label="Ngày cần (không bắt buộc)"
+                  type="date"
+                  min={todayVn()}
+                  value={neededOn}
+                  onChange={setNeededOn}
+                />
+              </>
+            )}
+            <ReasonField
+              id="procurement-create-reason"
+              label={urgent ? 'Lý do cần mua' : 'Lý do'}
+              value={reason}
+              onChange={setReason}
+              error={show('reason')}
             />
-            <Choices
-              label={medication ? 'Mức ưu tiên' : 'Mức ưu tiên (không bắt buộc)'}
-              options={PRIORITIES}
-              value={priority}
-              onChange={setPriority}
-              error={show('priority')}
-            />
-            {medication ? (
-              <TextField
-                id="procurement-needed-by"
-                label="Thời điểm cần thuốc"
-                type="datetime-local"
-                value={neededBy}
-                onChange={setNeededBy}
-                error={show('neededBy')}
-              />
-            ) : (
-              <TextField
-                id="procurement-needed-on"
-                label="Ngày cần (không bắt buộc)"
-                type="date"
-                value={neededOn}
-                onChange={setNeededOn}
+            {!urgent && departmentId && (
+              <ProcurementPicker
+                id="procurement-original"
+                label="Bổ sung cho yêu cầu (không bắt buộc)"
+                value={originalRequestId}
+                onChange={setOriginalRequestId}
+                departmentId={departmentId}
+                statuses={ORIGINAL_STATUSES}
+                options={requests.filter((r) => r.id !== editing?.id)}
+                placeholder="Không bổ sung cho yêu cầu nào"
+                emptyText="Không bổ sung cho yêu cầu nào"
+                hint={null}
               />
             )}
-            <ReasonField id="procurement-create-reason" value={reason} onChange={setReason} error={show('reason')} />
-            <TextField
-              id="procurement-original"
-              label="Bổ sung cho yêu cầu số (không bắt buộc)"
-              inputMode="numeric"
-              value={originalRequestId}
-              onChange={setOriginalRequestId}
-              error={show('original')}
-            />
           </FieldGroup>
 
           {lines.map((line, index) => (
@@ -1198,13 +1138,10 @@ export function CreateProcurementSheet({ departments, editing = null, onClose, o
               key={index}
               index={index}
               line={line}
-              medication={medication}
-              residents={residents}
-              prescriptions={prescriptions[line.residentId]}
+              urgent={urgent}
               urgentChoices={urgentChoices}
               errors={submitted ? linesErrors[index] : null}
               onChange={(next) => setLines((all) => all.map((l, i) => (i === index ? next : l)))}
-              onPickResident={(id) => pickResident(index, id)}
               onRemove={lines.length > 1 ? () => setLines((all) => all.filter((_, i) => i !== index)) : null}
             />
           ))}
@@ -1226,7 +1163,7 @@ export function CreateProcurementSheet({ departments, editing = null, onClose, o
               Quay lại
             </Button>
             <Button type="submit" className="h-11" disabled={busy}>
-              Lưu nháp
+              {urgent ? 'Lưu và ghi mua gấp' : 'Lưu nháp'}
             </Button>
           </div>
         </form>

@@ -14,7 +14,8 @@ function downloadFile(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function AccountingExport({ periodId, download = downloadFile }) {
+// onExported: báo màn Chi phí tải lại danh sách để cột Việc tiếp theo bỏ "xuất file kế toán" (BF-09 bước 9)
+export function AccountingExport({ periodId, download = downloadFile, onExported }) {
   const [scope, setScope] = useState('ALL')
   const [format, setFormat] = useState('XLSX')
   const [busy, setBusy] = useState(false)
@@ -38,6 +39,7 @@ export function AccountingExport({ periodId, download = downloadFile }) {
       download(data, `chi-phi-${periodId}.${format.toLowerCase()}`)
       retry.current = null
       setMessage('Đã tải file kế toán. Đối chiếu dòng tổng kiểm soát trước khi nhập dữ liệu.')
+      onExported?.()
     } catch (error) {
       setFailure(problemOf(error))
     } finally {
