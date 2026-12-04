@@ -239,7 +239,7 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
           setErrors({ reason: problem.detail || reasonField(command, status).error })
         else if (problem.errorCode === 'BASIS_REQUIRED') setErrors({ basis: 'Chọn và nhập căn cứ chuyển viện' })
         else if (problem.errorCode === 'EVIDENCE_REQUIRED') {
-          setErrors({ evidence: 'Phải kèm giấy tờ bằng chứng khi Hành chính ghi nhận qua đời ngoài viện' })
+          setErrors({ evidence: 'Phải kèm giấy tờ bằng chứng khi Hành chính ghi nhận qua đời' })
         } else setFailure(problem)
       } else {
         setFailure(problem)
@@ -364,7 +364,7 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
           label="Giấy tờ bằng chứng"
           error={errors.evidence}
           onPick={setEvidence}
-          hint="Bác sĩ không cần khi xác nhận tại viện. Hành chính ghi nhận ngoài viện phải kèm giấy báo tử hoặc giấy chứng tử. PDF, JPEG hoặc PNG, tối đa 10 MB."
+          hint="Bác sĩ không bắt buộc. Hành chính ghi nhận phải kèm giấy báo tử hoặc giấy chứng tử. PDF, JPEG hoặc PNG, tối đa 10 MB."
         />
       )}
 
