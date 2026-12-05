@@ -10,7 +10,9 @@ import {
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { PopupContent } from '@/common/PopupContent'
+import { TwoPane } from '@/common/TwoPane'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -188,29 +190,58 @@ export function StayDetail({ stay, role, memberName, residentName, onChanged, Ti
   const reasonError = submitted && !reason.trim() ? 'Nhập lý do' : null
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <StatusBadge status={STAY_STATUS_LABELS[status] ?? status} />
-        <Title className="type-title">{`${memberName} ở lại với ${residentName}`}</Title>
-        <Description className="type-body-sm text-muted-foreground">{locationLabel(stay.location)}</Description>
-      </div>
-      <div className="grid gap-3">
-        <Info label="Thời gian dự kiến">
-          {formatDateTime(stay.expectedStartAt)} → {formatDateTime(stay.expectedEndAt)}
-        </Info>
-        {stay.actualStartAt && (
-          <Info label="Thực tế">
-            Từ {formatDateTime(stay.actualStartAt)}
-            {stay.actualEndAt ? ` tới ${formatDateTime(stay.actualEndAt)}` : ''}, {stay.nightCount} đêm
-          </Info>
-        )}
-        <Info label="Lý do">{stay.reason}</Info>
-        <Info label="Đăng ký ăn">{stay.mealRegistered ? 'Có' : 'Không'}</Info>
-        {stay.roommateOpinion && (
-          // Góp ý test BF-12 (2026-11-25): ý kiến ghi lúc xác nhận; backend chỉ trả cho nhân viên
-          <Info label="Ý kiến người cùng phòng">{roommateOpinionText(stay.roommateOpinion)}</Info>
-        )}
-      </div>
+    <TwoPane
+      side={
+        <>
+          <div className="flex flex-col gap-1">
+            <StatusBadge status={STAY_STATUS_LABELS[status] ?? status} />
+            <Title className="type-title">{`${memberName} ở lại với ${residentName}`}</Title>
+            <Description className="type-body-sm text-muted-foreground">{locationLabel(stay.location)}</Description>
+          </div>
+          <div className="grid gap-3">
+            <Info label="Thời gian dự kiến">
+              {formatDateTime(stay.expectedStartAt)} → {formatDateTime(stay.expectedEndAt)}
+            </Info>
+            {stay.actualStartAt && (
+              <Info label="Thực tế">
+                Từ {formatDateTime(stay.actualStartAt)}
+                {stay.actualEndAt ? ` tới ${formatDateTime(stay.actualEndAt)}` : ''}, {stay.nightCount} đêm
+              </Info>
+            )}
+            <Info label="Đăng ký ăn">{stay.mealRegistered ? 'Có' : 'Không'}</Info>
+          </div>
+          {mode === null && (
+            <div className="flex flex-col gap-2 border-t pt-4">
+              {office && ['PENDING_CONFIRMATION', 'CONFIRMED'].includes(status) && (
+                <Button variant="ghost" className="h-11" onClick={() => open('cancel')}>
+                  Hủy lượt…
+                </Button>
+              )}
+              {office && status === 'STAYING' && (
+                <Button variant="outline" className="h-11" onClick={() => open('extend')}>
+                  Gia hạn…
+                </Button>
+              )}
+              {STARTERS.includes(role) && status === 'CONFIRMED' && (
+                <Button className="h-11" disabled={busy} onClick={() => run('start', {}, 'Đã ghi bắt đầu ở lại')}>
+                  Bắt đầu ở lại
+                </Button>
+              )}
+              {STARTERS.includes(role) && status === 'STAYING' && (
+                <Button className="h-11" onClick={() => open('end')}>
+                  Kết thúc ở lại
+                </Button>
+              )}
+            </div>
+          )}
+        </>
+      }
+    >
+      <Info label="Lý do">{stay.reason}</Info>
+      {stay.roommateOpinion && (
+        // Góp ý test BF-12 (2026-11-25): ý kiến ghi lúc xác nhận; backend chỉ trả cho nhân viên
+        <Info label="Ý kiến người cùng phòng">{roommateOpinionText(stay.roommateOpinion)}</Info>
+      )}
       <ProblemAlert problem={failure} />
 
       {status === 'PENDING_CONFIRMATION' && confirmer && mode === null && (
@@ -310,12 +341,7 @@ export function StayDetail({ stay, role, memberName, residentName, onChanged, Ti
         <div className="flex flex-col gap-3 border-t pt-4">
           <Field>
             <FieldLabel htmlFor="stay-end-at">Thời điểm kết thúc thực tế</FieldLabel>
-            <DateTimeField
-              id="stay-end-at"
-              className="h-11"
-              value={endAt}
-              onChange={(e) => setEndAt(e.target.value)}
-            />
+            <DateTimeField id="stay-end-at" className="h-11" value={endAt} onChange={(e) => setEndAt(e.target.value)} />
             <FieldDescription>Để trống thì ghi theo lúc bấm; không sớm hơn lúc bắt đầu.</FieldDescription>
           </Field>
           <div className="flex justify-end gap-2">
@@ -332,32 +358,7 @@ export function StayDetail({ stay, role, memberName, residentName, onChanged, Ti
           </div>
         </div>
       )}
-
-      {mode === null && (
-        <div className="flex flex-wrap justify-end gap-2">
-          {office && ['PENDING_CONFIRMATION', 'CONFIRMED'].includes(status) && (
-            <Button variant="ghost" className="h-11" onClick={() => open('cancel')}>
-              Hủy lượt…
-            </Button>
-          )}
-          {office && status === 'STAYING' && (
-            <Button variant="outline" className="h-11" onClick={() => open('extend')}>
-              Gia hạn…
-            </Button>
-          )}
-          {STARTERS.includes(role) && status === 'CONFIRMED' && (
-            <Button className="h-11" disabled={busy} onClick={() => run('start', {}, 'Đã ghi bắt đầu ở lại')}>
-              Bắt đầu ở lại
-            </Button>
-          )}
-          {STARTERS.includes(role) && status === 'STAYING' && (
-            <Button className="h-11" onClick={() => open('end')}>
-              Kết thúc ở lại
-            </Button>
-          )}
-        </div>
-      )}
-    </div>
+    </TwoPane>
   )
 }
 
@@ -448,13 +449,13 @@ export function RegisterStaySheet({ onClose, onDone }) {
 
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-2xl">
+      <PopupContent size="lg">
         <SheetTitle className="type-title">Đăng ký người thân ở lại</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Lượt mới chờ Trưởng tầng được giao của tầng xác nhận; chỉ lượt đã xác nhận mới bắt đầu được.
         </SheetDescription>
         <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
-          <FieldGroup>
+          <FieldGroup className="grid items-start gap-4 md:grid-cols-3">
             {/* Demo 2026-11-26 (E): ô tìm theo tên hoặc mã hồ sơ thay dropdown */}
             <ResidentCombobox
               id="stay-resident"
@@ -485,7 +486,7 @@ export function RegisterStaySheet({ onClose, onDone }) {
               </select>
               {show('member') && <FieldError>{errors.member}</FieldError>}
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid items-start gap-4 sm:grid-cols-2 md:col-span-2">
               <Field data-invalid={!!show('start') || undefined}>
                 <FieldLabel htmlFor="stay-start">Bắt đầu dự kiến</FieldLabel>
                 <DateTimeField
@@ -498,12 +499,7 @@ export function RegisterStaySheet({ onClose, onDone }) {
               </Field>
               <Field data-invalid={!!show('end') || undefined}>
                 <FieldLabel htmlFor="stay-end">Kết thúc dự kiến</FieldLabel>
-                <DateTimeField
-                  id="stay-end"
-                  className="h-11"
-                  value={end}
-                  onChange={(e) => setEnd(e.target.value)}
-                />
+                <DateTimeField id="stay-end" className="h-11" value={end} onChange={(e) => setEnd(e.target.value)} />
                 {show('end') && <FieldError>{errors.end}</FieldError>}
               </Field>
             </div>
@@ -516,11 +512,11 @@ export function RegisterStaySheet({ onClose, onDone }) {
             </Info>
             <Info label="Vị trí">{locationLabel(ROOM_OF_RESIDENT)}</Info>
             {residentId && <RoomInfo key={residentId} residentId={Number(residentId)} />}
-            <p className="type-body-sm text-muted-foreground">
+            <p className="type-body-sm text-muted-foreground md:col-span-3">
               Phòng có từ hai giường đang dùng thì Trưởng tầng hỏi ý kiến người cùng phòng (hoặc người đại diện của họ)
               trước khi xác nhận.
             </p>
-            <Field data-invalid={!!show('reason') || undefined}>
+            <Field data-invalid={!!show('reason') || undefined} className="md:col-span-2">
               <FieldLabel htmlFor="stay-register-reason">Lý do</FieldLabel>
               <Textarea
                 id="stay-register-reason"
@@ -552,7 +548,7 @@ export function RegisterStaySheet({ onClose, onDone }) {
             </Button>
           </div>
         </form>
-      </SheetContent>
+      </PopupContent>
     </Sheet>
   )
 }

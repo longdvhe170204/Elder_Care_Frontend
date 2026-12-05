@@ -211,6 +211,7 @@ export function PickupPage() {
 
   return (
     <DetailLayout
+      popup="md"
       open={!!selectedException}
       detailKey={selectedException && `exception:${selectedException.id}`}
       onClose={() => setSelectedExceptionId(null)}
@@ -218,6 +219,7 @@ export function PickupPage() {
       renderDetail={({ Title, Description }) =>
         selectedException && (
           <PickupExceptionDetail
+            key={selectedException.id}
             exception={selectedException}
             can={(operation) => can(FUNCTION, operation)}
             onChanged={changed}

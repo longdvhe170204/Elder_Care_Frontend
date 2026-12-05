@@ -1,3 +1,5 @@
+import { POPUP_COLUMNS } from '@/common/popupColumns'
+import { cn } from '@/lib/utils'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, getResidents, postResidents } from '@/api'
 import { CircleAlert, CircleCheck, Info, LoaderCircle } from 'lucide-react'
@@ -82,14 +84,8 @@ export function CreateResident({ onCreated, onClose, onOpenProfile, onDirtyChang
   const units = useAdministrativeUnits()
   const province = units.find((p) => p.code === form.provinceCode) ?? null
   const ward = province?.wards.find(([code]) => code === form.wardCode) ?? null
-  const provinceOptions = useMemo(
-    () => provinceOptionsOf(units),
-    [units],
-  )
-  const wardOptions = useMemo(
-    () => wardOptionsOf(province),
-    [province],
-  )
+  const provinceOptions = useMemo(() => provinceOptionsOf(units), [units])
+  const wardOptions = useMemo(() => wardOptionsOf(province), [province])
 
   const dirty = !created && Object.values(form).some((v) => v.trim() !== '')
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange])
@@ -257,9 +253,9 @@ export function CreateResident({ onCreated, onClose, onOpenProfile, onDirtyChang
           onSubmit={submit}
           noValidate
           aria-busy={saving || undefined}
-          className="flex min-h-0 flex-1 flex-col divide-y overflow-y-auto px-6"
+          className={cn(POPUP_COLUMNS, 'lg:grid-rows-[auto_1fr]')}
         >
-          <div className="py-6">
+          <div className="py-4">
             <FieldSet>
               <FieldLegend className="type-label mb-4">01 · Thông tin định danh</FieldLegend>
               <Field data-invalid={!!errors.idDocumentNumber || undefined}>
@@ -312,7 +308,7 @@ export function CreateResident({ onCreated, onClose, onOpenProfile, onDirtyChang
             </FieldSet>
           </div>
 
-          <div className="py-6">
+          <div className="py-4 lg:row-span-2">
             <FieldSet disabled={locked} className="disabled:opacity-60">
               <FieldLegend className="type-label mb-4">02 · Thông tin cơ bản</FieldLegend>
               <Field data-invalid={!!errors.fullName || undefined}>
@@ -332,7 +328,7 @@ export function CreateResident({ onCreated, onClose, onOpenProfile, onDirtyChang
                 />
                 {errors.fullName && <FieldError id="fullName-error">{errors.fullName}</FieldError>}
               </Field>
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid items-start gap-3 sm:grid-cols-2">
                 <Field data-invalid={!!errors.dateOfBirth || undefined}>
                   <FieldLabel htmlFor="resident-dob">
                     Ngày sinh <Required />
@@ -383,7 +379,7 @@ export function CreateResident({ onCreated, onClose, onOpenProfile, onDirtyChang
             </FieldSet>
           </div>
 
-          <div className="py-6">
+          <div className="py-4 lg:row-span-2">
             <FieldSet disabled={locked} className="disabled:opacity-60">
               <FieldLegend className="type-label mb-4">03 · Thông tin liên hệ</FieldLegend>
               <Field>
@@ -448,7 +444,7 @@ export function CreateResident({ onCreated, onClose, onOpenProfile, onDirtyChang
             </FieldSet>
           </div>
 
-          <div className="py-6">
+          <div className="py-4 lg:col-start-1 lg:row-start-2">
             <FieldSet disabled={locked} className="disabled:opacity-60">
               <Field>
                 <FieldLabel htmlFor="resident-notes">Ghi chú</FieldLabel>
@@ -464,7 +460,7 @@ export function CreateResident({ onCreated, onClose, onOpenProfile, onDirtyChang
           </div>
 
           {failure && (
-            <div className="py-6">
+            <div className="py-4 lg:col-span-3">
               <ProblemAlert problem={failure} />
             </div>
           )}

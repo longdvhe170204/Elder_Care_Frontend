@@ -252,9 +252,9 @@ export function HandoverForm({
   const whole = amountText(belonging, belonging.unit)
   return (
     <form ref={form} className="flex flex-col gap-4" onSubmit={submit} noValidate>
-      <FieldGroup>
+      <FieldGroup className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {showAmount && (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="contents">
             <Field data-invalid={!!errors.quantity || undefined}>
               <FieldLabel htmlFor="handover-quantity">
                 {cash ? 'Số tiền' : 'Số lượng'} {AMOUNT_LABELS[type]}
@@ -354,7 +354,7 @@ export function HandoverForm({
           </>
         )}
         {(RECIPIENT_COMMANDS.includes(type) || showLocation) && (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="contents">
             {RECIPIENT_COMMANDS.includes(type) && (
               <SelectField
                 id="handover-recipient"

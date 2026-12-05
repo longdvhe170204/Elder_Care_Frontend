@@ -19,6 +19,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { DateField } from '@/common/DateField'
 import { displayDate, isoDate } from '@/common/dateText'
 import { ProblemAlert } from '@/common/ProblemAlert'
+import { Pager } from '@/common/Pager'
+import { usePaged } from '@/common/usePaged'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDateTime } from '@/common/dateTime'
 import { uploadFile } from '@/common/files'
@@ -211,7 +213,15 @@ function HospitalAddress({ index, hospital, units, error, onChange }) {
 
 const hospitalComplete = (h) => !!h.name.trim() && (h.provinceCode ? !!h.wardCode : h.legacy && !!h.street.trim())
 
-function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial = null, onDiscardDraft, inline = false }) {
+function TreatmentForm({
+  residentId,
+  onCancel,
+  onDone,
+  mode = 'record',
+  initial = null,
+  onDiscardDraft,
+  inline = false,
+}) {
   // Demo 2026-11-25: người cần báo, người trả lời chọn theo tên thay cho ô nhập mã
   const members = useFamilyMembers(residentId)
   const units = useAdministrativeUnits()
@@ -493,12 +503,14 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
         </div>
         {errors.escort && <FieldError>{errors.escort}</FieldError>}
       </Field>
-
-      <Field>
-        <FieldLabel htmlFor="tw-note">Ghi chú</FieldLabel>
-        <Textarea id="tw-note" rows={2} value={note} onChange={(e) => touched(setNote)(e.target.value)} />
-      </Field>
     </>
+  )
+
+  const noteField = (
+    <Field>
+      <FieldLabel htmlFor="tw-note">Ghi chú</FieldLabel>
+      <Textarea id="tw-note" rows={2} value={note} onChange={(e) => touched(setNote)(e.target.value)} />
+    </Field>
   )
 
   const respondentFields = (
@@ -621,6 +633,7 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
               )}
               {insuranceFields}
               {transferFields}
+              {noteField}
               {respondentFields}
             </>
           ) : (
@@ -700,11 +713,11 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
         onSubmit={submit}
         noValidate
         aria-label={FORM_TITLES[mode]}
-        className="flex flex-col divide-y"
+        className="flex flex-col divide-y lg:grid lg:grid-cols-3 lg:items-start lg:divide-x lg:divide-y-0"
       >
-        <FieldSet className="py-6">
-          <FieldLegend className="type-label mb-4">01 · Bệnh viện ưu tiên</FieldLegend>
-          <div className="flex flex-col gap-5">
+        <FieldSet className="py-6 lg:min-w-0 lg:py-3 lg:pr-4">
+          <FieldLegend className="type-label mb-4 lg:mb-2">01 · Bệnh viện ưu tiên</FieldLegend>
+          <div className="flex flex-col gap-5 lg:gap-3">
             {hospitalFields}
             {hospitals.length === 1 && (
               <Button
@@ -733,14 +746,14 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
           </div>
         </FieldSet>
 
-        <FieldSet className="py-6">
-          <FieldLegend className="type-label mb-4">02 · Khi cần chuyển viện</FieldLegend>
-          <div className="flex flex-col gap-5">{transferFields}</div>
+        <FieldSet className="py-6 lg:min-w-0 lg:px-4 lg:py-3">
+          <FieldLegend className="type-label mb-4 lg:mb-2">02 · Khi cần chuyển viện</FieldLegend>
+          <div className="flex flex-col gap-5 lg:gap-3">{transferFields}</div>
         </FieldSet>
 
-        <FieldSet className="py-6">
-          <FieldLegend className="type-label mb-4">03 · Người trả lời và bản ký</FieldLegend>
-          <div className="flex flex-col gap-5">
+        <FieldSet className="py-6 lg:min-w-0 lg:py-3 lg:pl-4">
+          <FieldLegend className="type-label mb-4 lg:mb-2">03 · Người trả lời và bản ký</FieldLegend>
+          <div className="flex flex-col gap-5 lg:gap-3">
             {respondentFields}
             <FilePick
               id="tw-signed-copy"
@@ -751,11 +764,12 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
               error={errors.signedCopy}
             />
             {opinionsCollapsible('Thêm ý kiến khác')}
+            {noteField}
           </div>
         </FieldSet>
 
         {failure && (
-          <div className="py-6">
+          <div className="py-6 lg:col-span-3 lg:py-3">
             <ProblemAlert problem={failure} />
           </div>
         )}
@@ -764,12 +778,23 @@ function TreatmentForm({ residentId, onCancel, onDone, mode = 'record', initial 
   )
 }
 
-export function TreatmentWish({ residentId, status, allowedCommands = [], hasWish, onChanged, onStatus, inline = false }) {
+export function TreatmentWish({
+  residentId,
+  status,
+  allowedCommands = [],
+  hasWish,
+  onChanged,
+  onStatus,
+  inline = false,
+}) {
   const [state, setState] = useState('loading')
   const [summary, setSummary] = useState(null)
   const [failure, setFailure] = useState(null)
   const [formOpen, setFormOpen] = useState(false)
   const [done, setDone] = useState(null)
+  // Phiếu cũ; trong popup mỗi trang một phiếu
+  const past = (summary?.history ?? []).filter((w) => w.status !== 'ACTIVE')
+  const pastPaged = usePaged(past, inline ? 1 : Number.MAX_SAFE_INTEGER)
   const [warnings, setWarnings] = useState([])
   // Q-476: Hành chính ghi phiếu như Bác sĩ, Điều dưỡng (phiếu có hiệu lực ngay); bản Nháp tự khai lập trước ngày đó chỉ
   // Bác sĩ, Điều dưỡng kiểm chứng hoặc Hủy nháp (Hành chính không có lệnh loại trừ mục sức khỏe)
@@ -875,7 +900,6 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
   const hidden = (summary.hiddenFields ?? []).includes('active')
   const current = summary.active ?? null
   const exists = hidden ? !!hasWish : !!current
-  const past = (summary.history ?? []).filter((w) => w.status !== 'ACTIVE')
   // còn Nháp thì không ghi thẳng phiên bản mới, phải kiểm chứng hoặc Hủy nháp (FR-023p)
   const canRecordNew = canRecord && !draft
   // Trong popup Ghi nguyện vọng: chưa có phiếu thì form hiện sẵn, không qua nút (chủ dự án yêu cầu 2026-11-30)
@@ -884,7 +908,8 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
   return (
     <div className="flex flex-col gap-4">
       {/* Một thẻ mỗi chip: phiếu Hiệu lực, hoặc thẻ kiểm chứng Nháp, hoặc một dòng "Chưa có phiếu" (2026-11-26) */}
-      {(current || !draft) && !autoForm && (
+      {/* Trong popup đang ghi phiếu mới thì chỉ còn form, để không phải cuộn */}
+      {(current || !draft) && !autoForm && !(inline && formOpen) && (
         <section
           aria-label="Nguyện vọng khi điều trị"
           className={current ? 'flex flex-col gap-3 rounded-lg border p-4' : 'flex flex-col gap-3'}
@@ -948,13 +973,13 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
         />
       )}
 
-      {past.length > 0 && (
+      {past.length > 0 && !(inline && (formOpen || autoForm)) && (
         <section aria-labelledby="tw-history-title" className="flex flex-col gap-2">
           <h4 id="tw-history-title" className="type-label">
             Lịch sử phiếu nguyện vọng khi điều trị
           </h4>
           <ul aria-label="Lịch sử phiếu nguyện vọng khi điều trị" className="flex flex-col gap-2">
-            {past.map((wish) => (
+            {pastPaged.items.map((wish) => (
               <li key={wish.id} className="flex flex-col gap-3 rounded-lg border p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={TREATMENT_STATUS_LABELS[wish.status]} />
@@ -964,6 +989,7 @@ export function TreatmentWish({ residentId, status, allowedCommands = [], hasWis
               </li>
             ))}
           </ul>
+          <Pager {...pastPaged} label="Trang lịch sử khi điều trị" />
         </section>
       )}
     </div>

@@ -3,14 +3,17 @@ import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
+import { PopupContent } from './PopupContent'
 import { useWide } from './useWide'
 
 // Danh sách và khung chi tiết (DESIGN.md mục 5, 7.2 detail-panel). Từ 1280px: khung cố định bên phải 420px, chỉ hiện
 // khi đã chọn một mục; mở thì focus vào khung, có nút Đóng và Esc, đóng thì focus trở về mục đã mở (WCAG 2.1.2).
 // Hẹp hơn: Sheet mở đè (Sheet tự trả focus). renderDetail nhận { Title, Description } để khung và Sheet có đúng
 // tiêu đề cho trình đọc màn hình; detailKey đổi khi chọn mục khác.
-export function DetailLayout({ open, detailKey, onClose, label, renderDetail, children }) {
-  const wide = useWide()
+// popup ('sm' | 'md' | 'lg'; DESIGN.md 7.2 popup-two-pane, 6.58.0): BF-12, BF-14, BF-16 mở chi tiết trong popup giữa
+// màn ở mọi bề ngang. lg cao cố định, không đệm: chi tiết tự chia hai cột bằng TwoPane.
+export function DetailLayout({ open, detailKey, onClose, label, renderDetail, popup, children }) {
+  const wide = useWide() && !popup
   const panelOpen = wide && open
   const panelRef = useRef(null)
   const triggerRef = useRef(null)
@@ -55,10 +58,21 @@ export function DetailLayout({ open, detailKey, onClose, label, renderDetail, ch
       )}
 
       <Sheet open={!wide && open} onOpenChange={(next) => !next && onClose()}>
-        {/* Nút đóng của Sheet nằm đè góc phải: tiêu đề chừa lề để không chạy xuống dưới nút */}
-        <SheetContent className="overflow-y-auto p-6 sm:max-w-lg [&_[data-slot=sheet-title]]:pr-8">
-          {!wide && open && renderDetail({ Title: SheetTitle, Description: SheetDescription })}
-        </SheetContent>
+        {popup ? (
+          <PopupContent
+            size={popup}
+            className={cn(
+              popup === 'lg' && 'h-[min(40rem,90dvh)] gap-0 overflow-hidden p-0 [&_[data-slot=sheet-title]]:pr-0',
+            )}
+          >
+            {open && renderDetail({ Title: SheetTitle, Description: SheetDescription })}
+          </PopupContent>
+        ) : (
+          /* Nút đóng của Sheet nằm đè góc phải: tiêu đề chừa lề để không chạy xuống dưới nút */
+          <SheetContent className="overflow-y-auto p-6 sm:max-w-lg [&_[data-slot=sheet-title]]:pr-8">
+            {!wide && open && renderDetail({ Title: SheetTitle, Description: SheetDescription })}
+          </SheetContent>
+        )}
       </Sheet>
     </div>
   )

@@ -28,15 +28,15 @@ export function BedAllocationSheet({
 
   return (
     <Sheet open onOpenChange={(next) => !next && requestClose()}>
-      <SheetContent side="center" className="gap-0 p-0 sm:max-w-3xl">
+      <SheetContent side="center" className="gap-0 p-0 sm:max-w-5xl">
         <div className="flex h-full min-h-0 flex-col">
-          <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-6 pb-4 pr-12">
+          <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-5 pr-12 pb-3">
             <SheetTitle className="type-title">
               {afterContract ? 'Chọn giường cho hợp đồng vừa lập' : 'Phân bổ giường'}
             </SheetTitle>
             <SheetDescription>{[resident.fullName, resident.profileCode].filter(Boolean).join(' · ')}</SheetDescription>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
             <BedAllocationForm
               resident={resident}
               defaultDate={defaultDate}

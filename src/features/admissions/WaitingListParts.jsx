@@ -16,6 +16,8 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
+import { Pager } from '@/common/Pager'
+import { usePaged } from '@/common/usePaged'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
@@ -208,6 +210,8 @@ export function MatchingSheet({ onClose, onDone }) {
       .catch((e) => setFailure(problemOf(e)))
   }
 
+  // Bốn hồ sơ một trang để popup không phải cuộn; thứ tự giữ nguyên, hồ sơ đã chọn giữ qua các trang
+  const matchingPaged = usePaged(matching?.entries ?? [], 4)
   const outOfOrder = matching && picked && matching.entries[0]?.id !== picked
   const reasonError = submitted && outOfOrder && !reason.trim() ? 'Nhập lý do bỏ qua thứ tự' : null
 
@@ -232,7 +236,7 @@ export function MatchingSheet({ onClose, onDone }) {
 
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-lg">
+      <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-3xl">
         <SheetTitle>Hồ sơ phù hợp với giường trống</SheetTitle>
         <SheetDescription>
           Danh sách theo Ưu tiên rồi ngày đăng ký; hệ thống không chọn sẵn. Chọn hồ sơ không đứng đầu thì ghi lý do.
@@ -254,8 +258,8 @@ export function MatchingSheet({ onClose, onDone }) {
           <p className="mt-4 type-body-sm text-muted-foreground">Không có người phù hợp với giường này.</p>
         )}
         {matching && matching.entries.length > 0 && (
-          <ul className="mt-4 flex flex-col gap-2" aria-label="Hồ sơ phù hợp">
-            {matching.entries.map((e) => (
+          <ul className="mt-4 grid gap-2 md:grid-cols-2" aria-label="Hồ sơ phù hợp">
+            {matchingPaged.items.map((e) => (
               <li key={e.id} className="flex items-center justify-between gap-3 rounded-lg border p-3">
                 <span className="flex flex-col">
                   <span className="type-body-sm">{e.fullName}</span>
@@ -277,6 +281,7 @@ export function MatchingSheet({ onClose, onDone }) {
             ))}
           </ul>
         )}
+        {matching && <Pager {...matchingPaged} label="Trang hồ sơ phù hợp" />}
         {picked && (
           <div className="mt-4 flex flex-col gap-3">
             {outOfOrder && (
@@ -348,7 +353,7 @@ export function AddEntrySheet({ onClose, onDone }) {
   const error = submitted && !applicationId ? 'Chọn lượt đăng ký' : null
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-lg">
+      <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-lg">
         <SheetTitle>Đưa vào danh sách chờ</SheetTitle>
         <SheetDescription>
           Chọn lượt đăng ký đang tiếp nhận; mức chăm sóc lấy từ đánh giá được chấp nhận (FR-008).

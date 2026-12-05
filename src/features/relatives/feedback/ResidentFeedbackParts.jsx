@@ -8,7 +8,8 @@ import {
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { PopupContent } from '@/common/PopupContent'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -135,7 +136,7 @@ export function OnBehalfSheet({ sender = 'RESIDENT', onClose, onDone }) {
 
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-2xl">
+      <PopupContent size="lg">
         <SheetTitle className="type-title">
           {forFamily ? 'Ghi phản hồi của người thân' : 'Ghi phản hồi theo lời người cao tuổi'}
         </SheetTitle>
@@ -145,7 +146,7 @@ export function OnBehalfSheet({ sender = 'RESIDENT', onClose, onDone }) {
             : 'Ghi đúng điều người cao tuổi nói trực tiếp với bạn.'}
         </SheetDescription>
         <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
-          <FieldGroup>
+          <FieldGroup className="grid items-start gap-4 md:grid-cols-2">
             {/* Demo 2026-11-26 (E): ô tìm theo tên hoặc mã hồ sơ thay dropdown */}
             <ResidentCombobox
               id="on-behalf-resident"
@@ -203,7 +204,7 @@ export function OnBehalfSheet({ sender = 'RESIDENT', onClose, onDone }) {
                 error={show('group')}
               />
             )}
-            <Field data-invalid={!!show('content') || undefined}>
+            <Field data-invalid={!!show('content') || undefined} className="md:col-span-2">
               <FieldLabel htmlFor="on-behalf-content">{forFamily ? 'Nội dung người thân gửi' : 'Nội dung'}</FieldLabel>
               <Textarea
                 id="on-behalf-content"
@@ -225,7 +226,7 @@ export function OnBehalfSheet({ sender = 'RESIDENT', onClose, onDone }) {
             </Button>
           </span>
         </form>
-      </SheetContent>
+      </PopupContent>
     </Sheet>
   )
 }

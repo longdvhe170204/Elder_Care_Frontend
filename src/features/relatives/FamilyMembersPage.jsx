@@ -295,6 +295,7 @@ export function FamilyMembersPage({ residentId = null, openAdd = false } = {}) {
 
   return (
     <DetailLayout
+      popup={selectedRequest ? 'md' : 'lg'}
       open={!!selected || !!selectedRequest}
       detailKey={selection && `${selection.kind}:${selection.id}`}
       onClose={() => setSelection(null)}
@@ -308,6 +309,7 @@ export function FamilyMembersPage({ residentId = null, openAdd = false } = {}) {
       renderDetail={({ Title, Description }) =>
         selectedRequest ? (
           <RightChangeRequestDetail
+            key={selectedRequest.id}
             request={selectedRequest}
             relationships={relationships ?? []}
             can={(operation) => can(FUNCTION, operation)}
@@ -318,6 +320,7 @@ export function FamilyMembersPage({ residentId = null, openAdd = false } = {}) {
         ) : (
           selected && (
             <RelationshipDetail
+              key={selected.id}
               relationship={selected}
               hasRepresentative={hasRepresentative}
               canUpdate={can(FUNCTION, 'UPDATE')}

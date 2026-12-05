@@ -3,7 +3,8 @@ import { getParametersByCode, getVisitSlots, postVisits, postVisitsByIdByCommand
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { PopupContent } from '@/common/PopupContent'
 import { Textarea } from '@/components/ui/textarea'
 import { DateField } from '@/common/DateField'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -24,8 +25,8 @@ function PeopleFields({ people, onChange, prefix, addLabel, submitted }) {
   return (
     <div className="flex flex-col gap-3">
       {people.map((p, i) => (
-        <fieldset key={i} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
-          <legend className="type-label px-1">
+        <fieldset key={i} className="grid items-start gap-2 sm:grid-cols-[1fr_1fr_auto]">
+          <legend className="sr-only">
             {prefix} {i + 1}
           </legend>
           <Field data-invalid={(submitted && !p.fullName.trim()) || undefined}>
@@ -55,10 +56,14 @@ function PeopleFields({ people, onChange, prefix, addLabel, submitted }) {
           <Button
             type="button"
             variant="ghost"
-            className="h-11 self-end sm:col-span-2 sm:justify-self-start"
+            className="h-11 self-end"
             onClick={() => onChange(people.filter((_, j) => j !== i))}
           >
-            Bỏ {prefix.toLowerCase()} {i + 1}
+            Bỏ
+            <span className="sr-only">
+              {' '}
+              {prefix.toLowerCase()} {i + 1}
+            </span>
           </Button>
         </fieldset>
       ))}
@@ -169,94 +174,98 @@ export function RegisterVisitSheet({
 
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-2xl">
+      <PopupContent size="lg">
         <SheetTitle className="type-title">Đăng ký thăm tại quầy</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Đạt mọi điều kiện thì lượt được duyệt ngay và giữ chỗ; không đạt thì không tạo lượt.
         </SheetDescription>
-        <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
-          <ResidentCombobox
-            id="visit-register-resident"
-            options={residentOptions}
-            value={residentId}
-            onChange={(value) => {
-              setResidentId(value)
-              setRelationships(null)
-              setMember('')
-            }}
-            error={submitted && !residentId ? 'Chọn người cao tuổi' : undefined}
-          />
-          <Field data-invalid={(submitted && !member) || undefined}>
-            <FieldLabel htmlFor="visit-member">Người thân</FieldLabel>
-            <select
-              id="visit-member"
-              value={member}
-              onChange={(e) => setMember(e.target.value)}
-              className={SELECT}
-              disabled={!resident}
-            >
-              <option value="">{resident ? 'Chọn người thân' : 'Chọn người cao tuổi trước'}</option>
-              {active.map((r) => (
-                <option key={r.id} value={r.familyMember.id}>
-                  {canVisit(r) ? r.familyMember.fullName : `${r.familyMember.fullName} (chưa có quyền đăng ký thăm)`}
-                </option>
-              ))}
-            </select>
-            {submitted && !member && <FieldError>Chọn người thân</FieldError>}
-          </Field>
-          <Field data-invalid={!date || undefined}>
-            <FieldLabel htmlFor="visit-register-date">Ngày thăm</FieldLabel>
-            <DateField
-              id="visit-register-date"
-              value={dateText}
-              onChange={(text) => {
-                setDateText(text)
-                setSlot('')
+        <form onSubmit={submit} noValidate className="mt-4 grid items-start gap-x-6 gap-y-4 md:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-4">
+            <ResidentCombobox
+              id="visit-register-resident"
+              options={residentOptions}
+              value={residentId}
+              onChange={(value) => {
+                setResidentId(value)
+                setRelationships(null)
+                setMember('')
               }}
-              invalid={!date}
+              error={submitted && !residentId ? 'Chọn người cao tuổi' : undefined}
             />
-            {!date && <FieldError>Nhập ngày dạng DD/MM/YYYY</FieldError>}
-          </Field>
-          <fieldset className="flex flex-col gap-1">
-            <legend className="type-label">Khung giờ{date ? ` ngày ${dateText}` : ''}</legend>
-            {(slots ?? []).map((s) => (
-              <label
-                key={slotLabel(s)}
-                htmlFor={`visit-slot-${slotLabel(s)}`}
-                className="flex min-h-11 items-center gap-2"
+            <Field data-invalid={(submitted && !member) || undefined}>
+              <FieldLabel htmlFor="visit-member">Người thân</FieldLabel>
+              <select
+                id="visit-member"
+                value={member}
+                onChange={(e) => setMember(e.target.value)}
+                className={SELECT}
+                disabled={!resident}
               >
-                <input
-                  id={`visit-slot-${slotLabel(s)}`}
-                  type="radio"
-                  name="visit-slot"
-                  checked={slot === slotLabel(s)}
-                  onChange={() => setSlot(slotLabel(s))}
-                  className="size-4"
-                />
-                {slotLabel(s)}
-                <span className="type-body-sm text-muted-foreground tabular-nums">còn {s.seatsLeft} chỗ</span>
-              </label>
-            ))}
-            {submitted && !slot && <p className="type-body-sm text-destructive">Chọn khung giờ</p>}
-          </fieldset>
-          <p className="type-body-sm text-muted-foreground">
-            {maxVisitors
-              ? `Tối đa ${maxVisitors} người mỗi lượt, tính cả người đăng ký. Lượt này: ${1 + companions.length} người.`
-              : `Lượt này: ${1 + companions.length} người, tính cả người đăng ký.`}
-          </p>
-          <PeopleFields
-            people={companions}
-            onChange={setCompanions}
-            prefix="Người đi cùng"
-            addLabel="Thêm người đi cùng"
-            submitted={submitted}
-          />
-          <ProblemAlert problem={failure} />
-          <Button type="submit" className="h-11 self-start" disabled={busy}>
-            Đăng ký thăm
-          </Button>
+                <option value="">{resident ? 'Chọn người thân' : 'Chọn người cao tuổi trước'}</option>
+                {active.map((r) => (
+                  <option key={r.id} value={r.familyMember.id}>
+                    {canVisit(r) ? r.familyMember.fullName : `${r.familyMember.fullName} (chưa có quyền đăng ký thăm)`}
+                  </option>
+                ))}
+              </select>
+              {submitted && !member && <FieldError>Chọn người thân</FieldError>}
+            </Field>
+            <Field data-invalid={!date || undefined}>
+              <FieldLabel htmlFor="visit-register-date">Ngày thăm</FieldLabel>
+              <DateField
+                id="visit-register-date"
+                value={dateText}
+                onChange={(text) => {
+                  setDateText(text)
+                  setSlot('')
+                }}
+                invalid={!date}
+              />
+              {!date && <FieldError>Nhập ngày dạng DD/MM/YYYY</FieldError>}
+            </Field>
+            <fieldset className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+              <legend className="type-label">Khung giờ{date ? ` ngày ${dateText}` : ''}</legend>
+              {(slots ?? []).map((s) => (
+                <label
+                  key={slotLabel(s)}
+                  htmlFor={`visit-slot-${slotLabel(s)}`}
+                  className="flex min-h-11 items-center gap-2"
+                >
+                  <input
+                    id={`visit-slot-${slotLabel(s)}`}
+                    type="radio"
+                    name="visit-slot"
+                    checked={slot === slotLabel(s)}
+                    onChange={() => setSlot(slotLabel(s))}
+                    className="size-4"
+                  />
+                  {slotLabel(s)}
+                  <span className="type-body-sm text-muted-foreground tabular-nums">còn {s.seatsLeft} chỗ</span>
+                </label>
+              ))}
+              {submitted && !slot && <p className="type-body-sm text-destructive sm:col-span-2">Chọn khung giờ</p>}
+            </fieldset>
+          </div>
+          <div className="flex min-w-0 flex-col gap-4">
+            <p className="type-body-sm text-muted-foreground">
+              {maxVisitors
+                ? `Tối đa ${maxVisitors} người mỗi lượt, tính cả người đăng ký. Lượt này: ${1 + companions.length} người.`
+                : `Lượt này: ${1 + companions.length} người, tính cả người đăng ký.`}
+            </p>
+            <PeopleFields
+              people={companions}
+              onChange={setCompanions}
+              prefix="Người đi cùng"
+              addLabel="Thêm người đi cùng"
+              submitted={submitted}
+            />
+            <ProblemAlert problem={failure} />
+            <Button type="submit" className="h-11 self-start" disabled={busy}>
+              Đăng ký thăm
+            </Button>
+          </div>
         </form>
-      </SheetContent>
+      </PopupContent>
     </Sheet>
   )
 }
@@ -297,7 +306,7 @@ export function CheckInSheet({ visit, onClose, onDone }) {
 
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-2xl">
+      <PopupContent size="md">
         <SheetTitle className="type-title">Ghi vào</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Lượt {slotLabel(visit)}, đăng ký {visit.visitorCount} người. Đánh dấu người đi cùng thực tế vào; người chưa có
@@ -305,7 +314,7 @@ export function CheckInSheet({ visit, onClose, onDone }) {
         </SheetDescription>
         <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
           {visit.companions.length > 0 && (
-            <fieldset className="flex flex-col gap-1">
+            <fieldset className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
               <legend className="type-label">Người đi cùng đã đăng ký</legend>
               {visit.companions.map((c) => (
                 <label key={c.fullName} htmlFor={`entered-${c.fullName}`} className="flex min-h-11 items-center gap-2">
@@ -335,7 +344,7 @@ export function CheckInSheet({ visit, onClose, onDone }) {
             Xác nhận ghi vào
           </Button>
         </form>
-      </SheetContent>
+      </PopupContent>
     </Sheet>
   )
 }
@@ -369,7 +378,7 @@ export function CancelVisitSheet({ visit, onClose, onDone }) {
 
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-xl">
+      <PopupContent size="sm">
         <SheetTitle className="type-title">Hủy lượt thăm</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Lượt {slotLabel(visit)}. Hủy trả chỗ cho khung; chỉ hủy được trước giờ bắt đầu.
@@ -391,7 +400,7 @@ export function CancelVisitSheet({ visit, onClose, onDone }) {
             Xác nhận hủy
           </Button>
         </form>
-      </SheetContent>
+      </PopupContent>
     </Sheet>
   )
 }
@@ -424,7 +433,7 @@ export function CheckOutSheet({ visit, onClose, onDone }) {
 
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-xl">
+      <PopupContent size="sm">
         <SheetTitle className="type-title">Ghi ra</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Lượt {slotLabel(visit)}. Để trống giờ ra thì ghi theo thời điểm bấm; giờ ra không muộn hơn thời điểm ghi.
@@ -439,7 +448,7 @@ export function CheckOutSheet({ visit, onClose, onDone }) {
             Xác nhận ghi ra
           </Button>
         </form>
-      </SheetContent>
+      </PopupContent>
     </Sheet>
   )
 }

@@ -16,7 +16,15 @@ const STATUS = {
 
 // initialTab ('eol' | 'tr'): chip chọn sẵn khi mở (popup Ghi nguyện vọng của Hồ sơ tiếp nhận vào thẳng phiếu còn thiếu)
 // inline: popup Ghi nguyện vọng của Hồ sơ tiếp nhận, form ghi phiếu nằm ngay trong popup
-export function WishTab({ residentId, status, allowedCommands = [], profile, onChanged, initialTab = null, inline = false }) {
+export function WishTab({
+  residentId,
+  status,
+  allowedCommands = [],
+  profile,
+  onChanged,
+  initialTab = null,
+  inline = false,
+}) {
   const [tab, setTab] = useState(initialTab)
   const [statuses, setStatuses] = useState({})
   const showTreatment = profile?.hasTreatmentWish != null || allowedCommands.includes('RECORD_TREATMENT_WISH')
@@ -29,7 +37,7 @@ export function WishTab({ residentId, status, allowedCommands = [], profile, onC
   const chips = [['eol', 'Cuối đời'], ...(showTreatment ? [['tr', 'Khi điều trị']] : [])]
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={cn('flex flex-col', inline ? 'gap-2' : 'gap-4')}>
       <div role="tablist" aria-label="Phiếu nguyện vọng" className="flex flex-wrap gap-2">
         {chips.map(([key, label]) => {
           const mark = STATUS[statuses[key]]

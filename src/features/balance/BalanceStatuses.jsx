@@ -265,6 +265,7 @@ export function BalanceStatuses({ header = null, onOpen } = {}) {
 
   return (
     <DetailLayout
+      popup="sm"
       open={Boolean(selected)}
       detailKey={selectedId}
       onClose={() => setSelectedId(null)}

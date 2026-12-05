@@ -88,9 +88,12 @@ export function CreateForm({ residentId, belongings, locationName, onDone, initi
   return (
     <Root
       className="flex flex-col gap-4 rounded-xl border p-3"
-      {...(embedded ? { role: 'group', 'aria-label': 'Lập xác nhận người nhận khác' } : { onSubmit: submit, noValidate: true })}
+      {...(embedded
+        ? { role: 'group', 'aria-label': 'Lập xác nhận người nhận khác' }
+        : { onSubmit: submit, noValidate: true })}
     >
-      <FieldGroup>
+      {/* Mở trong popup Trả đồ thì xếp hai cột để không phải cuộn */}
+      <FieldGroup className={embedded ? 'grid items-start gap-4 md:grid-cols-2' : undefined}>
         <Field data-invalid={!!errors.name || undefined}>
           <FieldLabel htmlFor="rc-name">Họ tên người nhận khác</FieldLabel>
           <Input

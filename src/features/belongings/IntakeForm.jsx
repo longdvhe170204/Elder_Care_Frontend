@@ -125,8 +125,8 @@ export function IntakeForm({ residentId, types, levels, locations, onDone }) {
   const levelOptions = activeOptions([...levels].sort((a, b) => a.order - b.order))
 
   return (
-    <form className="flex flex-col gap-5" onSubmit={submit} noValidate>
-      <FieldGroup>
+    <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
+      <FieldGroup className="grid items-start gap-4 md:grid-cols-3">
         <SelectField
           id="intake-type"
           label="Loại đồ"
@@ -148,7 +148,7 @@ export function IntakeForm({ residentId, types, levels, locations, onDone }) {
           />
           {errors.description && <FieldError>{errors.description}</FieldError>}
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid items-start gap-3 sm:grid-cols-2">
           <Field data-invalid={!!errors.amount || undefined}>
             <FieldLabel htmlFor="intake-amount">{type?.hasCashAmount ? 'Số tiền' : 'Số lượng'}</FieldLabel>
             {/* Demo 2026-11-25: tiền mặt nhập dạng xxx.xxx.xxx đ */}
@@ -222,7 +222,7 @@ export function IntakeForm({ residentId, types, levels, locations, onDone }) {
           />
         )}
         {values.giverType === 'OTHER_PERSON' && (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:grid-cols-2 md:col-span-2">
             <Field data-invalid={!!errors.giverName || undefined}>
               <FieldLabel htmlFor="intake-giver-name">Họ tên người giao</FieldLabel>
               <Input

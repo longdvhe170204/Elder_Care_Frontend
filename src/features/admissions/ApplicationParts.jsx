@@ -1,3 +1,5 @@
+import { cn } from '@/lib/utils'
+import { POPUP_COLUMNS } from '@/common/popupColumns'
 import { useEffect, useRef, useState } from 'react'
 import {
   getAdmissionApplicationsById,
@@ -209,7 +211,10 @@ export function OpinionSheet({ applicationId, residentId, residentName, current 
                 label={
                   chosen && !selfStated ? (
                     <>
-                      Hoàn cảnh ghi nhận, người chứng kiến <span aria-hidden="true" className="text-destructive">*</span>
+                      Hoàn cảnh ghi nhận, người chứng kiến{' '}
+                      <span aria-hidden="true" className="text-destructive">
+                        *
+                      </span>
                     </>
                   ) : (
                     'Ghi chú'
@@ -257,7 +262,7 @@ export function ApplicationSheet(props) {
   const requestClose = () => (dirty ? setConfirmClose(true) : props.onClose())
   return (
     <Sheet open onOpenChange={(next) => !next && requestClose()}>
-      <SheetContent side="center" className="gap-0 p-0 sm:max-w-3xl">
+      <SheetContent side="center" className="gap-0 p-0 sm:max-w-5xl">
         <ApplicationForm {...props} onClose={requestClose} onDirtyChange={setDirty} />
       </SheetContent>
       <DiscardChangesDialog
@@ -403,11 +408,11 @@ export function ApplicationForm({
         onSubmit={submit}
         noValidate
         aria-busy={busy || undefined}
-        className="flex min-h-0 flex-1 flex-col divide-y overflow-y-auto px-6"
+        className={cn(POPUP_COLUMNS, 'lg:grid-cols-[1fr_1.4fr_1fr]')}
       >
-        {notice && <div className="py-4">{notice}</div>}
+        {notice && <div className="py-4 lg:col-span-3">{notice}</div>}
 
-        <div className="py-6">
+        <div className="py-4">
           <FieldSet disabled={busy}>
             <FieldLegend className="type-label mb-4">01 · Người cao tuổi</FieldLegend>
             {editing ? (
@@ -442,7 +447,7 @@ export function ApplicationForm({
           </FieldSet>
         </div>
 
-        <div className="py-6">
+        <div className="py-4">
           <FieldSet disabled={busy}>
             <FieldLegend className="type-label mb-4">02 · Nhu cầu lưu trú</FieldLegend>
             <Choices
@@ -484,7 +489,7 @@ export function ApplicationForm({
           </FieldSet>
         </div>
 
-        <div className="py-6">
+        <div className="py-4">
           <FieldSet disabled={busy}>
             <FieldLegend className="type-label mb-4">03 · Liên hệ và ghi chú</FieldLegend>
             <Field data-invalid={!!shown('contact') || undefined}>
@@ -526,7 +531,7 @@ export function ApplicationForm({
         </div>
 
         {failure && (
-          <div className="py-6">
+          <div className="py-4 lg:col-span-3">
             <ProblemAlert problem={failure} />
           </div>
         )}

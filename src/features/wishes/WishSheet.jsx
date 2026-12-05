@@ -43,7 +43,7 @@ export function WishSheet({ title, formId, dirty, busy, submitLabel, onClose, in
 
   return (
     <Sheet open onOpenChange={(next) => !next && requestClose()}>
-      <SheetContent side="center" className="gap-0 p-0 sm:max-w-3xl">
+      <SheetContent side="center" className="gap-0 p-0 sm:max-w-5xl xl:max-w-[1232px]">
         <div className="flex h-full min-h-0 flex-col">
           <div className="flex shrink-0 items-center border-b px-6 pt-6 pb-4 pr-12">
             <SheetTitle className="type-title">{title}</SheetTitle>

@@ -6,7 +6,10 @@ import {
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { PopupContent } from '@/common/PopupContent'
+import { Pager } from '@/common/Pager'
+import { usePaged } from '@/common/usePaged'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
@@ -26,7 +29,8 @@ import { PdfButton } from '@/features/belongings/BelongingFields'
 const FORM_RIGHTS = RIGHT_ORDER.filter((r) => r !== 'REQUEST_SERVICES')
 const rightsOnForm = (relationship) =>
   FORM_RIGHTS.filter(
-    (r) => !(relationship.primaryContact && r === 'RECEIVE_URGENT') && !(relationship.representative && r === 'VIEW_COSTS'),
+    (r) =>
+      !(relationship.primaryContact && r === 'RECEIVE_URGENT') && !(relationship.representative && r === 'VIEW_COSTS'),
   )
 
 export function RegistrationFormSheet({ open, residentId, residentName, relationships, onClose, onDone }) {
@@ -38,6 +42,9 @@ export function RegistrationFormSheet({ open, residentId, residentName, relation
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
+
+  // Mỗi trang ba người thân để phiếu vừa popup; quyền đã đánh dấu giữ qua các trang
+  const paged = usePaged(relationships, 3)
 
   const toggle = (id) => (checked) =>
     setLines((current) => {
@@ -76,19 +83,25 @@ export function RegistrationFormSheet({ open, residentId, residentName, relation
 
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-2xl">
+      <PopupContent size="lg">
         <SheetTitle className="type-title">Ghi phiếu đăng ký người thân</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Phiếu của {residentName} do người đại diện ký. Mỗi quyền đánh dấu có hiệu lực ngay theo bản ký.
         </SheetDescription>
-        <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
-          <PdfButton
-            label="Tải mẫu phiếu đăng ký để in"
-            fileName="phieu-dang-ky-nguoi-than.pdf"
-            load={() =>
-              getResidentsByResidentIdFamilyRegistrationFormsDocument({ path: { residentId }, responseType: 'blob' })
-            }
-          />
+        <form
+          onSubmit={submit}
+          noValidate
+          className="mt-4 grid items-start gap-4 sm:grid-cols-3 [&>[role=alert]]:col-span-full"
+        >
+          <div className="sm:pt-6">
+            <PdfButton
+              label="Tải mẫu phiếu đăng ký để in"
+              fileName="phieu-dang-ky-nguoi-than.pdf"
+              load={() =>
+                getResidentsByResidentIdFamilyRegistrationFormsDocument({ path: { residentId }, responseType: 'blob' })
+              }
+            />
+          </div>
           <Field data-invalid={(submitted && !signer) || undefined}>
             <FieldLabel htmlFor="form-signer">Người đại diện ký phiếu</FieldLabel>
             <select
@@ -118,8 +131,8 @@ export function RegistrationFormSheet({ open, residentId, residentName, relation
             {submitted && !scan && <FieldError>Chọn bản scan phiếu</FieldError>}
           </Field>
 
-          {relationships.map((r) => (
-            <fieldset key={r.id} className="flex flex-col gap-2 rounded-lg border p-4">
+          {paged.items.map((r) => (
+            <fieldset key={r.id} className="flex flex-col gap-2 rounded-lg border p-3">
               <legend className="type-label px-1">{r.familyMember.fullName}</legend>
               {rightsOnForm(r).map((right) => {
                 const id = `${r.id}:${right}`
@@ -145,18 +158,23 @@ export function RegistrationFormSheet({ open, residentId, residentName, relation
               })}
             </fieldset>
           ))}
+          {paged.pages > 1 && (
+            <div className="sm:col-span-full">
+              <Pager {...paged} label="Trang người thân trên phiếu" />
+            </div>
+          )}
           {submitted && lines.size === 0 && (
-            <p className="type-body-sm text-destructive">Đánh dấu ít nhất một quyền ghi trên phiếu</p>
+            <p className="type-body-sm text-destructive sm:col-span-full">Đánh dấu ít nhất một quyền ghi trên phiếu</p>
           )}
 
           <ProblemAlert problem={failure}>
             {failure && CONFLICT_HINTS[failure.errorCode] && <p>{CONFLICT_HINTS[failure.errorCode]}</p>}
           </ProblemAlert>
-          <Button type="submit" className="h-11 self-start" disabled={busy}>
+          <Button type="submit" className="h-11 justify-self-start sm:col-span-full" disabled={busy}>
             Ghi phiếu
           </Button>
         </form>
-      </SheetContent>
+      </PopupContent>
     </Sheet>
   )
 }

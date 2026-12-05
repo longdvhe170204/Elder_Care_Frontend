@@ -148,11 +148,8 @@ function Reference({ reference, onEditHealth }) {
   const items = reference?.activeHealthItems ?? []
   const vitals = reference?.latestVitalSigns ?? []
   return (
-    <aside aria-label="Thông tin tham khảo" className="flex flex-col gap-5 rounded-lg bg-muted/40 p-4">
-      <RefSection
-        id="ref-initial"
-        title="Sức khỏe ban đầu"
-      >
+    <aside aria-label="Thông tin tham khảo" className="flex flex-col gap-5 rounded-lg bg-muted/40 p-4 xl:gap-3 xl:p-3">
+      <RefSection id="ref-initial" title="Sức khỏe ban đầu">
         {initial ? (
           <dl className="flex flex-col gap-2">
             {HEALTH_RECORD_FIELDS.filter((f) => initial[f.name] && !TOPIC_FIELDS.includes(f.name)).map((f) => (
@@ -457,9 +454,9 @@ export function AssessmentSheet({
 
   return (
     <Sheet open onOpenChange={(next) => !next && requestClose()}>
-      <SheetContent side="center" className="gap-0 p-0 sm:max-w-5xl">
+      <SheetContent side="center" className="gap-0 p-0 sm:max-w-5xl xl:max-w-[1232px]">
         <div className="flex h-full min-h-0 flex-col">
-          <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-6 pb-4 pr-12">
+          <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-5 pr-12 pb-3">
             <div className="flex flex-wrap items-center gap-3">
               <SheetTitle className="type-title">{title}</SheetTitle>
               {detail && <StatusBadge status={ASSESSMENT_STATUS_LABELS[detail.status]} />}
@@ -471,7 +468,7 @@ export function AssessmentSheet({
             </SheetDescription>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6 xl:py-1">
             {state === 'loading' && (
               <div aria-busy="true" className="flex flex-col gap-2">
                 <span className="sr-only">Đang tải phiếu đánh giá</span>
@@ -481,16 +478,19 @@ export function AssessmentSheet({
             )}
             {state === 'error' && <ProblemAlert problem={failure} />}
             {state === 'ready' && (
-              <div className="grid gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <div className="grid items-start gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-cols-[minmax(0,7fr)_minmax(0,2fr)] xl:gap-4">
                 <form
                   id={FORM_ID}
                   onSubmit={save}
                   noValidate
                   aria-busy={busy || undefined}
-                  className="flex flex-col gap-5"
+                  className="flex flex-col gap-5 xl:grid xl:grid-cols-3 xl:grid-rows-[auto_auto_auto_1fr] xl:content-start xl:items-start xl:gap-x-4 xl:gap-y-1.5"
                 >
-                  <fieldset className="flex flex-col gap-4" data-invalid={!!fieldErrors.comment || undefined}>
-                    <legend className="type-label mb-3">
+                  <fieldset
+                    className="flex flex-col gap-4 xl:col-span-2 xl:grid xl:grid-cols-3 xl:content-start xl:gap-x-4 xl:gap-y-1.5"
+                    data-invalid={!!fieldErrors.comment || undefined}
+                  >
+                    <legend className="type-label mb-3 xl:mb-2">
                       Nhận xét đánh giá
                       <span aria-hidden="true" className="text-destructive">
                         {' '}
@@ -522,122 +522,138 @@ export function AssessmentSheet({
                         </Field>
                       )
                     })}
-                    {fieldErrors.comment && <FieldError>{fieldErrors.comment}</FieldError>}
+                    {fieldErrors.comment && <FieldError className="xl:self-center">{fieldErrors.comment}</FieldError>}
                   </fieldset>
 
-                  <ChoiceTray
-                    id="assessment-care-note"
-                    label="Lưu ý chăm sóc hiện trên thẻ"
-                    options={CARE_NOTES}
-                    multiple
-                    value={form.careNote}
-                    onChange={set('careNote')}
-                    placeholder="Bấm để chọn hoặc gõ"
-                  />
+                  <div className="min-w-0 xl:col-span-2">
+                    <ChoiceTray
+                      id="assessment-care-note"
+                      label="Lưu ý chăm sóc hiện trên thẻ"
+                      options={CARE_NOTES}
+                      multiple
+                      value={form.careNote}
+                      onChange={set('careNote')}
+                      placeholder="Bấm để chọn hoặc gõ"
+                    />
+                  </div>
 
-                  <Field data-invalid={!!fieldErrors.careLevel || undefined}>
-                    <FieldLabel id="assessment-level-label">
-                      Mức chăm sóc
-                      <span aria-hidden="true" className="text-destructive">
-                        *
-                      </span>
-                    </FieldLabel>
-                    <ToggleGroup
-                      variant="outline"
-                      spacing={2}
-                      aria-labelledby="assessment-level-label"
-                      value={form.careLevel ? [form.careLevel] : []}
-                      onValueChange={(next) => set('careLevel')(next[0] ?? '')}
-                      className="grid w-full grid-cols-3"
+                  <div className="flex min-w-0 flex-col gap-5 xl:contents">
+                    <Field
+                      data-invalid={!!fieldErrors.careLevel || undefined}
+                      className="xl:col-start-3 xl:row-span-4 xl:row-start-1"
                     >
-                      {CARE_LEVEL_ORDER.map((code) => (
-                        <ToggleGroupItem
-                          key={code}
-                          value={code}
-                          aria-label={CARE_LEVEL_LABELS[code]}
-                          aria-invalid={!!fieldErrors.careLevel || undefined}
-                          className="h-11"
-                        >
-                          {CARE_LEVEL_SHORT_LABELS[code]}
-                        </ToggleGroupItem>
-                      ))}
-                    </ToggleGroup>
-                    {fieldErrors.careLevel && <FieldError>{fieldErrors.careLevel}</FieldError>}
-                    {/* Chỉ để tham khảo, không chọn sẵn (Q-307) */}
-                    {isInitial && detail.reference?.familyChosenCareLevel && (
-                      <p className="type-caption text-muted-foreground">
-                        {`Gia đình chọn: ${CARE_LEVEL_LABELS[detail.reference.familyChosenCareLevel]} (đăng ký)`}
-                      </p>
-                    )}
-                    {Object.keys(levelTasks).length > 0 && (
-                      <section aria-label="Việc của từng mức" className="grid grid-cols-3 gap-2">
-                        {CARE_LEVEL_ORDER.map((code) => (
-                          <div key={code} className="flex flex-col gap-1 rounded-md bg-muted/40 p-2">
-                            <span className="type-caption font-medium">{CARE_LEVEL_SHORT_LABELS[code]}</span>
-                            <ul className="flex list-disc flex-col pl-4 type-caption text-muted-foreground">
-                              {(levelTasks[code] ?? []).map((task) => (
-                                <li key={task}>{task}</li>
-                              ))}
-                            </ul>
-                          </div>
-                        ))}
-                      </section>
-                    )}
-                  </Field>
-
-                  <Field>
-                    <FieldLabel id="assessment-needs-label">Nhu cầu chăm sóc</FieldLabel>
-                    {careNeedOptions.length === 0 ? (
-                      <p className="type-body-sm text-muted-foreground">Danh mục nhu cầu chăm sóc đang trống</p>
-                    ) : (
+                      <FieldLabel id="assessment-level-label">
+                        Mức chăm sóc
+                        <span aria-hidden="true" className="text-destructive">
+                          *
+                        </span>
+                      </FieldLabel>
                       <ToggleGroup
-                        multiple
                         variant="outline"
                         spacing={2}
-                        aria-labelledby="assessment-needs-label"
-                        value={form.careNeedIds}
-                        onValueChange={set('careNeedIds')}
-                        className="flex-wrap"
+                        aria-labelledby="assessment-level-label"
+                        value={form.careLevel ? [form.careLevel] : []}
+                        onValueChange={(next) => set('careLevel')(next[0] ?? '')}
+                        className="grid w-full grid-cols-3"
                       >
-                        {careNeedOptions.map((n) => (
-                          <ToggleGroupItem key={n.id} value={String(n.id)} className="h-11 px-4">
-                            {n.name}
+                        {CARE_LEVEL_ORDER.map((code) => (
+                          <ToggleGroupItem
+                            key={code}
+                            value={code}
+                            aria-label={CARE_LEVEL_LABELS[code]}
+                            aria-invalid={!!fieldErrors.careLevel || undefined}
+                            className="h-11"
+                          >
+                            {CARE_LEVEL_SHORT_LABELS[code]}
                           </ToggleGroupItem>
                         ))}
                       </ToggleGroup>
-                    )}
-                  </Field>
+                      {fieldErrors.careLevel && <FieldError>{fieldErrors.careLevel}</FieldError>}
+                      {/* Chỉ để tham khảo, không chọn sẵn (Q-307) */}
+                      {isInitial && detail.reference?.familyChosenCareLevel && (
+                        <p className="type-caption text-muted-foreground">
+                          {`Gia đình chọn: ${CARE_LEVEL_LABELS[detail.reference.familyChosenCareLevel]} (đăng ký)`}
+                        </p>
+                      )}
+                      {Object.keys(levelTasks).length > 0 && (
+                        <section
+                          aria-label="Việc của từng mức"
+                          className="grid grid-cols-3 gap-2 xl:grid-cols-1 xl:gap-1"
+                        >
+                          {CARE_LEVEL_ORDER.map((code) => (
+                            <div key={code} className="flex flex-col gap-1 rounded-md bg-muted/40 p-2">
+                              <span className="type-caption font-medium">{CARE_LEVEL_SHORT_LABELS[code]}</span>
+                              <ul className="flex list-disc flex-col pl-4 type-caption text-muted-foreground">
+                                {(levelTasks[code] ?? []).map((task) => (
+                                  <li key={task}>{task}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          ))}
+                        </section>
+                      )}
+                    </Field>
 
-                  {/* Đánh giá đầu vào: căn cứ đã rõ theo loại phiếu nên không có ô căn cứ (Q-476 bỏ loại hình đề xuất) */}
-                  {!isInitial && (
-                    <Collapsible open={moreOpen} onOpenChange={setMoreOpen} className="flex flex-col gap-5">
-                      <CollapsibleTrigger className="flex items-center gap-1.5 self-start type-body-sm font-medium text-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
-                        Thêm căn cứ
-                        <ChevronDown
-                          aria-hidden
-                          className={cn('size-4 transition-transform', moreOpen && 'rotate-180')}
-                        />
-                      </CollapsibleTrigger>
-                      <CollapsibleContent className="flex flex-col gap-5">
-                        <ChoiceTray
-                          id="assessment-basis"
-                          label="Căn cứ, lý do"
-                          options={ASSESSMENT_BASIS}
-                          value={form.basis}
-                          onChange={set('basis')}
-                          placeholder="Bấm để chọn hoặc gõ"
-                        />
-                      </CollapsibleContent>
-                    </Collapsible>
-                  )}
+                    <Field className="xl:col-span-2">
+                      <FieldLabel id="assessment-needs-label">Nhu cầu chăm sóc</FieldLabel>
+                      {careNeedOptions.length === 0 ? (
+                        <p className="type-body-sm text-muted-foreground">Danh mục nhu cầu chăm sóc đang trống</p>
+                      ) : (
+                        <ToggleGroup
+                          multiple
+                          variant="outline"
+                          spacing={2}
+                          aria-labelledby="assessment-needs-label"
+                          value={form.careNeedIds}
+                          onValueChange={set('careNeedIds')}
+                          className="flex-wrap"
+                        >
+                          {careNeedOptions.map((n) => (
+                            <ToggleGroupItem key={n.id} value={String(n.id)} className="h-11 px-4">
+                              {n.name}
+                            </ToggleGroupItem>
+                          ))}
+                        </ToggleGroup>
+                      )}
+                    </Field>
 
-                  <ProblemAlert problem={failure}>
-                    {failure?.status === 412 && (
-                      <Button type="button" variant="outline" className="h-11 self-start" onClick={load}>
-                        Xem giá trị mới
-                      </Button>
+                    {/* Đánh giá đầu vào: căn cứ đã rõ theo loại phiếu nên không có ô căn cứ (Q-476 bỏ loại hình đề xuất) */}
+                    {!isInitial && (
+                      <Collapsible
+                        open={moreOpen}
+                        onOpenChange={setMoreOpen}
+                        className="flex flex-col gap-5 xl:col-span-2"
+                      >
+                        <CollapsibleTrigger className="flex items-center gap-1.5 self-start type-body-sm font-medium text-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                          Thêm căn cứ
+                          <ChevronDown
+                            aria-hidden
+                            className={cn('size-4 transition-transform', moreOpen && 'rotate-180')}
+                          />
+                        </CollapsibleTrigger>
+                        <CollapsibleContent className="flex flex-col gap-5">
+                          <ChoiceTray
+                            id="assessment-basis"
+                            label="Căn cứ, lý do"
+                            options={ASSESSMENT_BASIS}
+                            value={form.basis}
+                            onChange={set('basis')}
+                            placeholder="Bấm để chọn hoặc gõ"
+                          />
+                        </CollapsibleContent>
+                      </Collapsible>
                     )}
-                  </ProblemAlert>
+
+                    <div className="empty:hidden xl:col-span-2">
+                      <ProblemAlert problem={failure}>
+                        {failure?.status === 412 && (
+                          <Button type="button" variant="outline" className="h-11 self-start" onClick={load}>
+                            Xem giá trị mới
+                          </Button>
+                        )}
+                      </ProblemAlert>
+                    </div>
+                  </div>
                 </form>
 
                 <Reference
