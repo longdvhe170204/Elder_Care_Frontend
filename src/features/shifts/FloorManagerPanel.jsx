@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { formatDate } from '@/common/dateTime'
 import { Choice } from './ShiftForm'
@@ -92,7 +92,7 @@ export function FloorManagerPanel({ staff = [], places = {}, canCreate = false, 
       <p className="text-muted-foreground">
         Quản lý viện giao Trưởng tầng và thời hạn; mỗi tầng có tối đa một người được giao tại một thời điểm.
       </p>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {notice && <p role="status">{notice}</p>}
       {!rows.length && <p>Chưa có giao Trưởng tầng trong phạm vi được xem.</p>}
       {rows.map((row) => (

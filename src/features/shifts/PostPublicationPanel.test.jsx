@@ -84,6 +84,8 @@ it('FR_018_canhBaoBoSungPhaiXacNhanVaKhongTuDienLyDo', async () => {
   fillReason()
   submit()
   expect(await screen.findByText('Chuỗi ca liên tục vượt ngưỡng')).toBeVisible()
+  // Góp ý demo 2026-12-06: lỗi lệnh hiện bằng hộp thoại; đóng hộp rồi mới thao tác tiếp
+  fireEvent.click(await screen.findByRole('button', { name: 'Đóng' }))
   fireEvent.click(screen.getByRole('checkbox', { name: 'Đã xem cảnh báo' }))
   api.on('POST', '/shifts/20/add-staff', json(200, {}))
   submit()

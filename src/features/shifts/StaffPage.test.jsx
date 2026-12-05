@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { StaffPage } from './StaffPage'
 let api
@@ -62,6 +62,9 @@ it('FR_001_suaMoTaGuiIfMatch_va412CoTaiLai', async () => {
   await open()
   fireEvent.click(screen.getByRole('button', { name: 'Sửa hồ sơ' }))
   fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ' }))
+  // Góp ý demo 2026-12-06: lỗi lệnh hiện bằng hộp thoại; đóng hộp rồi mới thao tác tiếp
+  const errorDialog = await screen.findByRole('dialog', { name: 'Dữ liệu đã thay đổi' })
+  fireEvent.click(within(errorDialog).getByRole('button', { name: 'Đóng' }))
   expect(await screen.findByRole('button', { name: 'Tải lại hồ sơ' })).toBeVisible()
   expect(api.calls('PUT', '/staff/10')[0][1].headers['If-Match']).toBe('"4"')
 })

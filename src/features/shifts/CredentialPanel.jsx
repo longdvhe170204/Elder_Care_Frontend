@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { formatDate } from '@/common/dateTime'
 import { openFile, uploadFile } from '@/common/files'
@@ -39,7 +39,7 @@ export function CredentialPanel({ person, rows, types, scopes, create, update, o
           </Button>
         )}
       </div>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {!rows.length && <p>Chưa có giấy phép hoặc đào tạo.</p>}
       {rows.map((c) => (
         <article key={c.id} className="flex flex-col gap-2 rounded-xl border p-3">
@@ -172,7 +172,7 @@ function CredentialForm({ kind, credential, person, types, scopes, onDone, onCan
           }[kind]
         }
       </h4>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {kind === 'revoke' ? (
         <Field>
           <FieldLabel htmlFor="credential-revoked">Ngày hiệu lực thu hồi</FieldLabel>

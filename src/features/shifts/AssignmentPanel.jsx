@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { formatDateTime } from '@/common/dateTime'
 import { Choice } from './ShiftForm'
@@ -229,7 +229,7 @@ export function AssignmentPanel({ shift, staff = [], scope, places = {}, shifts 
   }
   return (
     <div className="flex min-w-0 flex-col gap-5 [&_button]:min-h-11 [&_input:not([type=checkbox])]:min-h-11 [&_select]:min-h-11">
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {notice && <p role="status">{notice}</p>}
       {loading ? (
         <p role="status">Đang tải phân công…</p>
@@ -460,7 +460,7 @@ export function AssignmentPanel({ shift, staff = [], scope, places = {}, shifts 
               )}
             </div>
           )}
-          <ProblemAlert problem={formFailure} />
+          <ProblemDialog problem={formFailure} />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="outline" disabled={busy}>
               Kiểm tra phân công

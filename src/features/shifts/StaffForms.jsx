@@ -12,7 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { TemporaryPasswordNotice } from '@/features/accounts/TemporaryPasswordNotice'
 import { Choice } from './ShiftForm'
@@ -117,7 +117,7 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
   return (
     <form onSubmit={save} className="flex flex-col gap-4">
       {person && <h3 className="type-title">Sửa hồ sơ</h3>}
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {failure?.status === 412 && (
         <Button type="button" onClick={reload} disabled={busy}>
           Tải lại hồ sơ
@@ -233,7 +233,7 @@ export function StaffCommandForm({ kind, person, staff, departments, onDone }) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <h3 className="type-title">{titles[kind]}</h3>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {kind === 'terminate' && (
         <>
           <p className="text-muted-foreground">

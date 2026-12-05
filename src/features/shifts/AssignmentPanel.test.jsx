@@ -99,8 +99,8 @@ it('F15_kiemTraPhanCong409_hienLoiNgayTrongFormLapPhanCong', async () => {
   await pickResident(5)
   const check = screen.getByRole('button', { name: 'Kiểm tra phân công' })
   fireEvent.click(check)
-  const form = check.closest('form')
-  expect(await within(form).findByText('Đối tượng nằm ngoài phạm vi ca')).toBeVisible()
+  // Góp ý demo 2026-12-06: lỗi lệnh hiện bằng hộp thoại giữa màn
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Đối tượng nằm ngoài phạm vi ca')
 })
 
 it('FR_027_ketThucBatBuocLyDo_vaGuiDungLenh', async () => {

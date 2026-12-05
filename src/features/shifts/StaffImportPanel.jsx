@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { formatDate } from '@/common/dateTime'
 import { FileInput } from '@/common/FileInput'
@@ -133,7 +133,7 @@ export function StaffImportPanel({ onDone }) {
           }}
         />
       </Field>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {notice && <p role="status">{notice}</p>}
       {accounts.length > 0 && (
         <div className="flex flex-col gap-3">

@@ -17,7 +17,7 @@ import { EmptyState } from '@/common/PageState'
 import { FilterBar } from '@/common/FilterBar'
 import { SectionTabs } from '@/common/SectionTabs'
 import { PermissionDeniedState } from '@/common/PageState'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { formatDate } from '@/common/dateTime'
 import { PermissionsProvider, usePermissions } from '@/common/permissions/permissions'
@@ -134,7 +134,7 @@ function StaffWorkspace() {
           ]}
         />
       </PageHeader>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {loading || status === 'loading' ? (
         <p role="status">Đang tải nhân sự…</p>
       ) : tab === 'import' ? (
