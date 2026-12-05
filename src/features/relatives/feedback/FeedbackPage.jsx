@@ -41,7 +41,10 @@ import { OnBehalfSheet, WishOpinions } from './ResidentFeedbackParts'
 // hiện trong khung). Từ US9 (T072, bố cục duyệt 2026-11-05) có cả phản hồi của người cao tuổi: ghi lời người cao tuổi,
 // gắn mục ý kiến của Mong muốn, đổi loại, ghi thay Đồng ý đóng, Mở lại.
 
+// Test luồng BF-12 (2026-12-05): mặc định "Cần xử lý" (Mới, Đang xử lý, Mở lại), mỗi nút lọc có số đếm
+const OPEN_STATUSES = ['NEW', 'IN_PROGRESS', 'REOPENED']
 const FILTERS = [
+  ['open', 'Cần xử lý'],
   ['all', 'Tất cả'],
   ['NEW', 'Mới'],
   ['IN_PROGRESS', 'Đang xử lý'],
@@ -50,6 +53,11 @@ const FILTERS = [
   ['CLOSED', 'Đóng'],
   ['overdue', 'Quá hạn'],
 ]
+// "Cần tôi xử lý" cho người phụ trách (FR-060): việc giao cho tài khoản mình, hoặc cho nhóm vai trò mình khi chưa ai nhận
+const HANDLER_ROLES = ['FLOOR_MANAGER', 'NURSING_STAFF', 'OFFICE_STAFF']
+const MINE = ['mine', 'Cần tôi xử lý']
+const filtersFor = (role, accountId) =>
+  HANDLER_ROLES.includes(role) && accountId != null ? [MINE, ...FILTERS] : FILTERS
 
 // Quá hạn vẫn giữ trạng thái để biết đã có người nhận xử lý chưa (bố cục duyệt 2026-11-05)
 function FeedbackStatus({ f }) {
@@ -537,9 +545,28 @@ function NoteForm({ onSubmit, onCancel }) {
   )
 }
 
-export function FeedbackPage() {
-  const [filter, setFilter] = useState('all')
+const isMine = (f, me) =>
+  OPEN_STATUSES.includes(f.status) &&
+  (f.assigneeId === me.accountId || (f.assigneeId == null && f.assigneeRole === me.role))
+
+const inFilter = (filter, f, me) =>
+  filter === 'all' ||
+  (filter === 'mine'
+    ? isMine(f, me)
+    : filter === 'open'
+      ? OPEN_STATUSES.includes(f.status)
+      : filter === 'overdue'
+        ? f.overdue
+        : f.status === filter)
+
+// role: vai trò đang dùng (App); chỉ Hành chính ghi thay người thân (FR-058, FeedbackService). accountId: tài khoản đang
+// đăng nhập, để lọc "Cần tôi xử lý"
+export function FeedbackPage({ role, accountId } = {}) {
+  const filters = filtersFor(role, accountId)
+  const [filter, setFilter] = useState(filters[0][0])
   const [rows, setRows] = useState(null)
+  const [counts, setCounts] = useState(null)
+  const [recordingFamily, setRecordingFamily] = useState(false)
   const [failure, setFailure] = useState(null)
   const [opened, setOpened] = useState(null)
   const [names, setNames] = useState({})
@@ -561,9 +588,22 @@ export function FeedbackPage() {
   }, [])
 
   const load = useCallback(
-    (next) =>
-      getFeedback({ query: next === 'overdue' ? { overdue: true } : next === 'all' ? {} : { status: next } })
-        .then(({ data }) => {
+    (next) => {
+      // Số đếm từ danh sách đầy đủ trong phạm vi; "Cần xử lý", "Cần tôi xử lý" lọc trên danh sách đó
+      const me = { role, accountId }
+      const all = getFeedback({ query: {} }).then(({ data }) => {
+        setCounts(Object.fromEntries(filtersFor(role, accountId).map(([v]) => [v, data.filter((f) => inFilter(v, f, me)).length])))
+        return data
+      })
+      all.catch(() => setCounts(null))
+      const shown =
+        next === 'open' || next === 'mine'
+          ? all.then((data) => data.filter((f) => inFilter(next, f, me)))
+          : getFeedback({ query: next === 'overdue' ? { overdue: true } : next === 'all' ? {} : { status: next } }).then(
+              ({ data }) => data,
+            )
+      return shown
+        .then((data) => {
           setRows([...data].sort(byUrgency))
           setFailure(null)
           loadNames(data)
@@ -571,8 +611,9 @@ export function FeedbackPage() {
         .catch((e) => {
           setRows([])
           setFailure(problemOf(e))
-        }),
-    [loadNames],
+        })
+    },
+    [loadNames, role, accountId],
   )
 
   useEffect(() => {
@@ -606,12 +647,30 @@ export function FeedbackPage() {
         subtitle="Của người thân và người cao tuổi trong phạm vi của bạn; trả lời trước hạn xử lý."
         aside={
           can('FEEDBACK', 'CREATE') && (
-            <Button className="h-11" onClick={() => setRecording(true)}>
-              Ghi lời người cao tuổi
-            </Button>
+            <span className="flex flex-wrap gap-2">
+              {role === 'OFFICE_STAFF' && (
+                <Button variant="outline" className="h-11" onClick={() => setRecordingFamily(true)}>
+                  Ghi phản hồi của người thân
+                </Button>
+              )}
+              <Button className="h-11" onClick={() => setRecording(true)}>
+                Ghi lời người cao tuổi
+              </Button>
+            </span>
           )
         }
       />
+      {recordingFamily && (
+        <OnBehalfSheet
+          sender="FAMILY_MEMBER"
+          onClose={() => setRecordingFamily(false)}
+          onDone={(message) => {
+            setRecordingFamily(false)
+            setAnnouncement(message)
+            load(filter)
+          }}
+        />
+      )}
       {recording && (
         <OnBehalfSheet
           onClose={() => setRecording(false)}
@@ -629,9 +688,9 @@ export function FeedbackPage() {
         onValueChange={(n) => n[0] && setFilter(n[0])}
         aria-label="Lọc phản hồi"
       >
-        {FILTERS.map(([v, label]) => (
+        {filters.map(([v, label]) => (
           <ToggleGroupItem key={v} value={v} className="h-11 px-4">
-            {label}
+            {counts ? `${label} (${counts[v]})` : label}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>

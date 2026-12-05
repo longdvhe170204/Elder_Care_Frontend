@@ -47,8 +47,15 @@ function Choices({ label, options, value, onChange, error }) {
   )
 }
 
-/** Ghi phản hồi theo lời người cao tuổi nói trực tiếp (FR-058a (a)): Hành chính, Điều dưỡng có phạm vi. */
-export function OnBehalfSheet({ onClose, onDone }) {
+/**
+ * Ghi phản hồi theo lời người cao tuổi nói trực tiếp (FR-058a (a)): Hành chính, Điều dưỡng có phạm vi. sender
+ * "FAMILY_MEMBER": Hành chính ghi thay người thân tại quầy (FR-058; test luồng BF-12 2026-12-05): chọn người thân có quan
+ * hệ Hiệu lực (một người thì chọn sẵn), không có loại Mong muốn (FR-058b).
+ */
+export function OnBehalfSheet({ sender = 'RESIDENT', onClose, onDone }) {
+  const forFamily = sender === 'FAMILY_MEMBER'
+  const [relatives, setRelatives] = useState([])
+  const [familyMemberId, setFamilyMemberId] = useState('')
   const [key] = useState(() => crypto.randomUUID())
   const [residents, setResidents] = useState(null)
   const [residentId, setResidentId] = useState('')
@@ -75,9 +82,24 @@ export function OnBehalfSheet({ onClose, onDone }) {
     }
   }, [])
 
+  function pickResident(id) {
+    setResidentId(id)
+    setRelatives([])
+    setFamilyMemberId('')
+    if (!forFamily || !id) return
+    getResidentsByResidentIdRelationships({ path: { residentId: Number(id) } })
+      .then(({ data }) => {
+        const active = data.filter((r) => r.status === 'ACTIVE')
+        setRelatives(active)
+        if (active.length === 1) setFamilyMemberId(String(active[0].familyMember.id))
+      })
+      .catch((e) => setFailure(problemOf(e)))
+  }
+
   const wish = type === 'WISH'
   const errors = {
     resident: !residentId && 'Chọn người cao tuổi',
+    member: forFamily && !familyMemberId && 'Chọn người thân gửi phản hồi',
     type: !type && 'Chọn loại',
     topic: wish && !topic && 'Chọn mong muốn về việc gì',
     group: !wish && !group && 'Chọn nội dung về việc gì',
@@ -95,14 +117,15 @@ export function OnBehalfSheet({ onClose, onDone }) {
       // Mong muốn: nhóm đặt theo chủ đề như backend (FR-059): người đến thăm, người đón → khác; việc khác → chăm sóc
       const body = {
         residentId: Number(residentId),
-        senderType: 'RESIDENT',
+        senderType: sender,
         type,
         group: wish ? (topic === 'VISITORS_PICKERS' ? 'OTHER' : 'CARE') : group,
         content: content.trim(),
       }
       if (wish) body.wishTopic = topic
+      if (forFamily) body.familyMemberId = Number(familyMemberId)
       await postFeedback({ headers: { 'Idempotency-Key': key }, body })
-      onDone('Đã ghi phản hồi theo lời người cao tuổi')
+      onDone(forFamily ? 'Đã ghi phản hồi của người thân' : 'Đã ghi phản hồi theo lời người cao tuổi')
     } catch (e) {
       setFailure(problemOf(e))
     } finally {
@@ -113,9 +136,13 @@ export function OnBehalfSheet({ onClose, onDone }) {
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
       <SheetContent className="overflow-y-auto p-6 sm:max-w-2xl">
-        <SheetTitle className="type-title">Ghi phản hồi theo lời người cao tuổi</SheetTitle>
+        <SheetTitle className="type-title">
+          {forFamily ? 'Ghi phản hồi của người thân' : 'Ghi phản hồi theo lời người cao tuổi'}
+        </SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
-          Ghi đúng điều người cao tuổi nói trực tiếp với bạn.
+          {forFamily
+            ? 'Người thân gửi tại quầy; phản hồi hiện trên cổng của người thân đó.'
+            : 'Ghi đúng điều người cao tuổi nói trực tiếp với bạn.'}
         </SheetDescription>
         <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
           <FieldGroup>
@@ -127,13 +154,34 @@ export function OnBehalfSheet({ onClose, onDone }) {
                 label: `${r.personalInfo.fullName} (${r.profileCode})`,
               }))}
               value={residentId}
-              onChange={setResidentId}
+              onChange={pickResident}
               loading={residents === null}
               error={show('resident') && errors.resident}
             />
+            {forFamily && (
+              <Field data-invalid={!!show('member') || undefined}>
+                <FieldLabel htmlFor="on-behalf-member">Người thân gửi</FieldLabel>
+                <select
+                  id="on-behalf-member"
+                  value={familyMemberId}
+                  onChange={(e) => setFamilyMemberId(e.target.value)}
+                  aria-invalid={!!show('member') || undefined}
+                  className={SELECT}
+                  disabled={!residentId}
+                >
+                  <option value="">{residentId ? 'Chọn người thân' : 'Chọn người cao tuổi trước'}</option>
+                  {relatives.map((r) => (
+                    <option key={r.familyMember.id} value={r.familyMember.id}>
+                      {r.familyMember.fullName}
+                    </option>
+                  ))}
+                </select>
+                {show('member') && <FieldError>{errors.member}</FieldError>}
+              </Field>
+            )}
             <Choices
               label="Loại"
-              options={[...FEEDBACK_TYPES, WISH]}
+              options={forFamily ? FEEDBACK_TYPES : [...FEEDBACK_TYPES, WISH]}
               value={type}
               onChange={setType}
               error={show('type')}
@@ -156,7 +204,7 @@ export function OnBehalfSheet({ onClose, onDone }) {
               />
             )}
             <Field data-invalid={!!show('content') || undefined}>
-              <FieldLabel htmlFor="on-behalf-content">Nội dung</FieldLabel>
+              <FieldLabel htmlFor="on-behalf-content">{forFamily ? 'Nội dung người thân gửi' : 'Nội dung'}</FieldLabel>
               <Textarea
                 id="on-behalf-content"
                 rows={3}

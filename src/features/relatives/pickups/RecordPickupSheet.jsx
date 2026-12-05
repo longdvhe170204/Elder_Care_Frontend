@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ApiError, postResidentsByResidentIdPickups } from '@/api'
+import { useEffect, useState } from 'react'
+import { ApiError, getResidentsByResidentIdRelationships, postResidentsByResidentIdPickups } from '@/api'
 import { useHandoverStaff } from '@/common/useHandoverStaff'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -9,13 +9,15 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { RELATIONSHIP_LABELS } from '../relationshipLabels'
-import { BLOCK_REASON_LABELS, PICKUP_TYPE_LABELS, handoverLabel } from './pickupLabels'
+import { BLOCK_REASON_LABELS, ID_DOCUMENT_TYPES, PICKUP_TYPE_LABELS, handoverLabel } from './pickupLabels'
 
 // Ghi đón (012 T021; FR-021 bước 1 → 5, FR-026; chỉ trực tuyến, FR-028): chọn loại đón, người đón (trong danh sách được
 // phép đón tại thời điểm hoặc theo ngoại lệ), đối chiếu giấy tờ xuất trình, nhân viên bàn giao. Thời điểm do backend
 // ghi theo giờ hệ thống (NFR-09). Backend kiểm danh sách, giấy tờ; không đạt thì đã ghi lần chặn và trả 409 kèm
 // blockReason. Không chọn sẵn giá trị nào. Người đón theo ngoại lệ chọn trong các ngoại lệ Hiệu lực (test BF-12 C-2
-// 2026-11-24; trước đây nhập mã ngoại lệ).
+// 2026-11-24; trước đây nhập mã ngoại lệ). Test luồng BF-12 2026-12-05: loại giấy tờ chọn trong danh sách; chỉ một
+// nhân viên bàn giao thì chọn sẵn người đó; chọn người đón trong danh sách thì hiện giấy tờ đã đăng ký để đối chiếu (lấy
+// từ quan hệ; vai trò không xem được quan hệ thì không hiện), bấm một lần để điền khi khớp.
 
 const EXCEPTION = 'exception:'
 const SELECT = 'h-11 w-full rounded-md border border-input bg-transparent px-3'
@@ -49,15 +51,35 @@ export function RecordPickupSheet({ residentId, residentName, pickupList, except
   const [picker, setPicker] = useState('')
   const [docType, setDocType] = useState('')
   const [docNumber, setDocNumber] = useState('')
-  const [staffId, setStaffId] = useState('')
+  const [chosenStaffId, setStaffId] = useState('')
   // "Tôi" và nhân viên cùng ca (test BF-12 2026-11-24: Hành chính không có ca nên trước đây danh sách rỗng)
   const staff = useHandoverStaff()
+  const staffId = chosenStaffId || (staff?.length === 1 ? String(staff[0].id) : '')
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
   const [blockReason, setBlockReason] = useState(null)
+  const [documents, setDocuments] = useState({})
+
+  useEffect(() => {
+    let active = true
+    getResidentsByResidentIdRelationships({ path: { residentId } })
+      .then(({ data }) => {
+        if (!active) return
+        const next = {}
+        data.forEach(({ familyMember: m }) => {
+          if (m.idDocumentNumber) next[m.id] = { type: m.idDocumentType, number: m.idDocumentNumber }
+        })
+        setDocuments(next)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [residentId])
 
   const selfReturn = type === 'SELF_RETURN'
+  const registered = picker && !picker.startsWith(EXCEPTION) ? documents[picker] : null
   const byException = picker.startsWith(EXCEPTION)
   const errors = {
     type: !type,
@@ -155,14 +177,37 @@ export function RecordPickupSheet({ residentId, residentName, pickupList, except
 
           {!selfReturn && (
             <>
+              {registered && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
+                  <p className="type-body-sm">{`Giấy tờ đã đăng ký: ${[registered.type, registered.number].filter(Boolean).join(' ')}`}</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11"
+                    onClick={() => {
+                      if (registered.type) setDocType(registered.type)
+                      setDocNumber(registered.number)
+                    }}
+                  >
+                    Khớp, điền giấy tờ này
+                  </Button>
+                </div>
+              )}
               <Field>
                 <FieldLabel htmlFor="pickup-doc-type">Loại giấy tờ xuất trình</FieldLabel>
-                <Input
+                <select
                   id="pickup-doc-type"
-                  className="h-11"
+                  className={SELECT}
                   value={docType}
                   onChange={(e) => setDocType(e.target.value)}
-                />
+                >
+                  <option value="">Chọn loại giấy tờ</option>
+                  {ID_DOCUMENT_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
               </Field>
               <Field data-invalid={show('document') || undefined}>
                 <FieldLabel htmlFor="pickup-doc-number">Số giấy tờ xuất trình</FieldLabel>

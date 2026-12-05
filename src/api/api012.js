@@ -30,6 +30,9 @@ export const postRelationshipsByIdByCommand = (params) => request('POST', '/rela
 /** Ghi phiếu đăng ký người thân (bản scan bắt buộc); mỗi quyền thành một yêu cầu Hiệu lực cách "bản ký" (FR-008, BR-M10-07) */
 export const postResidentsByResidentIdFamilyRegistrationForms = (params) => request('POST', '/residents/{residentId}/family-registration-forms', params)
 
+/** Mẫu phiếu đăng ký người thân PDF để người đại diện đánh dấu quyền, ký (bổ sung 2026-12-05, test luồng BF-12, Q-504) (FR-087) */
+export const getResidentsByResidentIdFamilyRegistrationFormsDocument = (params) => request('GET', '/residents/{residentId}/family-registration-forms/document', params)
+
 /** Danh sách được phép đón tại một thời điểm (mặc định hiện tại); lịch sử cho nhân viên (FR-007, FR-068) */
 export const getResidentsByResidentIdPickupList = (params) => request('GET', '/residents/{residentId}/pickup-list', params)
 

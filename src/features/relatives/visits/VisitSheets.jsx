@@ -1,11 +1,14 @@
-import { useState } from 'react'
-import { postVisits, postVisitsByIdByCommand } from '@/api'
+import { useEffect, useState } from 'react'
+import { getParametersByCode, getVisitSlots, postVisits, postVisitsByIdByCommand } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { DateField } from '@/common/DateField'
 import { ProblemAlert } from '@/common/ProblemAlert'
+import { ResidentCombobox } from '@/common/ResidentCombobox'
+import { displayDate, isoDate } from '@/common/dateText'
 import { problemOf } from '@/common/problem'
 import { slotLabel } from './visitLabels'
 import { TimeField } from '@/common/TimeField'
@@ -74,28 +77,79 @@ function PeopleFields({ people, onChange, prefix, addLabel, submitted }) {
 const trimmed = (people) => people.map((p) => ({ fullName: p.fullName.trim(), relationship: p.relationship.trim() }))
 const incomplete = (people) => people.some((p) => !p.fullName.trim() || !p.relationship.trim())
 
-export function RegisterVisitSheet({ resident, date, slots, relationships, onClose, onDone }) {
+// Test luồng BF-12 (2026-12-05): chọn người cao tuổi, đổi ngày ngay trong khung (khung giờ, số chỗ tải theo ngày); ô người
+// thân ghi ai chưa có quyền đăng ký thăm, chỉ một người thì chọn sẵn; ghi số người tối đa mỗi lượt (CFG-M10-06).
+export function RegisterVisitSheet({
+  residentOptions,
+  initialResidentId = '',
+  initialDate,
+  loadRelationships,
+  onClose,
+  onDone,
+}) {
   const [key] = useState(() => crypto.randomUUID())
+  const [residentId, setResidentId] = useState(initialResidentId)
+  const [relationships, setRelationships] = useState(null)
+  const [dateText, setDateText] = useState(() => displayDate(initialDate))
+  const [slots, setSlots] = useState(null)
+  const [maxVisitors, setMaxVisitors] = useState(null)
   const [member, setMember] = useState('')
   const [slot, setSlot] = useState('')
   const [companions, setCompanions] = useState([])
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
-  const active = relationships.filter((r) => r.status === 'ACTIVE')
+  const date = isoDate(dateText)
+  const active = (relationships ?? []).filter((r) => r.status === 'ACTIVE')
+  const resident = residentOptions.find((o) => o.value === String(residentId))
+
+  useEffect(() => {
+    getParametersByCode({ path: { code: 'CFG-M10-06' } })
+      .then(({ data }) => {
+        const max = Number(data?.currentValue ?? data?.defaultValue)
+        if (max > 0) setMaxVisitors(max)
+      })
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    if (!residentId) return
+    let live = true
+    loadRelationships(Number(residentId)).then((data) => {
+      if (!live) return
+      setRelationships(data)
+      const open = data.filter((r) => r.status === 'ACTIVE')
+      setMember(open.length === 1 ? String(open[0].familyMember.id) : '')
+    })
+    return () => {
+      live = false
+    }
+  }, [residentId, loadRelationships])
+
+  useEffect(() => {
+    if (!date) return
+    let live = true
+    getVisitSlots({ query: { date } })
+      .then(({ data }) => live && setSlots(data))
+      .catch(() => live && setSlots([]))
+    return () => {
+      live = false
+    }
+  }, [date])
 
   async function submit(event) {
     event.preventDefault()
     setSubmitted(true)
-    if (!member || !slot || incomplete(companions)) return
-    const chosen = slots.find((s) => slotLabel(s) === slot)
+    if (!residentId || !date || !member || !slot || incomplete(companions)) return
+    const chosen = (slots ?? []).find((s) => slotLabel(s) === slot)
+    if (!chosen) return
     setBusy(true)
     setFailure(null)
     try {
       await postVisits({
         headers: { 'Idempotency-Key': key },
         body: {
-          residentId: resident.id,
+          residentId: Number(residentId),
           familyMemberId: Number(member),
           date,
           startTime: chosen.startTime,
@@ -111,29 +165,61 @@ export function RegisterVisitSheet({ resident, date, slots, relationships, onClo
     }
   }
 
+  const canVisit = (r) => r.rights?.REGISTER_VISITS?.enabled && r.rights.REGISTER_VISITS.effective !== false
+
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
       <SheetContent className="overflow-y-auto p-6 sm:max-w-2xl">
-        <SheetTitle className="type-title">Đăng ký thăm tại quầy cho {resident.name}</SheetTitle>
+        <SheetTitle className="type-title">Đăng ký thăm tại quầy</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Đạt mọi điều kiện thì lượt được duyệt ngay và giữ chỗ; không đạt thì không tạo lượt.
         </SheetDescription>
         <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
+          <ResidentCombobox
+            id="visit-register-resident"
+            options={residentOptions}
+            value={residentId}
+            onChange={(value) => {
+              setResidentId(value)
+              setRelationships(null)
+              setMember('')
+            }}
+            error={submitted && !residentId ? 'Chọn người cao tuổi' : undefined}
+          />
           <Field data-invalid={(submitted && !member) || undefined}>
             <FieldLabel htmlFor="visit-member">Người thân</FieldLabel>
-            <select id="visit-member" value={member} onChange={(e) => setMember(e.target.value)} className={SELECT}>
-              <option value="">Người thân có quan hệ Hiệu lực</option>
+            <select
+              id="visit-member"
+              value={member}
+              onChange={(e) => setMember(e.target.value)}
+              className={SELECT}
+              disabled={!resident}
+            >
+              <option value="">{resident ? 'Chọn người thân' : 'Chọn người cao tuổi trước'}</option>
               {active.map((r) => (
                 <option key={r.id} value={r.familyMember.id}>
-                  {r.familyMember.fullName}
+                  {canVisit(r) ? r.familyMember.fullName : `${r.familyMember.fullName} (chưa có quyền đăng ký thăm)`}
                 </option>
               ))}
             </select>
             {submitted && !member && <FieldError>Chọn người thân</FieldError>}
           </Field>
+          <Field data-invalid={!date || undefined}>
+            <FieldLabel htmlFor="visit-register-date">Ngày thăm</FieldLabel>
+            <DateField
+              id="visit-register-date"
+              value={dateText}
+              onChange={(text) => {
+                setDateText(text)
+                setSlot('')
+              }}
+              invalid={!date}
+            />
+            {!date && <FieldError>Nhập ngày dạng DD/MM/YYYY</FieldError>}
+          </Field>
           <fieldset className="flex flex-col gap-1">
-            <legend className="type-label">Khung giờ ngày {date.split('-').reverse().join('/')}</legend>
-            {slots.map((s) => (
+            <legend className="type-label">Khung giờ{date ? ` ngày ${dateText}` : ''}</legend>
+            {(slots ?? []).map((s) => (
               <label
                 key={slotLabel(s)}
                 htmlFor={`visit-slot-${slotLabel(s)}`}
@@ -153,6 +239,11 @@ export function RegisterVisitSheet({ resident, date, slots, relationships, onClo
             ))}
             {submitted && !slot && <p className="type-body-sm text-destructive">Chọn khung giờ</p>}
           </fieldset>
+          <p className="type-body-sm text-muted-foreground">
+            {maxVisitors
+              ? `Tối đa ${maxVisitors} người mỗi lượt, tính cả người đăng ký. Lượt này: ${1 + companions.length} người.`
+              : `Lượt này: ${1 + companions.length} người, tính cả người đăng ký.`}
+          </p>
           <PeopleFields
             people={companions}
             onChange={setCompanions}

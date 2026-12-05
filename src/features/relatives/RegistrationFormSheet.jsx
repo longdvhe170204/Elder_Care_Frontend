@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import { postResidentsByResidentIdFamilyRegistrationForms } from '@/api'
+import {
+  getResidentsByResidentIdFamilyRegistrationFormsDocument,
+  postResidentsByResidentIdFamilyRegistrationForms,
+} from '@/api'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -9,11 +12,15 @@ import { uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
 import { CONFLICT_HINTS, RIGHT_LABELS, RIGHT_ORDER } from './relationshipLabels'
 import { FileInput } from '@/common/FileInput'
+import { PdfButton } from '@/features/belongings/BelongingFields'
 
 // Ghi phiếu đăng ký người thân (012 T010, T013; FR-008, Q-126): người đại diện ký, bản scan bắt buộc; mỗi quyền đánh
 // dấu thành một yêu cầu Hiệu lực ngay cách "bản ký". Chỉ chép đúng các quyền ghi trên phiếu giấy; không chọn sẵn ô nào.
 // Được yêu cầu thay đổi dịch vụ tự theo vai trò người đại diện (FR-010) nên không có trên phiếu; nhận thông báo khẩn chỉ tự
 // bật với người liên hệ chính (FR-009), người thân khác ghi được trên phiếu (FR-007, FR-008; test BF-12 2026-11-24).
+
+// Test luồng BF-12 (2026-12-05, Q-504, FR-087): nút tải mẫu phiếu PDF để người đại diện đánh dấu, ký; quyền đã bật
+// ghi "(đang bật)" và khóa ô (ghi lại không đổi gì); quyền xem sức khỏe ghi điều kiện có tác dụng (FR-011).
 
 // Q-498 (2026-12-03, FR-010a): người đại diện tự có quyền xem chi phí nên phiếu không ghi quyền này cho họ.
 const FORM_RIGHTS = RIGHT_ORDER.filter((r) => r !== 'REQUEST_SERVICES')
@@ -75,6 +82,13 @@ export function RegistrationFormSheet({ open, residentId, residentName, relation
           Phiếu của {residentName} do người đại diện ký. Mỗi quyền đánh dấu có hiệu lực ngay theo bản ký.
         </SheetDescription>
         <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
+          <PdfButton
+            label="Tải mẫu phiếu đăng ký để in"
+            fileName="phieu-dang-ky-nguoi-than.pdf"
+            load={() =>
+              getResidentsByResidentIdFamilyRegistrationFormsDocument({ path: { residentId }, responseType: 'blob' })
+            }
+          />
           <Field data-invalid={(submitted && !signer) || undefined}>
             <FieldLabel htmlFor="form-signer">Người đại diện ký phiếu</FieldLabel>
             <select
@@ -109,10 +123,23 @@ export function RegistrationFormSheet({ open, residentId, residentName, relation
               <legend className="type-label px-1">{r.familyMember.fullName}</legend>
               {rightsOnForm(r).map((right) => {
                 const id = `${r.id}:${right}`
+                const on = !!r.rights?.[right]?.enabled
                 return (
                   <Field key={right} orientation="horizontal">
-                    <Checkbox id={`line-${id}`} checked={lines.has(id)} onCheckedChange={toggle(id)} />
-                    <FieldLabel htmlFor={`line-${id}`}>{RIGHT_LABELS[right]}</FieldLabel>
+                    <Checkbox
+                      id={`line-${id}`}
+                      checked={on || lines.has(id)}
+                      disabled={on}
+                      onCheckedChange={toggle(id)}
+                    />
+                    <FieldLabel htmlFor={`line-${id}`} className="flex flex-col items-start gap-0.5">
+                      <span>{on ? `${RIGHT_LABELS[right]} (đang bật)` : RIGHT_LABELS[right]}</span>
+                      {right === 'VIEW_HEALTH' && !on && (
+                        <span className="type-caption text-muted-foreground">
+                          Chỉ có tác dụng khi bản đồng ý chia sẻ dữ liệu của người cao tuổi gồm người này
+                        </span>
+                      )}
+                    </FieldLabel>
                   </Field>
                 )
               })}

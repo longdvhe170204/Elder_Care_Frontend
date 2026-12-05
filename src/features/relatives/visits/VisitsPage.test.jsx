@@ -7,6 +7,8 @@ import { VisitsPage } from './VisitsPage'
 // 012 T025 (US4; FR-029 → FR-039, BR-M10-02): màn "Đăng ký thăm" của nhân viên. Khung trong ngày và số chỗ còn; bảng
 // lượt thăm của người cao tuổi; Hành chính đăng ký tại quầy cho người thân có quan hệ Hiệu lực (không đạt thì hiện mọi lý
 // do, không tạo lượt), ghi vào với người thực tế, ghi ra, hủy kèm lý do. Nút theo /me/permissions.
+// Test luồng BF-12 (2026-12-05): mở màn là lượt thăm trong ngày của cả viện, tab theo trạng thái; khung đăng ký tại quầy
+// chọn người cao tuổi, chọn sẵn người thân khi chỉ có một, ghi số người tối đa mỗi lượt (CFG-M10-06).
 
 let api
 
@@ -75,41 +77,47 @@ beforeEach(() => {
     ]),
   )
   api.on('GET', '/visits', json(200, [APPROVED, INSIDE]))
+  api.on('GET', '/parameters/CFG-M10-06', json(200, { code: 'CFG-M10-06', currentValue: 3 }))
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function openResident() {
+async function openPage() {
   render(
     <PermissionsProvider>
       <VisitsPage />
     </PermissionsProvider>,
   )
-  fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan/ }))
   return screen.findByRole('table', { name: 'Lượt thăm' })
 }
 
 describe('Đăng ký thăm', () => {
   it('FR_039_khungConCho_vaBangLuotTham_theoNgay', async () => {
     permissions([['VISIT_REGISTRATION', 'VIEW']])
-    const table = await openResident()
+    const table = await openPage()
 
     expect(screen.getByRole('list', { name: 'Khung thăm trong ngày' })).toHaveTextContent('09:00–11:00, còn 18 chỗ')
     const row = within(table).getByRole('row', { name: /09:00–11:00/ })
-    expect(within(row).getByText('Trần Văn Minh')).toBeInTheDocument()
+    expect(await within(row).findByText('Trần Văn Minh')).toBeInTheDocument()
+    expect(within(row).getByText('Nguyễn Thị Lan')).toBeInTheDocument()
     expect(within(row).getByText('Đã duyệt')).toBeInTheDocument()
     expect(within(table).getByRole('row', { name: /15:00–17:00/ })).toHaveTextContent('Đã vào')
     const query = new URL(api.calls('GET', '/visits')[0][0], 'http://x').searchParams
-    expect(query.get('residentId')).toBe('5')
+    expect(query.get('residentId')).toBeNull()
+    expect(query.get('date')).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đang trong viện (1)' }))
+    expect(within(table).queryByRole('row', { name: /09:00–11:00/ })).not.toBeInTheDocument()
+    expect(within(table).getByRole('row', { name: /15:00–17:00/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Đăng ký tại quầy' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Ghi vào/ })).not.toBeInTheDocument()
   })
 
   it('FR_029_dangKyTaiQuay_khongDat_hienMoiLyDo', async () => {
     permissions([['VISIT_REGISTRATION', 'CREATE']])
-    await openResident()
+    await openPage()
     api.on(
       'POST',
       '/visits',
@@ -122,13 +130,18 @@ describe('Đăng ký thăm', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Đăng ký tại quầy' }))
-    const sheet = await screen.findByRole('dialog', { name: 'Đăng ký thăm tại quầy cho Nguyễn Thị Lan' })
+    const sheet = await screen.findByRole('dialog', { name: 'Đăng ký thăm tại quầy' })
+    expect(await within(sheet).findByText(/Tối đa 3 người mỗi lượt, tính cả người đăng ký/)).toBeInTheDocument()
     fireEvent.click(within(sheet).getByRole('button', { name: 'Đăng ký thăm' }))
-    expect(await within(sheet).findByText('Chọn người thân')).toBeInTheDocument()
+    expect(await within(sheet).findByText('Chọn người cao tuổi')).toBeInTheDocument()
+    expect(within(sheet).getByText('Chọn người thân')).toBeInTheDocument()
     expect(within(sheet).getByText('Chọn khung giờ')).toBeInTheDocument()
     expect(api.calls('POST', '/visits')).toHaveLength(0)
 
-    fireEvent.change(within(sheet).getByLabelText('Người thân'), { target: { value: '31' } })
+    fireEvent.change(within(sheet).getByLabelText('Người cao tuổi'), { target: { value: 'Lan' } })
+    fireEvent.mouseDown(within(sheet).getByRole('option', { name: /Nguyễn Thị Lan/ }))
+    // Chỉ một người thân Hiệu lực thì chọn sẵn
+    await waitFor(() => expect(within(sheet).getByLabelText('Người thân')).toHaveValue('31'))
     fireEvent.click(within(sheet).getByRole('radio', { name: /09:00–11:00/ }))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Thêm người đi cùng' }))
     fireEvent.change(within(sheet).getByLabelText('Họ tên người đi cùng 1'), { target: { value: 'Trần Hoa' } })
@@ -155,10 +168,10 @@ describe('Đăng ký thăm', () => {
       ['VISIT_REGISTRATION', 'VIEW'],
       ['VISIT_REGISTRATION', 'UPDATE'],
     ])
-    const table = await openResident()
+    const table = await openPage()
     api.on('POST', '/visits/81/check-in', json(200, { id: 81 }))
 
-    fireEvent.click(within(table).getByRole('button', { name: 'Ghi vào lượt 09:00–11:00 của Trần Văn Minh' }))
+    fireEvent.click(await within(table).findByRole('button', { name: 'Ghi vào lượt 09:00–11:00 của Trần Văn Minh' }))
     const sheet = await screen.findByRole('dialog', { name: 'Ghi vào' })
     expect(within(sheet).getByRole('checkbox', { name: 'Trần Hoa' })).not.toBeChecked()
     fireEvent.click(within(sheet).getByRole('button', { name: 'Thêm người vào' }))
@@ -175,12 +188,12 @@ describe('Đăng ký thăm', () => {
 
   it('FR_034_ghiRa_vaFR_035_huyBatBuocLyDo', async () => {
     permissions([['VISIT_REGISTRATION', 'UPDATE']])
-    const table = await openResident()
+    const table = await openPage()
     api.on('POST', '/visits/82/check-out', json(200, { id: 82 }))
     api.on('POST', '/visits/81/cancel', problem(409, 'START_TIME_PASSED', { detail: 'Đã qua giờ bắt đầu khung thăm' }))
 
     // Test BF-12 (2026-11-24): Ghi ra mở khung có giờ ra thực tế (FR-034), không ghi ngay khi bấm
-    fireEvent.click(within(table).getByRole('button', { name: 'Ghi ra lượt 15:00–17:00 của Trần Văn Minh' }))
+    fireEvent.click(await within(table).findByRole('button', { name: 'Ghi ra lượt 15:00–17:00 của Trần Văn Minh' }))
     const out = await screen.findByRole('dialog', { name: 'Ghi ra' })
     expect(api.calls('POST', '/visits/82/check-out')).toHaveLength(0)
     fireEvent.change(within(out).getByLabelText('Giờ ra thực tế'), { target: { value: '17:00' } })
@@ -208,7 +221,6 @@ describe('Đăng ký thăm', () => {
         <VisitsPage />
       </PermissionsProvider>,
     )
-    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan/ }))
     expect(await screen.findByText('Bạn không có quyền xem đăng ký thăm')).toBeInTheDocument()
   })
 })
