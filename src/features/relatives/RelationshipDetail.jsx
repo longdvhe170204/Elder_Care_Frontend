@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { getFamilyMembersById, postRelationshipsByIdByCommand, putFamilyMembersById } from '@/api'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { Sheet } from '@/components/ui/sheet'
+import { PopupContent } from '@/common/PopupContent'
+import { TwoPane } from '@/common/TwoPane'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -196,11 +198,16 @@ function ContactForm({ familyMemberId, onDone, onCancel }) {
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4 rounded-lg border p-4">
       <h3 className="type-card-title">Sửa thông tin liên hệ</h3>
-      {values
-        ? CONTACT_FIELDS.map((field) => {
+      {values ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {CONTACT_FIELDS.map((field) => {
             const invalid = (submitted && missing(field)) || undefined
             return (
-              <Field key={field.name} data-invalid={invalid}>
+              <Field
+                key={field.name}
+                data-invalid={invalid}
+                className={field.name === 'address' ? 'sm:col-span-2' : ''}
+              >
                 <FieldLabel htmlFor={`contact-${field.name}`}>{field.label}</FieldLabel>
                 <Input
                   id={`contact-${field.name}`}
@@ -214,8 +221,11 @@ function ContactForm({ familyMemberId, onDone, onCancel }) {
                 {invalid && <FieldError>{field.required}</FieldError>}
               </Field>
             )
-          })
-        : !failure && <p className="type-body-sm text-muted-foreground">Đang tải hồ sơ…</p>}
+          })}
+        </div>
+      ) : (
+        !failure && <p className="type-body-sm text-muted-foreground">Đang tải hồ sơ…</p>
+      )}
       {/* Nội dung 409 ID_DOCUMENT_REQUIRED của backend đã đủ rõ, không thêm gợi ý để khỏi lặp */}
       <ProblemAlert problem={failure} />
       <div className="flex flex-wrap gap-3">
@@ -259,47 +269,71 @@ export function RelationshipDetail({
           'end',
         ].filter(Boolean)
 
-  return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <Title className="type-title">{member.fullName}</Title>
-        <Description className="type-body-sm text-muted-foreground">
-          {[RELATIONSHIP_LABELS[relationship.relationship] ?? relationship.relationship, roles]
-            .filter(Boolean)
-            .join(', ')}
-        </Description>
-        <StatusBadge status={active ? 'Hiệu lực' : 'Đã kết thúc'} />
-      </div>
+  const done = (message) => {
+    setCommand(null)
+    onChanged(message)
+  }
 
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 type-body-sm">
-        <dt className="text-muted-foreground">Số điện thoại</dt>
-        <dd className="tabular-nums">{member.phoneNumber}</dd>
-        <dt className="text-muted-foreground">Giấy tờ tùy thân</dt>
-        <dd>
-          {member.idDocumentNumber ? `${member.idDocumentType ?? ''} ${member.idDocumentNumber}`.trim() : 'Chưa ghi'}
-        </dd>
-        <dt className="text-muted-foreground">Thứ tự liên hệ</dt>
-        <dd className="tabular-nums">{relationship.contactOrder}</dd>
-        {account !== undefined && (
-          <>
-            <dt className="text-muted-foreground">Tài khoản cổng</dt>
+  return (
+    <TwoPane
+      side={
+        <>
+          <div className="flex flex-col gap-1">
+            <Title className="type-title">{member.fullName}</Title>
+            <Description className="type-body-sm text-muted-foreground">
+              {[RELATIONSHIP_LABELS[relationship.relationship] ?? relationship.relationship, roles]
+                .filter(Boolean)
+                .join(', ')}
+            </Description>
+            <StatusBadge status={active ? 'Hiệu lực' : 'Đã kết thúc'} />
+          </div>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 type-body-sm">
+            <dt className="text-muted-foreground">Số điện thoại</dt>
+            <dd className="tabular-nums">{member.phoneNumber}</dd>
+            <dt className="text-muted-foreground">Giấy tờ tùy thân</dt>
             <dd>
-              {account === null
-                ? 'Chưa có'
-                : `${ACCOUNT_STATUS_LABELS[account.status] ?? account.status}, tên đăng nhập ${account.username}`}
+              {member.idDocumentNumber
+                ? `${member.idDocumentType ?? ''} ${member.idDocumentNumber}`.trim()
+                : 'Chưa ghi'}
             </dd>
-          </>
-        )}
-      </dl>
-      {account === null && active && canCreateAccount && (
-        <div>
-          <Button variant="outline" className="h-11" onClick={() => setCreatingAccount(true)}>
-            Tạo tài khoản cổng
-          </Button>
-        </div>
-      )}
+            <dt className="text-muted-foreground">Thứ tự liên hệ</dt>
+            <dd className="tabular-nums">{relationship.contactOrder}</dd>
+            {account !== undefined && (
+              <>
+                <dt className="text-muted-foreground">Tài khoản cổng</dt>
+                <dd>
+                  {account === null
+                    ? 'Chưa có'
+                    : `${ACCOUNT_STATUS_LABELS[account.status] ?? account.status}, tên đăng nhập ${account.username}`}
+                </dd>
+              </>
+            )}
+          </dl>
+          {(commands.length > 0 || (account === null && active && canCreateAccount)) && (
+            <div className="flex flex-col gap-2 border-t pt-4">
+              {account === null && active && canCreateAccount && (
+                <Button variant="outline" className="h-11" onClick={() => setCreatingAccount(true)}>
+                  Tạo tài khoản cổng
+                </Button>
+              )}
+              {commands.map((c) => (
+                <Button
+                  key={c}
+                  variant={c === 'end' ? 'destructive' : 'outline'}
+                  className="h-11"
+                  aria-pressed={command === c}
+                  onClick={() => setCommand(c)}
+                >
+                  {c === 'edit-contact' ? 'Sửa thông tin liên hệ' : COMMANDS[c].label}
+                </Button>
+              ))}
+            </div>
+          )}
+        </>
+      }
+    >
       <Sheet open={creatingAccount} onOpenChange={(next) => !next && setCreatingAccount(false)}>
-        <SheetContent className="sm:max-w-lg">
+        <PopupContent size="sm" className="p-2 pt-0">
           {creatingAccount && (
             <CreateFamilyAccount
               member={member}
@@ -307,64 +341,36 @@ export function RelationshipDetail({
               onClose={() => setCreatingAccount(false)}
             />
           )}
-        </SheetContent>
+        </PopupContent>
       </Sheet>
-
-      <section aria-labelledby={`rights-${relationship.id}`} className="flex flex-col gap-2">
-        <h3 id={`rights-${relationship.id}`} className="type-card-title">
-          Quyền
-        </h3>
-        <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 type-body-sm">
-          {rightLines(relationship).map((line) => (
-            <div key={line.right} className="contents">
-              <dt>{line.label}</dt>
-              <dd className={line.value === NOT_EFFECTIVE ? 'text-warning-foreground' : undefined}>
-                {line.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <p className="type-caption text-muted-foreground">
-          Quyền chỉ đổi qua yêu cầu thay đổi quyền hoặc phiếu đăng ký.
-        </p>
-      </section>
-
       {command === 'edit-contact' ? (
-        <ContactForm
-          familyMemberId={member.id}
-          onCancel={() => setCommand(null)}
-          onDone={(message) => {
-            setCommand(null)
-            onChanged(message)
-          }}
-        />
+        <ContactForm familyMemberId={member.id} onCancel={() => setCommand(null)} onDone={done} />
       ) : command ? (
         <CommandForm
           key={command}
           relationship={relationship}
           command={command}
           onCancel={() => setCommand(null)}
-          onDone={(message) => {
-            setCommand(null)
-            onChanged(message)
-          }}
+          onDone={done}
         />
       ) : (
-        commands.length > 0 && (
-          <div className="flex flex-wrap gap-3">
-            {commands.map((c) => (
-              <Button
-                key={c}
-                variant={c === 'end' ? 'destructive' : 'outline'}
-                className="h-11"
-                onClick={() => setCommand(c)}
-              >
-                {c === 'edit-contact' ? 'Sửa thông tin liên hệ' : COMMANDS[c].label}
-              </Button>
+        <section aria-labelledby={`rights-${relationship.id}`} className="flex flex-col gap-2">
+          <h3 id={`rights-${relationship.id}`} className="type-card-title">
+            Quyền
+          </h3>
+          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 type-body-sm">
+            {rightLines(relationship).map((line) => (
+              <div key={line.right} className="contents">
+                <dt>{line.label}</dt>
+                <dd className={line.value === NOT_EFFECTIVE ? 'text-warning-foreground' : undefined}>{line.value}</dd>
+              </div>
             ))}
-          </div>
-        )
+          </dl>
+          <p className="type-caption text-muted-foreground">
+            Quyền chỉ đổi qua yêu cầu thay đổi quyền hoặc phiếu đăng ký.
+          </p>
+        </section>
       )}
-    </div>
+    </TwoPane>
   )
 }

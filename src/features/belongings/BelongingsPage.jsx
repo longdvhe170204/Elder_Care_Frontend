@@ -3,11 +3,12 @@ import { getResidents, getResidentsById, getResidentsByResidentIdBelongings } fr
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DetailLayout } from '@/common/DetailLayout'
 import { PageHeader } from '@/common/PageHeader'
+import { PopupContent } from '@/common/PopupContent'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentCombobox } from '@/common/ResidentCombobox'
 import { StatusBadge } from '@/common/StatusBadge'
@@ -174,6 +175,7 @@ function ResidentBelongings({ resident, catalogs, role, initialBelongingId = nul
   }
   return (
     <DetailLayout
+      popup="lg"
       open={opened != null}
       detailKey={opened}
       onClose={() => setOpened(null)}
@@ -279,9 +281,9 @@ function ResidentBelongings({ resident, catalogs, role, initialBelongingId = nul
           )}
         </CardContent>
       </Card>
-      {/* Góp ý demo BF-10 (2026-11-29): form trả đồ là popup giữa màn (DESIGN.md 6.32.0, form của một bước) */}
+      {/* Góp ý demo BF-10 (2026-11-29), 6.58.0: form trả đồ, tiếp nhận là popup giữa màn */}
       <Sheet open={returning} onOpenChange={setReturning}>
-        <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-2xl [&_[data-slot=sheet-title]]:pr-8">
+        <PopupContent size="lg">
           <SheetHeader className="p-0">
             <SheetTitle className="type-title">Trả đồ gửi</SheetTitle>
             <SheetDescription>Của {name}</SheetDescription>
@@ -306,10 +308,10 @@ function ResidentBelongings({ resident, catalogs, role, initialBelongingId = nul
               setNotice(message)
             }}
           />
-        </SheetContent>
+        </PopupContent>
       </Sheet>
       <Sheet open={intake} onOpenChange={setIntake}>
-        <SheetContent className="overflow-y-auto p-6 sm:max-w-lg [&_[data-slot=sheet-title]]:pr-8">
+        <PopupContent size="lg">
           <SheetHeader className="p-0">
             <SheetTitle className="type-title">Tiếp nhận đồ gửi</SheetTitle>
             <SheetDescription>Của {name}</SheetDescription>
@@ -325,7 +327,7 @@ function ResidentBelongings({ resident, catalogs, role, initialBelongingId = nul
               load()
             }}
           />
-        </SheetContent>
+        </PopupContent>
       </Sheet>
     </DetailLayout>
   )

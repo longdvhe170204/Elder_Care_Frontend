@@ -18,7 +18,10 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DetailLayout } from '@/common/DetailLayout'
 import { PageHeader } from '@/common/PageHeader'
 import { PermissionDeniedState } from '@/common/PageState'
+import { Pager } from '@/common/Pager'
 import { ProblemAlert } from '@/common/ProblemAlert'
+import { TwoPane } from '@/common/TwoPane'
+import { usePaged } from '@/common/usePaged'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDateTime } from '@/common/dateTime'
 import { usePermissions } from '@/common/permissions/permissions'
@@ -198,6 +201,8 @@ function FeedbackDetail({ id, residentName, onChanged, Title, Description }) {
   const [failure, setFailure] = useState(null)
   const [mode, setMode] = useState(null)
   const [done, setDone] = useState('')
+  // Lịch sử dài chia trang để popup không phải cuộn
+  const history = usePaged(f?.items ?? [], 3)
 
   useEffect(() => {
     let cancelled = false
@@ -229,7 +234,7 @@ function FeedbackDetail({ id, residentName, onChanged, Title, Description }) {
 
   if (!f) {
     return (
-      <div className="flex flex-col gap-3 p-4">
+      <div className="flex flex-col gap-3 p-6 pt-16">
         <Title className="type-title">Chi tiết phản hồi</Title>
         {failure ? <ProblemAlert problem={failure} /> : <Skeleton className="h-40 w-full" />}
       </div>
@@ -240,163 +245,188 @@ function FeedbackDetail({ id, residentName, onChanged, Title, Description }) {
   const healthWarning = f.group === 'HEALTH_MEDICATION' && f.senderHealthRightEffective === false
   const fromResident = f.senderType === 'RESIDENT'
   return (
-    <div className="flex flex-col gap-4 p-4">
-      <div className="flex flex-col gap-1">
-        <span>
-          <FeedbackStatus f={f} />
-        </span>
-        <Title className="type-title">{subjectOf(f)}</Title>
-        <Description className="type-body-sm text-muted-foreground">{senderSentence(f, residentName)}</Description>
-      </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 type-body-sm">
-        <dt className="text-muted-foreground">Mức</dt>
-        <dd>{PRIORITY[f.priority] ?? f.priority}</dd>
-        <dt className="text-muted-foreground">Hạn xử lý</dt>
-        <dd className={f.overdue ? 'text-destructive tabular-nums' : 'tabular-nums'}>{formatDateTime(f.dueAt)}</dd>
-        <dt className="text-muted-foreground">Người phụ trách</dt>
-        <dd>{f.assignee}</dd>
-        {f.status === 'CLOSED' && f.closedAt && (
-          <>
-            <dt className="text-muted-foreground">Đóng lúc</dt>
-            <dd className="tabular-nums">{formatDateTime(f.closedAt)}</dd>
-          </>
-        )}
-        {f.status === 'CLOSED' && f.closeMethod && (
-          <>
-            <dt className="text-muted-foreground">Cách đóng</dt>
-            <dd>{CLOSE_METHODS[f.closeMethod] ?? f.closeMethod}</dd>
-          </>
-        )}
-      </dl>
-      <ol aria-label="Nội dung và trả lời" className="flex flex-col gap-3">
-        {f.items.map((item) => (
-          <li key={item.id} className="flex flex-col gap-0.5 border-t pt-2 first:border-t-0 first:pt-0">
-            <span className="type-caption text-muted-foreground">
-              {ITEM_LABELS[item.type] ?? item.type}, {formatDateTime(item.at)}
+    <TwoPane
+      side={
+        <>
+          <div className="flex flex-col gap-1">
+            <span>
+              <FeedbackStatus f={f} />
             </span>
-            <span className="type-body-sm whitespace-pre-line">{item.content}</span>
-          </li>
-        ))}
-      </ol>
-      {/* Khung Sheet chặn phần ngoài với trình đọc màn hình nên báo kết quả ngay trong khung */}
+            <Title className="type-title">{subjectOf(f)}</Title>
+            <Description className="type-body-sm text-muted-foreground">{senderSentence(f, residentName)}</Description>
+          </div>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 type-body-sm">
+            <dt className="text-muted-foreground">Mức</dt>
+            <dd>{PRIORITY[f.priority] ?? f.priority}</dd>
+            <dt className="text-muted-foreground">Hạn xử lý</dt>
+            <dd className={f.overdue ? 'text-destructive tabular-nums' : 'tabular-nums'}>{formatDateTime(f.dueAt)}</dd>
+            <dt className="text-muted-foreground">Người phụ trách</dt>
+            <dd>{f.assignee}</dd>
+            {f.status === 'CLOSED' && f.closedAt && (
+              <>
+                <dt className="text-muted-foreground">Đóng lúc</dt>
+                <dd className="tabular-nums">{formatDateTime(f.closedAt)}</dd>
+              </>
+            )}
+            {f.status === 'CLOSED' && f.closeMethod && (
+              <>
+                <dt className="text-muted-foreground">Cách đóng</dt>
+                <dd>{CLOSE_METHODS[f.closeMethod] ?? f.closeMethod}</dd>
+              </>
+            )}
+          </dl>
+          {can('start-handling') && (
+            <Button className="h-11" onClick={() => run('start-handling', {}, 'Đã nhận xử lý phản hồi')}>
+              Nhận xử lý
+            </Button>
+          )}
+          {mode === null && (can('agree-to-close') || can('reopen')) && (
+            <div className="flex flex-col gap-2">
+              <span className="type-caption text-muted-foreground">Theo lời người cao tuổi</span>
+              <span className="flex flex-wrap gap-2">
+                {can('agree-to-close') && (
+                  <Button
+                    variant="outline"
+                    className="h-11"
+                    onClick={() => run('agree-to-close', {}, 'Đã ghi đồng ý đóng theo lời người cao tuổi')}
+                  >
+                    Ghi đồng ý đóng
+                  </Button>
+                )}
+                {can('reopen') && (
+                  <Button variant="ghost" className="h-11" onClick={() => setMode('reopen')}>
+                    Ghi mở lại
+                  </Button>
+                )}
+              </span>
+            </div>
+          )}
+          {mode === null && (can('change-priority') || can('reassign') || can('add-note') || can('change-type')) && (
+            <span className="flex flex-wrap gap-2">
+              {can('change-priority') && (
+                <Button variant="outline" className="h-11" onClick={() => setMode('priority')}>
+                  Đổi mức
+                </Button>
+              )}
+              {can('reassign') && (
+                <Button variant="outline" className="h-11" onClick={() => setMode('reassign')}>
+                  Giao lại
+                </Button>
+              )}
+              {can('change-type') && (
+                <Button variant="outline" className="h-11" onClick={() => setMode('type')}>
+                  Đổi loại
+                </Button>
+              )}
+              {can('add-note') && (
+                <Button variant="ghost" className="h-11" onClick={() => setMode('note')}>
+                  Ghi chú
+                </Button>
+              )}
+            </span>
+          )}
+        </>
+      }
+    >
       <p role="status" className="empty:hidden type-body-sm">
         {done}
       </p>
       <ProblemAlert problem={failure} />
-      {can('start-handling') && (
-        <Button className="h-11" onClick={() => run('start-handling', {}, 'Đã nhận xử lý phản hồi')}>
-          Nhận xử lý
-        </Button>
-      )}
-      {can('reply') && (
-        <>
-          {healthWarning && (
-            <Alert variant="attention">
-              <AlertDescription>
-                {fromResident
-                  ? 'Người cao tuổi chỉ thấy phần chung của câu trả lời. Trả lời trực tiếp với người cao tuổi; ở đây ghi thông tin chung.'
-                  : 'Người gửi không có quyền xem sức khỏe: trả lời chỉ ghi thông tin chung, ví dụ mời liên hệ trực tiếp hoặc đề nghị người đại diện cấp quyền.'}
-              </AlertDescription>
-            </Alert>
-          )}
-          <ReplyForm
-            onSubmit={(body) =>
-              run('reply', body, fromResident ? 'Đã gửi trả lời cho người cao tuổi' : 'Đã gửi trả lời cho người thân')
-            }
-          />
-        </>
-      )}
-      {mode === null && f.type === 'WISH' && can('link-opinion') && (
-        <WishOpinions
-          feedback={f}
-          residentName={residentName}
-          onLink={(itemId) =>
-            run('link-opinion', { opinion: { itemType: 'VISIT_PICKUP_WISH', itemId } }, 'Đã gắn mong muốn vào phản hồi')
-          }
-          onLinkInterest={(opinion) => apply('link-opinion', { opinion }, 'Đã ghi sở thích và gắn vào phản hồi')}
-        />
-      )}
-      {mode === null && (can('agree-to-close') || can('reopen')) && (
-        <div className="flex flex-col gap-2">
-          <span className="type-caption text-muted-foreground">Theo lời người cao tuổi</span>
-          <span className="flex flex-wrap gap-2">
-            {can('agree-to-close') && (
-              <Button
-                variant="outline"
-                className="h-11"
-                onClick={() => run('agree-to-close', {}, 'Đã ghi đồng ý đóng theo lời người cao tuổi')}
-              >
-                Ghi đồng ý đóng
-              </Button>
-            )}
-            {can('reopen') && (
-              <Button variant="ghost" className="h-11" onClick={() => setMode('reopen')}>
-                Ghi mở lại
-              </Button>
-            )}
-          </span>
+      {/* Trái: lịch sử; phải: trả lời, gắn mong muốn hoặc form của lệnh đang chọn */}
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-3">
+          <ol aria-label="Nội dung và trả lời" className="flex flex-col gap-3">
+            {history.items.map((item) => (
+              <li key={item.id} className="flex flex-col gap-0.5 border-t pt-2 first:border-t-0 first:pt-0">
+                <span className="type-caption text-muted-foreground">
+                  {ITEM_LABELS[item.type] ?? item.type}, {formatDateTime(item.at)}
+                </span>
+                <span className="type-body-sm whitespace-pre-line">{item.content}</span>
+              </li>
+            ))}
+          </ol>
+          <Pager {...history} label="Trang nội dung và trả lời" />
         </div>
-      )}
-      {mode === null && (can('change-priority') || can('reassign') || can('add-note') || can('change-type')) && (
-        <span className="flex flex-wrap gap-2">
-          {can('change-priority') && (
-            <Button variant="outline" className="h-11" onClick={() => setMode('priority')}>
-              Đổi mức
-            </Button>
+        <div className="flex min-w-0 flex-col gap-4">
+          {/* Ẩn chứ không bỏ khi đang mở lệnh khác, để phần trả lời đang soạn không mất */}
+          <div className={mode === null ? 'flex flex-col gap-4 empty:hidden' : 'hidden'}>
+            {can('reply') && (
+              <>
+                {healthWarning && (
+                  <Alert variant="attention">
+                    <AlertDescription>
+                      {fromResident
+                        ? 'Người cao tuổi chỉ thấy phần chung của câu trả lời. Trả lời trực tiếp với người cao tuổi; ở đây ghi thông tin chung.'
+                        : 'Người gửi không có quyền xem sức khỏe: trả lời chỉ ghi thông tin chung, ví dụ mời liên hệ trực tiếp hoặc đề nghị người đại diện cấp quyền.'}
+                    </AlertDescription>
+                  </Alert>
+                )}
+                <ReplyForm
+                  onSubmit={(body) =>
+                    run(
+                      'reply',
+                      body,
+                      fromResident ? 'Đã gửi trả lời cho người cao tuổi' : 'Đã gửi trả lời cho người thân',
+                    )
+                  }
+                />
+              </>
+            )}
+            {f.type === 'WISH' && can('link-opinion') && (
+              <WishOpinions
+                feedback={f}
+                residentName={residentName}
+                onLink={(itemId) =>
+                  run(
+                    'link-opinion',
+                    { opinion: { itemType: 'VISIT_PICKUP_WISH', itemId } },
+                    'Đã gắn mong muốn vào phản hồi',
+                  )
+                }
+                onLinkInterest={(opinion) => apply('link-opinion', { opinion }, 'Đã ghi sở thích và gắn vào phản hồi')}
+              />
+            )}
+          </div>
+          {mode === 'priority' && (
+            <PriorityForm
+              current={f.priority}
+              onCancel={() => setMode(null)}
+              onSubmit={(body) => run('change-priority', body, 'Đã đổi mức, hạn tính lại')}
+            />
           )}
-          {can('reassign') && (
-            <Button variant="outline" className="h-11" onClick={() => setMode('reassign')}>
-              Giao lại
-            </Button>
+          {mode === 'reassign' && (
+            <ReassignForm
+              id={id}
+              onCancel={() => setMode(null)}
+              onSubmit={(body) => run('reassign', body, 'Đã giao lại phản hồi')}
+            />
           )}
-          {can('change-type') && (
-            <Button variant="outline" className="h-11" onClick={() => setMode('type')}>
-              Đổi loại
-            </Button>
+          {mode === 'type' && (
+            <ChangeTypeForm
+              onCancel={() => setMode(null)}
+              onSubmit={(body) => run('change-type', body, 'Đã đổi loại phản hồi')}
+            />
           )}
-          {can('add-note') && (
-            <Button variant="ghost" className="h-11" onClick={() => setMode('note')}>
-              Ghi chú
-            </Button>
+          {mode === 'reopen' && (
+            <ReasonForm
+              label="Ghi mở lại theo lời người cao tuổi"
+              submitLabel="Lưu mở lại"
+              onCancel={() => setMode(null)}
+              onSubmit={(reason) => run('reopen', { reason }, 'Đã ghi mở lại theo lời người cao tuổi')}
+            />
           )}
-        </span>
-      )}
-      {mode === 'priority' && (
-        <PriorityForm
-          current={f.priority}
-          onCancel={() => setMode(null)}
-          onSubmit={(body) => run('change-priority', body, 'Đã đổi mức, hạn tính lại')}
-        />
-      )}
-      {mode === 'reassign' && (
-        <ReassignForm
-          id={id}
-          onCancel={() => setMode(null)}
-          onSubmit={(body) => run('reassign', body, 'Đã giao lại phản hồi')}
-        />
-      )}
-      {mode === 'type' && (
-        <ChangeTypeForm
-          onCancel={() => setMode(null)}
-          onSubmit={(body) => run('change-type', body, 'Đã đổi loại phản hồi')}
-        />
-      )}
-      {mode === 'reopen' && (
-        <ReasonForm
-          label="Ghi mở lại theo lời người cao tuổi"
-          submitLabel="Lưu mở lại"
-          onCancel={() => setMode(null)}
-          onSubmit={(reason) => run('reopen', { reason }, 'Đã ghi mở lại theo lời người cao tuổi')}
-        />
-      )}
-      {mode === 'note' && (
-        <NoteForm onCancel={() => setMode(null)} onSubmit={(content) => run('add-note', { content }, 'Đã ghi chú')} />
-      )}
-    </div>
+          {mode === 'note' && (
+            <NoteForm
+              onCancel={() => setMode(null)}
+              onSubmit={(content) => run('add-note', { content }, 'Đã ghi chú')}
+            />
+          )}
+        </div>
+      </div>
+    </TwoPane>
   )
 }
 
-// Đổi loại Mong muốn sang Hỏi đáp, Góp ý kèm lý do (FR-058b, FR-066)
 function ChangeTypeForm({ onSubmit, onCancel }) {
   const [newType, setNewType] = useState('QUESTION')
   return (
@@ -592,16 +622,20 @@ export function FeedbackPage({ role, accountId } = {}) {
       // Số đếm từ danh sách đầy đủ trong phạm vi; "Cần xử lý", "Cần tôi xử lý" lọc trên danh sách đó
       const me = { role, accountId }
       const all = getFeedback({ query: {} }).then(({ data }) => {
-        setCounts(Object.fromEntries(filtersFor(role, accountId).map(([v]) => [v, data.filter((f) => inFilter(v, f, me)).length])))
+        setCounts(
+          Object.fromEntries(
+            filtersFor(role, accountId).map(([v]) => [v, data.filter((f) => inFilter(v, f, me)).length]),
+          ),
+        )
         return data
       })
       all.catch(() => setCounts(null))
       const shown =
         next === 'open' || next === 'mine'
           ? all.then((data) => data.filter((f) => inFilter(next, f, me)))
-          : getFeedback({ query: next === 'overdue' ? { overdue: true } : next === 'all' ? {} : { status: next } }).then(
-              ({ data }) => data,
-            )
+          : getFeedback({
+              query: next === 'overdue' ? { overdue: true } : next === 'all' ? {} : { status: next },
+            }).then(({ data }) => data)
       return shown
         .then((data) => {
           setRows([...data].sort(byUrgency))
@@ -625,6 +659,7 @@ export function FeedbackPage({ role, accountId } = {}) {
   const current = rows?.find((f) => f.id === opened)
   return (
     <DetailLayout
+      popup="lg"
       open={!!current}
       detailKey={opened}
       onClose={() => setOpened(null)}

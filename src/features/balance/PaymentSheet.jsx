@@ -7,7 +7,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { ChevronDown } from 'lucide-react'
 import { cn } from 'cn'
@@ -15,6 +15,7 @@ import { DateField } from '@/common/DateField'
 import { DiscardChangesDialog } from '@/common/DiscardChangesDialog'
 import { FileInput } from '@/common/FileInput'
 import { MoneyInput } from '@/common/MoneyInput'
+import { PopupContent } from '@/common/PopupContent'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { displayDate, isoDate, todayIso } from '@/common/dateText'
 import { uploadFile } from '@/common/files'
@@ -218,7 +219,7 @@ export function PaymentSheet({ mode = 'regular', residentId, residentName, resid
 
   return (
     <Sheet open onOpenChange={(next) => !next && requestClose()}>
-      <SheetContent side="center" className="gap-0 p-0 sm:max-w-3xl">
+      <PopupContent size="lg" className="gap-0 overflow-hidden p-0">
         <div className="flex h-full min-h-0 flex-col">
           <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-6 pb-4 pr-12">
             <SheetTitle className="type-title">{title}</SheetTitle>
@@ -233,7 +234,8 @@ export function PaymentSheet({ mode = 'regular', residentId, residentName, resid
             {loadFailure && <ProblemAlert problem={loadFailure} />}
             {ready && (
               <form id={FORM_ID} onSubmit={submit} noValidate aria-busy={busy || undefined} aria-label={title}>
-                <FieldGroup>
+                {/* Trái: số cần thu; phải: thông tin khoản nộp (DESIGN.md 7.2 popup-two-pane) */}
+                <div className="grid items-start gap-6 md:grid-cols-[280px_minmax(0,1fr)]">
                   <dl className="flex flex-col gap-1 rounded-xl bg-muted/50 p-4" aria-label="Số cần thu">
                     {dueRows.map(([label, value]) => (
                       <div key={label} className="type-body-sm flex justify-between gap-4 tabular-nums">
@@ -246,108 +248,110 @@ export function PaymentSheet({ mode = 'regular', residentId, residentName, resid
                       <dd>{money(due)}</dd>
                     </div>
                   </dl>
-                  <Choices
-                    label="Cách nộp"
-                    required
-                    options={METHODS}
-                    value={method}
-                    onChange={(next) => {
-                      setMethod(next)
-                      setFailure(null)
-                    }}
-                    error={shown('method')}
-                  />
-                  {method === 'transfer' && balance.paymentCode && (
-                    <p className="type-body-sm rounded-lg bg-muted/50 px-3 py-2">
-                      Nội dung chuyển khoản phải có mã{' '}
-                      <span className="font-medium tabular-nums">{balance.paymentCode}</span>
-                    </p>
-                  )}
-                  <Field data-invalid={!!shown('amount') || undefined}>
-                    <FieldLabel htmlFor="payment-amount">
-                      Số tiền nhận
-                      <Required />
-                    </FieldLabel>
-                    <MoneyInput
-                      id="payment-amount"
-                      value={amount}
-                      onChange={setAmountInput}
-                      aria-required="true"
-                      aria-invalid={!!shown('amount') || undefined}
+                  <FieldGroup className="grid items-start gap-4 sm:grid-cols-2">
+                    <Choices
+                      label="Cách nộp"
+                      required
+                      options={METHODS}
+                      value={method}
+                      onChange={(next) => {
+                        setMethod(next)
+                        setFailure(null)
+                      }}
+                      error={shown('method')}
                     />
-                    {received > 0 && (
-                      <span className="type-caption text-muted-foreground tabular-nums">
-                        {[
-                          toDeposit > 0 && `Vào sổ cọc ${money(toDeposit)}`,
-                          toBalance > 0 && `Vào số dư ${money(toBalance)}`,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
+                    {method === 'transfer' && balance.paymentCode && (
+                      <p className="type-body-sm rounded-lg bg-muted/50 px-3 py-2">
+                        Nội dung chuyển khoản phải có mã{' '}
+                        <span className="font-medium tabular-nums">{balance.paymentCode}</span>
+                      </p>
                     )}
-                    {shown('amount') && <FieldError>{shown('amount')}</FieldError>}
-                  </Field>
-                  {received > 0 && received < due && (
-                    <p className="type-body-sm rounded-lg border border-warning-foreground/40 bg-warning px-3 py-2 text-warning-foreground">
-                      {`Còn thiếu ${money(due - received)} so với tổng cần thu`}
-                    </p>
-                  )}
-                  {method === 'transfer' && (
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <Field data-invalid={!!shown('bill') || undefined}>
-                        <FieldLabel htmlFor="payment-bill">
-                          Bill chuyển khoản
-                          <Required />
-                        </FieldLabel>
-                        <FileInput
-                          id="payment-bill"
-                          accept="application/pdf,image/*"
-                          aria-invalid={!!shown('bill') || undefined}
-                          onChange={(e) => setBill(e.target.files?.[0] ?? null)}
-                        />
-                        {shown('bill') && <FieldError>{shown('bill')}</FieldError>}
-                      </Field>
-                      {dateField('Ngày nhận')}
-                    </div>
-                  )}
-                  {method === 'cash' && (
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      {dateField('Ngày thu')}
-                      <Field data-invalid={!!shown('time') || undefined}>
-                        <FieldLabel htmlFor="payment-time">
-                          Giờ
-                          <Required />
-                        </FieldLabel>
-                        <TimeField
-                          id="payment-time"
-                          value={timeText}
-                          onChange={setTimeText}
-                          aria-required="true"
-                          invalid={!!shown('time')}
-                        />
-                        {shown('time') && <FieldError>{shown('time')}</FieldError>}
-                      </Field>
-                    </div>
-                  )}
-                  <Field data-invalid={!!shown('payer') || undefined}>
-                    <FieldLabel htmlFor="payment-payer">
-                      Người nộp
-                      {method === 'cash' && <Required />}
-                    </FieldLabel>
-                    <Input
-                      id="payment-payer"
-                      className="h-11"
-                      value={payer}
-                      onChange={(e) => setPayerInput(e.target.value)}
-                      aria-required={method === 'cash' || undefined}
-                      aria-invalid={!!shown('payer') || undefined}
-                    />
-                    {shown('payer') && <FieldError>{shown('payer')}</FieldError>}
-                  </Field>
-                  <Folded id="payment-note" label="Ghi chú" open={noteOpen} onToggle={() => setNoteOpen((v) => !v)}>
-                    <Textarea aria-label="Ghi chú" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-                  </Folded>
-                </FieldGroup>
+                    <Field data-invalid={!!shown('amount') || undefined}>
+                      <FieldLabel htmlFor="payment-amount">
+                        Số tiền nhận
+                        <Required />
+                      </FieldLabel>
+                      <MoneyInput
+                        id="payment-amount"
+                        value={amount}
+                        onChange={setAmountInput}
+                        aria-required="true"
+                        aria-invalid={!!shown('amount') || undefined}
+                      />
+                      {received > 0 && (
+                        <span className="type-caption text-muted-foreground tabular-nums">
+                          {[
+                            toDeposit > 0 && `Vào sổ cọc ${money(toDeposit)}`,
+                            toBalance > 0 && `Vào số dư ${money(toBalance)}`,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      )}
+                      {shown('amount') && <FieldError>{shown('amount')}</FieldError>}
+                    </Field>
+                    {received > 0 && received < due && (
+                      <p className="type-body-sm rounded-lg border border-warning-foreground/40 bg-warning px-3 py-2 text-warning-foreground">
+                        {`Còn thiếu ${money(due - received)} so với tổng cần thu`}
+                      </p>
+                    )}
+                    {method === 'transfer' && (
+                      <div className="contents">
+                        <Field data-invalid={!!shown('bill') || undefined}>
+                          <FieldLabel htmlFor="payment-bill">
+                            Bill chuyển khoản
+                            <Required />
+                          </FieldLabel>
+                          <FileInput
+                            id="payment-bill"
+                            accept="application/pdf,image/*"
+                            aria-invalid={!!shown('bill') || undefined}
+                            onChange={(e) => setBill(e.target.files?.[0] ?? null)}
+                          />
+                          {shown('bill') && <FieldError>{shown('bill')}</FieldError>}
+                        </Field>
+                        {dateField('Ngày nhận')}
+                      </div>
+                    )}
+                    {method === 'cash' && (
+                      <div className="contents">
+                        {dateField('Ngày thu')}
+                        <Field data-invalid={!!shown('time') || undefined}>
+                          <FieldLabel htmlFor="payment-time">
+                            Giờ
+                            <Required />
+                          </FieldLabel>
+                          <TimeField
+                            id="payment-time"
+                            value={timeText}
+                            onChange={setTimeText}
+                            aria-required="true"
+                            invalid={!!shown('time')}
+                          />
+                          {shown('time') && <FieldError>{shown('time')}</FieldError>}
+                        </Field>
+                      </div>
+                    )}
+                    <Field data-invalid={!!shown('payer') || undefined}>
+                      <FieldLabel htmlFor="payment-payer">
+                        Người nộp
+                        {method === 'cash' && <Required />}
+                      </FieldLabel>
+                      <Input
+                        id="payment-payer"
+                        className="h-11"
+                        value={payer}
+                        onChange={(e) => setPayerInput(e.target.value)}
+                        aria-required={method === 'cash' || undefined}
+                        aria-invalid={!!shown('payer') || undefined}
+                      />
+                      {shown('payer') && <FieldError>{shown('payer')}</FieldError>}
+                    </Field>
+                    <Folded id="payment-note" label="Ghi chú" open={noteOpen} onToggle={() => setNoteOpen((v) => !v)}>
+                      <Textarea aria-label="Ghi chú" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+                    </Folded>
+                  </FieldGroup>
+                </div>
               </form>
             )}
             {failure && (
@@ -365,7 +369,7 @@ export function PaymentSheet({ mode = 'regular', residentId, residentName, resid
             </Button>
           </div>
         </div>
-      </SheetContent>
+      </PopupContent>
       <DiscardChangesDialog
         open={confirmClose}
         onKeep={() => setConfirmClose(false)}
