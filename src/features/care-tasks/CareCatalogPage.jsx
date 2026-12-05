@@ -28,6 +28,7 @@ import { problemOf } from '@/common/problem'
 import { usePermissions } from '@/common/permissions/permissions'
 import { CareField, CareCheck } from './CareField'
 import { CARE_ROLES, IMPORTANCE, RESULT_TYPES, TASK_GROUPS } from './carePlanLabels'
+import { CARE_LEVEL_ORDER, CARE_LEVEL_SHORT_LABELS } from '../assessments/assessmentLabels'
 
 const CATALOGS = {
   tasks: {
@@ -70,6 +71,14 @@ function effectiveNote(row) {
   const [y, m, d] = row.effectiveFrom.split('-')
   return `${row.active ? 'Giá trị mới' : 'Ngừng'} áp dụng từ ${d}/${m}/${y}`
 }
+// Q-499: mức chăm sóc được việc mặc định của mốc; rỗng là mọi mức
+function levelsNote(row) {
+  if (row.taskTypeId == null) return null
+  const levels = row.careLevels ?? []
+  return `Việc mặc định: ${
+    levels.length === 0 ? 'mọi mức chăm sóc' : levels.map((level) => CARE_LEVEL_SHORT_LABELS[level]).join(', ')
+  }`
+}
 const NUMBERS = ['windowBeforeMinutes', 'windowAfterMinutes', 'serviceId', 'upperLimit', 'estimatedMinutes']
 
 function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
@@ -86,6 +95,7 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
     ruleGroup: '',
     ...row,
     taskTypeId: row?.taskTypeId == null ? '' : String(row.taskTypeId),
+    careLevels: row?.careLevels?.length ? row.careLevels : CARE_LEVEL_ORDER,
     certificates: (row?.certificates ?? []).join(', '),
   }))
   // Q-475: mốc có loại công việc thành mục mặc định của kế hoạch chăm sóc đầu tiên
@@ -107,6 +117,7 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
   const [reason, setReason] = useState('')
   const [error, setError] = useState(null)
   const [reasonError, setReasonError] = useState(false)
+  const [levelsError, setLevelsError] = useState(false)
   const [busy, setBusy] = useState(false)
   const set = (name, value) => setValues((old) => ({ ...old, [name]: value }))
   const field = (name, label, options, type = 'text', required = false) => (
@@ -126,9 +137,20 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
       setReasonError(true)
       return
     }
+    if (!deactivate && kind === 'routines' && values.taskTypeId && values.careLevels.length === 0) {
+      setLevelsError(true)
+      return
+    }
     let body =
       kind === 'routines'
-        ? { name: values.name, time: values.time, taskTypeId: values.taskTypeId ? Number(values.taskTypeId) : null }
+        ? {
+            name: values.name,
+            time: values.time,
+            taskTypeId: values.taskTypeId ? Number(values.taskTypeId) : null,
+            ...(values.taskTypeId && {
+              careLevels: CARE_LEVEL_ORDER.filter((level) => values.careLevels.includes(level)),
+            }),
+          }
         : kind === 'reasons'
         ? { name: values.name }
         : kind === 'results'
@@ -234,8 +256,37 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
                 Object.fromEntries((taskTypes ?? []).map((type) => [String(type.id), type.name])),
               )}
               <p className="type-body-sm text-muted-foreground">
-                Để trống thì mốc chỉ hiện trên lịch. Có loại công việc thì mốc được điền sẵn vào kế hoạch chăm sóc đầu tiên của người cao tuổi.
+                Để trống thì mốc chỉ hiện trên lịch. Có loại công việc thì mốc là việc mặc định hằng ngày của người cao tuổi ở
+                các mức chăm sóc được chọn dưới đây, và được điền sẵn vào kế hoạch chăm sóc đầu tiên của họ.
               </p>
+              {values.taskTypeId && (
+                <fieldset className="flex flex-col gap-1">
+                  <legend className="type-label">Áp dụng cho mức chăm sóc</legend>
+                  <div className="flex flex-wrap gap-x-6">
+                    {CARE_LEVEL_ORDER.map((level) => (
+                      <CareCheck
+                        key={level}
+                        label={CARE_LEVEL_SHORT_LABELS[level]}
+                        checked={values.careLevels.includes(level)}
+                        onChange={(checked) => {
+                          setLevelsError(false)
+                          set(
+                            'careLevels',
+                            checked
+                              ? [...values.careLevels, level]
+                              : values.careLevels.filter((value) => value !== level),
+                          )
+                        }}
+                      />
+                    ))}
+                  </div>
+                  {levelsError && (
+                    <p role="alert" className="text-destructive">
+                      Chọn ít nhất một mức chăm sóc.
+                    </p>
+                  )}
+                </fieldset>
+              )}
               <p className="type-body-sm text-muted-foreground">Thay đổi áp dụng từ ngày mai; lịch hôm nay giữ giá trị cũ.</p>
             </>
           )}
@@ -333,6 +384,7 @@ export function CareCatalogPage() {
                       {row.name}
                     </p>
                     <StatusBadge status={isActive(row) ? 'Hiệu lực' : 'Ngừng hiệu lực'} />
+                    {levelsNote(row) && <p className="type-body-sm text-muted-foreground">{levelsNote(row)}</p>}
                     {effectiveNote(row) && (
                       <p className="type-body-sm text-muted-foreground">{effectiveNote(row)}</p>
                     )}

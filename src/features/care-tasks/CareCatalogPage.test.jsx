@@ -123,3 +123,54 @@ it('FR_056_mocSinhHoat_themVaNgungGuiIfMatch_khongCanLyDo', async () => {
   await waitFor(() => expect(api.calls('POST', '/daily-routines/5/deactivate')).toHaveLength(1))
   expect(api.calls('POST', '/daily-routines/5/deactivate')[0][1].headers['If-Match']).toBe('"2"')
 })
+
+it('Q_499_mocCoLoaiCongViec_chonMucChamSocApDung', async () => {
+  api.on(
+    'GET',
+    '/daily-routines',
+    json(200, [
+      {
+        id: 6,
+        version: 1,
+        name: 'Xoa bóp',
+        time: '08:30',
+        active: true,
+        effectiveFrom: '2026-01-01',
+        taskTypeId: 3,
+        careLevels: ['REGULAR', 'SPECIAL'],
+      },
+      { id: 7, version: 0, name: 'Tắm', time: '09:00', active: true, effectiveFrom: '2026-01-01', taskTypeId: 3, careLevels: [] },
+    ]),
+  )
+  api.on('PUT', '/daily-routines/6', json(200, null, { ETag: '"2"' }))
+  api.on('GET', '/task-types', json(200, [{ id: 3, name: 'Xoa bóp, tập nhẹ', status: 'ACTIVE', group: 'REHABILITATION' }]))
+  render(
+    <PermissionsProvider>
+      <CareCatalogPage />
+    </PermissionsProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
+  expect(await screen.findByText('Việc mặc định: Thường xuyên, Đặc biệt')).toBeInTheDocument()
+  expect(screen.getByText('Việc mặc định: mọi mức chăm sóc')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Sửa Xoa bóp' }))
+  const dialog = await screen.findByRole('dialog')
+  await within(within(dialog).getByLabelText('Loại công việc (không bắt buộc)')).findByRole('option', {
+    name: 'Xoa bóp, tập nhẹ',
+  })
+  expect(within(dialog).getByLabelText('Cơ bản')).not.toBeChecked()
+  fireEvent.click(within(dialog).getByLabelText('Thường xuyên'))
+  fireEvent.click(within(dialog).getByLabelText('Đặc biệt'))
+  // Bỏ hết mức thì không lưu được
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu danh mục' }))
+  expect(await within(dialog).findByText('Chọn ít nhất một mức chăm sóc.')).toBeInTheDocument()
+  expect(api.calls('PUT', '/daily-routines/6')).toHaveLength(0)
+  fireEvent.click(within(dialog).getByLabelText('Đặc biệt'))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu danh mục' }))
+  await waitFor(() => expect(api.calls('PUT', '/daily-routines/6')).toHaveLength(1))
+  expect(JSON.parse(api.calls('PUT', '/daily-routines/6')[0][1].body)).toEqual({
+    name: 'Xoa bóp',
+    time: '08:30',
+    taskTypeId: 3,
+    careLevels: ['SPECIAL'],
+  })
+})
