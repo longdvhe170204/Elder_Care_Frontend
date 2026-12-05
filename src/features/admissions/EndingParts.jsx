@@ -16,7 +16,6 @@ import {
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { SuggestField } from '@/common/SuggestField'
@@ -27,6 +26,8 @@ import { problemOf } from '@/common/problem'
 import { CONDITION_STATUS, END_CASES, ENDING_STATUS, SELECT, labelOf, newKey, vietnamIso } from './admissionLabels'
 import { Info, ReasonField, ResidentSelect } from './FormParts'
 import { DateTimeField } from '@/common/DateTimeField'
+import { DateField } from '@/common/DateField'
+import { displayDate, isoDate } from '@/common/dateText'
 
 // Hồ sơ kết thúc lưu trú (004 T061, T107; US7, FR-062 → FR-067, Q-379). Điều kiện (a) → (h); (h) có hai ý (quyết toán số dư,
 // tiền cọc và Kế toán đã xác nhận quyết toán). Demo 2026-11-25 (chủ dự án chốt): bỏ xin ngoại lệ; nút Xác nhận kết thúc mở
@@ -336,7 +337,9 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
   // Bàn giao vừa ghi trong phiên này (hồ sơ đang mở chưa tải lại), để mở lại form không ghi lần hai
   const [handoverSaved, setHandoverSaved] = useState(false)
   const [reason, setReason] = useState('')
-  const [date, setDate] = useState('')
+  // Ô ngày dạng DD/MM/YYYY (góp ý demo 2026-12-05); gửi đi dạng yyyy-mm-dd
+  const [dateText, setDateText] = useState('')
+  const date = isoDate(dateText) ?? ''
   const [submitted, setSubmitted] = useState(false)
   const [failure, setFailure] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -361,7 +364,7 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
   function open(next) {
     setMode(next)
     setReason('')
-    setDate('')
+    setDateText('')
     setSubmitted(false)
     setFailure(null)
   }
@@ -468,12 +471,11 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
             {mode === 'change-date' && (
               <Field data-invalid={(submitted && !date) || undefined}>
                 <FieldLabel htmlFor="ending-new-date">Ngày kết thúc dự kiến mới</FieldLabel>
-                <Input
+                <DateField
                   id="ending-new-date"
-                  type="date"
-                  className="h-11"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  value={dateText}
+                  onChange={setDateText}
+                  invalid={(submitted && !date) || undefined}
                 />
                 {submitted && !date && <FieldError>Nhập ngày mới</FieldError>}
               </Field>
@@ -550,7 +552,8 @@ function useRequesterOptions(residentId) {
 // request: yêu cầu người đại diện gửi trên app (demo 2026-11-26), điền sẵn form và gửi kèm endingRequestId
 export function CreateEndingSheet({ request = null, onClose, onDone }) {
   const [residentId, setResidentId] = useState(request ? String(request.residentId) : '')
-  const [date, setDate] = useState(request?.expectedEndDate ?? '')
+  const [dateText, setDateText] = useState(displayDate(request?.expectedEndDate))
+  const date = isoDate(dateText) ?? ''
   const [requestedBy, setRequestedBy] = useState(request ? `${request.familyMemberName} (người thân)` : '')
   const [reason, setReason] = useState(request?.reason ?? '')
   const [submitted, setSubmitted] = useState(false)
@@ -603,23 +606,23 @@ export function CreateEndingSheet({ request = null, onClose, onDone }) {
           Mỗi người tối đa một hồ sơ chưa ở trạng thái cuối; bảng kỳ cuối nháp được tạo cùng lúc.
         </SheetDescription>
         <FieldGroup className="mt-4">
-          <ResidentSelect
-            id="ending-resident"
-            statuses={['IN_RESIDENCE', 'TEMPORARILY_ABSENT', 'HOSPITALIZED']}
-            value={residentId}
-            onChange={setResidentId}
-            error={shown('resident')}
-            onFailure={(e) => setFailure(problemOf(e))}
-          />
+          {/* Góp ý demo 2026-12-05: lập từ yêu cầu thì người cao tuổi cố định theo yêu cầu (danh sách chọn có phân trang,
+              người gửi có thể không ở trang đầu nên ô chọn trống, dễ chọn nhầm người trùng tên) */}
+          {request ? (
+            <Info label="Người cao tuổi">{request.residentName}</Info>
+          ) : (
+            <ResidentSelect
+              id="ending-resident"
+              statuses={['IN_RESIDENCE', 'TEMPORARILY_ABSENT', 'HOSPITALIZED']}
+              value={residentId}
+              onChange={setResidentId}
+              error={shown('resident')}
+              onFailure={(e) => setFailure(problemOf(e))}
+            />
+          )}
           <Field data-invalid={!!shown('date') || undefined}>
             <FieldLabel htmlFor="ending-date">Ngày kết thúc dự kiến</FieldLabel>
-            <Input
-              id="ending-date"
-              type="date"
-              className="h-11"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
+            <DateField id="ending-date" value={dateText} onChange={setDateText} invalid={!!shown('date')} />
             {shown('date') && <FieldError>{shown('date')}</FieldError>}
             {residentId && (
               <p className="type-caption text-muted-foreground">
