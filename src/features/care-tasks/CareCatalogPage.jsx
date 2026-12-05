@@ -18,6 +18,7 @@ import {
   postDailyRoutinesByIdDeactivate,
 } from '@/api'
 import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { PageHeader } from '@/common/PageHeader'
 import { SectionTabs } from '@/common/SectionTabs'
@@ -80,6 +81,81 @@ function levelsNote(row) {
   }`
 }
 const NUMBERS = ['windowBeforeMinutes', 'windowAfterMinutes', 'serviceId', 'upperLimit', 'estimatedMinutes']
+const labelOf = (labels, value) => labels[value] ?? value ?? '—'
+
+function CatalogTable({ kind, items, canUpdate, onEdit }) {
+  return (
+    <Table variant="grid" aria-label={CATALOGS[kind].title} className="min-w-[700px]">
+      <TableHeader>
+        <TableRow>
+          {kind === 'routines' && <TableHead scope="col">Giờ</TableHead>}
+          <TableHead scope="col">Tên</TableHead>
+          {kind === 'tasks' && (
+            <>
+              <TableHead scope="col">Nhóm và kết quả</TableHead>
+              <TableHead scope="col">Vai trò và mức quan trọng</TableHead>
+              <TableHead scope="col">Thời lượng và chi phí</TableHead>
+            </>
+          )}
+          {kind === 'routines' && <TableHead scope="col">Phạm vi áp dụng</TableHead>}
+          {kind === 'results' && <TableHead scope="col">Loại và mã</TableHead>}
+          <TableHead scope="col">Trạng thái</TableHead>
+          {canUpdate && <TableHead scope="col">Thao tác</TableHead>}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {items.map((row) => (
+          <TableRow key={row.id}>
+            {kind === 'routines' && <TableCell className="align-top font-medium tabular-nums">{row.time || '—'}</TableCell>}
+            <TableCell className="min-w-44 max-w-64 whitespace-normal align-top">
+              <span className="type-label break-words">{row.name}</span>
+              {row.fixed && <p className="type-body-sm text-muted-foreground">Lý do cố định</p>}
+            </TableCell>
+            {kind === 'tasks' && (
+              <>
+                <TableCell className="max-w-56 whitespace-normal align-top">
+                  <p>{labelOf(TASK_GROUPS, row.group)}</p>
+                  <p className="type-body-sm text-muted-foreground">{labelOf(RESULT_TYPES, row.resultType)}</p>
+                </TableCell>
+                <TableCell className="max-w-56 whitespace-normal align-top">
+                  <p>{labelOf(CARE_ROLES, row.defaultRole)}</p>
+                  <p className="type-body-sm text-muted-foreground">{labelOf(IMPORTANCE, row.defaultImportance)}</p>
+                </TableCell>
+                <TableCell className="align-top">
+                  <p>{row.estimatedMinutes == null ? '—' : `${row.estimatedMinutes} phút`}</p>
+                  <p className="type-body-sm text-muted-foreground">{row.billable ? 'Có tính phí' : 'Không tính phí'}</p>
+                </TableCell>
+              </>
+            )}
+            {kind === 'routines' && (
+              <TableCell className="max-w-72 whitespace-normal align-top">
+                {row.taskTypeId == null ? 'Chỉ hiện trên lịch chung' : levelsNote(row)}
+              </TableCell>
+            )}
+            {kind === 'results' && (
+              <TableCell className="whitespace-normal align-top">
+                <p>{labelOf({ SLEEP_QUALITY: 'Chất lượng ngủ', MOOD: 'Tâm trạng', BEHAVIOR: 'Hành vi' }, row.type)}</p>
+                <p className="type-body-sm text-muted-foreground">{row.code || '—'}</p>
+              </TableCell>
+            )}
+            <TableCell className="max-w-56 whitespace-normal align-top">
+              <StatusBadge status={isActive(row) ? 'Hiệu lực' : 'Ngừng hiệu lực'} />
+              {effectiveNote(row) && <p className="type-body-sm text-muted-foreground">{effectiveNote(row)}</p>}
+            </TableCell>
+            {canUpdate && (
+              <TableCell className="align-top">
+                {!row.fixed && <div className="flex gap-2">
+                  <Button size="lg" variant="outline" aria-label={`Sửa ${row.name}`} onClick={() => onEdit({ row })}>Sửa</Button>
+                  {isActive(row) && <Button size="lg" variant="outline" aria-label={`Ngừng ${row.name}`} onClick={() => onEdit({ row, deactivate: true })}>Ngừng hiệu lực</Button>}
+                </div>}
+              </TableCell>
+            )}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
 
 function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
   const [values, setValues] = useState(() => ({
@@ -198,7 +274,7 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
         {error?.status === 412 && (
           <>
             <p>{error.currentValue?.name}</p>
-            <Button type="button" variant="outline" onClick={onReload}>
+            <Button type="button" variant="outline" size="lg" onClick={onReload}>
               Tải lại danh mục
             </Button>
           </>
@@ -260,7 +336,7 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
                 các mức chăm sóc được chọn dưới đây, và được điền sẵn vào kế hoạch chăm sóc đầu tiên của họ.
               </p>
               {values.taskTypeId && (
-                <fieldset className="flex flex-col gap-1">
+                <fieldset className="flex flex-col gap-2 rounded-lg border bg-muted/50 p-4">
                   <legend className="type-label">Áp dụng cho mức chăm sóc</legend>
                   <div className="flex flex-wrap gap-x-6">
                     {CARE_LEVEL_ORDER.map((level) => (
@@ -305,7 +381,7 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
           )}
         </>
       )}
-      <Button disabled={busy || error?.status === 412} type="submit">
+      <Button size="lg" disabled={busy || error?.status === 412} type="submit">
         {busy ? 'Đang lưu…' : deactivate ? 'Xác nhận ngừng' : 'Lưu danh mục'}
       </Button>
     </form>
@@ -362,11 +438,14 @@ export function CareCatalogPage() {
       {failure?.status === 403 ? (
         <PermissionDeniedState label="danh mục chăm sóc" />
       ) : (
-        <section className="flex flex-col gap-4 rounded-xl border bg-card p-5" aria-busy={loading}>
+        <section className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 sm:p-5" aria-busy={loading}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="type-title">{CATALOGS[kind].title}</h2>
+            <div>
+              <h2 className="type-title">{CATALOGS[kind].title}</h2>
+              {kind === 'routines' && <p className="type-body-sm mt-1 text-muted-foreground">Phân biệt mốc lịch chung và việc mặc định theo mức chăm sóc.</p>}
+            </div>
             {can(CATALOGS[kind].fn ?? 'CARE_TASK_CATALOG', 'CREATE') && (
-              <Button onClick={() => setEditing({ row: null })}>Thêm danh mục</Button>
+              <Button size="lg" onClick={() => setEditing({ row: null })}>Thêm danh mục</Button>
             )}
           </div>
           <ProblemAlert problem={failure} />
@@ -375,46 +454,13 @@ export function CareCatalogPage() {
           ) : items.length === 0 ? (
             <p>Chưa có mục danh mục.</p>
           ) : (
-            <ul className="divide-y">
-              {items.map((row) => (
-                <li key={row.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
-                  <div>
-                    <p className="type-label">
-                      {row.time && <span className="tabular-nums">{row.time} </span>}
-                      {row.name}
-                    </p>
-                    <StatusBadge status={isActive(row) ? 'Hiệu lực' : 'Ngừng hiệu lực'} />
-                    {levelsNote(row) && <p className="type-body-sm text-muted-foreground">{levelsNote(row)}</p>}
-                    {effectiveNote(row) && (
-                      <p className="type-body-sm text-muted-foreground">{effectiveNote(row)}</p>
-                    )}
-                    {row.fixed && <p className="type-body-sm text-muted-foreground">Lý do cố định</p>}
-                  </div>
-                  {can(CATALOGS[kind].fn ?? 'CARE_TASK_CATALOG', 'UPDATE') && !row.fixed && (
-                    <div className="flex gap-2">
-                      <Button variant="outline" aria-label={`Sửa ${row.name}`} onClick={() => setEditing({ row })}>
-                        Sửa
-                      </Button>
-                      {isActive(row) && (
-                        <Button
-                          variant="outline"
-                          aria-label={`Ngừng ${row.name}`}
-                          onClick={() => setEditing({ row, deactivate: true })}
-                        >
-                          Ngừng hiệu lực
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <CatalogTable kind={kind} items={items} canUpdate={can(CATALOGS[kind].fn ?? 'CARE_TASK_CATALOG', 'UPDATE')} onEdit={setEditing} />
           )}
         </section>
       )}
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl [&_[data-slot=dialog-close]]:size-11">
+          <DialogHeader className="pr-12">
             <DialogTitle>
               {editing?.deactivate ? 'Ngừng hiệu lực' : editing?.row ? 'Sửa danh mục' : 'Thêm danh mục'}
             </DialogTitle>

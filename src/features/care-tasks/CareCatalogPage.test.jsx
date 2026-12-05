@@ -26,6 +26,18 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+it('Q_499_bangDanhMuc_hienThuocTinhCongViecVaPhanBietMocLichChung', async () => {
+  api.on('GET', '/task-types', json(200, [{ id: 1, name: 'Hỗ trợ ăn', status: 'ACTIVE', group: 'EATING_ASSISTANCE', defaultRole: 'CAREGIVER', defaultImportance: 'IMPORTANT', billable: true, estimatedMinutes: 15 }]))
+  api.on('GET', '/daily-routines', json(200, [{ id: 2, name: 'Thức dậy', time: '06:00', active: true }]))
+  render(<PermissionsProvider><CareCatalogPage /></PermissionsProvider>)
+  expect(await screen.findByText('Nhân viên chăm sóc')).toBeInTheDocument()
+  expect(screen.getByText('Quan trọng')).toBeInTheDocument()
+  expect(screen.getByText('Có tính phí')).toBeInTheDocument()
+  expect(screen.getByText('15 phút')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
+  expect(await screen.findByText('Chỉ hiện trên lịch chung')).toBeInTheDocument()
+})
+
 it('T017_suaDanhMucDungVersionDaDuyetDeGuiIfMatch', async () => {
   api.on('PUT', '/non-performance-reason-types/8', json(200, null, { ETag: '"4"' }))
   render(
