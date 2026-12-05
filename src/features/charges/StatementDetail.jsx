@@ -5,7 +5,7 @@ import { FilterIcon } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { StatusBadge } from '@/common/StatusBadge'
 import { usePermissions } from '@/common/permissions/permissions'
@@ -163,7 +163,7 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
       <>
         <Title>Bảng chi phí</Title>
         <Description>Đang tải bảng chi phí.</Description>
-        <ProblemAlert problem={problem} />
+        <ProblemDialog problem={problem} />
         {problem ? (
           <Button onClick={() => setRevision((n) => n + 1)}>Thử lại</Button>
         ) : (
@@ -240,7 +240,7 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
           </>
         )}
       </p>
-      <ProblemAlert problem={!intent ? problem : null} />
+      <ProblemDialog problem={!intent ? problem : null} />
       {result && (
         <div role="status" className="rounded-md border p-3 type-body-sm">
           <p>Đã xử lý {result.succeededIds.length} khoản.</p>

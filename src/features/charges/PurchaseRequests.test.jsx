@@ -93,6 +93,8 @@ it('FR_024_uploadsReceiptOnceAndKeepsIdempotencyKeyWhenRetrying', async () => {
   fireEvent.change(screen.getByLabelText('Chứng từ (bắt buộc)'), { target: { files: [file] } })
   fireEvent.submit(screen.getByRole('button', { name: 'Xác nhận ghi đã mua' }).closest('form'))
   await waitFor(() => expect(api.postPurchaseAssistanceRequestsByIdRecordPurchased).toHaveBeenCalledTimes(1))
+  // Góp ý demo 2026-12-06: lỗi hiện bằng hộp thoại; đóng hộp rồi mới thử lại
+  fireEvent.click(await screen.findByRole('button', { name: 'Đóng' }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Xác nhận ghi đã mua' })).not.toBeDisabled())
   fireEvent.submit(screen.getByRole('button', { name: 'Xác nhận ghi đã mua' }).closest('form'))
   await waitFor(() => expect(api.postPurchaseAssistanceRequestsByIdRecordPurchased).toHaveBeenCalledTimes(2))

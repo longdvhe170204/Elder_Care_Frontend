@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { getCostsPostFinalizationChanges } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { formatDate, formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { CostAdjustmentForm } from './CostAdjustmentForm'
@@ -121,7 +121,7 @@ export function PostFinalizationChanges() {
           Tra cứu biến động
         </Button>
       </form>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {rows?.length === 0 && <p className="type-body-sm">Không có biến động sau chốt.</p>}
       {rows?.map((row) => (
         <div key={row.id} className="space-y-2 border-b border-line py-3 type-body-sm">

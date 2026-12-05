@@ -3,7 +3,7 @@ import { getContracts, getCostsBillingSources, postCostsItemsFromEvents } from '
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card } from '@/components/ui/card'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { formatDate } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { controlClass } from './chargeLabels'
@@ -280,7 +280,7 @@ export function BillingSources({ onChanged = () => {}, preset = null }) {
           )}
         </div>
       )}
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {rows?.length === 0 && <p className="type-body-sm">Không có nguồn trong khoảng đã chọn.</p>}
       {rows?.map((row) => (
         <label key={keyOf(row)} className="flex items-center gap-3 border-b border-line py-3 type-body-sm">

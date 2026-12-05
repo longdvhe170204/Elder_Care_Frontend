@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { postCostsPeriodsByIdExport } from '@/api'
 import { Button } from '@/components/ui/button'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { controlClass } from './chargeLabels'
 
@@ -66,7 +66,7 @@ export function AccountingExport({ periodId, download = downloadFile, onExported
           <option value="CSV">CSV (.csv)</option>
         </select>
       </label>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       <Button disabled={!periodId || busy} type="submit">
         {busy ? 'Đang xuất…' : 'Tải file kế toán'}
       </Button>
