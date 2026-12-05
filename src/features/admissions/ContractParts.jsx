@@ -572,15 +572,15 @@ export function ContractDetail({
           <ul className="flex flex-col gap-1">
             {addendaPaged.items.map((a) => (
               <li key={a.id} className="type-body-sm">
-                {`Hiệu lực ${formatDate(a.effectiveDate)}`}
+                <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span>{`Hiệu lực ${formatDate(a.effectiveDate)}`}</span>
+                  <span className="type-caption text-muted-foreground">{ADDENDUM_STATUS[a.status] ?? a.status}</span>
+                </span>
                 {(a.changeTypes ?? []).map((type) => (
                   <span key={type} className="block">
                     {`${labelOf(CHANGE_TYPES, type)}: ${changeValueText(type, a.contentBefore, bedNames)} → ${changeValueText(type, a.contentAfter, bedNames)}`}
                   </span>
                 ))}
-                <span className="block type-caption text-muted-foreground">
-                  {ADDENDUM_STATUS[a.status] ?? a.status}
-                </span>
               </li>
             ))}
           </ul>

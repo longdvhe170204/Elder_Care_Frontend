@@ -236,7 +236,7 @@ export function MatchingSheet({ onClose, onDone }) {
 
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-3xl">
+      <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-5xl">
         <SheetTitle>Hồ sơ phù hợp với giường trống</SheetTitle>
         <SheetDescription>
           Danh sách theo Ưu tiên rồi ngày đăng ký; hệ thống không chọn sẵn. Chọn hồ sơ không đứng đầu thì ghi lý do.
@@ -283,9 +283,9 @@ export function MatchingSheet({ onClose, onDone }) {
         )}
         {matching && <Pager {...matchingPaged} label="Trang hồ sơ phù hợp" />}
         {picked && (
-          <div className="mt-4 flex flex-col gap-3">
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
             {outOfOrder && (
-              <Field data-invalid={!!reasonError || undefined}>
+              <Field className="min-w-0 flex-1" data-invalid={!!reasonError || undefined}>
                 <ReasonField
                   id="matching-reason"
                   label="Lý do bỏ qua thứ tự"
@@ -295,16 +295,18 @@ export function MatchingSheet({ onClose, onDone }) {
                 />
               </Field>
             )}
-            <div className="flex justify-end">
+            <div className="ml-auto flex justify-end">
               <Button className="h-11" disabled={busy} onClick={save}>
                 Ghi nhận đã liên hệ
               </Button>
             </div>
           </div>
         )}
-        <div className="mt-4">
-          <ProblemAlert problem={failure} />
-        </div>
+        {failure && (
+          <div className="mt-4">
+            <ProblemAlert problem={failure} />
+          </div>
+        )}
       </SheetContent>
     </Sheet>
   )

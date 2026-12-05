@@ -715,7 +715,7 @@ function TreatmentForm({
         aria-label={FORM_TITLES[mode]}
         className="flex flex-col divide-y lg:grid lg:grid-cols-3 lg:items-start lg:divide-x lg:divide-y-0"
       >
-        <FieldSet className="py-6 lg:min-w-0 lg:py-3 lg:pr-4">
+        <FieldSet className="py-6 lg:min-w-0 lg:py-2 lg:pr-4">
           <FieldLegend className="type-label mb-4 lg:mb-2">01 · Bệnh viện ưu tiên</FieldLegend>
           <div className="flex flex-col gap-5 lg:gap-3">
             {hospitalFields}
@@ -746,12 +746,12 @@ function TreatmentForm({
           </div>
         </FieldSet>
 
-        <FieldSet className="py-6 lg:min-w-0 lg:px-4 lg:py-3">
+        <FieldSet className="py-6 lg:min-w-0 lg:px-4 lg:py-2">
           <FieldLegend className="type-label mb-4 lg:mb-2">02 · Khi cần chuyển viện</FieldLegend>
           <div className="flex flex-col gap-5 lg:gap-3">{transferFields}</div>
         </FieldSet>
 
-        <FieldSet className="py-6 lg:min-w-0 lg:py-3 lg:pl-4">
+        <FieldSet className="py-6 lg:min-w-0 lg:py-2 lg:pl-4">
           <FieldLegend className="type-label mb-4 lg:mb-2">03 · Người trả lời và bản ký</FieldLegend>
           <div className="flex flex-col gap-5 lg:gap-3">
             {respondentFields}
