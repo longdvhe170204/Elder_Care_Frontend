@@ -491,6 +491,6 @@ describe('ReturnForm: dễ thao tác (Q-503)', () => {
     )
     renderForm()
     fireEvent.change(screen.getByLabelText('Người nhận'), { target: { value: 'FAMILY_MEMBER' } })
-    expect(await screen.findByLabelText('Người thân nhận')).toHaveValue('33')
+    await waitFor(() => expect(screen.getByLabelText('Người thân nhận')).toHaveValue('33'))
   })
 })
