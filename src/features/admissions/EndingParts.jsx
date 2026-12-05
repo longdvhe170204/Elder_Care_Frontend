@@ -629,7 +629,7 @@ export function CreateEndingSheet({ request = null, onClose, onDone }) {
                 {contractEnd ? `Hợp đồng hết hạn ngày ${formatDate(contractEnd)}. ` : 'Hợp đồng không có ngày hết hạn. '}
                 {contractCase === 'CONTRACT_EXPIRED' && 'Kết thúc khi hết hạn hợp đồng: tháng cuối tính theo số ngày ở.'}
                 {contractCase === 'CONTRACT_TERMINATION' &&
-                  'Chấm dứt trước hạn hợp đồng: tháng cuối tính theo số ngày ở (ngắn ngày giá tháng thu đủ gói); phạt vi phạm (nếu có) lập trên bảng kỳ cuối theo % tiền cọc.'}
+                  'Chấm dứt trước hạn hợp đồng: thu đủ giá tháng của tháng cuối, coi như phạt vi phạm (ngắn ngày giá tháng thu đủ gói); phạt thêm theo % tiền cọc (nếu hợp đồng có) lập trên bảng kỳ cuối.'}
               </p>
             )}
           </Field>
