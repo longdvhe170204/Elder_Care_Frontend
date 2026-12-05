@@ -1,4 +1,3 @@
-import { POPUP_COLUMNS } from '@/common/popupColumns'
 import { useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import {
@@ -237,29 +236,37 @@ export function ConsentRecordSheet({ residentId, residentName, onClose, onDone }
 
   return (
     <Sheet open onOpenChange={(next) => !next && requestClose()}>
-      <SheetContent side="center" className="gap-0 p-0 sm:max-w-5xl">
+      <SheetContent side="center" className="gap-0 p-0 sm:max-w-3xl">
         <div className="flex h-full min-h-0 flex-col">
-          <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-5 pr-12 pb-2">
+          <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-6 pb-4 pr-12">
             <SheetTitle className="type-title">{`Bản đồng ý của ${residentName}`}</SheetTitle>
-            {current && (
-              <div className="flex flex-wrap items-baseline gap-x-3">
-                <p className="type-body-sm">
-                  {'Hiện hành: '}
-                  <span className="font-medium">{CONSENTER_LABELS[current.consenterType]}</span>
-                  {` ký ngày ${formatDate(current.consentedAt)}`}
-                </p>
-                <p className="type-caption text-muted-foreground">
-                  {current.familyMemberIdsAllowedHealthView.length > 0
-                    ? `Xem sức khỏe: ${current.familyMemberIdsAllowedHealthView.map(nameOf).join(', ')}`
-                    : 'Không người thân nào xem sức khỏe'}
-                </p>
-              </div>
-            )}
           </div>
 
-          <form id={FORM_ID} onSubmit={submit} noValidate aria-busy={busy || undefined} className={POPUP_COLUMNS}>
-            {/* Người đại diện theo pháp luật thêm bốn ô và bản scan: nhóm 01, 03 chiếm hai cột */}
-            <div className={cn('py-3', rep && 'lg:col-span-2')}>
+          <form
+            id={FORM_ID}
+            onSubmit={submit}
+            noValidate
+            aria-busy={busy || undefined}
+            className="flex min-h-0 flex-1 flex-col divide-y overflow-y-auto px-6"
+          >
+            {current && (
+              <div className="py-4">
+                <div className="flex flex-col rounded-lg border bg-muted px-3 py-2.5">
+                  <p className="type-body-sm">
+                    {'Hiện hành: '}
+                    <span className="font-medium">{CONSENTER_LABELS[current.consenterType]}</span>
+                    {` ký ngày ${formatDate(current.consentedAt)}`}
+                  </p>
+                  <p className="type-caption text-muted-foreground">
+                    {current.familyMemberIdsAllowedHealthView.length > 0
+                      ? `Xem sức khỏe: ${current.familyMemberIdsAllowedHealthView.map(nameOf).join(', ')}`
+                      : 'Không người thân nào xem sức khỏe'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="py-6">
               <FieldSet disabled={busy}>
                 <Choices
                   label="01 · Người ký"
@@ -269,7 +276,7 @@ export function ConsentRecordSheet({ residentId, residentName, onClose, onDone }
                   onChange={setSigner}
                 />
                 {rep && (
-                  <div className="mt-2 grid items-start gap-x-3 gap-y-2 lg:grid-cols-3">
+                  <div className="mt-4 flex flex-col gap-4">
                     <Field data-invalid={!!errors.signerId || undefined}>
                       <FieldLabel htmlFor="consent-signer-id">
                         Người thân là người ký <Required />
@@ -296,7 +303,7 @@ export function ConsentRecordSheet({ residentId, residentName, onClose, onDone }
                       </select>
                       {errors.signerId && <FieldError>{errors.signerId}</FieldError>}
                     </Field>
-                    <div className="contents">
+                    <div className="grid gap-4 sm:grid-cols-2">
                       <Field data-invalid={!!errors.number || undefined}>
                         <FieldLabel htmlFor="consent-court-number">
                           Số quyết định <Required />
@@ -339,21 +346,19 @@ export function ConsentRecordSheet({ residentId, residentName, onClose, onDone }
                       />
                       {errors.courtName && <FieldError>{errors.courtName}</FieldError>}
                     </Field>
-                    <div className="lg:col-span-2">
-                      <FilePick
-                        id="consent-court-file"
-                        label="Bản scan quyết định"
-                        file={courtFile}
-                        onPick={setCourtFile}
-                        error={errors.courtFile}
-                      />
-                    </div>
+                    <FilePick
+                      id="consent-court-file"
+                      label="Bản scan quyết định"
+                      file={courtFile}
+                      onPick={setCourtFile}
+                      error={errors.courtFile}
+                    />
                   </div>
                 )}
               </FieldSet>
             </div>
 
-            <div className={cn('py-3', rep && 'lg:row-span-2')}>
+            <div className="py-6">
               <FieldSet disabled={busy}>
                 <FieldLegend className="type-label mb-4">02 · Phạm vi đồng ý</FieldLegend>
                 <div className="flex flex-col gap-1.5" role="group" aria-labelledby="consent-health-label">
@@ -389,10 +394,10 @@ export function ConsentRecordSheet({ residentId, residentName, onClose, onDone }
               </FieldSet>
             </div>
 
-            <div className={cn('py-3', rep && 'lg:col-span-2')}>
+            <div className="py-6">
               <FieldSet disabled={busy}>
                 <FieldLegend className="type-label mb-4">03 · Ngày ký và bản ký</FieldLegend>
-                <div className={cn('flex flex-col gap-4', rep && 'lg:grid lg:grid-cols-2 lg:items-start')}>
+                <div className="flex flex-col gap-4">
                   <Field data-invalid={!!errors.date || undefined}>
                     <FieldLabel htmlFor="consent-date">
                       Ngày đồng ý <Required />
@@ -418,7 +423,7 @@ export function ConsentRecordSheet({ residentId, residentName, onClose, onDone }
             </div>
 
             {failure && (
-              <div className="py-4 lg:col-span-3">
+              <div className="py-6">
                 <ProblemAlert problem={failure} />
               </div>
             )}

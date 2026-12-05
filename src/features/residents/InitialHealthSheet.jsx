@@ -17,9 +17,6 @@ import { DiscardChangesDialog } from '@/common/DiscardChangesDialog'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { SuggestField } from '@/common/SuggestField'
-import { Pager } from '@/common/Pager'
-import { POPUP_COLUMNS } from '@/common/popupColumns'
-import { usePaged } from '@/common/usePaged'
 import { problemOf } from '@/common/problem'
 import { CHRONIC_CONDITION_CHOICES, HEALTH_RECORD_CHOICES, MEDICAL_HISTORY_CHOICES } from '@/common/quickChoices'
 import { cn } from '@/lib/utils'
@@ -69,36 +66,31 @@ const itemName = (item) => item.allergen?.name ?? item.freeText
 
 function ItemList({ items }) {
   const sorted = HEALTH_TYPE_ORDER.flatMap((type) => items.filter((i) => i.type === type))
-  // Hai mục một trang để popup không phải cuộn; dị ứng xếp trước
-  const paged = usePaged(sorted, 2)
   if (sorted.length === 0) return null
   return (
-    <>
-      <ul aria-label="Mục sức khỏe đang có" className="flex flex-col gap-1.5">
-        {paged.items.map((item) => (
-          <li
-            key={item.id}
-            className={cn(
-              'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] border px-3 py-2',
-              item.type === 'ALLERGY' && 'border-warning bg-warning/15',
-            )}
-          >
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className={cn('type-body-sm', item.type === 'ALLERGY' && 'font-medium')}>
-                {`${HEALTH_TYPE_LABELS[item.type]}: ${itemName(item)}`}
-              </span>
-              <span className="type-caption text-muted-foreground">
-                {[item.type === 'ALLERGY' && item.severity, `nguồn ${String(item.source ?? '').toLowerCase()}`]
-                  .filter(Boolean)
-                  .join(', ')}
-              </span>
+    <ul aria-label="Mục sức khỏe đang có" className="flex flex-col gap-1.5">
+      {sorted.map((item) => (
+        <li
+          key={item.id}
+          className={cn(
+            'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] border px-3 py-2',
+            item.type === 'ALLERGY' && 'border-warning bg-warning/15',
+          )}
+        >
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className={cn('type-body-sm', item.type === 'ALLERGY' && 'font-medium')}>
+              {`${HEALTH_TYPE_LABELS[item.type]}: ${itemName(item)}`}
             </span>
-            {item.notAutoChecked && <Badge variant="attention">Không kiểm tra tự động</Badge>}
-          </li>
-        ))}
-      </ul>
-      <Pager {...paged} label="Trang mục sức khỏe" />
-    </>
+            <span className="type-caption text-muted-foreground">
+              {[item.type === 'ALLERGY' && item.severity, `nguồn ${String(item.source ?? '').toLowerCase()}`]
+                .filter(Boolean)
+                .join(', ')}
+            </span>
+          </span>
+          {item.notAutoChecked && <Badge variant="attention">Không kiểm tra tự động</Badge>}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -172,44 +164,44 @@ function AddItem({ residentId, catalogs, selfReport, onRecorded, onDirtyChange }
 
   return (
     <div
-      className="flex flex-col gap-2 rounded-[10px] border border-dashed border-input p-3 xl:grid xl:grid-cols-2 xl:items-start xl:gap-x-3"
+      className="flex flex-col gap-4 rounded-[10px] border border-dashed border-input p-4"
       aria-busy={busy || undefined}
     >
-      <p className="type-label xl:col-span-2">Thêm mục</p>
-      <div className="flex min-w-0 flex-col gap-2">
-        <Choices
-          label="Loại mục"
-          required
-          options={HEALTH_TYPE_ORDER.map((t) => [t, HEALTH_TYPE_LABELS[t]])}
-          value={type}
-          onChange={(next) => {
-            setType(next)
-            reset()
-          }}
-          error={errors.type}
+      <p className="type-label">Thêm mục</p>
+      <Choices
+        label="Loại mục"
+        required
+        options={HEALTH_TYPE_ORDER.map((t) => [t, HEALTH_TYPE_LABELS[t]])}
+        value={type}
+        onChange={(next) => {
+          setType(next)
+          reset()
+        }}
+        error={errors.type}
+      />
+      {allergy && (
+        <SuggestField
+          id="health-allergen"
+          label={
+            <>
+              Chất gây dị ứng <span className="text-destructive">*</span>
+            </>
+          }
+          value={text}
+          onChange={setText}
+          options={catalogs.allergens.map((a) => a.name)}
+          placeholder="Gõ tên chất gây dị ứng: thuốc, thực phẩm…"
+          error={errors.content}
+          hint={
+            text.trim() &&
+            !allergen && (
+              <span className="text-warning-foreground">Không kiểm tra tự động với thuốc và món ăn</span>
+            )
+          }
         />
-        {allergy && (
-          <SuggestField
-            id="health-allergen"
-            label={
-              <>
-                Chất gây dị ứng <span className="text-destructive">*</span>
-              </>
-            }
-            value={text}
-            onChange={setText}
-            options={catalogs.allergens.map((a) => a.name)}
-            placeholder="Gõ tên chất gây dị ứng: thuốc, thực phẩm…"
-            error={errors.content}
-            hint={
-              text.trim() &&
-              !allergen && <span className="text-warning-foreground">Không kiểm tra tự động với thuốc và món ăn</span>
-            }
-          />
-        )}
-      </div>
+      )}
       {type && !allergy && (
-        <Field data-invalid={!!errors.content || undefined} className="xl:col-start-2 xl:row-span-2 xl:row-start-2">
+        <Field data-invalid={!!errors.content || undefined}>
           <Choices
             label={HEALTH_TYPE_LABELS[type]}
             required
@@ -231,49 +223,47 @@ function AddItem({ residentId, catalogs, selfReport, onRecorded, onDirtyChange }
           {errors.content && <FieldError>{errors.content}</FieldError>}
         </Field>
       )}
-      <div className={cn('flex min-w-0 flex-col gap-2', type && !allergy && 'xl:col-start-1')}>
-        {allergy && (
-          <Choices
-            label="Mức độ"
-            required
-            options={catalogs.severities.map((s) => [String(s.id), s.name])}
-            value={severityId}
-            onChange={setSeverityId}
-            error={errors.severityId}
-          />
-        )}
-        {type && (
-          <Choices
-            label="Nguồn"
-            required
-            options={sources.map((s) => [String(s.id), s.name])}
-            value={sourceId}
-            onChange={setSourceId}
-            error={errors.sourceId}
-          />
-        )}
-        <ProblemAlert problem={failure} />
-        {duplicate && (
-          <div className="flex flex-wrap items-center gap-3 rounded-lg bg-warning/15 px-3 py-2">
-            <span className="type-body-sm">Đã có mục đang hiệu lực trùng nội dung</span>
-            <Button type="button" variant="outline" className="h-10" onClick={() => record(true)}>
-              Vẫn ghi mục này
-            </Button>
-          </div>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          className="h-11 self-start border-primary text-primary"
-          disabled={busy}
-          onClick={() => {
-            setDuplicate(false)
-            record(false)
-          }}
-        >
-          {busy ? 'Đang ghi…' : 'Ghi mục'}
-        </Button>
-      </div>
+      {allergy && (
+        <Choices
+          label="Mức độ"
+          required
+          options={catalogs.severities.map((s) => [String(s.id), s.name])}
+          value={severityId}
+          onChange={setSeverityId}
+          error={errors.severityId}
+        />
+      )}
+      {type && (
+        <Choices
+          label="Nguồn"
+          required
+          options={sources.map((s) => [String(s.id), s.name])}
+          value={sourceId}
+          onChange={setSourceId}
+          error={errors.sourceId}
+        />
+      )}
+      <ProblemAlert problem={failure} />
+      {duplicate && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg bg-warning/15 px-3 py-2">
+          <span className="type-body-sm">Đã có mục đang hiệu lực trùng nội dung</span>
+          <Button type="button" variant="outline" className="h-10" onClick={() => record(true)}>
+            Vẫn ghi mục này
+          </Button>
+        </div>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        className="h-11 self-start border-primary text-primary"
+        disabled={busy}
+        onClick={() => {
+          setDuplicate(false)
+          record(false)
+        }}
+      >
+        {busy ? 'Đang ghi…' : 'Ghi mục'}
+      </Button>
     </div>
   )
 }
@@ -395,9 +385,9 @@ export function InitialHealthSheet({ residentId, residentName, allowedCommands =
 
   return (
     <Sheet open onOpenChange={(next) => !next && requestClose()}>
-      <SheetContent side="center" className="gap-0 p-0 sm:max-w-5xl xl:max-w-[1232px]">
+      <SheetContent side="center" className="gap-0 p-0 sm:max-w-3xl">
         <div className="flex h-full min-h-0 flex-col">
-          <div className="flex shrink-0 items-center gap-3 border-b px-6 pt-5 pr-12 pb-3">
+          <div className="flex shrink-0 items-center gap-3 border-b px-6 pt-6 pb-4 pr-12">
             <SheetTitle className="type-title">{`Sức khỏe ban đầu của ${residentName}`}</SheetTitle>
             {confirmed && <StatusBadge status="Đã xác nhận" />}
           </div>
@@ -407,18 +397,18 @@ export function InitialHealthSheet({ residentId, residentName, allowedCommands =
             onSubmit={save}
             noValidate
             aria-busy={busy || undefined}
-            className={cn(POPUP_COLUMNS, 'lg:grid-cols-[1fr_1fr_1.9fr]')}
+            className="flex min-h-0 flex-1 flex-col divide-y overflow-y-auto px-6"
           >
             {record === undefined && !failure ? (
-              <p className="py-6 type-body-sm text-muted-foreground lg:col-span-2" aria-busy="true">
+              <p className="py-6 type-body-sm text-muted-foreground" aria-busy="true">
                 Đang tải…
               </p>
             ) : (
               <>
-                <div className="py-4">
+                <div className="py-6">
                   <FieldSet disabled={busy || !editable}>
                     <FieldLegend className="type-label mb-4">01 · Tình trạng hiện tại</FieldLegend>
-                    <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-5">
                       <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
                         <Choices
                           label="Nhóm máu"
@@ -440,16 +430,16 @@ export function InitialHealthSheet({ residentId, residentName, allowedCommands =
                   </FieldSet>
                 </div>
 
-                <div className="py-4">
+                <div className="py-6">
                   <FieldSet disabled={busy || !editable}>
                     <FieldLegend className="type-label mb-4">02 · Nhu cầu và thuốc</FieldLegend>
-                    <div className="flex flex-col gap-3">{GROUP_02.map(tray)}</div>
+                    <div className="flex flex-col gap-5">{GROUP_02.map(tray)}</div>
                   </FieldSet>
                 </div>
               </>
             )}
 
-            <div className="py-4">
+            <div className="py-6">
               <FieldSet>
                 <FieldLegend className="type-label mb-4">03 · Dị ứng, bệnh nền, tiền sử bệnh</FieldLegend>
                 <div className="flex flex-col gap-3">
@@ -479,7 +469,7 @@ export function InitialHealthSheet({ residentId, residentName, allowedCommands =
             </div>
 
             {failure && (
-              <div className="py-3 lg:col-span-3">
+              <div className="py-6">
                 <ProblemAlert problem={failure} />
               </div>
             )}

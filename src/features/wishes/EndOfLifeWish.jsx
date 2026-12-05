@@ -17,8 +17,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { DateField } from '@/common/DateField'
 import { isoDate, todayIso } from '@/common/dateText'
 import { ProblemAlert } from '@/common/ProblemAlert'
-import { Pager } from '@/common/Pager'
-import { usePaged } from '@/common/usePaged'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate, formatDateTime } from '@/common/dateTime'
 import { uploadFile } from '@/common/files'
@@ -285,7 +283,7 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
   )
 
   const group01 = (
-    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-4 lg:gap-y-3">
+    <div className="flex flex-col gap-5">
       <RadioRow
         label="Lựa chọn khi nguy kịch"
         labelId="eol-choice"
@@ -331,7 +329,7 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
   )
 
   const group03 = (
-    <div className="flex flex-col gap-5 lg:gap-3">
+    <div className="flex flex-col gap-5">
       <RadioRow
         label="Người ký phiếu"
         labelId="eol-can-self"
@@ -474,18 +472,18 @@ function WishForm({ residentId, onCancel, onDone, mode = 'record', initial = nul
         onSubmit={submit}
         noValidate
         aria-label="Ghi phiếu nguyện vọng cuối đời"
-        className="flex flex-col divide-y lg:grid lg:grid-cols-[2fr_1fr] lg:items-start lg:divide-x lg:divide-y-0"
+        className="flex flex-col divide-y"
       >
-        <FieldSet className="py-6 lg:py-3 lg:pr-5">
-          <FieldLegend className="type-label mb-4 lg:mb-2">01 · Lựa chọn và người liên hệ</FieldLegend>
+        <FieldSet className="py-6">
+          <FieldLegend className="type-label mb-4">01 · Lựa chọn và người liên hệ</FieldLegend>
           {group01}
         </FieldSet>
-        <FieldSet className="py-6 lg:py-3 lg:pl-5">
-          <FieldLegend className="type-label mb-4 lg:mb-2">02 · Người ký và bản ký</FieldLegend>
+        <FieldSet className="py-6">
+          <FieldLegend className="type-label mb-4">02 · Người ký và bản ký</FieldLegend>
           {group03}
         </FieldSet>
         {failure && (
-          <div className="py-6 lg:col-span-2 lg:py-3">
+          <div className="py-6">
             <ProblemAlert problem={failure} />
           </div>
         )}
@@ -520,23 +518,12 @@ function DraftDetails({ draft, residentId }) {
   )
 }
 
-export function EndOfLifeWish({
-  residentId,
-  status,
-  allowedCommands = [],
-  hasWish,
-  onChanged,
-  onStatus,
-  inline = false,
-}) {
+export function EndOfLifeWish({ residentId, status, allowedCommands = [], hasWish, onChanged, onStatus, inline = false }) {
   const [state, setState] = useState('loading')
   const [summary, setSummary] = useState(null)
   const [failure, setFailure] = useState(null)
   const [formOpen, setFormOpen] = useState(false)
   const [done, setDone] = useState(null)
-  // Phiếu cũ; trong popup mỗi trang một phiếu
-  const past = (summary?.history ?? []).filter((w) => w.status !== 'ACTIVE')
-  const pastPaged = usePaged(past, inline ? 1 : Number.MAX_SAFE_INTEGER)
   // Q-476: Hành chính ghi phiếu như Bác sĩ, Điều dưỡng (phiếu có hiệu lực ngay); bản Nháp tự khai lập trước ngày đó chỉ
   // Bác sĩ, Điều dưỡng kiểm chứng hoặc Hủy nháp. Lệnh loại trừ mục sức khỏe chỉ có ở Bác sĩ, Điều dưỡng (Hành chính không)
   const canRecord = allowedCommands.includes('RECORD_END_OF_LIFE_WISH') && !FINAL_STATUSES.includes(status)
@@ -637,6 +624,7 @@ export function EndOfLifeWish({
   const hidden = (summary.hiddenFields ?? []).includes('current')
   const current = summary.current ?? null
   const exists = hidden ? !!(summary.hasEndOfLifeWish ?? hasWish) : !!current
+  const past = (summary.history ?? []).filter((w) => w.status !== 'ACTIVE')
   // còn Nháp thì không ghi thẳng phiên bản mới, phải kiểm chứng hoặc Hủy nháp (FR-023p)
   const canRecordNew = canRecord && !draft
   // Trong popup Ghi nguyện vọng: chưa có phiếu thì form hiện sẵn, không qua nút (chủ dự án yêu cầu 2026-11-30)
@@ -645,8 +633,7 @@ export function EndOfLifeWish({
   return (
     <div className="flex flex-col gap-4">
       {/* Một thẻ mỗi chip: phiếu Hiệu lực, hoặc thẻ kiểm chứng Nháp, hoặc một dòng "Chưa có phiếu" (2026-11-26) */}
-      {/* Trong popup đang ghi phiếu mới thì chỉ còn form, để không phải cuộn */}
-      {(current || !draft) && !autoForm && !(inline && formOpen) && (
+      {(current || !draft) && !autoForm && (
         <section
           aria-label="Nguyện vọng cuối đời"
           className={current ? 'flex flex-col gap-3 rounded-lg border p-4' : 'flex flex-col gap-3'}
@@ -703,13 +690,13 @@ export function EndOfLifeWish({
         />
       )}
 
-      {past.length > 0 && !(inline && (formOpen || autoForm)) && (
+      {past.length > 0 && (
         <section aria-labelledby="eol-history-title" className="flex flex-col gap-2">
           <h4 id="eol-history-title" className="type-label">
             Lịch sử phiếu nguyện vọng cuối đời
           </h4>
           <ul aria-label="Lịch sử phiếu nguyện vọng cuối đời" className="flex flex-col gap-2">
-            {pastPaged.items.map((wish) => (
+            {past.map((wish) => (
               <li key={wish.id} className="flex flex-col gap-3 rounded-lg border p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={END_OF_LIFE_STATUS_LABELS[wish.status]} />
@@ -719,7 +706,6 @@ export function EndOfLifeWish({
               </li>
             ))}
           </ul>
-          <Pager {...pastPaged} label="Trang lịch sử cuối đời" />
         </section>
       )}
     </div>

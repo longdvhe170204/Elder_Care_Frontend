@@ -1,4 +1,3 @@
-import { cn } from '@/lib/utils'
 import { useState } from 'react'
 import { getResidents } from '@/api'
 import { Button } from '@/components/ui/button'
@@ -179,7 +178,7 @@ export function NewAdmissionSheet({
 
   return (
     <Sheet open onOpenChange={(next) => !next && requestClose()}>
-      <SheetContent side="center" className={cn('gap-0 p-0', stage === 'find' ? 'sm:max-w-3xl' : 'sm:max-w-5xl')}>
+      <SheetContent side="center" className="gap-0 p-0 sm:max-w-3xl">
         {body}
       </SheetContent>
       <DiscardChangesDialog

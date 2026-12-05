@@ -11,8 +11,6 @@ import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ChoiceTray } from '@/common/ChoiceTray'
-import { Pager } from '@/common/Pager'
-import { usePaged } from '@/common/usePaged'
 import { DateField } from '@/common/DateField'
 import { TimeField } from '@/common/TimeField'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -242,23 +240,7 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
   const beds = (
     typeFilter === 'all' ? levelBeds : levelBeds.filter((bed) => String(typeOf(bed)?.id) === typeFilter)
   ).filter((bed) => matches(bed, query))
-  const groups = groupBeds(beds).map((g) => ({ ...g, free: g.rooms.reduce((sum, r) => sum + r.beds.length, 0) }))
-  // Trong popup mỗi trang bốn phòng để không phải cuộn; nhóm đang gập chiếm một dòng. Giường đã chọn giữ qua các trang
-  const paged = usePaged(
-    groups.flatMap((group) =>
-      collapsed.includes(group.key) ? [{ group, room: null }] : group.rooms.map((room) => ({ group, room })),
-    ),
-    inSheet ? 4 : Number.MAX_SAFE_INTEGER,
-  )
-  const shownGroups = []
-  for (const { group, room } of paged.items) {
-    let last = shownGroups.at(-1)
-    if (last?.key !== group.key) {
-      last = { ...group, rooms: [] }
-      shownGroups.push(last)
-    }
-    if (room) last.rooms.push(room)
-  }
+  const groups = groupBeds(beds)
   const chosen = options.beds.find((bed) => String(bed.location.bedId) === bedId)
   function changeWhen(setter) {
     return (value) => {
@@ -304,8 +286,15 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
       {label}
     </label>
   )
-  const fields = (
-    <>
+  return (
+    <form
+      id={formId}
+      onSubmit={submit}
+      noValidate
+      aria-busy={busy || undefined}
+      aria-label="Chọn giường phân bổ"
+      className={inSheet ? 'flex flex-col gap-6' : 'flex flex-col gap-5 rounded-xl border bg-card p-4'}
+    >
       {!inSheet && (
         <h2 className="type-title-sm">
           Phân bổ cho {resident.fullName} {resident.profileCode && `(${resident.profileCode})`}
@@ -416,106 +405,103 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
-    </>
-  )
-  const bedList = (
-    <fieldset className="flex flex-col">
-      <legend className="type-label mb-2">
-        Giường
-        <Required />
-      </legend>
-      {options.loading && (
-        <p className="type-body-sm text-muted-foreground" aria-busy="true">
-          Đang tải giường phù hợp…
-        </p>
-      )}
-      {!options.loading && byLevel && !level && (
-        <p className="type-body-sm text-muted-foreground">Chọn mức chăm sóc để xem tầng, phòng, giường.</p>
-      )}
-      {!options.loading && !error && !beds.length && (!byLevel || level) && (
-        <div className="flex flex-col items-start gap-1 type-body-sm">
-          <p>Chưa có giường phù hợp tại thời điểm này.</p>
-          {onOpenWaitingList && (
-            <Button type="button" variant="link" className="h-auto p-0" onClick={onOpenWaitingList}>
-              Mở Danh sách chờ
-            </Button>
-          )}
-        </div>
-      )}
-      {shownGroups.map((group) => {
-        const isCollapsed = collapsed.includes(group.key)
-        const free = group.free
-        return (
-          <div key={group.key} className="flex flex-col border-t pt-4 first-of-type:border-0 first-of-type:pt-0">
-            <button
-              type="button"
-              aria-expanded={!isCollapsed}
-              onClick={() =>
-                setCollapsed((list) => (isCollapsed ? list.filter((k) => k !== group.key) : [...list, group.key]))
-              }
-              className="flex min-h-10 items-center gap-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            >
-              <span className="type-label text-muted-foreground">{group.title}</span>
-              <span className="type-caption text-muted-foreground">{`· ${free} giường trống`}</span>
-              <ChevronDown
-                aria-hidden="true"
-                className={cn('ml-auto size-4 text-muted-foreground transition-transform', isCollapsed && '-rotate-90')}
-              />
-            </button>
-            {!isCollapsed && (
-              <ul className="flex flex-col">
-                {group.rooms.map((room) => (
-                  <li
-                    key={room.key}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 border-b py-3 last:border-0"
-                  >
-                    <span className="flex min-w-0 flex-col">
-                      <span className="type-body font-medium">{room.name}</span>
-                      <span className="type-caption text-muted-foreground">
-                        {[roomTypeOf[room.id]?.name ?? 'Chưa rõ loại phòng', GENDER_POLICY[roomTypeOf[room.id]?.gender]]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                    </span>
-                    <span className="flex flex-wrap justify-end gap-2">
-                      {room.beds.map((bed) => {
-                        const id = String(bed.location.bedId)
-                        const when = readiness(bed)
-                        const short = bed.location.bed ?? bed.location.label
-                        return chip(
-                          id,
-                          when ? `${short} · ${when}` : short,
-                          bedId === id,
-                          () => setBedId(id),
-                          when ? `${bed.location.label}, ${when}` : bed.location.label,
-                          when ? LATER_CHIP : CHIP,
-                        )
-                      })}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+      <fieldset className="flex flex-col">
+        <legend className="type-label mb-2">
+          Giường
+          <Required />
+        </legend>
+        {options.loading && (
+          <p className="type-body-sm text-muted-foreground" aria-busy="true">
+            Đang tải giường phù hợp…
+          </p>
+        )}
+        {!options.loading && byLevel && !level && (
+          <p className="type-body-sm text-muted-foreground">Chọn mức chăm sóc để xem tầng, phòng, giường.</p>
+        )}
+        {!options.loading && !error && !beds.length && (!byLevel || level) && (
+          <div className="flex flex-col items-start gap-1 type-body-sm">
+            <p>Chưa có giường phù hợp tại thời điểm này.</p>
+            {onOpenWaitingList && (
+              <Button type="button" variant="link" className="h-auto p-0" onClick={onOpenWaitingList}>
+                Mở Danh sách chờ
+              </Button>
             )}
           </div>
-        )
-      })}
-      {attempted && !options.loading && beds.length > 0 && !bedId && (
-        <p className="type-body-sm mt-2 text-destructive" role="alert">
-          Chọn một giường
-        </p>
-      )}
-      {inSheet && <Pager {...paged} label="Trang phòng" />}
-    </fieldset>
-  )
-  const chosenAndReason = (
-    <>
-      {/* (f) Giường đã chọn và lý do phân bổ luôn thấy: trong popup nằm ở cột trái, ngoài popup là chân dính */}
+        )}
+        {groups.map((group) => {
+          const isCollapsed = collapsed.includes(group.key)
+          const free = group.rooms.reduce((sum, r) => sum + r.beds.length, 0)
+          return (
+            <div key={group.key} className="flex flex-col border-t pt-4 first-of-type:border-0 first-of-type:pt-0">
+              <button
+                type="button"
+                aria-expanded={!isCollapsed}
+                onClick={() =>
+                  setCollapsed((list) => (isCollapsed ? list.filter((k) => k !== group.key) : [...list, group.key]))
+                }
+                className="flex min-h-10 items-center gap-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                <span className="type-label text-muted-foreground">{group.title}</span>
+                <span className="type-caption text-muted-foreground">{`· ${free} giường trống`}</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={cn(
+                    'ml-auto size-4 text-muted-foreground transition-transform',
+                    isCollapsed && '-rotate-90',
+                  )}
+                />
+              </button>
+              {!isCollapsed && (
+                <ul className="flex flex-col">
+                  {group.rooms.map((room) => (
+                    <li
+                      key={room.key}
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 border-b py-3 last:border-0"
+                    >
+                      <span className="flex min-w-0 flex-col">
+                        <span className="type-body font-medium">{room.name}</span>
+                        <span className="type-caption text-muted-foreground">
+                          {[
+                            roomTypeOf[room.id]?.name ?? 'Chưa rõ loại phòng',
+                            GENDER_POLICY[roomTypeOf[room.id]?.gender],
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </span>
+                      <span className="flex flex-wrap justify-end gap-2">
+                        {room.beds.map((bed) => {
+                          const id = String(bed.location.bedId)
+                          const when = readiness(bed)
+                          const short = bed.location.bed ?? bed.location.label
+                          return chip(
+                            id,
+                            when ? `${short} · ${when}` : short,
+                            bedId === id,
+                            () => setBedId(id),
+                            when ? `${bed.location.label}, ${when}` : bed.location.label,
+                            when ? LATER_CHIP : CHIP,
+                          )
+                        })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )
+        })}
+        {attempted && !options.loading && beds.length > 0 && !bedId && (
+          <p className="type-body-sm mt-2 text-destructive" role="alert">
+            Chọn một giường
+          </p>
+        )}
+      </fieldset>
+      {error && <ProblemAlert problem={error} />}
+      {/* (f) Chân dính: giường đã chọn và lý do phân bổ luôn thấy khi cuộn danh sách giường */}
       <section
         aria-label="Giường đã chọn"
-        className={cn(
-          'flex flex-col gap-3 border-t',
-          inSheet ? 'pt-3' : 'sticky bottom-0 -mx-6 -mb-6 bg-popover px-6 py-4',
-        )}
+        className="sticky bottom-0 -mx-6 -mb-6 flex flex-col gap-3 border-t bg-popover px-6 py-4"
       >
         <p className={cn('type-body-sm', chosen ? 'font-medium' : 'text-muted-foreground')}>
           {chosen ? `Đã chọn: ${chosen.location.label}` : 'Chưa chọn giường'}
@@ -530,38 +516,6 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
           onChange={setReason}
         />
       </section>
-    </>
-  )
-  return (
-    <form
-      id={formId}
-      onSubmit={submit}
-      noValidate
-      aria-busy={busy || undefined}
-      aria-label="Chọn giường phân bổ"
-      className={
-        inSheet
-          ? 'grid items-start gap-x-6 gap-y-4 lg:grid-cols-[1fr_1.3fr]'
-          : 'flex flex-col gap-5 rounded-xl border bg-card p-4'
-      }
-    >
-      {inSheet ? (
-        <>
-          <div className="flex min-w-0 flex-col gap-3">
-            {fields}
-            {error && <ProblemAlert problem={error} />}
-            {chosenAndReason}
-          </div>
-          <div className="min-w-0">{bedList}</div>
-        </>
-      ) : (
-        <>
-          {fields}
-          {bedList}
-          {error && <ProblemAlert problem={error} />}
-          {chosenAndReason}
-        </>
-      )}
       {!inSheet && (
         <Button type="submit" className="h-11 self-start" disabled={busy || options.loading}>
           {busy ? 'Đang lưu…' : 'Xác nhận phân bổ'}

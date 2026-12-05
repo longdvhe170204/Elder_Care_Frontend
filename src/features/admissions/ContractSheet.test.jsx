@@ -440,10 +440,9 @@ describe('ContractSheet', () => {
     setStart(dialog, '20/11/2026')
     pick(dialog, 'Theo ngày')
     await pickRoom(dialog, 'Phòng đôi')
-    // popup không cuộn: mỗi lúc mở một khối dịch vụ
     fireEvent.click(within(dialog).getByRole('button', { name: 'Phụ phí chăm sóc' }))
-    pick(dialog, 'Chọn Nuôi ăn qua sonde')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Dịch vụ đi kèm' }))
+    pick(dialog, 'Chọn Nuôi ăn qua sonde')
     pick(dialog, 'Chọn Đưa đi khám')
     pick(dialog, 'Chọn Phục hồi theo ngày')
 

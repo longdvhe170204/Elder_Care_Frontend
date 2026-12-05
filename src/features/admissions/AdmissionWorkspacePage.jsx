@@ -555,7 +555,7 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
         {/* Chi tiết hợp đồng mở bằng popup giữa màn như các bước khác (chủ dự án yêu cầu 2026-11-27); hồ sơ vẫn là khung phải */}
         <SheetContent
           side={sheet?.kind === 'contract' ? 'center' : 'right'}
-          className={sheet?.kind === 'contract' ? 'gap-0 p-0 sm:max-w-5xl' : 'overflow-y-auto p-6 sm:max-w-3xl'}
+          className={sheet?.kind === 'contract' ? 'gap-0 p-0 sm:max-w-3xl' : 'overflow-y-auto p-6 sm:max-w-3xl'}
         >
           {sheet?.kind === 'resident' && (
             <ResidentDetail
@@ -689,13 +689,13 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
       )}
       {sheet?.kind === 'wishes' && (
         <Sheet open onOpenChange={(open) => !open && changed()}>
-          <SheetContent side="center" className="gap-0 p-0 sm:max-w-5xl xl:max-w-[1232px]">
+          <SheetContent side="center" className="gap-0 p-0 sm:max-w-3xl">
             <div className="flex h-full min-h-0 flex-col">
-              <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-5 pr-12 pb-3">
+              <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-6 pb-4 pr-12">
                 <SheetTitle className="type-title">{`Ghi nguyện vọng: ${name}`}</SheetTitle>
                 <SheetDescription>{resident.profileCode}</SheetDescription>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-1">
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
                 <WishTab
                   residentId={resident.id}
                   status={resident.status}

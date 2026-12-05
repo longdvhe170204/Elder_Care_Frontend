@@ -19,8 +19,6 @@ import {
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { Pager } from '@/common/Pager'
-import { usePaged } from '@/common/usePaged'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { CARE_INCLUDES } from '@/common/careIncludes'
 import { formatDate } from '@/common/dateTime'
@@ -273,8 +271,6 @@ export function ContractDetail({
   const [roomTypeName, setRoomTypeName] = useState(null)
   const [catalog, setCatalog] = useState({})
   const [downloading, setDownloading] = useState(false)
-  // Trong popup mỗi trang hai phụ lục
-  const addendaPaged = usePaged(addenda, framed ? 2 : Number.MAX_SAFE_INTEGER)
   const bedNames = useBedChangeNames(
     addenda
       .filter((a) => a.changeTypes?.includes('BED') || a.changeTypes?.includes('SERVICE'))
@@ -289,7 +285,8 @@ export function ContractDetail({
   const residential = ['LONG_TERM_RESIDENTIAL', 'SHORT_TERM_RESIDENTIAL'].includes(contract.residenceType)
   // FR-020a: Hành chính tải bản PDF của hợp đồng Nháp (không chờ duyệt điều khoản) hoặc đã ký
   const printable =
-    canUpdate && (draft ? !contract.awaitingTermsApproval : ['ACTIVE', 'ENDED', 'TERMINATED'].includes(contract.status))
+    canUpdate &&
+    (draft ? !contract.awaitingTermsApproval : ['ACTIVE', 'ENDED', 'TERMINATED'].includes(contract.status))
   // BR-M02-09: hợp đồng hiệu lực tại một ngày = bản gốc + phụ lục đã áp dụng tới ngày đó
   const shown = { ...contract, ...(current?.content ?? {}) }
   const services = shown.services ?? []
@@ -404,7 +401,7 @@ export function ContractDetail({
     : null
 
   const header = (
-    <div className={cn('flex flex-col gap-1', framed && 'shrink-0 border-b px-6 pt-5 pr-12 pb-3')}>
+    <div className={cn('flex flex-col gap-1', framed && 'shrink-0 border-b px-6 pt-6 pb-4 pr-12')}>
       <Title className="type-title flex flex-wrap items-center gap-x-3">
         {`Hợp đồng ${contract.contractNumber ?? 'chưa có số'}`}
         <span className="type-body-sm inline-flex items-center gap-1.5 font-normal">
@@ -445,17 +442,13 @@ export function ContractDetail({
       </div>
     ) : null
 
-  const alerts = (
-    <>
+  const body = (
+    <div className={cn('flex flex-col gap-6', framed && 'min-h-0 flex-1 overflow-y-auto px-6 py-6')}>
       {panel}
       {failure && <ProblemAlert problem={failure} />}
       {contract.overdueSince && (
         <p className="type-body-sm text-destructive">{`Quá hạn từ ${formatDate(contract.overdueSince)}`}</p>
       )}
-    </>
-  )
-  const info = (
-    <>
       <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
         <Info label="Loại lưu trú">{labelOf(RESIDENCE_TYPES, shown.residenceType)}</Info>
         <Info label="Thời gian">
@@ -480,10 +473,6 @@ export function ContractDetail({
           {`Theo phụ lục hiệu lực từ ${formatDate(current.effectiveFrom)}; bản gốc giữ nguyên.`}
         </p>
       )}
-    </>
-  )
-  const costs = (
-    <>
       {services.length > 0 && (
         <section aria-labelledby="contract-services" className="flex flex-col gap-1">
           <h3 id="contract-services" className="type-label">
@@ -539,9 +528,7 @@ export function ContractDetail({
                 ? ['Thu sau khi hoàn tất hợp đồng']
                 : [
                     collected != null && `đã thu ${money(collected)}`,
-                    collected != null &&
-                      initialCost != null &&
-                      (collected >= initialCost ? 'Đã thu đủ' : 'Chưa thu đủ'),
+                    collected != null && initialCost != null && (collected >= initialCost ? 'Đã thu đủ' : 'Chưa thu đủ'),
                   ]),
             ]
               .filter(Boolean)
@@ -549,10 +536,6 @@ export function ContractDetail({
           </p>
         </section>
       )}
-    </>
-  )
-  const extras = (
-    <>
       {terms.length > 0 && (
         <section className="flex flex-col gap-2">
           <h3 className="type-label">Điều khoản khác chuẩn</h3>
@@ -570,42 +553,22 @@ export function ContractDetail({
         <section className="flex flex-col gap-2">
           <h3 className="type-label">Phụ lục</h3>
           <ul className="flex flex-col gap-1">
-            {addendaPaged.items.map((a) => (
+            {addenda.map((a) => (
               <li key={a.id} className="type-body-sm">
-                <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-                  <span>{`Hiệu lực ${formatDate(a.effectiveDate)}`}</span>
-                  <span className="type-caption text-muted-foreground">{ADDENDUM_STATUS[a.status] ?? a.status}</span>
-                </span>
+                {`Hiệu lực ${formatDate(a.effectiveDate)}`}
                 {(a.changeTypes ?? []).map((type) => (
                   <span key={type} className="block">
                     {`${labelOf(CHANGE_TYPES, type)}: ${changeValueText(type, a.contentBefore, bedNames)} → ${changeValueText(type, a.contentAfter, bedNames)}`}
                   </span>
                 ))}
+                <span className="block type-caption text-muted-foreground">
+                  {ADDENDUM_STATUS[a.status] ?? a.status}
+                </span>
               </li>
             ))}
           </ul>
-          <Pager {...addendaPaged} label="Trang phụ lục" />
         </section>
       )}
-    </>
-  )
-  // Trong popup chia hai cột để không phải cuộn: thông tin bên trái, chi phí bên phải; đang làm một lệnh thì ô nhập của
-  // lệnh ở cột trái, thông tin hợp đồng sang cột phải, chi phí hiện lại sau khi đóng lệnh
-  const body = framed ? (
-    <div className="grid min-h-0 flex-1 content-start items-start gap-x-6 gap-y-4 overflow-y-auto px-6 py-4 lg:grid-cols-2">
-      <div className="flex min-w-0 flex-col gap-3">
-        {alerts}
-        {!panel && info}
-        {!panel && extras}
-      </div>
-      <div className="flex min-w-0 flex-col gap-3">{panel ? info : costs}</div>
-    </div>
-  ) : (
-    <div className="flex flex-col gap-6">
-      {alerts}
-      {info}
-      {costs}
-      {extras}
     </div>
   )
 
@@ -748,7 +711,7 @@ function ContractCostSummary({ lines, deposit, advance, initialCost }) {
   return (
     <section
       aria-labelledby="contract-cost"
-      className="flex h-fit flex-col gap-3 rounded-xl bg-muted/50 p-4 md:sticky md:top-0 xl:gap-2 xl:p-3"
+      className="flex h-fit flex-col gap-3 rounded-xl bg-muted/50 p-4 md:sticky md:top-0"
     >
       <h3 id="contract-cost" className="type-card-title">
         Tóm tắt chi phí
@@ -807,15 +770,9 @@ function Required() {
   )
 }
 
-function Section({ number, title, className, children }) {
+function Section({ number, title, children }) {
   return (
-    <section
-      aria-label={title}
-      className={cn(
-        'flex flex-col gap-5 border-t py-6 first:border-0 first:pt-0 xl:min-w-0 xl:gap-3 xl:border-t-0 xl:px-4 xl:py-0 xl:first:pl-0',
-        className,
-      )}
-    >
+    <section aria-label={title} className="flex flex-col gap-5 border-t py-6 first:border-0 first:pt-0">
       <h3 className="type-label">{`${number} · ${title}`}</h3>
       {children}
     </section>
@@ -988,11 +945,6 @@ export function ContractSheet({
       : null
   const snapshot = JSON.stringify([residentId, type, startText, endText, period, [...picked], schedule, roomTypeId])
   const [initialSnapshot] = useState(snapshot)
-  // Ba ngày đến một trang để popup không phải cuộn
-  const schedulePaged = usePaged(
-    schedule.map((row, i) => ({ row, i })),
-    3,
-  )
   const dirty = snapshot !== initialSnapshot
 
   // Q-479: hợp đồng đã lưu, chưa đổi gì thì hiện khoản cọc hệ thống đã tính; chưa lưu hoặc đã đổi thì tính tạm
@@ -1064,17 +1016,13 @@ export function ContractSheet({
 
   const pickedOf = (list) => list.filter((s) => picked.has(s.id)).length
   const showSupplements = supplementsOpen ?? (person?.needs?.length > 0 || pickedOf(supplementServices) > 0)
-  // Mỗi lúc mở một khối, mỗi trang ba dịch vụ để popup không phải cuộn; khối đang mở thì tạm ẩn danh sách việc của mức
-  const supplementPaged = usePaged(supplementServices, 3)
-  const extraPaged = usePaged(otherServices, 3)
-  const showExtras = extrasOpen && !showSupplements
   const levelTasks = (careService?.includedTasks ?? '')
     .split(/\r?\n/)
     .map((t) => t.trim())
     .filter(Boolean)
 
   // Một khối dịch vụ chọn được (phụ phí chăm sóc, dịch vụ đi kèm): nút gập kèm số đã chọn, mỗi dòng nút Chọn
-  function serviceBlock({ id, title, list, paged, open, onToggle, note }) {
+  function serviceBlock({ id, title, list, open, onToggle, note }) {
     if (list.length === 0) return null
     const count = pickedOf(list)
     return (
@@ -1093,12 +1041,12 @@ export function ContractSheet({
         {note && <p className="type-caption text-muted-foreground">{note}</p>}
         {open && (
           <ul id={id} className="flex flex-col">
-            {paged.items.map((s) => {
+            {list.map((s) => {
               const on = picked.has(s.id)
               return (
                 <li
                   key={s.id}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b py-3 last:border-0 xl:gap-x-2 xl:py-1.5"
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b py-3 last:border-0"
                 >
                   <span className="flex min-w-0 flex-col">
                     <span className="type-body-sm">{s.name}</span>
@@ -1122,16 +1070,15 @@ export function ContractSheet({
             })}
           </ul>
         )}
-        {open && <Pager {...paged} label={`Trang ${title.toLowerCase()}`} />}
       </div>
     )
   }
 
   return (
     <Sheet open onOpenChange={(next) => !next && requestClose()}>
-      <SheetContent side="center" className="gap-0 p-0 sm:max-w-5xl xl:max-w-[1232px]">
+      <SheetContent side="center" className="gap-0 p-0 sm:max-w-5xl">
         <div className="flex h-full min-h-0 flex-col">
-          <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-5 pr-12 pb-3">
+          <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-6 pb-4 pr-12">
             <SheetTitle className="type-title">{editing ? 'Sửa hợp đồng nháp' : 'Lập hợp đồng nháp'}</SheetTitle>
             {fixedResident && (
               <SheetDescription>
@@ -1139,8 +1086,8 @@ export function ContractSheet({
               </SheetDescription>
             )}
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4 xl:py-3">
-            <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_16rem] xl:gap-4">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+            <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_18rem]">
               <form
                 id={FORM_ID}
                 ref={form}
@@ -1149,13 +1096,7 @@ export function ContractSheet({
                 aria-busy={busy || undefined}
                 aria-label={editing ? 'Sửa hợp đồng nháp' : 'Lập hợp đồng nháp'}
               >
-                <FieldGroup
-                  className={cn(
-                    'gap-0 xl:grid xl:items-start xl:divide-x',
-                    // bán trú: cột Lưu trú rộng hơn để mỗi ngày đến nằm một dòng
-                    type === 'DAY_CARE' ? 'xl:grid-cols-[2fr_1fr_1fr]' : 'xl:grid-cols-[0.9fr_1.2fr_1fr]',
-                  )}
-                >
+                <FieldGroup className="gap-0">
                   <Section number="01" title="Lưu trú">
                     {!fixedResident && (
                       <ResidentSelect
@@ -1174,7 +1115,7 @@ export function ContractSheet({
                       onChange={changeType}
                       error={shown('type')}
                     />
-                    <div className={cn('grid gap-4 sm:grid-cols-2 xl:gap-3', type !== 'DAY_CARE' && 'xl:grid-cols-1')}>
+                    <div className="grid gap-4 sm:grid-cols-2">
                       <DateInput
                         id="contract-start"
                         label="Ngày bắt đầu"
@@ -1195,11 +1136,8 @@ export function ContractSheet({
                     {type === 'DAY_CARE' && (
                       <Field>
                         <FieldLabel>Lịch đến theo tuần</FieldLabel>
-                        {schedulePaged.items.map(({ row, i }) => (
-                          <div
-                            key={i}
-                            className="flex flex-wrap items-center gap-2 xl:flex-nowrap xl:[&>*]:shrink-0 xl:[&>select]:w-28"
-                          >
+                        {schedule.map((row, i) => (
+                          <div key={i} className="flex flex-wrap items-center gap-2">
                             <select
                               aria-label={`Thứ trong tuần dòng ${i + 1}`}
                               className={SELECT}
@@ -1219,24 +1157,28 @@ export function ContractSheet({
                             </select>
                             <TimeField
                               aria-label={`Giờ đến dòng ${i + 1}`}
-                              className="w-32 xl:w-28"
+                              className="w-32"
                               value={row.arrivalTime ?? ''}
                               onChange={(v) =>
-                                setSchedule((s) => s.map((r, j) => (j === i ? { ...r, arrivalTime: v } : r)))
+                                setSchedule((s) =>
+                                  s.map((r, j) => (j === i ? { ...r, arrivalTime: v } : r)),
+                                )
                               }
                             />
                             <TimeField
                               aria-label={`Giờ về dòng ${i + 1}`}
-                              className="w-32 xl:w-28"
+                              className="w-32"
                               value={row.departureTime ?? ''}
                               onChange={(v) =>
-                                setSchedule((s) => s.map((r, j) => (j === i ? { ...r, departureTime: v } : r)))
+                                setSchedule((s) =>
+                                  s.map((r, j) => (j === i ? { ...r, departureTime: v } : r)),
+                                )
                               }
                             />
                             <Button
                               type="button"
                               variant="ghost"
-                              className="h-11 xl:px-1"
+                              className="h-11"
                               onClick={() => setSchedule((s) => s.filter((_, j) => j !== i))}
                             >
                               {`Bỏ dòng ${i + 1}`}
@@ -1247,39 +1189,29 @@ export function ContractSheet({
                           type="button"
                           variant="outline"
                           className="h-11 self-start"
-                          onClick={() => {
-                            setSchedule((s) => [...s, {}])
-                            schedulePaged.setPage(Math.floor(schedule.length / 3))
-                          }}
+                          onClick={() => setSchedule((s) => [...s, {}])}
                         >
                           Thêm ngày đến
                         </Button>
-                        <Pager {...schedulePaged} label="Trang ngày đến" />
                       </Field>
                     )}
                   </Section>
 
-                  <Section
-                    number="02"
-                    title="Mức, phòng"
-                    className="xl:gap-2 xl:[&_[data-slot=toggle-group]]:grid xl:[&_[data-slot=toggle-group]]:w-full xl:[&_[data-slot=toggle-group]]:grid-cols-2 xl:[&_[data-slot=toggle-group-item]]:px-2"
-                  >
-                    <div className={cn('grid gap-5 xl:gap-2', residential && allocated.bed && 'xl:grid-cols-2')}>
-                      {/* Q-478: mức của hợp đồng là mức đã đánh giá, chỉ đọc */}
-                      <Field data-invalid={!!errors.level || undefined}>
-                        <Info label="Mức chăm sóc">
-                          {person === undefined && residentId
-                            ? 'Đang tải'
-                            : level
-                              ? `Chăm sóc ${labelOf(CARE_LEVELS, level).toLowerCase()} (theo đánh giá đầu vào)`
-                              : 'Chưa có đánh giá đầu vào'}
-                        </Info>
-                        {errors.level && person !== undefined && <FieldError>{errors.level}</FieldError>}
-                      </Field>
-                      {residential && allocated.bed && (
-                        <Info label="Giường đã phân bổ">{bedText(allocated.bed.location)}</Info>
-                      )}
-                    </div>
+                  <Section number="02" title="Mức, phòng">
+                    {/* Q-478: mức của hợp đồng là mức đã đánh giá, chỉ đọc */}
+                    <Field data-invalid={!!errors.level || undefined}>
+                      <Info label="Mức chăm sóc">
+                        {person === undefined && residentId
+                          ? 'Đang tải'
+                          : level
+                            ? `Chăm sóc ${labelOf(CARE_LEVELS, level).toLowerCase()} (theo đánh giá đầu vào)`
+                            : 'Chưa có đánh giá đầu vào'}
+                      </Info>
+                      {errors.level && person !== undefined && <FieldError>{errors.level}</FieldError>}
+                    </Field>
+                    {residential && allocated.bed && (
+                      <Info label="Giường đã phân bổ">{bedText(allocated.bed.location)}</Info>
+                    )}
                     {residential && (
                       <Choices
                         label="Loại phòng"
@@ -1320,7 +1252,7 @@ export function ContractSheet({
                         ))}
                       </ul>
                     )}
-                    {careService && levelTasks.length > 0 && !showSupplements && !showExtras && (
+                    {careService && levelTasks.length > 0 && (
                       <section aria-label="Việc của mức chăm sóc" className="flex flex-col gap-1">
                         <span className="type-caption text-muted-foreground">Phí chăm sóc gồm các việc:</span>
                         <ul className="flex list-disc flex-col pl-5 type-caption text-muted-foreground">
@@ -1337,7 +1269,6 @@ export function ContractSheet({
                       id: 'contract-supplements',
                       title: 'Phụ phí chăm sóc',
                       list: supplementServices,
-                      paged: supplementPaged,
                       open: showSupplements,
                       onToggle: () => setSupplementsOpen(!showSupplements),
                     })}
@@ -1345,12 +1276,8 @@ export function ContractSheet({
                       id: 'contract-extras',
                       title: 'Dịch vụ đi kèm',
                       list: otherServices,
-                      paged: extraPaged,
-                      open: showExtras,
-                      onToggle: () => {
-                        setSupplementsOpen(false)
-                        setExtrasOpen(!showExtras)
-                      },
+                      open: extrasOpen,
+                      onToggle: () => setExtrasOpen((v) => !v),
                       note: 'Thêm sau được qua điều chỉnh lưu trú',
                     })}
                   </Section>

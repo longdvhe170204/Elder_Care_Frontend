@@ -4,8 +4,6 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProblemAlert } from '@/common/ProblemAlert'
-import { Pager } from '@/common/Pager'
-import { usePaged } from '@/common/usePaged'
 import { problemOf } from '@/common/problem'
 import { CreateFamilyAccount } from '@/features/accounts/CreateFamilyAccount'
 import { CreateResidentAccount } from '@/features/accounts/CreateResidentAccount'
@@ -56,9 +54,6 @@ export function AdmissionAccountsStep({ resident, canResident, canFamily }) {
     }
   }, [canFamily, resident.id])
 
-  // Trong popup Hoàn tất tiếp nhận mỗi trang ba người thân
-  const relativesPaged = usePaged(relatives ?? [], 3)
-
   function done(key) {
     return (data) => setCreated((current) => ({ ...current, [key]: data.username }))
   }
@@ -86,7 +81,7 @@ export function AdmissionAccountsStep({ resident, canResident, canFamily }) {
           ) : relatives.length === 0 ? (
             <li className="type-body-sm py-3 text-muted-foreground">Chưa có người thân đang có quan hệ.</li>
           ) : (
-            relativesPaged.items.map((r) => (
+            relatives.map((r) => (
               <Row
                 key={r.id}
                 title={r.familyMember.fullName}
@@ -103,11 +98,10 @@ export function AdmissionAccountsStep({ resident, canResident, canFamily }) {
             ))
           ))}
       </ul>
-      <Pager {...relativesPaged} label="Trang người thân" />
       <ProblemAlert problem={failure} />
 
       <Sheet open={open !== null} onOpenChange={(next) => !next && setOpen(null)}>
-        <SheetContent side="center" className="gap-0 p-0 sm:max-w-lg">
+        <SheetContent className="sm:max-w-lg">
           {open?.kind === 'resident' && (
             <CreateResidentAccount resident={resident} onCreated={done('resident')} onClose={() => setOpen(null)} />
           )}
