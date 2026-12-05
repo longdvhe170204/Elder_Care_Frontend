@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CheckIcon, ClipboardCheckIcon, CopyIcon, FileTextIcon, HistoryIcon } from 'lucide-react'
+import { CheckIcon, ClipboardCheckIcon, CopyIcon, Download, FileTextIcon, HistoryIcon } from 'lucide-react'
 import {
   getBalanceTransactionsByIdReceipt,
   getResidentsByResidentIdBalance,
@@ -16,8 +16,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ProblemAlert } from '@/common/ProblemAlert'
-import { ResidentAvatar } from '@/common/ResidentAvatar'
-import { formatDateTime } from '@/common/dateTime'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import { saveBlob } from './download'
@@ -32,17 +30,22 @@ import {
   LEDGER_LABELS,
   TRANSACTION_STATUS_LABELS,
   TYPE_LABELS,
+  amountToPay,
   formatMoney,
   hasReceipt,
   labelOf,
   receiptName,
+  transactionTime,
 } from './balanceLabels'
 
 // Số dư, giao dịch, quyết toán và phiếu báo phí của một người cao tuổi (017 T027, T033, T036; FR-002 → FR-004, FR-010 →
 // FR-015, BR-M11-10, 14). Hành chính chỉ nhận số dư, số dư cọc, trạng thái đặt cọc (hiddenFields liệt kê phần ẩn).
+// BF-16 demo 2026-12-04 (chủ dự án): Kế toán ghi khoản nộp ngay ở đây bằng popup dùng chung với Thu tiền ban đầu của Hồ sơ
+// tiếp nhận (PaymentSheet, Q-484); không còn phần Ghi nhận tiền nộp riêng tìm theo mã.
 
 const STATUS_TONES = { NORMAL: 'settled', RUNNING_LOW: 'attention', IN_DEBT: 'urgent' }
 const TX_PAGE_SIZE = 10
+const FINAL_STATUSES = ['RESIDENCY_ENDED', 'DECEASED', 'ADMISSION_CANCELLED']
 
 function Figure({ label, children }) {
   return (
@@ -53,13 +56,13 @@ function Figure({ label, children }) {
   )
 }
 
-export function ResidentBalance({ residentId, fullName, profileCode }) {
+export function ResidentBalance({ residentId, fullName, profileCode, residentStatus = null, focused = false }) {
   const { can } = usePermissions()
   const [state, setState] = useState({ status: 'loading' })
   const [sheet, setSheet] = useState(null)
   const [notice, setNotice] = useState('')
   const [receiptFailure, setReceiptFailure] = useState(null)
-  const [tab, setTab] = useState('transactions')
+  const [tab, setTab] = useState(() => (focused || FINAL_STATUSES.includes(residentStatus) ? 'settlement' : 'transactions'))
   const [txPage, setTxPage] = useState(1)
   const [copiedCode, setCopiedCode] = useState(false)
 
@@ -129,12 +132,9 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
   const pagedTransactions = transactions.slice((currentTxPage - 1) * TX_PAGE_SIZE, currentTxPage * TX_PAGE_SIZE)
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center gap-3">
-        <ResidentAvatar name={fullName} code={String(residentId)} className="size-12 type-title" />
-        <div className="min-w-0">
-          <h2 className="type-title">Số dư của {fullName}</h2>
-          {profileCode && <p className="type-caption text-muted-foreground">{profileCode}</p>}
-        </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2 className="type-title">Số dư của {fullName}</h2>
+        {profileCode && <p className="type-caption text-muted-foreground">{profileCode}</p>}
       </div>
       {notice && (
         <Alert role="status">
@@ -168,9 +168,14 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
                     {balance.status && (
                       <Badge variant={STATUS_TONES[balance.status] ?? 'neutral'}>{statusLabel}</Badge>
                     )}
+                    {fullView && amountToPay(balance) > 0 && (
+                      <span className="type-body-sm font-medium tabular-nums text-foreground">
+                        Cần nộp thêm {formatMoney(amountToPay(balance))}
+                      </span>
+                    )}
                     {balance.debt != null && (
                       <span className="type-body-sm font-medium tabular-nums text-foreground">
-                        Còn nợ {formatMoney(balance.debt)}
+                        Còn nợ <span>{formatMoney(balance.debt)}</span>
                       </span>
                     )}
                     {balance.daysCovered != null && (
@@ -182,7 +187,7 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
                 </div>
                 {balance.unfinalizedTotal != null && (
                   <div className="flex flex-col gap-1 sm:px-5">
-                    <span className="type-caption text-muted-foreground">Chi phí chưa chốt</span>
+                    <span className="type-caption text-muted-foreground">Chi phí chưa chốt </span>
                     <span className="type-body font-semibold tabular-nums text-foreground">
                       {formatMoney(balance.unfinalizedTotal)}
                     </span>
@@ -266,8 +271,8 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
                 <HistoryIcon aria-hidden="true" className="size-5 text-muted-foreground" />
                 Lịch sử giao dịch
               </h3>
-              {fullView && transactions.length > 0 && (
-                <Button variant="tonal" className="h-11" disabled={picked.length === 0} onClick={printSummary}>
+              {fullView && picked.length > 0 && (
+                <Button variant="tonal" className="h-11" onClick={printSummary}>
                   {`In bảng kê (${picked.length})`}
                 </Button>
               )}
@@ -285,24 +290,26 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
                 <TableHeader>
                   <TableRow>
                     {fullView && (
-                      <TableHead>
+                      <TableHead className="w-12 pr-0">
                         <span className="sr-only">Chọn để in bảng kê</span>
                       </TableHead>
                     )}
                     <TableHead>Thời điểm</TableHead>
-                    <TableHead>Sổ</TableHead>
                     <TableHead>Loại</TableHead>
                     <TableHead className="text-right">Số tiền</TableHead>
                     <TableHead>Trạng thái</TableHead>
-                    <TableHead>Người lập</TableHead>
-                    {fullView && <TableHead className="text-right">Biên nhận</TableHead>}
+                    {fullView && (
+                      <TableHead className="w-12">
+                        <span className="sr-only">Biên nhận</span>
+                      </TableHead>
+                    )}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {pagedTransactions.map((t) => (
                     <TableRow key={t.id}>
                       {fullView && (
-                        <TableCell>
+                        <TableCell className="pr-0">
                           {t.status === 'CONFIRMED' && (
                             <label className="flex size-11 items-center justify-center">
                               <input
@@ -316,9 +323,13 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
                           )}
                         </TableCell>
                       )}
-                      <TableCell className="tabular-nums">{formatDateTime(t.at)}</TableCell>
-                      <TableCell>{labelOf(LEDGER_LABELS, t.ledger)}</TableCell>
-                      <TableCell>{labelOf(TYPE_LABELS, t.type)}</TableCell>
+                      <TableCell className="tabular-nums">{transactionTime(t)}</TableCell>
+                      <TableCell>
+                        {labelOf(TYPE_LABELS, t.type)}
+                        <span className="type-caption block text-muted-foreground">
+                          Sổ {labelOf(LEDGER_LABELS, t.ledger).toLowerCase()}
+                        </span>
+                      </TableCell>
                       <TableCell className="text-right tabular-nums">{formatMoney(t.amount)}</TableCell>
                       <TableCell>
                         <Badge
@@ -332,13 +343,20 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
                         >
                           {labelOf(TRANSACTION_STATUS_LABELS, t.status)}
                         </Badge>
+                        <span className="type-caption block text-muted-foreground">{t.createdBy}</span>
                       </TableCell>
-                      <TableCell>{t.createdBy}</TableCell>
                       {fullView && (
                         <TableCell className="text-right">
                           {hasReceipt(t) && (
-                            <Button variant="tonal" className="h-11" onClick={() => downloadReceipt(t)}>
-                              Tải biên nhận
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-11"
+                              aria-label="Tải biên nhận"
+                              title="Tải biên nhận"
+                              onClick={() => downloadReceipt(t)}
+                            >
+                              <Download aria-hidden="true" />
                             </Button>
                           )}
                         </TableCell>
@@ -424,6 +442,7 @@ export function ResidentBalance({ residentId, fullName, profileCode }) {
               transactions={state.transactions ?? []}
               representative={state.balance?.representative ?? null}
               balance={state.balance ?? null}
+              ending={focused || FINAL_STATUSES.includes(residentStatus)}
               onDone={done}
             />
           )}
