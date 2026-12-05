@@ -82,13 +82,21 @@ describe('HandoverForm (013 T015, US2)', () => {
     api.on(
       'GET',
       '/belongings/custodians',
-      json(200, [{ staffId: 15, fullName: 'Lê Văn Giữ', position: 'Điều dưỡng' }]),
+      json(200, [
+        { staffId: 15, fullName: 'Lê Văn Giữ', position: 'Điều dưỡng' },
+        { staffId: 16, fullName: 'Bùi Thị Hạnh', position: 'Hành chính' },
+      ]),
     )
+    // Test demo 2026-12-05: người đang ghi là dòng "Tôi", không lặp lại theo tên
+    api.on('GET', '/me', json(200, { staffId: 16, fullName: 'Bùi Thị Hạnh' }))
     api.on('POST', '/belongings/handovers', json(200, { handovers: [], belongings: [] }))
     const onDone = renderForm('TRANSFER_CUSTODY')
     fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Chuyển kho' } })
     fireEvent.change(screen.getByLabelText('Vị trí lưu giữ'), { target: { value: '21' } })
     await screen.findByRole('option', { name: 'Lê Văn Giữ (Điều dưỡng)' })
+    await waitFor(() =>
+      expect(screen.queryByRole('option', { name: 'Bùi Thị Hạnh (Hành chính)' })).not.toBeInTheDocument(),
+    )
     fireEvent.change(screen.getByLabelText('Người nhận giữ'), { target: { value: '15' } })
     fireEvent.change(screen.getByLabelText('Tình trạng lúc bàn giao'), { target: { value: '12' } })
     fireEvent.change(screen.getByLabelText('Xử lý chênh lệch tình trạng'), { target: { value: 'ACKNOWLEDGE' } })

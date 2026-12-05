@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { postBelongingsHandovers } from '@/api'
+import { useEffect, useRef, useState } from 'react'
+import { getMe, postBelongingsHandovers } from '@/api'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -129,6 +129,18 @@ export function HandoverForm({
   const key = useRef(crypto.randomUUID())
   const form = useRef(null)
   const custodians = useCustodians()
+  // Người đang ghi đã là dòng "Tôi" (trống), không lặp lại trong danh sách (test demo BF-14 2026-12-05)
+  const [meStaffId, setMeStaffId] = useState(null)
+  useEffect(() => {
+    let alive = true
+    getMe().then(
+      ({ data }) => alive && setMeStaffId(data?.staffId ?? null),
+      () => {},
+    )
+    return () => {
+      alive = false
+    }
+  }, [])
   const set = (name) => (value) => setV((s) => ({ ...s, [name]: value }))
   const gap = conditionGap(levels, lastLevelId, v.levelId, type)
   const showHandling = lastLevelId != null ? !!gap : !!v.levelId
@@ -349,10 +361,12 @@ export function HandoverForm({
                 label="Người nhận giữ"
                 value={v.recipientStaffId}
                 onChange={set('recipientStaffId')}
-                options={(custodians ?? []).map((s) => ({
-                  value: String(s.id),
-                  label: s.position ? `${s.fullName} (${s.position})` : s.fullName,
-                }))}
+                options={(custodians ?? [])
+                  .filter((s) => s.id !== meStaffId)
+                  .map((s) => ({
+                    value: String(s.id),
+                    label: s.position ? `${s.fullName} (${s.position})` : s.fullName,
+                  }))}
                 placeholder="Tôi (người đang ghi)"
               />
             )}
