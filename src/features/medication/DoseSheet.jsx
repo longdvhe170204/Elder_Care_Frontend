@@ -119,15 +119,23 @@ function errorsOf(dose, entry, now) {
 // và khóa Nhận thuốc thay vì để Điều dưỡng biết lỗi ở bước cuối (audit BF-07 2026-12-04)
 const lacksFamilyLot = (dose) => dose.source === 'Gia đình gửi' && (dose.lots ?? []).length === 0
 
-function ReceiptBar({ dose, onReceive, onReturn }) {
+const HANDOFF_OUTCOMES = [
+  ['LOST_OR_DAMAGED', 'Thuốc bị mất / rơi hỏng (mở khóa để soạn liều mới)'],
+  ['TAKE_OVER', 'Thuốc vẫn còn nguyên tại giường / khay (chuyển quyền nhận sang tôi)'],
+  ['ALREADY_ADMINISTERED', 'Cụ đã uống rồi (xác nhận Đã dùng hộ)'],
+]
+
+function ReceiptBar({ dose, onReceive, onReturn, onHandoff }) {
   const [returning, setReturning] = useState(false)
+  const [handoffOpen, setHandoffOpen] = useState(false)
+  const [outcome, setOutcome] = useState('TAKE_OVER')
   const [reason, setReason] = useState('')
   const [error, setError] = useState(null)
   if (!dose.received && lacksFamilyLot(dose)) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="type-caption text-destructive">
-          Chưa có thuốc gia đình gửi dùng được cho liều này. Tiếp nhận lô ở tab Thuốc gia đình gửi rồi mới cho dùng.
+          Chưa có thuốc gia đình gửi dùng được cho liều này. Tiếp nhận lô ở tab Tiếp nhận thuốc rồi mới cho dùng.
         </span>
         <Button type="button" variant="outline" className="h-11" disabled>
           Nhận thuốc
@@ -156,7 +164,72 @@ function ReceiptBar({ dose, onReceive, onReturn }) {
         )}
       </div>
       {dose.locked && (
-        <span className="type-caption text-muted-foreground">Liều đã có người khác nhận; chỉ người nhận ghi được kết quả.</span>
+        <div className="flex flex-col gap-2">
+          <span className="type-caption text-muted-foreground">Liều đã có người khác nhận; chỉ người nhận ghi được kết quả.</span>
+          {onHandoff && !handoffOpen && (
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 rounded-xl border-amber-300 bg-amber-50/60 px-3 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+                onClick={() => {
+                  setHandoffOpen(true)
+                  setError(null)
+                }}
+              >
+                Xử lý liều thuốc khi Điều dưỡng trong ca gặp sự cố
+              </Button>
+            </div>
+          )}
+          {handoffOpen && (
+            <div className="flex flex-col gap-2.5 rounded-xl border border-amber-200 bg-amber-50/40 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
+              <fieldset className="flex flex-col gap-1.5">
+                <legend className="text-xs font-bold text-slate-900 dark:text-slate-100">Tình trạng thực tế của liều thuốc</legend>
+                {HANDOFF_OUTCOMES.map(([value, label]) => (
+                  <label key={value} className="flex cursor-pointer items-start gap-2 text-xs text-slate-800 dark:text-slate-200">
+                    <input
+                      type="radio"
+                      name={`handoff-${dose.id}`}
+                      className="mt-0.5 shrink-0"
+                      checked={outcome === value}
+                      onChange={() => setOutcome(value)}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </fieldset>
+              <Field data-invalid={(error && true) || undefined}>
+                <FieldLabel htmlFor={`handoff-reason-${dose.id}`}>Lý do xử lý</FieldLabel>
+                <Textarea
+                  id={`handoff-reason-${dose.id}`}
+                  rows={2}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Ví dụ: Điều dưỡng A ngất không tiếp tục ca..."
+                  aria-invalid={(error && true) || undefined}
+                />
+                {error && <FieldError>{error}</FieldError>}
+              </Field>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="default"
+                  className="h-10"
+                  onClick={() => {
+                    if (!reason.trim()) return setError('Nhập lý do xử lý')
+                    setError(null)
+                    onHandoff?.(dose, { outcome, reason: reason.trim() })
+                  }}
+                >
+                  Xác nhận xử lý
+                </Button>
+                <Button type="button" variant="outline" className="h-10" onClick={() => setHandoffOpen(false)}>
+                  Hủy
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
       {returning && (
         <Field data-invalid={(error && true) || undefined}>
@@ -187,7 +260,7 @@ function ReceiptBar({ dose, onReceive, onReturn }) {
   )
 }
 
-function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn }) {
+function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn, onHandoff }) {
   const late =
     entry.result === 'Đã dùng' &&
     HHMM.test(entry.time) &&
@@ -207,7 +280,7 @@ function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn }) {
           <span className="type-caption text-amber-700 font-medium">Đã hoãn: {dose.postponedReason}. Hoãn không đổi mốc Bỏ lỡ.</span>
         )}
       </div>
-      <ReceiptBar dose={dose} onReceive={onReceive} onReturn={onReturn} />
+      <ReceiptBar dose={dose} onReceive={onReceive} onReturn={onReturn} onHandoff={onHandoff} />
       {errors.receipt && <FieldError>{errors.receipt}</FieldError>}
       {!dose.locked && (
       <ToggleGroup
@@ -409,7 +482,7 @@ function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn }) {
   )
 }
 
-function SheetBody({ group, now, onSave, onReceive, onReturn }) {
+function SheetBody({ group, now, onSave, onReceive, onReturn, onHandoff }) {
   const open = group.doses.filter((d) => OPEN.includes(d.status))
   const [entries, setEntries] = useState(() =>
     Object.fromEntries(
@@ -472,6 +545,7 @@ function SheetBody({ group, now, onSave, onReceive, onReturn }) {
             onChange={(patch) => setEntries({ ...entries, [d.id]: { ...entries[d.id], ...patch } })}
             onReceive={receive}
             onReturn={onReturn}
+            onHandoff={onHandoff}
           />
         ))}
         {submitted && noneDecided && <FieldError>Chọn kết quả cho ít nhất một liều</FieldError>}
@@ -485,10 +559,10 @@ function SheetBody({ group, now, onSave, onReceive, onReturn }) {
   )
 }
 
-export function DoseSheet({ group, now, onOpenChange, onSave, onReceive, onReturn }) {
+export function DoseSheet({ group, now, onOpenChange, onSave, onReceive, onReturn, onHandoff }) {
   return (
     <Sheet open={!!group} onOpenChange={onOpenChange}>
-      <SheetContent>{group && <SheetBody key={group.key} group={group} now={now} onSave={onSave} onReceive={onReceive} onReturn={onReturn} />}</SheetContent>
+      <SheetContent side="center" className="sm:max-w-lg">{group && <SheetBody key={group.key} group={group} now={now} onSave={onSave} onReceive={onReceive} onReturn={onReturn} onHandoff={onHandoff} />}</SheetContent>
     </Sheet>
   )
 }

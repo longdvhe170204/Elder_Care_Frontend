@@ -250,4 +250,22 @@ describe('MedicationPage', () => {
     expect(await screen.findByText('Trần Thị Mai chưa có phiếu đối chiếu thuốc.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Đối chiếu thuốc' })).toHaveAttribute('aria-pressed', 'true')
   })
+
+  it('BF_07_lieuTheoLichTrong_hienGoiYVaNutXemLichSu', async () => {
+    api.on('GET', '/medication-doses/rounds', json(200, []))
+    api.on('GET', '/residents', json(200, { items: [] }))
+    api.on('GET', '/medication-doses', json(200, []))
+    renderPage(<MedicationPage role="NURSING_STAFF" />)
+    expect(await screen.findByText('Không có liều thuốc nào trong ca hiện tại')).toBeTruthy()
+    expect(screen.getByText(/Các đơn mới xác nhận sẽ lên lịch từ ca\/ngày tiếp theo/)).toBeTruthy()
+    const historyBtn = screen.getByRole('button', { name: 'Xem Lịch sử phát thuốc' })
+    fireEvent.click(historyBtn)
+    expect(screen.getByRole('button', { name: 'Lịch sử phát thuốc' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('BF_07_vongThuocMacDinh_layTrongNgayVaHetCaDem', async () => {
+    renderPage(<MedicationPage role="NURSING_STAFF" />)
+    expect(await screen.findByText('Metformin 500mg')).toBeTruthy()
+    expect(api.calls('GET', '/medication-doses/rounds').some(([url]) => url.includes('from=') && url.includes('to='))).toBe(true)
+  })
 })

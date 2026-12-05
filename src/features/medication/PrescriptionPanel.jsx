@@ -103,7 +103,7 @@ function PrescriptionStatusBadge({ status }) {
 }
 
 // onReconcile(resident): mở chế độ Đối chiếu thuốc cho người đang chọn khi có đơn chờ đối chiếu (006 T074)
-export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', now, onSaved, onReconcile }) {
+export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', now, onSaved, onReconcile, onOpenFamily }) {
   const isDoctor = role === 'DOCTOR'
   const canPrescribe = isDoctor || role === 'NURSING_STAFF'
 
@@ -459,8 +459,19 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
                         </span>
                       )}
                       {p.noMedicationAvailable && (
-                        <span className="text-xs text-red-600 font-bold">
-                          Chưa có thuốc để phát (FR-009)
+                        <span className="inline-flex flex-wrap items-center gap-2 text-xs text-red-600 font-bold">
+                          <span>Chưa có lô thuốc gia đình gửi Được sử dụng</span>
+                          {onOpenFamily && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={onOpenFamily}
+                              className="h-7 rounded-lg border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                            >
+                              Mở Tiếp nhận thuốc
+                            </Button>
+                          )}
                         </span>
                       )}
                     </div>
@@ -478,11 +489,6 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
                       <p className="italic text-slate-500 dark:text-slate-400">"{p.instructionNote}"</p>
                     )}
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      {p.prescriptionGroupId && (
-                        <Badge variant="outline" className="w-fit rounded-lg px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                          Cùng đơn #{p.prescriptionGroupId.slice(0, 8)}
-                        </Badge>
-                      )}
                       {p.replacesId && (
                         <Badge variant="secondary" className="w-fit rounded-lg px-2 py-0.5 text-[11px] bg-slate-100 text-slate-700 font-semibold dark:bg-slate-800 dark:text-slate-300">
                           Thay thế đơn #{p.replacesId}

@@ -369,4 +369,50 @@ describe('ReconciliationPanel', () => {
     expect(await screen.findByText('Chưa có quyết định điều trị của bác sĩ cho tất cả thuốc')).toBeTruthy()
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalled())
   })
+
+  it('BF_07_lapPhieuRaVien_thieuThongTinDon_toDoTaiO', async () => {
+    setup([])
+    renderPanel(false)
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập phiếu đối chiếu' }))
+    fireEvent.change(screen.getByLabelText('Loại đối chiếu'), { target: { value: 'HOSPITAL_RETURN' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Gửi bác sĩ đối chiếu' }))
+
+    expect(screen.getByLabelText(/Cơ sở kê đơn/)).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText(/Bác sĩ kê đơn/)).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText(/Ngày kê đơn/)).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('Nhập cơ sở kê đơn')).toBeTruthy()
+    expect(screen.getByText('Nhập bác sĩ kê đơn')).toBeTruthy()
+    expect(screen.getByText('Chọn ngày kê đơn')).toBeTruthy()
+    expect(api.calls('POST', '/residents/9/medication-reconciliations')).toHaveLength(0)
+  })
+
+  it('BF_07_phieuDaXacNhan_hienTheoMauPhieuDoiChieuChuanYTe', async () => {
+    const CONFIRMED = {
+      id: 9,
+      reason: 'PROFESSIONAL_REQUEST',
+      reasonDetail: 'Người nhà trở về viện',
+      facilityName: 'Bệnh viện Bạch Mai',
+      prescriberName: 'BS. Hùng',
+      comparisonSource: 'Đơn thuốc ra viện',
+      status: 'CONFIRMED',
+      createdBy: 22,
+      submittedBy: 22,
+      confirmedBy: 21,
+      confirmedAt: '2026-12-05T10:00:00Z',
+      items: [
+        { id: 1, source: 'CURRENT_PRESCRIPTION', medicationDescription: 'Amlodipin 5 mg', decision: 'CONTINUE', reason: 'Tiếp tục theo đơn ra viện' },
+      ],
+      corrections: [],
+      allowedCommands: [],
+    }
+    setup(CONFIRMED)
+    renderPanel(false)
+    expect(await screen.findByText('PHIẾU ĐỐI CHIẾU THUỐC')).toBeTruthy()
+    const table = screen.getByRole('table', { name: 'Các dòng của phiếu' })
+    expect(within(table).getByText('Thuốc & Nguồn')).toBeTruthy()
+    expect(within(table).getByText('Quyết định của Bác sĩ')).toBeTruthy()
+    expect(within(table).getByText('Amlodipin 5 mg')).toBeTruthy()
+    expect(screen.getByText('Người lập phiếu')).toBeTruthy()
+    expect(screen.getByText('Bác sĩ xác nhận')).toBeTruthy()
+  })
 })

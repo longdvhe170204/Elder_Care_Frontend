@@ -338,4 +338,14 @@ describe('PrescriptionPanel', () => {
     const sheet = await screen.findByRole('dialog')
     expect(within(sheet).getAllByText(/Hoạt chất: Amlodipine besilat/).length).toBeGreaterThan(0)
   })
+
+  it('BF_07_donThieuLoThuoc_hienNutChuyenSangThuocGiaDinhGui', async () => {
+    const onOpenFamily = vi.fn()
+    api.on('GET', '/residents/9/prescriptions', json(200, [{ ...ACTIVE, noMedicationAvailable: true }]))
+    render(<PrescriptionPanel role="NURSING_STAFF" canRecord now="10:00" onSaved={() => {}} onOpenFamily={onOpenFamily} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    expect(await screen.findByText(/Chưa có lô thuốc gia đình gửi/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Mở Tiếp nhận thuốc' }))
+    expect(onOpenFamily).toHaveBeenCalledTimes(1)
+  })
 })

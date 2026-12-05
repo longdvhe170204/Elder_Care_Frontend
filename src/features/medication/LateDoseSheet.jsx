@@ -93,7 +93,7 @@ function LateForm({ dose, now, onSaved, onClose }) {
 export function LateDoseSheet({ dose, now, onSaved, onClose }) {
   return (
     <Sheet open={!!dose} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent>{dose && <LateForm key={dose.id} dose={dose} now={now} onSaved={onSaved} onClose={onClose} />}</SheetContent>
+      <SheetContent side="center" className="sm:max-w-lg">{dose && <LateForm key={dose.id} dose={dose} now={now} onSaved={onSaved} onClose={onClose} />}</SheetContent>
     </Sheet>
   )
 }

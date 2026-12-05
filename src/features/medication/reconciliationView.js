@@ -39,6 +39,62 @@ export const NURSE_FINDINGS = {
   UNCLEAR_INDICATION: 'Chưa rõ chỉ định',
 }
 
+export function describeCurrentPrescription(p, m) {
+  if (!p) {
+    return {
+      currentName: 'Không có',
+      currentConcentration: '—',
+      currentDosage: '—',
+      currentRoute: '—',
+      currentFrequency: '—',
+      currentSchedule: '—',
+    }
+  }
+  const currentName = m?.name ?? p.drug ?? `Đơn #${p.id}`
+  const currentConcentration = m?.concentration || '—'
+  const currentDosage =
+    p.dose ||
+    (p.dosage != null ? [p.dosage, m?.usageUnit].filter(Boolean).join(' ') : '') ||
+    (p.raw?.dosage != null ? [p.raw.dosage, m?.usageUnit].filter(Boolean).join(' ') : '') ||
+    '—'
+  const currentRoute = p.route || p.raw?.route || '—'
+
+  const rawFreq = p.raw?.frequency ?? (typeof p.frequency === 'object' ? p.frequency : null)
+  const pType = p.raw?.prescriptionType ?? p.prescriptionType
+  let currentFrequency = '—'
+  let currentSchedule = '—'
+
+  if (pType === 'PRN' || String(p.frequencyText ?? '').startsWith('Khi cần')) {
+    currentFrequency = 'Khi cần (PRN)'
+    const detail = String(p.frequencyText ?? '').replace(/^Khi cần:\s*/i, '').trim()
+    currentSchedule = detail || '—'
+  } else if (rawFreq?.type === 'TIMED_SLOTS' && Array.isArray(rawFreq.timedSlots)) {
+    currentFrequency = `${rawFreq.timedSlots.length} lần/ngày`
+    currentSchedule = rawFreq.timedSlots.join(', ') || '—'
+  } else if (rawFreq?.type === 'EVERY_N_HOURS') {
+    currentFrequency = `Mỗi ${rawFreq.everyNHours} giờ`
+    currentSchedule = rawFreq.firstSlot ? `Từ ${String(rawFreq.firstSlot).slice(11, 16) || rawFreq.firstSlot}` : '—'
+  } else if (rawFreq?.type === 'DAYS_OF_WEEK') {
+    const slots = rawFreq.timedSlots ?? []
+    currentFrequency = slots.length ? `${slots.length} lần/ngày (theo thứ)` : 'Theo thứ'
+    currentSchedule = slots.join(', ') || '—'
+  } else if (typeof p.frequency === 'string' && p.frequency.trim()) {
+    currentFrequency = p.frequency.trim()
+  } else if (p.frequencyText) {
+    const text = String(p.frequencyText).trim()
+    const slotsMatch = /^Các mốc giờ:\s*(.+)$/i.exec(text)
+    if (slotsMatch) {
+      const slots = slotsMatch[1].split(',').map((s) => s.trim()).filter(Boolean)
+      currentFrequency = slots.length ? `${slots.length} lần/ngày` : text
+      currentSchedule = slots.join(', ') || '—'
+    } else {
+      currentFrequency = text
+    }
+  }
+
+  return { currentName, currentConcentration, currentDosage, currentRoute, currentFrequency, currentSchedule }
+}
+
 // Tự động tạo danh sách dòng đối chiếu cho toàn bộ đơn thuốc hiện có của người cao tuổi (M07-06)
 export function buildAutoRows(prescriptions = [], medications = []) {
   const medById = Object.fromEntries((medications ?? []).map((m) => [m.id, m]))
@@ -46,33 +102,25 @@ export function buildAutoRows(prescriptions = [], medications = []) {
     .filter((p) => ['ACTIVE', 'SUSPENDED', 'PENDING_EFFECTIVE'].includes(p.statusCode ?? p.status))
     .map((p) => {
       const m = medById[p.raw?.medicationId ?? p.medicationId]
-      const currentName = m?.name ?? p.drug ?? `Đơn #${p.id}`
-      const currentConcentration = m?.concentration || '—'
-      const dosePart =
-        p.dose ||
-        (p.dosage != null ? [p.dosage, m?.usageUnit].filter(Boolean).join(' ') : '') ||
-        (p.raw?.dosage != null ? [p.raw.dosage, m?.usageUnit].filter(Boolean).join(' ') : '')
-      const currentDosage = [dosePart, p.route].filter(Boolean).join(' · ') || '—'
-      const currentFrequency =
-        p.frequencyText ||
-        (typeof p.frequency === 'string' ? p.frequency : p.frequency?.timedSlots?.join(', ')) ||
-        '—'
+      const info = describeCurrentPrescription(p, m)
+      const dosageSummary = [info.currentDosage !== '—' && info.currentDosage, info.currentRoute !== '—' && info.currentRoute]
+        .filter(Boolean)
+        .join(' · ')
       const desc = m
-        ? `${m.name} (${m.concentration ?? ''}) · ${currentDosage}`
-        : `${currentName} · ${currentDosage}`
+        ? `${m.name} (${m.concentration ?? ''}) · ${dosageSummary || '—'}`
+        : `${info.currentName} · ${dosageSummary || '—'}`
       return {
         source: 'CURRENT_PRESCRIPTION',
         prescriptionId: p.id,
         medicationDescription: desc,
-        currentName,
-        currentConcentration,
-        currentDosage,
-        currentFrequency,
+        ...info,
         compareSource: 'Đơn ra viện',
-        compareName: currentName,
+        compareName: info.currentName,
         compareConcentration: '',
         compareDosage: '',
+        compareRoute: '',
         compareFrequency: '',
+        compareSchedule: '',
         lineNote: '',
         nurseFinding: 'NO_CHANGE',
         comparisonSummary: '',
@@ -85,13 +133,24 @@ export function buildAutoRows(prescriptions = [], medications = []) {
 }
 
 export function formatComparisonSummary(row) {
-  if (row.comparisonSummary?.trim() && !row.compareConcentration && !row.compareDosage && !row.compareFrequency) {
+  if (
+    row.comparisonSummary?.trim() &&
+    !row.compareConcentration &&
+    !row.compareDosage &&
+    !row.compareRoute &&
+    !row.compareFrequency &&
+    !row.compareSchedule
+  ) {
     return row.comparisonSummary.trim()
   }
+  const freqText = [row.compareFrequency?.trim(), row.compareSchedule?.trim() && `(${row.compareSchedule.trim()})`]
+    .filter(Boolean)
+    .join(' ')
   const parts = [
     row.compareConcentration?.trim(),
     row.compareDosage?.trim(),
-    row.compareFrequency?.trim(),
+    row.compareRoute?.trim(),
+    freqText,
   ].filter(Boolean)
   const main = parts.join(' · ')
   const src = row.compareSource?.trim() ? `[${row.compareSource.trim()}] ` : ''

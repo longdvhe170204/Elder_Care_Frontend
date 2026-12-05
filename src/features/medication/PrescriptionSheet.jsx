@@ -29,7 +29,7 @@ const TIMED_SLOT_PRESETS = ['11:30, 20:30', '08:00', '08:00, 20:00', '08:00, 11:
 export function PrescriptionSheet({ open, onOpenChange, ...props }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="flex w-full flex-col overflow-y-auto sm:max-w-xl md:max-w-2xl">
+      <SheetContent side="center" className="flex w-full flex-col overflow-y-auto sm:max-w-xl md:max-w-2xl">
         {open && <PrescriptionForm onOpenChange={onOpenChange} {...props} />}
       </SheetContent>
     </Sheet>
@@ -75,7 +75,7 @@ function findInitialMed(usable, medicationName, medicationId) {
   )
 }
 
-function PrescriptionForm({ onOpenChange, residentId, resident, medications, allergenMap, onSaved, onCollect, prefill }) {
+function PrescriptionForm({ onOpenChange, residentId, resident, medications, allergenMap, onSaved, onCollect, prefill, confirmBatchLabel }) {
   const usable = medications.filter((m) => m.active !== false)
   const [medQuery, setMedQuery] = useState('')
   const [lines, setLines] = useState(() => {
@@ -94,6 +94,7 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, all
   const [errorMsg, setErrorMsg] = useState('')
   const [problem, setProblem] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [confirmBatch, setConfirmBatch] = useState(Boolean(confirmBatchLabel))
   const keyFor = useRef(idempotencyKeys()).current
   const set = (patch) => setHeader((h) => ({ ...h, ...patch }))
   const setLine = (idx, patch) => setLines((all) => all.map((l, i) => (i === idx ? { ...l, ...patch } : l)))
@@ -190,8 +191,8 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, all
     try {
       if (bodies.length === 1) {
         const med = usable.find((m) => m.id === Number(lines[0].medicationId))
-        await createPrescription(residentId, bodies[0], keyFor(bodies[0]))
-        await onSaved(`Đã lưu đơn ${med?.name ?? ''} cho ${resident.name}.`)
+        const saved = await createPrescription(residentId, bodies[0], keyFor(bodies[0]))
+        await onSaved(`Đã lưu đơn ${med?.name ?? ''} cho ${resident.name}.`, saved?.data, { confirmBatch })
       } else {
         await createPrescriptionBatch(residentId, bodies, keyFor(bodies))
         await onSaved(`Đã lưu đơn gồm ${bodies.length} thuốc cho ${resident.name}.`)
@@ -380,7 +381,6 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, all
           const med = usable.find((m) => m.id === Number(line.medicationId))
           const id = (base) => (idx === 0 ? base : `${base}-${idx}`)
           const patchLine = (p) => setLine(idx, p)
-          const selectedRouteOption = ROUTE_OPTIONS.includes(line.route) ? line.route : 'OTHER'
           return (
             <div key={idx} className="flex flex-col gap-3 rounded-xl border bg-card p-3.5">
               <div className="flex items-center justify-between gap-2">
@@ -430,32 +430,19 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, all
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <FieldLabel htmlFor={id('routeSelect')}>Đường dùng</FieldLabel>
-                  <select
+                  <Input
                     id={id('routeSelect')}
-                    value={selectedRouteOption}
-                    onChange={(e) => {
-                      const v = e.target.value
-                      patchLine({ route: v === 'OTHER' ? '' : v })
-                    }}
-                    className={select}
-                  >
+                    list={id('routeList')}
+                    placeholder="Ví dụ: Uống, Tiêm, Nhỏ mắt..."
+                    value={line.route}
+                    onChange={(e) => patchLine({ route: e.target.value })}
+                    className="h-11"
+                  />
+                  <datalist id={id('routeList')}>
                     {ROUTE_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
+                      <option key={opt} value={opt} />
                     ))}
-                    <option value="OTHER">Khác (tự nhập)</option>
-                  </select>
-                  {selectedRouteOption === 'OTHER' && (
-                    <Input
-                      id={id('routeInput')}
-                      aria-label="Nhập đường dùng khác"
-                      placeholder="Ví dụ: Nhỏ mắt, Đặt hậu môn..."
-                      value={line.route}
-                      onChange={(e) => patchLine({ route: e.target.value })}
-                      className="h-10"
-                    />
-                  )}
+                  </datalist>
                 </div>
               </div>
 
@@ -515,23 +502,19 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, all
                     {line.frequencyType !== 'EVERY_N_HOURS' ? (
                       <div className="flex flex-col gap-1.5">
                         <FieldLabel htmlFor={id('timedSlotsInput')}>Các mốc giờ (cách nhau bằng dấu phẩy)</FieldLabel>
-                        <select
-                          aria-label="Gợi ý mốc giờ"
-                          value={TIMED_SLOT_PRESETS.includes(line.timedSlots) ? line.timedSlots : 'OTHER'}
-                          onChange={(e) => {
-                            const v = e.target.value
-                            patchLine({ timedSlots: v === 'OTHER' ? '' : v })
-                          }}
-                          className={select}
-                        >
+                        <Input
+                          id={id('timedSlotsInput')}
+                          list={id('timedSlotList')}
+                          value={line.timedSlots}
+                          onChange={(e) => patchLine({ timedSlots: e.target.value })}
+                          placeholder="11:30, 20:30"
+                          className="h-11"
+                        />
+                        <datalist id={id('timedSlotList')}>
                           {TIMED_SLOT_PRESETS.map((preset) => (
-                            <option key={preset} value={preset}>
-                              {preset}
-                            </option>
+                            <option key={preset} value={preset} />
                           ))}
-                          <option value="OTHER">Khác (tự điền)</option>
-                        </select>
-                        <Input id={id('timedSlotsInput')} value={line.timedSlots} onChange={(e) => patchLine({ timedSlots: e.target.value })} placeholder="11:30, 20:30" className="h-10" />
+                        </datalist>
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 gap-3">
@@ -673,6 +656,13 @@ function PrescriptionForm({ onOpenChange, residentId, resident, medications, all
           </div>
           <IssueConfirmations check={check} reasons={header.confirmations} onReason={(code, text) => set({ confirmations: { ...header.confirmations, [code]: text } })} />
         </div>
+
+        {confirmBatchLabel && lines.length === 1 && (
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-sm font-medium text-emerald-950 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-100">
+            <input type="checkbox" checked={confirmBatch} onChange={(e) => setConfirmBatch(e.target.checked)} />
+            {confirmBatchLabel}
+          </label>
+        )}
 
         <SheetFooter className="mt-2 flex gap-2">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

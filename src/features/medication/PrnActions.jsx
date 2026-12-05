@@ -324,13 +324,13 @@ export function PrnActionSheets({ recording, effecting, now, onCloseRecord, onCl
   return (
     <>
       <Sheet open={!!effecting} onOpenChange={(open) => !open && onCloseEffect()}>
-        <SheetContent>
+        <SheetContent side="center" className="sm:max-w-lg">
           {effecting && <EffectForm key={effecting.use.id} order={effecting.order} use={effecting.use} onSave={onSaveEffect} />}
         </SheetContent>
       </Sheet>
 
       <Sheet open={!!recording} onOpenChange={(open) => !open && onCloseRecord()}>
-        <SheetContent>
+        <SheetContent side="center" className="sm:max-w-lg">
           {recording && <PrnForm key={recording.id} order={recording} now={now} onSave={onSaveRecord} />}
         </SheetContent>
       </Sheet>

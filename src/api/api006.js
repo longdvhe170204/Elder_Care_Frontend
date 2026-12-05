@@ -87,6 +87,10 @@ export const postMedicationDosesByDoseKeyReceive = (params) => request('POST', '
 /** Trả lại thuốc đã nhận (Q-463) */
 export const postMedicationDosesByDoseKeyReturn = (params) => request('POST', '/medication-doses/{doseKey}/return', params)
 
+/** Xử lý liều thuốc khi Điều dưỡng trong ca gặp sự cố */
+export const postMedicationDosesByDoseKeyHandoffReceipt = (params) =>
+  request('POST', '/medication-doses/{doseKey}/handoff-receipt', params)
+
 /** Điều dưỡng đang được chỉ định phụ trách tạm của tầng (còn hiệu lực) (BR-M07-31) */
 export const getFloorsByFloorAreaIdTemporaryNurses = (params) => request('GET', '/floors/{floorAreaId}/temporary-nurses', params)
 

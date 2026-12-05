@@ -13,6 +13,7 @@ import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { todayVN } from './doseRound'
 import { PrescriptionSheet } from './PrescriptionSheet'
+import { prescriptionView } from './prescriptionView'
 import {
   CHECKS,
   DISPOSE_KIND,
@@ -137,7 +138,7 @@ function ReceiveForm({ residentId, resident, medications = [], onDone, onClose }
   return (
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <SheetHeader>
-        <SheetTitle className="type-title">Tiếp nhận thuốc gia đình gửi</SheetTitle>
+        <SheetTitle className="type-title">Tiếp nhận lô thuốc</SheetTitle>
         <SheetDescription>Cho {resident}. Thuốc hết hạn dùng vẫn ghi nhận được.</SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-3 overflow-y-auto px-4">
@@ -220,9 +221,9 @@ function ReceiveForm({ residentId, resident, medications = [], onDone, onClose }
               {label} đạt
             </label>
           ))}
-          <FieldDescription>Có mục Không đạt hoặc khác hàm lượng thì lô chỉ được giữ hộ, hoàn trả hoặc hủy, không dùng được.</FieldDescription>
+          <FieldDescription>Nếu có mục Không đạt hoặc sai hàm lượng, thuốc chỉ được giữ hộ, hoàn trả hoặc hủy.</FieldDescription>
         </fieldset>
-        {submitted && missing && <FieldError>Nhập đủ tên thuốc, hàm lượng, số lượng, hạn dùng, bao bì, người giao</FieldError>}
+        {submitted && missing && <FieldError>Nhập đủ: tên thuốc, hàm lượng, số lượng, hạn dùng, bao bì và người giao.</FieldError>}
       </div>
       <SheetFooter>
         <Button type="button" variant="outline" onClick={onClose}>
@@ -304,29 +305,64 @@ function ActionForm({ action, batch, prescriptions, medications, onDone, onClose
       <SheetHeader>
         <SheetTitle className="type-title">{LABEL[action]}</SheetTitle>
         <SheetDescription>
-          {nameOf(batch, medications)}, lô #{batch.id}
+          {[
+            [nameOf(batch, medications), batch.concentration].filter(Boolean).join(' '),
+            batch.quantity != null && `${batch.quantity} ${batch.unit || ''}`.trim(),
+            batch.expiryDate && `Hạn ${batch.expiryDate}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-3 overflow-y-auto px-4">
         <ProblemAlert problem={problem} />
         {action === 'USE' && (
           <>
-            {failed(batch) && <FieldError>Lô có mục kiểm tra khi tiếp nhận Không đạt, không dùng được (BR-M07-30).</FieldError>}
-            <fieldset className="flex flex-col gap-1.5">
-              <legend className="type-label">Đơn nguồn gia đình gửi cùng thuốc</legend>
-              {prescriptions.length === 0 && <span className="type-body-sm text-muted-foreground">Người cao tuổi chưa có đơn nguồn gia đình gửi.</span>}
-              {prescriptions.map((p) => (
-                <label key={p.id} className="flex cursor-pointer items-center gap-2 type-body-sm">
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(p.id)}
-                    onChange={(e) => setSelected(e.target.checked ? [...selected, p.id] : selected.filter((x) => x !== p.id))}
-                  />
-                  Đơn #{p.id}, liều {p.dosage}
-                </label>
-              ))}
-              {submitted && selected.length === 0 && <FieldError>Chọn ít nhất một đơn</FieldError>}
-            </fieldset>
+            {failed(batch) && <FieldError>Thuốc có mục kiểm tra tiếp nhận không đạt, không thể xác nhận sử dụng.</FieldError>}
+            {(() => {
+              const list = batch.medicationId
+                ? prescriptions.filter((p) => p.medicationId === batch.medicationId)
+                : prescriptions
+              return (
+                <fieldset className="flex flex-col gap-2">
+                  <legend className="type-label">Đơn nguồn gia đình gửi cùng thuốc</legend>
+                  {list.length === 0 && (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                      {`Chưa có đơn ${nameOf(batch, medications)} hiệu lực. Vui lòng đối chiếu toa hoặc tạo đơn dùng khi cần trước.`}
+                    </div>
+                  )}
+                  {list.map((p) => {
+                    const v = prescriptionView({
+                      prescription: p,
+                      medication: medications.find((m) => m.id === p.medicationId),
+                    })
+                    const summary = [
+                      v.drug,
+                      v.typeLabel,
+                      v.frequencyText,
+                      v.dose && `Liều ${v.dose}`,
+                      v.indication,
+                      v.status,
+                      `Đơn #${p.id}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                    return (
+                      <label key={p.id} className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200/80 px-2.5 py-2 type-body-sm hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40">
+                        <input
+                          type="checkbox"
+                          className="mt-1 shrink-0"
+                          checked={selected.includes(p.id)}
+                          onChange={(e) => setSelected(e.target.checked ? [...selected, p.id] : selected.filter((x) => x !== p.id))}
+                        />
+                        <span className="leading-snug">{summary}</span>
+                      </label>
+                    )
+                  })}
+                  {submitted && selected.length === 0 && <FieldError>Chọn ít nhất một đơn</FieldError>}
+                </fieldset>
+              )
+            })()}
             <label className="flex cursor-pointer items-center gap-2 type-body-sm">
               <input type="checkbox" checked={packagingRecognizable} onChange={(e) => setPackaging(e.target.checked)} />
               Bao bì nhận diện được thuốc
@@ -394,7 +430,7 @@ function ActionForm({ action, batch, prescriptions, medications, onDone, onClose
   )
 }
 
-export function FamilyMedicationPanel({ role, canRecord, onSaved }) {
+export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile }) {
   const isDoctor = role === 'DOCTOR'
   const canDecide = canRecord || isDoctor
   const [resident, setResident] = useState(null)
@@ -544,6 +580,17 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved }) {
                     <span className="text-[11px] text-slate-400 tabular-nums">
                       Hạn dùng: {b.expiryDate}
                     </span>
+                    <span className="mt-0.5">
+                      {b.hasPrescription ? (
+                        <Badge variant="outline" className="rounded-full border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300">
+                          Có toa kèm theo
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="rounded-full border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          Không toa (PRN)
+                        </Badge>
+                      )}
+                    </span>
                   </div>
                   <Badge
                     variant="outline"
@@ -574,16 +621,20 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved }) {
                     )}
                   >
                     {b.intakeChecks ? (
-                      <div className="flex flex-col gap-1">
-                        <span className={cn('font-semibold', hasFailed ? 'text-amber-950 dark:text-amber-100' : 'text-slate-900 dark:text-slate-100')}>
-                          Kiểm tra tiếp nhận: {CHECKS.map(([f, l]) => `${l} ${b.intakeChecks[f] ? 'đạt' : 'không đạt'}`).join('; ')}
-                        </span>
-                        {hasFailed && (
+                      hasFailed ? (
+                        <div className="flex flex-col gap-1">
+                          <span className="font-semibold text-amber-950 dark:text-amber-100">
+                            Kiểm tra tiếp nhận: {CHECKS.map(([f, l]) => `${l} ${b.intakeChecks[f] ? 'đạt' : 'không đạt'}`).join('; ')}
+                          </span>
                           <span className="text-[11px] text-amber-800 dark:text-amber-300 font-medium">
                             Có mục không đạt: không thể chọn "Xác nhận sử dụng"
                           </span>
-                        )}
-                      </div>
+                        </div>
+                      ) : (
+                        <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+                          ✓ Đạt kiểm tra tiếp nhận
+                        </span>
+                      )
                     ) : (
                       <span className="text-slate-500">Lô cũ chưa kiểm tra khi tiếp nhận.</span>
                     )}
@@ -610,6 +661,41 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved }) {
                     </div>
                   )}
 
+                  {b.status === 'PENDING_RECONCILIATION' && !hasFailed && (() => {
+                    const matching = (data?.prescriptions ?? []).filter(
+                      (p) => p.status === 'ACTIVE' && (!b.medicationId || p.medicationId === b.medicationId),
+                    )
+                    if (matching.length > 0) {
+                      return (
+                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+                          Đã có đơn thuốc phù hợp đang Hiệu lực — bấm <strong>Xác nhận sử dụng</strong> để gắn lô này vào đơn.
+                        </div>
+                      )
+                    }
+                    return (
+                      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                        <span>
+                          {b.hasPrescription ? (
+                            <>Thuốc có toa kèm theo: cần qua Đối chiếu thuốc để Bác sĩ duyệt đơn trước.</>
+                          ) : (
+                            <>
+                              Chưa gắn đơn thuốc: dùng khi cần (PRN) bấm <strong>Tạo đơn cho lô này</strong>.
+                            </>
+                          )}
+                        </span>
+                        {onReconcile && (
+                          <button
+                            type="button"
+                            onClick={() => onReconcile({ id: resident.id, name })}
+                            className="font-bold text-sky-700 underline underline-offset-2 hover:text-sky-900 dark:text-sky-300"
+                          >
+                            Đi tới Đối chiếu thuốc
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })()}
+
                   {/* Nút hành động: quyết định chuyên môn (USE, HOLD, STOP) mở cho cả Bác sĩ và Điều dưỡng (11.4); thao tác vật lý chỉ Điều dưỡng */}
                   {(() => {
                     const cardActions = (ACTIONS[b.status] ?? []).filter((a) =>
@@ -618,7 +704,8 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved }) {
                     const canPrescribeForBatch =
                       canRecord &&
                       (b.status === 'PENDING_RECONCILIATION' || b.status === 'HOLD_ONLY') &&
-                      !hasFailed
+                      !hasFailed &&
+                      !b.hasPrescription
                     if (cardActions.length === 0 && !canPrescribeForBatch) return null
                     return (
                       <div className="mt-auto flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
@@ -672,7 +759,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved }) {
         </div>
 
         <Sheet open={!!sheet} onOpenChange={(open) => !open && setSheet(null)}>
-          <SheetContent>
+          <SheetContent side="center" className="sm:max-w-lg">
             {sheet?.type === 'RECEIVE' && (
               <ReceiveForm
                 residentId={resident.id}
@@ -712,8 +799,23 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved }) {
                   }
                 : undefined
             }
-            onSaved={async (message) => {
+            confirmBatchLabel={
+              prescribing && !failed(prescribing)
+                ? 'Xác nhận lô thuốc này Được sử dụng ngay sau khi lưu đơn'
+                : undefined
+            }
+            onSaved={async (message, created, opts) => {
+              const batch = prescribing
               setPrescribing(null)
+              if (batch && opts?.confirmBatch && created?.id && !failed(batch)) {
+                try {
+                  await confirmUse(batch, [created], [created.id], true, crypto.randomUUID())
+                  await done('Đã lưu đơn và xác nhận lô thuốc Được sử dụng.')
+                  return
+                } catch (error) {
+                  setProblem(problemOf(error))
+                }
+              }
               await done(message)
             }}
           />
