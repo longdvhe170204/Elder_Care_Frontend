@@ -44,11 +44,15 @@ export function rolesOf(relationship) {
     .join(', ')
 }
 
-// Sáu quyền: "Có", "Không" hoặc "Có, không có tác dụng" khi bật mà không có tác dụng (FR-011)
+// Quyền bật mà chưa có tác dụng: chỉ quyền xem sức khỏe, khi bản đồng ý chia sẻ dữ liệu chưa gồm người thân (FR-011).
+// Ghi lý do thay cho "không có tác dụng" (test luồng BF-12 2026-12-05).
+export const NOT_EFFECTIVE = 'Có, chưa có tác dụng vì bản đồng ý chia sẻ dữ liệu chưa gồm người này'
+
+// Sáu quyền: "Có", "Không" hoặc NOT_EFFECTIVE khi bật mà chưa có tác dụng (FR-011)
 export function rightLines(relationship) {
   return RIGHT_ORDER.map((right) => {
     const state = relationship.rights?.[right] ?? { enabled: false, effective: false }
-    const value = !state.enabled ? 'Không' : state.effective ? 'Có' : 'Có, không có tác dụng'
+    const value = !state.enabled ? 'Không' : state.effective ? 'Có' : NOT_EFFECTIVE
     return { right, label: RIGHT_LABELS[right], value }
   })
 }
@@ -57,5 +61,5 @@ export function rightLines(relationship) {
 export function enabledRightsText(relationship) {
   const enabled = rightLines(relationship).filter((line) => line.value !== 'Không')
   if (enabled.length === 0) return 'Chưa bật quyền nào'
-  return enabled.map((line) => (line.value === 'Có' ? line.label : `${line.label} (không có tác dụng)`)).join(', ')
+  return enabled.map((line) => (line.value === 'Có' ? line.label : `${line.label} (chưa có tác dụng)`)).join(', ')
 }

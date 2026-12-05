@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getFamilyMembersById, postRelationshipsByIdByCommand, putFamilyMembersById } from '@/api'
 import { Button } from '@/components/ui/button'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -8,8 +9,10 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
-import { CONFLICT_HINTS, RELATIONSHIP_LABELS, rightLines, rolesOf } from './relationshipLabels'
+import { CONFLICT_HINTS, NOT_EFFECTIVE, RELATIONSHIP_LABELS, rightLines, rolesOf } from './relationshipLabels'
 import { FileInput } from '@/common/FileInput'
+import { CreateFamilyAccount } from '@/features/accounts/CreateFamilyAccount'
+import { STATUS_LABELS as ACCOUNT_STATUS_LABELS } from '@/features/accounts/accountLabels'
 
 // Khung chi tiết một quan hệ (012 T013; FR-002 → FR-012): hồ sơ người thân, vai trò, sáu quyền đang bật và tác dụng;
 // lệnh của Hành chính mở form ngay dưới, lý do bắt buộc (DESIGN.md 7.4). Quyền chỉ đổi qua yêu cầu (US3), không có nút
@@ -227,8 +230,20 @@ function ContactForm({ familyMemberId, onDone, onCancel }) {
   )
 }
 
-export function RelationshipDetail({ relationship, hasRepresentative, canUpdate, onChanged, Title, Description }) {
+// account: tài khoản cổng của người thân (null: chưa có; undefined: vai trò không xem được tài khoản, ẩn dòng). Chưa có
+// thì mở form tạo của màn Tài khoản với người thân chọn sẵn (test luồng BF-12 2026-12-05).
+export function RelationshipDetail({
+  relationship,
+  hasRepresentative,
+  canUpdate,
+  account,
+  canCreateAccount = false,
+  onChanged,
+  Title,
+  Description,
+}) {
   const [command, setCommand] = useState(null)
+  const [creatingAccount, setCreatingAccount] = useState(false)
   const member = relationship.familyMember
   const active = relationship.status === 'ACTIVE'
   const roles = rolesOf(relationship)
@@ -265,7 +280,35 @@ export function RelationshipDetail({ relationship, hasRepresentative, canUpdate,
         </dd>
         <dt className="text-muted-foreground">Thứ tự liên hệ</dt>
         <dd className="tabular-nums">{relationship.contactOrder}</dd>
+        {account !== undefined && (
+          <>
+            <dt className="text-muted-foreground">Tài khoản cổng</dt>
+            <dd>
+              {account === null
+                ? 'Chưa có'
+                : `${ACCOUNT_STATUS_LABELS[account.status] ?? account.status}, tên đăng nhập ${account.username}`}
+            </dd>
+          </>
+        )}
       </dl>
+      {account === null && active && canCreateAccount && (
+        <div>
+          <Button variant="outline" className="h-11" onClick={() => setCreatingAccount(true)}>
+            Tạo tài khoản cổng
+          </Button>
+        </div>
+      )}
+      <Sheet open={creatingAccount} onOpenChange={(next) => !next && setCreatingAccount(false)}>
+        <SheetContent className="sm:max-w-lg">
+          {creatingAccount && (
+            <CreateFamilyAccount
+              member={member}
+              onCreated={() => onChanged('Đã tạo tài khoản cổng')}
+              onClose={() => setCreatingAccount(false)}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
 
       <section aria-labelledby={`rights-${relationship.id}`} className="flex flex-col gap-2">
         <h3 id={`rights-${relationship.id}`} className="type-card-title">
@@ -275,7 +318,7 @@ export function RelationshipDetail({ relationship, hasRepresentative, canUpdate,
           {rightLines(relationship).map((line) => (
             <div key={line.right} className="contents">
               <dt>{line.label}</dt>
-              <dd className={line.value === 'Có, không có tác dụng' ? 'text-warning-foreground' : undefined}>
+              <dd className={line.value === NOT_EFFECTIVE ? 'text-warning-foreground' : undefined}>
                 {line.value}
               </dd>
             </div>

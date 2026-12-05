@@ -127,8 +127,10 @@ describe('Yêu cầu thay đổi quyền', () => {
     const row = within(table).getByRole('row', { name: /Tắt quyền Được phép đón cho Trần Thu Hà/ })
     expect(within(row).getByText('Chờ xác nhận')).toBeInTheDocument()
     expect(within(row).getByText('Đã áp dụng khi lập')).toBeInTheDocument()
-    const query = new URL(api.calls('GET', '/right-change-requests')[0][0], 'http://x').searchParams
-    expect(query.get('residentId')).toBe('5')
+    // Lần gọi đầu là danh sách Chờ xác nhận của cả viện ở đầu màn (test luồng BF-12 2026-12-05)
+    const queries = api.calls('GET', '/right-change-requests').map(([url]) => new URL(url, 'http://x').searchParams)
+    expect(queries[0].get('status')).toBe('PENDING_CONFIRMATION')
+    expect(queries.at(-1).get('residentId')).toBe('5')
     expect(screen.queryByRole('button', { name: 'Lập yêu cầu' })).not.toBeInTheDocument()
   })
 

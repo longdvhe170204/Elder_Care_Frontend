@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getBelongingsById, postBelongingsHandoversByIdLinkIncident } from '@/api'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
@@ -10,26 +9,36 @@ import { openFile } from '@/common/files'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import { ConsentForm } from './ConsentForm'
+import { IncidentField } from './BelongingFields'
 import { HandoverForm } from './HandoverForm'
 import { WithdrawConsentForm } from './WithdrawConsentForm'
 import { memberName, useFamilyContacts } from './useFamilyContacts'
-import { amountText, commandsFor, GIVER_LABELS, holderLabel, kindLabel, statusLabel } from './belongingLabels'
+import {
+  amountText,
+  commandsFor,
+  GIVER_LABELS,
+  holderLabel,
+  kindLabel,
+  statusLabel,
+  TASK_LABELS,
+} from './belongingLabels'
 
 // Khung chi tiết một đồ gửi (013 T011; FR-011, FR-012; api-013 GET /belongings/{id}): thông tin đồ, lịch sử bàn giao
 // (cả lần chặn trả) và các lệnh. Hợp đồng không trả danh sách lệnh được phép nên nút hiện theo khóa quyền "Đồ gửi" của
-// /me/permissions và trạng thái đồ; backend kiểm lại mọi lệnh.
+// /me/permissions và trạng thái đồ; backend kiểm lại mọi lệnh. Q-503 (test luồng BF-14 2026-12-04): mỗi lệnh bàn giao
+// một nút theo việc; người giữ hiện họ tên; đồ tách hiện nút mở đồ gốc; liên kết sự cố chọn trong sự cố đang mở.
 
 // Bản ghi liên kết được sự cố ghi sau, một lần (FR-021, FR-024)
 const LINKABLE = ['REPORT_LOST', 'RECORD_DAMAGE']
 
-function IncidentLink({ entry, onLinked }) {
+function IncidentLink({ entry, residentId, onLinked }) {
   const [incidentId, setIncidentId] = useState('')
   const [failure, setFailure] = useState(null)
   const [busy, setBusy] = useState(false)
   async function link() {
     setFailure(null)
     if (!/^[1-9]\d*$/.test(incidentId)) {
-      setFailure({ title: 'Nhập mã sự cố', detail: 'Mã sự cố là số đã ghi ở màn Sự cố.', unmetConditions: [] })
+      setFailure({ title: 'Chọn sự cố', detail: 'Chọn sự cố đang mở cần liên kết.', unmetConditions: [] })
       return
     }
     setBusy(true)
@@ -48,15 +57,17 @@ function IncidentLink({ entry, onLinked }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          aria-label={'Mã sự cố cho ' + kindLabel(entry.kind).toLowerCase()}
-          inputMode="numeric"
-          className="h-10 w-32"
-          value={incidentId}
-          onChange={(e) => setIncidentId(e.target.value)}
-        />
-        <Button type="button" variant="outline" size="sm" className="h-10" disabled={busy} onClick={link}>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <IncidentField
+            id={`incident-link-${entry.id}`}
+            label={'Sự cố cho ' + kindLabel(entry.kind).toLowerCase()}
+            residentId={residentId}
+            value={incidentId}
+            onChange={setIncidentId}
+          />
+        </div>
+        <Button type="button" variant="outline" className="h-11" disabled={busy} onClick={link}>
           Liên kết sự cố
         </Button>
       </div>
@@ -65,7 +76,7 @@ function IncidentLink({ entry, onLinked }) {
   )
 }
 
-function HistoryEntry({ entry, levelName, onFailure, canLink, onLinked }) {
+function HistoryEntry({ entry, residentId, levelName, onFailure, canLink, onLinked }) {
   // Backend điền tên khi tra được (2026-11-23); không tra được thì hiện vai trò thay cho vế bị trống
   const giver = entry.giverName ?? GIVER_LABELS[entry.giverType]
   const recipient = entry.recipientName ?? GIVER_LABELS[entry.recipientType]
@@ -91,7 +102,7 @@ function HistoryEntry({ entry, levelName, onFailure, canLink, onLinked }) {
       {entry.reason && <span className="type-body-sm">Lý do: {entry.reason}</span>}
       {entry.incidentId != null && <span className="type-body-sm">Sự cố #{entry.incidentId}</span>}
       {entry.incidentId == null && canLink && LINKABLE.includes(entry.kind) && (
-        <IncidentLink entry={entry} onLinked={onLinked} />
+        <IncidentLink entry={entry} residentId={residentId} onLinked={onLinked} />
       )}
       {entry.photoFileIds?.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -133,7 +144,7 @@ function RepresentativeName({ residentId, id }) {
   return memberName(contacts.members, id)
 }
 
-export function BelongingDetail({ belongingId, catalogs, onChanged, Title, Description }) {
+export function BelongingDetail({ belongingId, catalogs, onChanged, onOpenBelonging, Title, Description }) {
   const { can } = usePermissions()
   const [state, setState] = useState({ status: 'loading' })
   const [action, setAction] = useState(null)
@@ -167,8 +178,9 @@ export function BelongingDetail({ belongingId, catalogs, onChanged, Title, Descr
   const b = state.belonging
   const type = catalogs.typeOf(b.typeId)
   const canUpdate = can('BELONGINGS', 'UPDATE')
+  const needsConsent = !!type?.requiresConsentForUse && !state.selfCustodyConsent
   const actions = [
-    canUpdate && commandsFor(b.status).length > 0 && ['handover', 'Bàn giao'],
+    ...(canUpdate ? commandsFor(b.status).map((c) => [c, TASK_LABELS[c]]) : []),
     canUpdate &&
       ['HELD', 'IN_USE'].includes(b.status) &&
       type?.requiresConsentForUse &&
@@ -188,9 +200,15 @@ export function BelongingDetail({ belongingId, catalogs, onChanged, Title, Descr
       <StatusBadge status={statusLabel(b.status)} className="self-start" />
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
         <dt className="text-muted-foreground">{b.cashAmount != null ? 'Số tiền' : 'Số lượng'}</dt>
-        <dd className="tabular-nums">{amountText(b)}</dd>
+        <dd className="tabular-nums">{amountText(b, b.unit)}</dd>
         <dt className="text-muted-foreground">Người giữ</dt>
-        <dd>{holderLabel(b.holder)}</dd>
+        <dd>{b.holderName ? `${b.holderName} (${holderLabel(b.holder).toLowerCase()})` : holderLabel(b.holder)}</dd>
+        {b.conditionLevelId != null && (
+          <>
+            <dt className="text-muted-foreground">Tình trạng hiện tại</dt>
+            <dd>{catalogs.levelName(b.conditionLevelId)}</dd>
+          </>
+        )}
         {state.selfCustodyConsent && (
           <>
             <dt className="text-muted-foreground">Đồng ý cho tự giữ</dt>
@@ -204,8 +222,16 @@ export function BelongingDetail({ belongingId, catalogs, onChanged, Title, Descr
         <dd>{catalogs.locationName(b.storageLocationId)}</dd>
         {b.originalBelongingId != null && (
           <>
-            <dt className="text-muted-foreground">Tách từ đồ</dt>
-            <dd className="tabular-nums">#{b.originalBelongingId}</dd>
+            <dt className="text-muted-foreground">Tách từ</dt>
+            <dd>
+              {onOpenBelonging ? (
+                <Button variant="link" className="h-auto p-0" onClick={() => onOpenBelonging(b.originalBelongingId)}>
+                  Mở đồ gốc
+                </Button>
+              ) : (
+                'một đồ gửi khác (đã chia phần)'
+              )}
+            </dd>
           </>
         )}
       </dl>
@@ -230,10 +256,14 @@ export function BelongingDetail({ belongingId, catalogs, onChanged, Title, Descr
           ))}
         </div>
       )}
-      {action === 'handover' && (
-        <section className="flex flex-col gap-3 rounded-xl border p-3" aria-label="Bàn giao">
+      {commandsFor(b.status).includes(action) && (
+        <section className="flex flex-col gap-3 rounded-xl border p-3" aria-label={TASK_LABELS[action]}>
           <HandoverForm
+            key={action}
             belonging={b}
+            type={action}
+            needsConsent={needsConsent}
+            onRecordConsent={() => setAction('consent')}
             levels={catalogs.levels}
             locations={catalogs.locations}
             valuable={!!type?.valuable}
@@ -260,6 +290,7 @@ export function BelongingDetail({ belongingId, catalogs, onChanged, Title, Descr
             <HistoryEntry
               key={h.id}
               entry={h}
+              residentId={b.residentId}
               levelName={catalogs.levelName}
               onFailure={setFailure}
               canLink={canUpdate}

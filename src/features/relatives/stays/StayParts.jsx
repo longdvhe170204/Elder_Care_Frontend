@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import {
+  getBeds,
   getResidents,
+  getResidentsByResidentIdLocation,
   getResidentsByResidentIdRelationships,
   postFamilyStays,
   postFamilyStaysByIdByCommand,
@@ -16,7 +18,15 @@ import { ResidentCombobox } from '@/common/ResidentCombobox'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
-import { ROOMMATE_RESULTS, ROOM_OF_RESIDENT, STAY_STATUS_LABELS, locationLabel, vietnamIso } from './stayLabels'
+import {
+  ROOMMATE_RESULTS,
+  ROOM_OF_RESIDENT,
+  STAY_STATUS_LABELS,
+  expectedNights,
+  locationLabel,
+  roomOf,
+  vietnamIso,
+} from './stayLabels'
 import { DateTimeField } from '@/common/DateTimeField'
 
 // Khung chi tiết và khung đăng ký của lượt ở lại (012 T035; FR-040 → FR-045). Lệnh theo trạng thái (FR-045) và vai trò
@@ -60,6 +70,37 @@ function Info({ label, children }) {
     <div className="flex flex-col">
       <span className="type-caption text-muted-foreground">{label}</span>
       <span className="type-body-sm tabular-nums">{children}</span>
+    </div>
+  )
+}
+
+// Phòng của người cao tuổi và số giường đang dùng (test luồng BF-12 2026-12-05), để biết có phải hỏi ý kiến người cùng
+// phòng trước khi xác nhận (backend chặn khi phòng có từ hai giường đang dùng). Bảng giường chưa trả người nằm nên chỉ
+// đếm giường; vai trò không xem được vị trí, bảng giường hoặc chưa có giường thì ẩn.
+function RoomInfo({ residentId }) {
+  const [room, setRoom] = useState(null)
+  useEffect(() => {
+    let active = true
+    getResidentsByResidentIdLocation({ path: { residentId } })
+      .then(async ({ data }) => {
+        if (!data.location?.roomId) return
+        const { data: board } = await getBeds({ query: { roomId: data.location.roomId } })
+        if (active) setRoom(roomOf(data.location, board.beds))
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [residentId])
+  if (!room) return null
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="type-body-sm">{`Phòng của người cao tuổi: ${room.label}`}</p>
+      <p className="type-body-sm text-muted-foreground">
+        {room.occupiedBeds > 1
+          ? `Phòng có ${room.occupiedBeds} giường đang dùng: hỏi ý kiến người cùng phòng (hoặc người đại diện của họ) trước khi xác nhận.`
+          : 'Phòng không có người cùng phòng, không cần hỏi ý kiến.'}
+      </p>
     </div>
   )
 }
@@ -175,6 +216,7 @@ export function StayDetail({ stay, role, memberName, residentName, onChanged, Ti
       {status === 'PENDING_CONFIRMATION' && confirmer && mode === null && (
         <div className="flex flex-col gap-3 border-t pt-4">
           <h3 className="type-card-title">Ý kiến người cùng phòng</h3>
+          <RoomInfo residentId={stay.residentId} />
           <p className="type-body-sm text-muted-foreground">
             Bắt buộc khi phòng có từ hai giường đang dùng: ghi người cùng phòng (hoặc người đại diện của họ) đã được hỏi
             và kết quả.
@@ -319,7 +361,11 @@ export function StayDetail({ stay, role, memberName, residentName, onChanged, Ti
   )
 }
 
-/** Đăng ký ở lại (FR-040): Hành chính; người thân có quan hệ Hiệu lực với người cao tuổi Đang lưu trú. */
+/**
+ * Đăng ký ở lại (FR-040): Hành chính; người thân có quan hệ Hiệu lực với người cao tuổi Đang lưu trú. Test luồng BF-12
+ * 2026-12-05: chỉ một người thân thì chọn sẵn; ghi số đêm dự kiến và cách tính phí (Q-123), nhắc hỏi ý kiến người cùng
+ * phòng (Q-128). Danh sách người cao tuổi không trả phòng nên chưa ghi số phòng.
+ */
 export function RegisterStaySheet({ onClose, onDone }) {
   const [key] = useState(() => crypto.randomUUID())
   const [residents, setResidents] = useState(null)
@@ -355,7 +401,11 @@ export function RegisterStaySheet({ onClose, onDone }) {
     setRelationships([])
     if (!id) return
     getResidentsByResidentIdRelationships({ path: { residentId: Number(id) } })
-      .then(({ data }) => setRelationships(data.filter((r) => r.status === 'ACTIVE')))
+      .then(({ data }) => {
+        const active = data.filter((r) => r.status === 'ACTIVE')
+        setRelationships(active)
+        if (active.length === 1) setFamilyMemberId(String(active[0].familyMember.id))
+      })
       .catch((e) => setFailure(problemOf(e)))
   }
 
@@ -457,7 +507,19 @@ export function RegisterStaySheet({ onClose, onDone }) {
                 {show('end') && <FieldError>{errors.end}</FieldError>}
               </Field>
             </div>
+            <Info label="Phí ở lại">
+              {expectedNights(start, end) === null
+                ? 'Tính theo số đêm: mỗi lần qua mốc 00:00 là một đêm; ở trong ngày không tính phí.'
+                : expectedNights(start, end) === 0
+                  ? 'Ở trong ngày, không qua đêm nên không tính phí ở lại.'
+                  : `Dự kiến ${expectedNights(start, end)} đêm, tính phí theo đơn giá "người thân ở lại" của viện.`}
+            </Info>
             <Info label="Vị trí">{locationLabel(ROOM_OF_RESIDENT)}</Info>
+            {residentId && <RoomInfo key={residentId} residentId={Number(residentId)} />}
+            <p className="type-body-sm text-muted-foreground">
+              Phòng có từ hai giường đang dùng thì Trưởng tầng hỏi ý kiến người cùng phòng (hoặc người đại diện của họ)
+              trước khi xác nhận.
+            </p>
             <Field data-invalid={!!show('reason') || undefined}>
               <FieldLabel htmlFor="stay-register-reason">Lý do</FieldLabel>
               <Textarea
