@@ -17,7 +17,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { SuggestField } from '@/common/SuggestField'
 import { StatusBadge } from '@/common/StatusBadge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -282,7 +282,7 @@ function ConfirmEndForm({ ending, handedOver, onHandedOver, onDone, onCancel }) 
         )}
         <ReasonField id="end-reason" value={reason} onChange={setReason} error={shown('reason')} />
       </FieldGroup>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       <div className="flex justify-end gap-2">
         <Button variant="ghost" className="h-11" onClick={onCancel}>
           Đóng
@@ -425,7 +425,7 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
           </Info>
         )}
       </div>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {ending.status === 'CANCELLED' && (
         <p className="type-body-sm text-muted-foreground">Hồ sơ đã hủy, các điều kiện kết thúc không còn áp dụng.</p>
       )}
@@ -645,7 +645,7 @@ export function CreateEndingSheet({ request = null, onClose, onDone }) {
           <ReasonField id="ending-create-reason" value={reason} onChange={setReason} error={shown('reason')} />
         </FieldGroup>
         <div className="mt-4">
-          <ProblemAlert problem={failure} />
+          <ProblemDialog problem={failure} />
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="ghost" className="h-11" onClick={onClose}>

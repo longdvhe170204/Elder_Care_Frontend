@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { PageHeader } from '@/common/PageHeader'
 import { PermissionDeniedState } from '@/common/PageState'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate } from '@/common/dateTime'
 import { usePermissions } from '@/common/permissions/permissions'
@@ -156,7 +156,7 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
       <p role="status" className="empty:hidden type-body-sm">
         {announcement}
       </p>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {endings === null ? (
         <Skeleton className="h-24 w-full" />
       ) : rows.length === 0 ? (

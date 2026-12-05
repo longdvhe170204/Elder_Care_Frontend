@@ -3,7 +3,7 @@ import { getResidencyEndingRequests, getResidencyEndingRequestsById, postResiden
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { formatDate } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { END_CASES, labelOf, newKey } from './admissionLabels'
@@ -81,7 +81,7 @@ export function EndingRequests({ requestId = null, onCreate, onRejected }) {
           {`Yêu cầu của ${closed.residentName} ${CLOSED[closed.status] ?? 'không còn chờ xử lý'}.`}
         </p>
       )}
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {requests.length > 0 && (
         <Card className="py-0">
           <Table aria-label="Yêu cầu kết thúc lưu trú đang chờ">
