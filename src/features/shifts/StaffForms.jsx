@@ -87,10 +87,14 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
     return (
       <div className="flex flex-col gap-4">
         <p role="status">
-          Đã tạo hồ sơ {value.fullName} và tài khoản. Tên đăng nhập: {account.username}.
+          {/* Q-462: trùng số với tài khoản người thân thì hồ sơ gắn vào tài khoản đó, không có mật khẩu tạm */}
+          {account.temporaryPassword
+            ? `Đã tạo hồ sơ ${value.fullName} và tài khoản. Tên đăng nhập: ${account.username}.`
+            : `Đã tạo hồ sơ ${value.fullName} và gắn vào tài khoản ${account.username} có sẵn của người này; người dùng đăng nhập bằng mật khẩu đang dùng.`}
         </p>
-        <TemporaryPasswordNotice password={account.temporaryPassword} />
-        {account.smsRequested &&
+        {account.temporaryPassword && <TemporaryPasswordNotice password={account.temporaryPassword} />}
+        {account.temporaryPassword &&
+          account.smsRequested &&
           (account.smsSent ? (
             <p role="status">Đã gửi tên đăng nhập và mật khẩu tạm qua tin nhắn tới {value.phoneNumber}.</p>
           ) : (

@@ -98,6 +98,22 @@ it('Q_474_guiKhongDuoc_baoGiaoTrucTiep', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ và tạo tài khoản' }))
   expect(await screen.findByText(/Chưa gửi được tin nhắn/)).toBeVisible()
 })
+it('Q_462_ganTaiKhoanCoSan_baoDungMatKhauDangCo_khongHienMatKhauTam', async () => {
+  api.on('GET', '/auth/password-reset/availability', json(200, { available: true }))
+  api.on(
+    'POST',
+    '/staff',
+    json(201, { id: 9, account: { accountId: 4, username: '0900000502', temporaryPassword: null, smsSent: false } }),
+  )
+  render(<StaffProfileForm departments={DEPARTMENTS} onDone={vi.fn()} />)
+  fill('Điều dưỡng')
+  fireEvent.change(screen.getByLabelText('Bộ phận'), { target: { value: '2' } })
+  await screen.findByRole('checkbox', { name: 'Gửi tài khoản qua tin nhắn' })
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ và tạo tài khoản' }))
+  expect(await screen.findByText(/gắn vào tài khoản 0900000502 có sẵn.*mật khẩu đang dùng/)).toBeVisible()
+  expect(screen.queryByTestId('temporary-password')).not.toBeInTheDocument()
+  expect(screen.queryByText(/Chưa gửi được tin nhắn/)).not.toBeInTheDocument()
+})
 it('Q_474_kenhChuaCauHinh_khongCoOGuiTin', async () => {
   api.on('GET', '/auth/password-reset/availability', json(200, { available: false }))
   api.on(
