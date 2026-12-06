@@ -5,16 +5,36 @@ import { Card } from '@/components/ui/card'
 import { ProblemDialog } from '@/common/ProblemDialog'
 import { formatDate, formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
+import { changeCause, periodLabel } from './chargeLabels'
 import { CostAdjustmentForm } from './CostAdjustmentForm'
 import { ResidentField } from './ResidentField'
 import { residentLabel, useResidentDirectory } from './useResidentDirectory'
+
+// Khoản cả tháng, khoản gói: số ngày được thu; không có chargedDays là thu trọn
+function chargedLabel({ chargedDays, daysInMonth, packageDays, month }) {
+  if (chargedDays == null) return month ? 'Trọn tháng' : 'Trọn gói'
+  return `${chargedDays}/${daysInMonth ?? packageDays} ngày`
+}
 
 function SourceSnapshot({ value = {} }) {
   const day = value.day
   const session = value.session
   const quantity = value.quantity ?? value.source?.quantity
+  const wholeUnit = value.month || value.packageEnd
   return (
     <dl className="space-y-1">
+      {value.month && (
+        <div>
+          <dt>Tháng tính phí</dt>
+          <dd>{periodLabel(value.month)}</dd>
+        </div>
+      )}
+      {wholeUnit && (
+        <div>
+          <dt>Số ngày tính phí</dt>
+          <dd className="font-semibold">{chargedLabel(value)}</dd>
+        </div>
+      )}
       {quantity != null && (
         <div>
           <dt>Số lượng</dt>
@@ -29,7 +49,7 @@ function SourceSnapshot({ value = {} }) {
       )}
       {day?.date && (
         <div>
-          <dt>Ngày lưu trú</dt>
+          <dt>{wholeUnit ? 'Ngày đầu tính phí' : 'Ngày lưu trú'}</dt>
           <dd>{formatDate(day.date)}</dd>
         </div>
       )}
@@ -69,7 +89,9 @@ function SourceSnapshot({ value = {} }) {
           <dd>{session.closureDay ? 'Ngày nghỉ' : 'Ngày hoạt động'}</dd>
         </div>
       )}
-      {!day && !session && quantity == null && value.cancelled == null && <dd>Xem căn cứ nguồn của khoản gốc.</dd>}
+      {!wholeUnit && !day && !session && quantity == null && value.cancelled == null && (
+        <dd>Xem căn cứ nguồn của khoản gốc.</dd>
+      )}
     </dl>
   )
 }
@@ -128,7 +150,7 @@ export function PostFinalizationChanges() {
           <p>
             Khoản #{row.itemId} · {residentLabel(residents, row.residentId)} · {formatDateTime(row.occurredAt)}
           </p>
-          <p>Căn cứ: {row.reference}</p>
+          <p>Căn cứ: {changeCause(row.event)}</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <section>
               <h3 className="type-card-title">Trước thay đổi</h3>
