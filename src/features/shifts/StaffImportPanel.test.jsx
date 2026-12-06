@@ -127,6 +127,8 @@ it('Q_473_xacNhanHienMatKhauTamMotLan_vaTaiDanhSach', async () => {
   await preview()
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận nhập' }))
   expect(await screen.findByText(/Đã tạo 1 hồ sơ nhân viên, 1 tài khoản/)).toBeVisible()
+  // Góp ý demo 2026-12-06: kết quả nhập hiện bằng hộp thoại; đóng hộp rồi xem bảng mật khẩu tạm
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Đã thực hiện' })).getByRole('button', { name: 'Đóng' }))
   const table = screen.getByRole('table', { name: 'Mật khẩu tạm của tài khoản vừa tạo' })
   expect(within(table).getByText('Tam12345abcd')).toBeVisible()
   expect(within(table).getByText('Trần Thu Hà')).toBeVisible()
@@ -172,6 +174,8 @@ it('Q_474_guiTinChoCaLo_vaBangGhiKetQuaGui', async () => {
   const sms = await screen.findByRole('checkbox', { name: 'Gửi tài khoản qua tin nhắn' })
   expect(sms).toBeChecked()
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận nhập' }))
+  // Góp ý demo 2026-12-06: kết quả nhập hiện bằng hộp thoại; đóng hộp rồi xem bảng mật khẩu tạm
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Đã thực hiện' })).getByRole('button', { name: 'Đóng' }))
   const table = await screen.findByRole('table', { name: 'Mật khẩu tạm của tài khoản vừa tạo' })
   expect(api.calls('POST', '/staff/import/confirm')[0][1].body.get('sendSms')).toBe('true')
   expect(within(table).getByRole('columnheader', { name: 'Tin nhắn' })).toBeVisible()
@@ -204,6 +208,8 @@ it('Q_474_boChonGuiTin_khongGuiVaKhongCoCotTinNhan', async () => {
   await preview()
   fireEvent.click(await screen.findByRole('checkbox', { name: 'Gửi tài khoản qua tin nhắn' }))
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận nhập' }))
+  // Góp ý demo 2026-12-06: kết quả nhập hiện bằng hộp thoại; đóng hộp rồi xem bảng mật khẩu tạm
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Đã thực hiện' })).getByRole('button', { name: 'Đóng' }))
   const table = await screen.findByRole('table', { name: 'Mật khẩu tạm của tài khoản vừa tạo' })
   expect(api.calls('POST', '/staff/import/confirm')[0][1].body.get('sendSms')).toBe('false')
   expect(within(table).queryByRole('columnheader', { name: 'Tin nhắn' })).not.toBeInTheDocument()

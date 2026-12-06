@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { postCostsPeriodsByIdExport } from '@/api'
 import { Button } from '@/components/ui/button'
 import { ProblemDialog } from '@/common/ProblemDialog'
+import { ResultDialog } from '@/common/ResultDialog'
 import { problemOf } from '@/common/problem'
 import { controlClass } from './chargeLabels'
 
@@ -70,7 +71,9 @@ export function AccountingExport({ periodId, download = downloadFile, onExported
       <Button disabled={!periodId || busy} type="submit">
         {busy ? 'Đang xuất…' : 'Tải file kế toán'}
       </Button>
-      <p role="status">{message}</p>
+      <ResultDialog open={!!message} title="Đã tải file kế toán" onClose={() => setMessage('')}>
+        {message}
+      </ResultDialog>
     </form>
   )
 }

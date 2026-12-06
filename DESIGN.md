@@ -1,6 +1,6 @@
 ---
 name: Elder_Care
-version: 6.58.0
+version: 6.58.1
 status: Đã duyệt (chủ dự án, 2026-10-16; mục 2.2 duyệt 2026-10-18; mục 15 duyệt 2026-10-18; mục 15.6 duyệt 2026-10-19; 6.0.0 hướng "Dòng thời gian ca" duyệt 2026-10-28)
 platforms: { web: frontend/, mobile: mobile/ }
 updated: 2026-12-01
@@ -587,7 +587,7 @@ Mọi trạng thái đặt trên bề mặt trắng, không đặt trực tiếp
 ### 7.4 Lệnh và lỗi (research R-03 của 000)
 
 - Nút lệnh chỉ hiện theo danh sách lệnh được phép do backend trả; giao diện không tự suy ra quyền.
-- 409: hiện danh sách điều kiện chưa thỏa (`unmetConditions[]`) bằng `Alert` trong khung đang thao tác. Từ 6.58.0, màn Chi phí (010), Nhân sự, ca làm (008), Kết thúc lưu trú hiện lỗi lệnh bằng hộp thoại giữa màn `ProblemDialog` (`src/common/ProblemDialog.jsx`: tiêu đề, câu lỗi, danh sách điều kiện, nút "Đóng"; mỗi lỗi mới mở lại); lỗi trong hộp xác nhận vốn đã là `Dialog` vẫn hiện bằng `Alert` trong hộp đó, không mở hộp lồng.
+- 409: hiện danh sách điều kiện chưa thỏa (`unmetConditions[]`) bằng `Alert` trong khung đang thao tác. Từ 6.58.0, màn Chi phí (010), Nhân sự, ca làm (008), Kết thúc lưu trú hiện lỗi lệnh bằng hộp thoại giữa màn `ProblemDialog` (`src/common/ProblemDialog.jsx`: tiêu đề, câu lỗi, danh sách điều kiện, nút "Đóng"; mỗi lỗi mới mở lại); lỗi trong hộp xác nhận vốn đã là `Dialog` vẫn hiện bằng `Alert` trong hộp đó, không mở hộp lồng. Từ 6.58.1, kết quả lệnh ở ba màn này (đã gom, đã lập, đã xử lý n khoản kèm khoản bị bỏ qua, đã lưu, đã sao chép, đã nhập, thông báo của màn) cũng hiện bằng hộp thoại `ResultDialog` (`src/common/ResultDialog.jsx`, tiêu đề mặc định "Đã thực hiện", nút "Đóng") thay vùng `role="status"` trong trang (mục 9.2 điều 7 không áp cho các kết quả này); giữ trong trang: trạng thái tải, bảng xem trước khi lưu, khối thay form sau khi lập (khoản nháp, tài khoản mới kèm mật khẩu tạm hiện một lần).
 - 412: báo dữ liệu đã đổi, hiện giá trị mới (`currentValue`).
 - 422: báo tại ô nhập bằng `data-invalid` trên `Field`, `aria-invalid` trên ô.
 
@@ -865,6 +865,7 @@ Cho tài khoản người cao tuổi (AC-16; nghiep-vu.md 14.6a, spec 012 mục 
 
 | Phiên bản | Ngày | Nội dung |
 | --- | --- | --- |
+| 6.58.1 | 2026-12-06 | Góp ý demo BF-10 (E chốt cho màn của E, chờ chủ dự án duyệt khi review PR): mục 7.4 thêm `ResultDialog`, kết quả lệnh ở màn Chi phí, Nhân sự ca làm, Kết thúc lưu trú hiện bằng hộp thoại giữa màn; trạng thái tải, bảng xem trước, khối thay form giữ trong trang. Không thêm màu |
 | 6.58.0 | 2026-12-06 | Góp ý demo BF-10 (E chốt cho màn của E, chờ chủ dự án duyệt khi review PR): mục 7.4 thêm `ProblemDialog`, lỗi lệnh ở màn Chi phí, Nhân sự ca làm, Kết thúc lưu trú hiện bằng hộp thoại giữa màn thay `Alert` trong trang; hộp xác nhận giữ `Alert` bên trong. Màn khác giữ như cũ. Không thêm màu |
 | 6.57.3 | 2026-12-01 | Góp ý demo BF-10 (E): `file-input` (mục 7.2) luôn ghi "Chọn tệp", "Chưa chọn tệp" hoặc tên tệp đã chọn bằng tiếng Việt, không theo ngôn ngữ trình duyệt (trình duyệt tiếng Anh hiện "Choose File"). Không thêm màu |
 | 6.57.2 | 2026-12-04 | BF-16 demo, chủ dự án yêu cầu cùng ngày (mục 7.2 `balance-list-detail`): màn "Số dư, thu chi" đổi tên "Số dư", "Báo cáo thu chi" đổi tên "Tổng hợp số dư" (Q-500); bấm Xuất thì tải file ngay, bỏ bảng "Lần xuất trong phiên này". |

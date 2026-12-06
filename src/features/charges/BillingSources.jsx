@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card } from '@/components/ui/card'
 import { ProblemDialog } from '@/common/ProblemDialog'
+import { ResultDialog } from '@/common/ResultDialog'
 import { formatDate } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { controlClass } from './chargeLabels'
@@ -253,7 +254,7 @@ export function BillingSources({ onChanged = () => {}, preset = null }) {
       </form>
       {collectHint && <p className="type-body-sm text-destructive">{collectHint}</p>}
       {collected && (
-        <div role="status" className="space-y-1 rounded-lg border p-3 type-body-sm">
+        <ResultDialog open title="Đã gom chi phí" onClose={() => setCollected(null)}>
           {collected.length === 0 ? (
             <p>Mọi nguồn trong khoảng ngày đã có khoản, không còn gì để gom.</p>
           ) : (
@@ -278,7 +279,7 @@ export function BillingSources({ onChanged = () => {}, preset = null }) {
               )}
             </>
           )}
-        </div>
+        </ResultDialog>
       )}
       <ProblemDialog problem={failure} />
       {rows?.length === 0 && <p className="type-body-sm">Không có nguồn trong khoảng đã chọn.</p>}
@@ -307,7 +308,7 @@ export function BillingSources({ onChanged = () => {}, preset = null }) {
         </Button>
       )}
       {result && (
-        <div role="status" className="space-y-2 type-body-sm">
+        <ResultDialog open title="Đã lập khoản" onClose={() => setResult(null)}>
           <p>
             Đã lập {result.succeededIds.length} khoản; bỏ qua {result.skipped.length} nguồn.
           </p>
@@ -316,7 +317,7 @@ export function BillingSources({ onChanged = () => {}, preset = null }) {
               {s.source}: {s.reason}
             </p>
           ))}
-        </div>
+        </ResultDialog>
       )}
     </Card>
   )

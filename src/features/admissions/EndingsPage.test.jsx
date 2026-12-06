@@ -282,6 +282,8 @@ describe('EndingsPage', () => {
     api.on('GET', '/residency-endings', json(200, [first]))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lập hồ sơ' }))
     expect(await screen.findByText('Yêu cầu của Nguyễn Thị Lan đã được xử lý.')).toBeInTheDocument()
+    // Góp ý demo 2026-12-06: thông báo hiện bằng hộp thoại; đóng hộp rồi mới bấm lọc
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Thông báo' })).getByRole('button', { name: 'Đóng' }))
     for (const name of [/Đã kết thúc/, /Đã hủy/, /Đang chuẩn bị/]) fireEvent.click(screen.getByRole('button', { name }))
     await waitFor(() => expect(api.calls('GET', '/residency-endings/1/conditions').length).toBeGreaterThan(0))
     expect(screen.getAllByRole('heading', { name: 'Yêu cầu của người thân' })).toHaveLength(1)

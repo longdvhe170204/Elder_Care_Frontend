@@ -111,7 +111,8 @@ it('FR_023_conflictReloadsAndDoesNotAnnounceSuccessfulDecision', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Đồng ý' }))
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận đồng ý' }))
   await waitFor(() => expect(api.getPurchaseAssistanceRequests).toHaveBeenCalledTimes(2))
-  expect(screen.getByRole('status')).toHaveTextContent('Đề nghị đã thay đổi')
+  // Góp ý demo 2026-12-06: thông báo hiện bằng hộp thoại giữa màn
+  expect(await screen.findByRole('dialog', { name: 'Thông báo' })).toHaveTextContent('Đề nghị đã thay đổi')
 })
 it('FR_023_requiresReviewBeforeConsentAndReloadsAfterDecision', async () => {
   render(<PurchaseRequests />)

@@ -14,6 +14,7 @@ import { PageHeader } from '@/common/PageHeader'
 import { EmptyState } from '@/common/PageState'
 import { PermissionDeniedState } from '@/common/PageState'
 import { ProblemDialog } from '@/common/ProblemDialog'
+import { ResultDialog } from '@/common/ResultDialog'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { StatusBadge } from '@/common/StatusBadge'
 import { usePermissions } from '@/common/permissions/permissions'
@@ -374,9 +375,9 @@ export function ChargesPage({
           </div>
         </section>
       )}
-      <p role="status" className="empty:hidden type-body-sm">
+      <ResultDialog open={!!announcement} title="Thông báo" onClose={() => setAnnouncement('')}>
         {announcement}
-      </p>
+      </ResultDialog>
       <ProblemDialog problem={failure} />
       {failure && (
         <Button

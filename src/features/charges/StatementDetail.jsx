@@ -6,6 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProblemDialog } from '@/common/ProblemDialog'
+import { ResultDialog } from '@/common/ResultDialog'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { StatusBadge } from '@/common/StatusBadge'
 import { usePermissions } from '@/common/permissions/permissions'
@@ -242,17 +243,17 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
       </p>
       <ProblemDialog problem={!intent ? problem : null} />
       {result && (
-        <div role="status" className="rounded-md border p-3 type-body-sm">
+        <ResultDialog open onClose={() => setResult(null)}>
           <p>Đã xử lý {result.succeededIds.length} khoản.</p>
           {result.skipped?.map((skip) => (
             <p key={skip.itemId}>
               Khoản #{skip.itemId}: {skip.reason}
             </p>
           ))}
-        </div>
+        </ResultDialog>
       )}
       {warning && (
-        <div role="status" className="rounded-md border p-3 type-body-sm">
+        <ResultDialog open title="Chi phí tăng so với kỳ trước" onClose={() => setWarning(null)}>
           <p>
             Chi phí tăng so với kỳ trước
             {warning.increaseRatio == null ? ' từ tổng bằng 0 đồng' : `: ${Number(warning.increaseRatio)}%`}.
@@ -260,7 +261,7 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
           {warning.topThreeIncreases?.map((type) => (
             <p key={type}>{COST_TYPE[type]}</p>
           ))}
-        </div>
+        </ResultDialog>
       )}
       <Collapsible className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">

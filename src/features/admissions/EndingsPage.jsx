@@ -8,6 +8,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { PageHeader } from '@/common/PageHeader'
 import { PermissionDeniedState } from '@/common/PageState'
 import { ProblemDialog } from '@/common/ProblemDialog'
+import { ResultDialog } from '@/common/ResultDialog'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate } from '@/common/dateTime'
 import { usePermissions } from '@/common/permissions/permissions'
@@ -153,9 +154,9 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <p role="status" className="empty:hidden type-body-sm">
+      <ResultDialog open={!!announcement} title="Thông báo" onClose={() => setAnnouncement('')}>
         {announcement}
-      </p>
+      </ResultDialog>
       <ProblemDialog problem={failure} />
       {endings === null ? (
         <Skeleton className="h-24 w-full" />

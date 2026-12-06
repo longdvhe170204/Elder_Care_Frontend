@@ -16,6 +16,7 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ProblemDialog } from '@/common/ProblemDialog'
+import { ResultDialog } from '@/common/ResultDialog'
 import { problemOf } from '@/common/problem'
 import { formatDateTime } from '@/common/dateTime'
 import { Choice } from './ShiftForm'
@@ -230,7 +231,9 @@ export function AssignmentPanel({ shift, staff = [], scope, places = {}, shifts 
   return (
     <div className="flex min-w-0 flex-col gap-5 [&_button]:min-h-11 [&_input:not([type=checkbox])]:min-h-11 [&_select]:min-h-11">
       <ProblemDialog problem={failure} />
-      {notice && <p role="status">{notice}</p>}
+      <ResultDialog open={!!notice} onClose={() => setNotice('')}>
+        {notice}
+      </ResultDialog>
       {loading ? (
         <p role="status">Đang tải phân công…</p>
       ) : !rows.length ? (
@@ -496,14 +499,14 @@ export function AssignmentPanel({ shift, staff = [], scope, places = {}, shifts 
             Sao chép phân công
           </Button>
           {copyResult && (
-            <div role="status">
+            <ResultDialog open onClose={() => setCopyResult(null)}>
               <p>Đã sao chép {copyResult.copiedIds?.length ?? 0} phân công.</p>
               {copyResult.notCopied?.map((row) => (
                 <p key={row.sourceAssignmentId}>
                   Không chép #{row.sourceAssignmentId}: {row.reason}
                 </p>
               ))}
-            </div>
+            </ResultDialog>
           )}
         </form>
       )}
