@@ -4,13 +4,22 @@ import { getResidents } from '@/api'
 // Danh sách người cao tuổi trong phạm vi quyền (GET /residents của api-001) để chọn, tìm theo tên thay cho ô nhập mã
 // (demo 2026-11-25). null: đang tải; rỗng: không đọc được thì màn quay về ô nhập mã như trước.
 // Góp ý demo BF-10 (2026-12-01): các ô mở cùng lúc dùng chung lần gọi đang chạy; xong thì lần mở sau gọi lại.
+// Góp ý demo BF-10 (2026-12-06): API trả 20 người một trang (nextCursor), đọc hết các trang để người ở trang sau có tên.
 let pending = null
+async function allPages() {
+  const items = []
+  let cursor
+  do {
+    const { data } = await getResidents({ query: cursor ? { cursor } : {} })
+    items.push(...(data?.items ?? []))
+    cursor = data?.nextCursor
+  } while (cursor)
+  return items
+}
 function loadResidents() {
-  pending ??= getResidents({ query: {} })
-    .then(({ data }) => data?.items ?? [])
-    .finally(() => {
-      pending = null
-    })
+  pending ??= allPages().finally(() => {
+    pending = null
+  })
   return pending
 }
 
