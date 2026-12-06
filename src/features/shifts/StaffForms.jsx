@@ -26,7 +26,7 @@ import {
   useSmsChannel,
   usesSystem,
 } from './staffPositions'
-export function StaffProfileForm({ person, etag, departments, onDone }) {
+export function StaffProfileForm({ person, etag, departments, onCreated, onDone }) {
   const [value, setValue] = useState(person ?? { fullName: '', position: '' }),
     [match, setMatch] = useState(etag),
     [failure, setFailure] = useState(null),
@@ -75,8 +75,11 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
       if (!person) body.sendSms = smsRequested
       const headers = { 'Idempotency-Key': crypto.randomUUID(), ...(person && { 'If-Match': match }) }
       const { data } = await (person ? putStaffById : postStaff)({ path: { id: person?.id }, headers, body })
-      if (data?.account) setAccount({ ...data.account, smsRequested })
-      else onDone()
+      if (data?.account) {
+        setAccount({ ...data.account, smsRequested })
+        // Khung còn mở để xem mật khẩu tạm và có thể đóng bằng nút X: báo màn đọc lại danh sách ngay
+        onCreated?.()
+      } else onDone()
     } catch (error) {
       setFailure(problemOf(error))
     } finally {

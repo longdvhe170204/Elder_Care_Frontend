@@ -143,3 +143,25 @@ it('Q_473_importXongTaiLaiDanhSach_vanGiuBangMatKhauTam', async () => {
   const table = await screen.findByRole('table', { name: 'Mật khẩu tạm của tài khoản vừa tạo' })
   expect(within(table).getByText('Tam12345abcd')).toBeVisible()
 })
+it('Q_473_themXongDongBangNutX_danhSachCoNguoiMoi', async () => {
+  const created = { ...PERSON, id: 11, fullName: 'Trần Thu Hà' }
+  api.on(
+    'POST',
+    '/staff',
+    json(201, { id: 11, account: { accountId: 4, username: '0901234568', temporaryPassword: 'Tam12345abcd' } }),
+  )
+  render(<StaffPage />)
+  await screen.findByRole('button', { name: '[Nhân viên kiểm thử]' })
+  fireEvent.click(screen.getByRole('button', { name: 'Thêm nhân viên' }))
+  fireEvent.change(await screen.findByLabelText('Họ tên'), { target: { value: 'Trần Thu Hà' } })
+  fireEvent.change(screen.getByLabelText('Chức danh'), { target: { value: 'Điều dưỡng' } })
+  fireEvent.change(screen.getByLabelText('Bộ phận'), { target: { value: '2' } })
+  api.on('GET', '/staff', json(200, [PERSON, created]))
+  const loaded = api.calls('GET', '/staff').length
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ và tạo tài khoản' }))
+  // Đọc lại danh sách ngay khi tạo xong, khung mật khẩu tạm vẫn giữ
+  await waitFor(() => expect(api.calls('GET', '/staff').length).toBeGreaterThan(loaded))
+  expect(await screen.findByTestId('temporary-password')).toHaveTextContent('Tam12345abcd')
+  fireEvent.click(screen.getByRole('button', { name: /^(Close|Đóng)$/ }))
+  expect(await screen.findByRole('button', { name: 'Trần Thu Hà' })).toBeVisible()
+})

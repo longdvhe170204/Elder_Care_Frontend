@@ -234,6 +234,7 @@ function StaffWorkspace() {
                 person={selected}
                 etag={etag}
                 departments={departments}
+                onCreated={refresh}
                 onDone={done}
               />
             ) : (
