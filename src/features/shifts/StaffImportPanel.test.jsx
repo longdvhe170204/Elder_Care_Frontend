@@ -118,11 +118,16 @@ it('Q_473_xacNhanHienMatKhauTamMotLan_vaTaiDanhSach', async () => {
           temporaryPassword: 'Tam12345abcd',
         },
       ],
+      accountsFile: btoa('xlsx-bytes'),
     }),
   )
   const created = vi.fn(() => 'blob:staff-accounts')
   URL.createObjectURL = created
   URL.revokeObjectURL = vi.fn()
+  const names = []
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+    names.push(this.download)
+  })
   render(<StaffImportPanel onDone={vi.fn()} />)
   await preview()
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận nhập' }))
@@ -132,9 +137,12 @@ it('Q_473_xacNhanHienMatKhauTamMotLan_vaTaiDanhSach', async () => {
   const table = screen.getByRole('table', { name: 'Mật khẩu tạm của tài khoản vừa tạo' })
   expect(within(table).getByText('Tam12345abcd')).toBeVisible()
   expect(within(table).getByText('Trần Thu Hà')).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'Tải danh sách mật khẩu tạm' }))
-  const csv = await created.mock.calls[0][0].text()
-  expect(csv).toContain('Trần Thu Hà,0901234567,Tam12345abcd')
+  // Góp ý 2026-12-06: file .xlsx của backend tự tải về ngay khi nhập xong, nút để tải lại khi chưa rời màn
+  expect(names).toEqual(['tai-khoan-nhan-vien.xlsx'])
+  expect(await created.mock.calls[0][0].text()).toBe('xlsx-bytes')
+  fireEvent.click(screen.getByRole('button', { name: 'Tải lại file tài khoản' }))
+  expect(names).toHaveLength(2)
+  click.mockRestore()
   // Đổi file thì danh sách mất, không xem lại được
   fireEvent.change(screen.getByLabelText('File Excel'), { target: { files: [new File(['new'], 'new.xlsx')] } })
   expect(screen.queryByText('Tam12345abcd')).not.toBeInTheDocument()
