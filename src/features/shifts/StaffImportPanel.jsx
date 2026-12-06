@@ -129,7 +129,7 @@ export function StaffImportPanel({ onDone }) {
         <div className="flex flex-col gap-3">
           <Alert variant="attention">
             <KeyRound aria-hidden="true" />
-            <AlertTitle>Mật khẩu tạm của {accounts.length} tài khoản vừa tạo</AlertTitle>
+            <AlertTitle>Tài khoản, mật khẩu tạm của {accounts.length} nhân viên vừa nhập</AlertTitle>
             <AlertDescription>
               File Excel tài khoản đã được tải về máy. Mật khẩu chỉ hiện một lần: kiểm tra file trước khi rời màn hay
               chọn file khác.{' '}
@@ -162,10 +162,15 @@ export function StaffImportPanel({ onDone }) {
                   <TableCell>{a.rowNumber}</TableCell>
                   <TableCell>{a.fullName}</TableCell>
                   <TableCell>{a.username}</TableCell>
-                  <TableCell className="tabular-nums select-all">{a.temporaryPassword}</TableCell>
+                  {/* Q-462: gắn vào tài khoản người thân có sẵn thì không có mật khẩu tạm, không gửi tin */}
+                  {a.temporaryPassword ? (
+                    <TableCell className="tabular-nums select-all">{a.temporaryPassword}</TableCell>
+                  ) : (
+                    <TableCell className="whitespace-normal">Tài khoản có sẵn, dùng mật khẩu đang có</TableCell>
+                  )}
                   {smsRequested && (
-                    <TableCell className={a.smsSent ? '' : 'text-attention'}>
-                      {a.smsSent ? 'Đã gửi' : 'Chưa gửi được'}
+                    <TableCell className={a.smsSent || !a.temporaryPassword ? '' : 'text-attention'}>
+                      {!a.temporaryPassword ? 'Không gửi' : a.smsSent ? 'Đã gửi' : 'Chưa gửi được'}
                     </TableCell>
                   )}
                 </TableRow>

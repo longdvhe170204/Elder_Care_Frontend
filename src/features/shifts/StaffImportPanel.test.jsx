@@ -222,6 +222,29 @@ it('Q_474_boChonGuiTin_khongGuiVaKhongCoCotTinNhan', async () => {
   expect(api.calls('POST', '/staff/import/confirm')[0][1].body.get('sendSms')).toBe('false')
   expect(within(table).queryByRole('columnheader', { name: 'Tin nhắn' })).not.toBeInTheDocument()
 })
+it('Q_462_taiKhoanCoSan_bangGhiDungMatKhauDangCo', async () => {
+  api.on('GET', '/auth/password-reset/availability', json(200, { available: true }))
+  api.on('POST', '/staff/import/preview', json(200, PREVIEW))
+  api.on(
+    'POST',
+    '/staff/import/confirm',
+    json(201, {
+      createdProfileCount: 1,
+      accounts: [
+        { rowNumber: 2, staffId: 9, fullName: 'Trần Thu Hà', username: '0901234567', temporaryPassword: null },
+      ],
+    }),
+  )
+  render(<StaffImportPanel onDone={vi.fn()} />)
+  await preview()
+  await screen.findByRole('checkbox', { name: 'Gửi tài khoản qua tin nhắn' })
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận nhập' }))
+  const result = await screen.findByRole('dialog', { name: 'Đã thực hiện' })
+  fireEvent.click(within(result).getByRole('button', { name: 'Đóng' }))
+  const table = await screen.findByRole('table', { name: 'Mật khẩu tạm của tài khoản vừa tạo' })
+  expect(within(table).getByText('Tài khoản có sẵn, dùng mật khẩu đang có')).toBeVisible()
+  expect(within(table).getByText('Không gửi')).toBeVisible()
+})
 it('FR_001b_doiFilePhaiXemTruocLai', async () => {
   api.on('POST', '/staff/import/preview', json(200, PREVIEW))
   render(<StaffImportPanel />)
