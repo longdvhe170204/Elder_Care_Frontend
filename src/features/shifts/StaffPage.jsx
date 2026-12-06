@@ -135,7 +135,8 @@ function StaffWorkspace() {
         />
       </PageHeader>
       <ProblemDialog problem={failure} />
-      {loading || status === 'loading' ? (
+      {/* Khung import giữ mật khẩu tạm chỉ trả một lần (Q-473): đọc lại danh sách không được gỡ khung */}
+      {status === 'loading' || (loading && tab !== 'import') ? (
         <p role="status">Đang tải nhân sự…</p>
       ) : tab === 'import' ? (
         <StaffImportPanel onDone={refresh} />

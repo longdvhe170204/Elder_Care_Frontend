@@ -118,3 +118,28 @@ it('Q_474_themNhanVienMoTrongHopThoaiGiuaMan', async () => {
   expect(screen.queryByText(/chưa tạo tài khoản/)).not.toBeInTheDocument()
   expect(screen.getByLabelText('Chức danh').tagName).toBe('SELECT')
 })
+it('Q_473_importXongTaiLaiDanhSach_vanGiuBangMatKhauTam', async () => {
+  const row = { rowNumber: 2, fullName: 'Trần Thu Hà', position: 'Điều dưỡng', phoneNumber: '0901234568' }
+  api.on('POST', '/staff/import/preview', json(200, { rowCount: 1, rows: [row], errors: [], canConfirm: true }))
+  api.on(
+    'POST',
+    '/staff/import/confirm',
+    json(201, {
+      createdProfileCount: 1,
+      accounts: [{ ...row, staffId: 11, username: '0901234568', temporaryPassword: 'Tam12345abcd' }],
+    }),
+  )
+  render(<StaffPage />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Import Excel' }))
+  fireEvent.change(await screen.findByLabelText('File Excel'), { target: { files: [new File(['x'], 'staff.xlsx')] } })
+  fireEvent.click(screen.getByRole('button', { name: 'Xem trước' }))
+  await screen.findByText('Trần Thu Hà')
+  const loaded = api.calls('GET', '/staff').length
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận nhập' }))
+  // Danh sách nhân viên được đọc lại sau khi nhập; mật khẩu chỉ trả một lần nên khung import không được dựng lại
+  await waitFor(() => expect(api.calls('GET', '/staff').length).toBeGreaterThan(loaded))
+  const result = await screen.findByRole('dialog', { name: 'Đã thực hiện' })
+  fireEvent.click(within(result).getByRole('button', { name: 'Đóng' }))
+  const table = await screen.findByRole('table', { name: 'Mật khẩu tạm của tài khoản vừa tạo' })
+  expect(within(table).getByText('Tam12345abcd')).toBeVisible()
+})
