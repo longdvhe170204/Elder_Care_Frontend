@@ -16,6 +16,7 @@ import {
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { ProblemDialog } from '@/common/ProblemDialog'
 import { SuggestField } from '@/common/SuggestField'
@@ -333,6 +334,7 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
   const [name, setName] = useState('')
   const contacts = useEndingContacts(ending.residentId)
   const [conditions, setConditions] = useState(null)
+  const [loadingConditions, setLoadingConditions] = useState(true)
   const [mode, setMode] = useState(null)
   // Bàn giao vừa ghi trong phiên này (hồ sơ đang mở chưa tải lại), để mở lại form không ghi lần hai
   const [handoverSaved, setHandoverSaved] = useState(false)
@@ -356,6 +358,7 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
       getResidencyEndingsByIdConditions({ path: { id: ending.id } })
         .then(({ data }) => !cancelled && setConditions(data.conditions))
         .catch((e) => !cancelled && setFailure(problemOf(e)))
+        .finally(() => !cancelled && setLoadingConditions(false))
     return () => {
       cancelled = true
     }
@@ -428,6 +431,12 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
       <ProblemDialog problem={failure} />
       {ending.status === 'CANCELLED' && (
         <p className="type-body-sm text-muted-foreground">Hồ sơ đã hủy, các điều kiện kết thúc không còn áp dụng.</p>
+      )}
+      {ending.status !== 'CANCELLED' && loadingConditions && (
+        <div>
+          <span className="sr-only">Đang tải điều kiện kết thúc</span>
+          <Skeleton className="h-24 w-full" />
+        </div>
       )}
       {conditions && <Conditions conditions={conditions} ending={ending} onNavigate={onNavigate} />}
 

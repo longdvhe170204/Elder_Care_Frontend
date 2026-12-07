@@ -127,6 +127,27 @@ beforeEach(() => {
 })
 
 describe('EndingsPage', () => {
+  // Tự demo 2026-12-07: điều kiện tải chậm thì báo đang tải, không để trống như hồ sơ không có điều kiện
+  it('dieuKienDangTai_hienDangTai_xongThiHienDanhSach', async () => {
+    let respond
+    api.on('GET', '/residency-endings/14/conditions', () => new Promise((resolve) => (respond = resolve)))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
+    expect(await screen.findByText('Đang tải điều kiện kết thúc')).toBeInTheDocument()
+
+    respond(json(200, CONDITIONS))
+    expect(await screen.findByText('Chi phí kỳ cuối đã chốt')).toBeInTheDocument()
+    expect(screen.queryByText('Đang tải điều kiện kết thúc')).not.toBeInTheDocument()
+  })
+
+  it('dieuKienTaiLoi_khongConDangTai', async () => {
+    api.on('GET', '/residency-endings/14/conditions', problem(409, 'CONFLICT'))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
+    expect(await screen.findByText('Đang tải điều kiện kết thúc')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Đang tải điều kiện kết thúc')).not.toBeInTheDocument())
+  })
+
   // Demo 2026-11-26: mở từ thông báo kết thúc lưu trú (Xử lý) thì hiện ngay hồ sơ đó
   it('moTuThongBao_hienNgayHoSoKetThuc', async () => {
     render(
