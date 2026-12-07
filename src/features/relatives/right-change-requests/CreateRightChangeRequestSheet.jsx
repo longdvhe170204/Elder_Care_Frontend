@@ -146,7 +146,8 @@ export function CreateRightChangeRequestSheet({ open, residentId, residentName, 
 
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-2xl">
+      {/* Popup giữa màn như Thêm người thân (chủ dự án yêu cầu 2026-12-07) */}
+      <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-2xl">
         <SheetTitle className="type-title">Lập yêu cầu thay đổi quyền</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Yêu cầu cho {residentName} theo đề nghị của gia đình tại quầy. Có bản ký của người đại diện thì có hiệu lực

@@ -247,6 +247,8 @@ describe('Mong muốn của người cao tuổi', () => {
     api.on('POST', '/residents/5/visit-pickup-wishes', json(201, WISHES.effective[0]))
 
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi mong muốn mới' }))
+    // Chủ dự án 2026-12-07: ở màn Người thân, form mong muốn mở popup giữa màn
+    expect(await screen.findByRole('dialog', { name: 'Ghi mong muốn mới' })).toHaveAttribute('data-side', 'center')
     fireEvent.change(await screen.findByLabelText('Người được nói tới'), { target: { value: 'outsider' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu mong muốn' }))
     expect(await screen.findByText('Nhập họ tên và số giấy tờ')).toBeInTheDocument()

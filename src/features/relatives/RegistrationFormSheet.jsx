@@ -66,7 +66,8 @@ export function RegistrationFormSheet({ open, residentId, residentName, relation
 
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-2xl">
+      {/* Popup giữa màn như Thêm người thân (chủ dự án yêu cầu 2026-12-07) */}
+      <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-2xl">
         <SheetTitle className="type-title">Ghi phiếu đăng ký người thân</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Phiếu của {residentName} do người đại diện ký. Mỗi quyền đánh dấu có hiệu lực ngay theo bản ký.
