@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { PopupContent } from '@/common/PopupContent'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -65,13 +66,17 @@ export function PickupExceptionSheet({ residentId, residentName, onClose, onDone
 
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-2xl">
+      <PopupContent size="md">
         <SheetTitle className="type-title">Lập yêu cầu ngoại lệ đón</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Người đón không thuộc danh sách được phép đón của {residentName}. Yêu cầu có hiệu lực khi người đại diện xác
           nhận qua cổng hoặc Quản lý viện duyệt.
         </SheetDescription>
-        <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
+        <form
+          onSubmit={submit}
+          noValidate
+          className="mt-4 grid items-start gap-4 sm:grid-cols-2 [&>[role=alert]]:col-span-full"
+        >
           <TextField
             id="exception-name"
             label="Họ tên người đón"
@@ -96,7 +101,7 @@ export function PickupExceptionSheet({ residentId, residentName, onClose, onDone
             show={missing('relationship')}
             error="Nhập quan hệ với người cao tuổi"
           />
-          <Field data-invalid={missing('reason') || undefined}>
+          <Field data-invalid={missing('reason') || undefined} className="sm:col-span-full">
             <FieldLabel htmlFor="exception-reason">Lý do</FieldLabel>
             <Textarea
               id="exception-reason"
@@ -109,11 +114,11 @@ export function PickupExceptionSheet({ residentId, residentName, onClose, onDone
             {missing('reason') && <FieldError>Nhập lý do</FieldError>}
           </Field>
           <ProblemAlert problem={failure} />
-          <Button type="submit" className="h-11 self-start" disabled={busy}>
+          <Button type="submit" className="h-11 justify-self-start sm:col-span-full" disabled={busy}>
             Gửi yêu cầu ngoại lệ
           </Button>
         </form>
-      </SheetContent>
+      </PopupContent>
     </Sheet>
   )
 }

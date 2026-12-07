@@ -91,7 +91,7 @@ describe('InventoryChecks (013 T026, BR-M12-07)', () => {
 
   it('FR_028a_kyHienTai_viTriCoDoCoGiaTri_khongGoiY', async () => {
     setup()
-    expect(await screen.findByText(/Kỳ 2026-11/)).toBeInTheDocument()
+    expect(await screen.findByText(/Kiểm kê tháng 11\/2026/)).toBeInTheDocument()
     expect(screen.getByText('Kho tầng 2')).toBeInTheDocument()
     expect(screen.getByText('Trễ hạn')).toBeInTheDocument()
   })
@@ -109,10 +109,10 @@ describe('InventoryChecks (013 T026, BR-M12-07)', () => {
     api.on('POST', '/files', json(201, { fileId: 730 }))
     api.on('POST', '/belonging-inventory-checks/40/complete', json(200, { ...CHECK, status: 'COMPLETED' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Mở phiếu Kho tầng 2' }))
-    fireEvent.change(await screen.findByLabelText('Kết quả đồ #90'), { target: { value: 'MATCHED' } })
-    fireEvent.change(screen.getByLabelText('Kết quả đồ #91'), { target: { value: 'CONDITION_MISMATCH' } })
-    fireEvent.change(screen.getByLabelText('Mức mới của đồ #91'), { target: { value: '12' } })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Ghi hư hỏng đồ #91' }))
+    fireEvent.change(await screen.findByLabelText('Kết quả: đồ mã 90'), { target: { value: 'MATCHED' } })
+    fireEvent.change(screen.getByLabelText('Kết quả: đồ mã 91'), { target: { value: 'CONDITION_MISMATCH' } })
+    fireEvent.change(screen.getByLabelText('Mức mới: đồ mã 91'), { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ghi hư hỏng: đồ mã 91' }))
     fireEvent.click(screen.getByRole('button', { name: 'Thêm đồ không rõ chủ' }))
     fireEvent.change(screen.getByLabelText('Mô tả đồ không rõ chủ 1'), { target: { value: 'Ví da màu nâu' } })
     fireEvent.click(screen.getByRole('button', { name: 'Hoàn thành kiểm kê' }))
@@ -152,4 +152,16 @@ describe('InventoryChecks (013 T026, BR-M12-07)', () => {
       reason: 'Đồ đã chuyển hết',
     })
   })
+})
+
+// Q-503 (test luồng BF-14 2026-12-04): đánh dấu Đúng các đồ chưa chọn bằng một nút
+it('Q_503_danhDauDungCacDoChuaChon', async () => {
+  const api = setup()
+  api.on('POST', '/belonging-inventory-checks/40/complete', json(200, { ...CHECK, status: 'COMPLETED' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Mở phiếu Kho tầng 2' }))
+  fireEvent.change(await screen.findByLabelText('Kết quả: đồ mã 91'), { target: { value: 'NOT_FOUND' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Đánh dấu các đồ chưa chọn là Đúng' }))
+  expect(screen.getByLabelText('Kết quả: đồ mã 90')).toHaveValue('MATCHED')
+  expect(screen.getByLabelText('Kết quả: đồ mã 91')).toHaveValue('NOT_FOUND')
+  vi.unstubAllGlobals()
 })

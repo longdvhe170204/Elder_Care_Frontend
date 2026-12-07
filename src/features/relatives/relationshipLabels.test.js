@@ -27,7 +27,7 @@ describe('relationshipLabels', () => {
       }),
     )
     expect(lines).toEqual([
-      { right: 'VIEW_HEALTH', label: 'Xem sức khỏe', value: 'Có, không có tác dụng' },
+      { right: 'VIEW_HEALTH', label: 'Xem sức khỏe', value: 'Có, chưa có tác dụng vì bản đồng ý chia sẻ dữ liệu chưa gồm người này' },
       { right: 'VIEW_COSTS', label: 'Xem chi phí', value: 'Không' },
       { right: 'RECEIVE_URGENT', label: 'Nhận thông báo khẩn', value: 'Không' },
       { right: 'REGISTER_VISITS', label: 'Đăng ký thăm', value: 'Có' },

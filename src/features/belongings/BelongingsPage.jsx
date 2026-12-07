@@ -3,11 +3,12 @@ import { getResidents, getResidentsById, getResidentsByResidentIdBelongings } fr
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DetailLayout } from '@/common/DetailLayout'
 import { PageHeader } from '@/common/PageHeader'
+import { PopupContent } from '@/common/PopupContent'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentCombobox } from '@/common/ResidentCombobox'
 import { StatusBadge } from '@/common/StatusBadge'
@@ -31,7 +32,15 @@ import { useBelongingCatalogs } from './useBelongingCatalogs'
 
 // Demo 2026-11-26 (E): ô tìm theo tên hoặc mã hồ sơ, danh sách thả xuống hiện ngay khi gõ (ResidentCombobox) thay hàng
 // nút liệt kê hết người cao tuổi
-function ResidentPicker({ onPick, selectedId }) {
+// Q-503 (test luồng BF-14 2026-12-04): hai người trùng tên phân biệt bằng mã hồ sơ và năm sinh (danh sách của 001 không có
+// phòng, giường); Điều dưỡng chỉ thấy người cao tuổi trong phạm vi chăm sóc nên ghi rõ dưới ô tìm
+function residentLabel(r) {
+  const year = r.personalInfo.dateOfBirth?.slice(0, 4)
+  const extra = [r.profileCode, year && `sinh ${year}`].filter(Boolean).join(', ')
+  return extra ? `${r.personalInfo.fullName} (${extra})` : r.personalInfo.fullName
+}
+
+function ResidentPicker({ onPick, selectedId, role }) {
   const [state, setState] = useState({ status: 'loading', items: [] })
 
   useEffect(() => {
@@ -49,10 +58,12 @@ function ResidentPicker({ onPick, selectedId }) {
       <ResidentCombobox
         id="belongings-resident"
         label="Tìm người cao tuổi"
-        options={state.items.map((r) => ({
-          value: String(r.id),
-          label: r.profileCode ? `${r.personalInfo.fullName} (${r.profileCode})` : r.personalInfo.fullName,
-        }))}
+        options={state.items.map((r) => ({ value: String(r.id), label: residentLabel(r) }))}
+        hint={
+          role === 'NURSING_STAFF'
+            ? 'Chỉ hiện người cao tuổi trong phạm vi bạn chăm sóc; không thấy người cần tìm thì nhờ Hành chính.'
+            : undefined
+        }
         value={selectedId == null ? '' : String(selectedId)}
         loading={state.status === 'loading'}
         onChange={(next) => {
@@ -65,6 +76,7 @@ function ResidentPicker({ onPick, selectedId }) {
   )
 }
 
+// Đồ tách từ đồ khác (FR-012) cùng tên với đồ gốc: dòng phụ ghi "phần tách" và người giữ, vị trí để phân biệt (Q-503)
 function BelongingTable({ items, catalogs, opened, onOpen }) {
   return (
     <Table>
@@ -96,13 +108,16 @@ function BelongingTable({ items, catalogs, opened, onOpen }) {
               >
                 {b.description}
               </Button>
+              {b.originalBelongingId != null && (
+                <span className="block type-caption text-muted-foreground">Phần tách từ đồ cùng tên</span>
+              )}
             </TableCell>
             <TableCell>{catalogs.typeName(b.typeId)}</TableCell>
-            <TableCell className="tabular-nums">{amountText(b)}</TableCell>
+            <TableCell className="tabular-nums">{amountText(b, b.unit)}</TableCell>
             <TableCell>
               <StatusBadge status={statusLabel(b.status)} />
             </TableCell>
-            <TableCell>{holderLabel(b.holder)}</TableCell>
+            <TableCell className="whitespace-normal">{b.holderName ?? holderLabel(b.holder)}</TableCell>
             <TableCell>{catalogs.locationName(b.storageLocationId)}</TableCell>
             <TableCell className="tabular-nums">{formatDateTime(b.lastHandoverAt)}</TableCell>
           </TableRow>
@@ -114,6 +129,13 @@ function BelongingTable({ items, catalogs, opened, onOpen }) {
 
 // Đồ còn trả được (data-model 013 mục 3: Trả từ Đang giữ, Đang được sử dụng, Hư hỏng)
 const RETURNABLE = ['HELD', 'IN_USE', 'DAMAGED']
+// Lọc danh sách (Q-503): đồ còn ở viện (chưa trả, chưa xử lý) mặc định; đã trả, đã xử lý xem riêng
+const CLOSED = ['RETURNED', 'DISPOSED']
+const FILTERS = [
+  { value: 'open', label: 'Còn ở viện', keep: (b) => !CLOSED.includes(b.status) },
+  { value: 'closed', label: 'Đã trả, đã xử lý', keep: (b) => CLOSED.includes(b.status) },
+  { value: 'all', label: 'Tất cả', keep: () => true },
+]
 
 function ResidentBelongings({ resident, catalogs, role, initialBelongingId = null, allowOtherRecipient = false }) {
   const { can } = usePermissions()
@@ -124,11 +146,15 @@ function ResidentBelongings({ resident, catalogs, role, initialBelongingId = nul
   const [ending, setEnding] = useState(false)
   const [notice, setNotice] = useState('')
   const [confirmationsVersion, setConfirmationsVersion] = useState(0)
+  const [filter, setFilter] = useState('open')
+  // Tải lại khung điều kiện kết thúc sau mỗi lần danh sách đổi (trả, bàn giao) để không hiện số cũ (Q-503)
+  const [version, setVersion] = useState(0)
 
   const load = useCallback(async () => {
     try {
       const { data } = await getResidentsByResidentIdBelongings({ path: { residentId: resident.id } })
       setState({ status: 'ready', items: data })
+      setVersion((n) => n + 1)
     } catch (error) {
       setState({ status: 'error', items: [], problem: problemOf(error) })
     }
@@ -141,8 +167,15 @@ function ResidentBelongings({ resident, catalogs, role, initialBelongingId = nul
 
   const name = resident.personalInfo.fullName
   const returnable = state.items.filter((b) => RETURNABLE.includes(b.status))
+  const shown = state.items.filter(FILTERS.find((f) => f.value === filter).keep)
+  // Thông báo thành công chỉ giữ tới thao tác kế tiếp (Q-503: không để câu cũ đứng mãi)
+  const start = (open) => {
+    setNotice('')
+    open(true)
+  }
   return (
     <DetailLayout
+      popup="lg"
       open={opened != null}
       detailKey={opened}
       onClose={() => setOpened(null)}
@@ -153,6 +186,7 @@ function ResidentBelongings({ resident, catalogs, role, initialBelongingId = nul
           belongingId={opened}
           catalogs={catalogs}
           onChanged={load}
+          onOpenBelonging={setOpened}
           Title={Title}
           Description={Description}
         />
@@ -164,12 +198,12 @@ function ResidentBelongings({ resident, catalogs, role, initialBelongingId = nul
             <h2 className="type-title">Đồ gửi của {name}</h2>
             <div className="flex flex-wrap gap-2">
               {can('BELONGINGS', 'UPDATE') && returnable.length > 0 && (
-                <Button variant="outline" className="h-11" onClick={() => setReturning(true)}>
+                <Button variant="outline" className="h-11" onClick={() => start(setReturning)}>
                   Trả đồ
                 </Button>
               )}
               {can('BELONGINGS', 'CREATE') && (
-                <Button className="h-11" onClick={() => setIntake(true)}>
+                <Button className="h-11" onClick={() => start(setIntake)}>
                   Tiếp nhận đồ
                 </Button>
               )}
@@ -189,7 +223,34 @@ function ResidentBelongings({ resident, catalogs, role, initialBelongingId = nul
             </Empty>
           )}
           {state.status === 'ready' && state.items.length > 0 && (
-            <BelongingTable items={state.items} catalogs={catalogs} opened={opened} onOpen={setOpened} />
+            <>
+              <ToggleGroup
+                variant="filter"
+                className="flex-wrap"
+                aria-label="Lọc đồ gửi"
+                value={[filter]}
+                onValueChange={(next) => next[0] && setFilter(next[0])}
+              >
+                {FILTERS.map((f) => (
+                  <ToggleGroupItem key={f.value} value={f.value}>
+                    {f.label} ({state.items.filter(f.keep).length})
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+              {shown.length > 0 ? (
+                <BelongingTable
+                  items={shown}
+                  catalogs={catalogs}
+                  opened={opened}
+                  onOpen={(id) => {
+                    setNotice('')
+                    setOpened(id)
+                  }}
+                />
+              ) : (
+                <p className="text-muted-foreground">Không có đồ nào ở mục này.</p>
+              )}
+            </>
           )}
           {state.status === 'ready' && allowOtherRecipient && (
             <RecipientConfirmations
@@ -210,12 +271,19 @@ function ResidentBelongings({ resident, catalogs, role, initialBelongingId = nul
               Xem điều kiện kết thúc lưu trú
             </Button>
           )}
-          {ending && <EndingCondition residentId={resident.id} catalogs={catalogs} />}
+          {ending && (
+            <EndingCondition
+              key={version}
+              residentId={resident.id}
+              residentStatus={resident.status}
+              catalogs={catalogs}
+            />
+          )}
         </CardContent>
       </Card>
-      {/* Góp ý demo BF-10 (2026-11-29): form trả đồ là popup giữa màn (DESIGN.md 6.32.0, form của một bước) */}
+      {/* Góp ý demo BF-10 (2026-11-29), 6.58.0: form trả đồ, tiếp nhận là popup giữa màn */}
       <Sheet open={returning} onOpenChange={setReturning}>
-        <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-2xl [&_[data-slot=sheet-title]]:pr-8">
+        <PopupContent size="lg">
           <SheetHeader className="p-0">
             <SheetTitle className="type-title">Trả đồ gửi</SheetTitle>
             <SheetDescription>Của {name}</SheetDescription>
@@ -240,10 +308,10 @@ function ResidentBelongings({ resident, catalogs, role, initialBelongingId = nul
               setNotice(message)
             }}
           />
-        </SheetContent>
+        </PopupContent>
       </Sheet>
       <Sheet open={intake} onOpenChange={setIntake}>
-        <SheetContent className="overflow-y-auto p-6 sm:max-w-lg [&_[data-slot=sheet-title]]:pr-8">
+        <PopupContent size="lg">
           <SheetHeader className="p-0">
             <SheetTitle className="type-title">Tiếp nhận đồ gửi</SheetTitle>
             <SheetDescription>Của {name}</SheetDescription>
@@ -259,7 +327,7 @@ function ResidentBelongings({ resident, catalogs, role, initialBelongingId = nul
               load()
             }}
           />
-        </SheetContent>
+        </PopupContent>
       </Sheet>
     </DetailLayout>
   )
@@ -316,7 +384,7 @@ export function BelongingsPage({
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        {tab === 'resident' && <ResidentPicker onPick={setResident} selectedId={resident?.id} />}
+        {tab === 'resident' && <ResidentPicker onPick={setResident} selectedId={resident?.id} role={role} />}
       </PageHeader>
       {catalogs.status === 'error' && (
         <ProblemAlert

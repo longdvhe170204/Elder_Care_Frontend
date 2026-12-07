@@ -11,7 +11,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { PopupContent } from '@/common/PopupContent'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -391,7 +392,7 @@ export function ResidentBalance({ residentId, fullName, profileCode, residentSta
         />
       )}
       <Sheet open={sheet === 'transaction' || sheet === 'offset'} onOpenChange={(next) => !next && setSheet(null)}>
-        <SheetContent className="overflow-y-auto p-6 sm:max-w-lg [&_[data-slot=sheet-title]]:pr-8">
+        <PopupContent size={sheet === 'offset' ? 'sm' : 'lg'}>
           <SheetHeader className="p-0">
             <SheetTitle className="type-title">
               {sheet === 'offset' ? 'Cấn trừ tiền cọc' : 'Lập hoàn tiền, điều chỉnh'}
@@ -409,7 +410,7 @@ export function ResidentBalance({ residentId, fullName, profileCode, residentSta
             />
           )}
           {sheet === 'offset' && <OffsetForm residentId={residentId} onDone={done} />}
-        </SheetContent>
+        </PopupContent>
       </Sheet>
     </div>
   )

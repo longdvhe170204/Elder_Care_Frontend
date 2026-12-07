@@ -55,7 +55,7 @@ export function ReturnConfirmation({
           ))}
         </ul>
       )}
-      {list.status === 'ready' && matches.length === 0 && (
+      {list.status === 'ready' && matches.length === 0 && !creating && (
         <p className="type-body-sm text-muted-foreground">
           Chưa có xác nhận phù hợp với người nhận và các đồ đang chọn.
         </p>
@@ -71,7 +71,7 @@ export function ReturnConfirmation({
           đồ đó cần xác nhận mới, hoặc tick thêm để trả cùng lần.
         </p>
       )}
-      {list.status === 'ready' && !chosen && (
+      {list.status === 'ready' && !chosen && !creating && (
         <p className="type-body-sm text-warning-foreground">
           Chưa chọn xác nhận người nhận khác phù hợp: lệnh trả sẽ bị chặn và ghi lần chặn.
         </p>

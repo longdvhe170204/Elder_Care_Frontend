@@ -30,6 +30,18 @@ export const getResidentsByResidentIdBelongings = (params) => request('GET', '/r
 /** Tiếp nhận đồ gửi (tùy chọn giao ngay cho người cao tuổi sử dụng) (FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, BR-M12-01, BR-M12-05, BR-M12-06, DBR-22) */
 export const postResidentsByResidentIdBelongings = (params) => request('POST', '/residents/{residentId}/belongings', params)
 
+/** Người thân có quan hệ Hiệu lực để chọn theo tên người giao khi Tiếp nhận, người nhận khi Trả (bổ sung 2026-12-04, test luồng BF-14, Q-503) (FR-033) */
+export const getResidentsByResidentIdBelongingsFamilyContacts = (params) => request('GET', '/residents/{residentId}/belongings/family-contacts', params)
+
+/** Phiếu trả đồ PDF để in cho người nhận ký trước khi ghi Trả (Q-503) (FR-034) */
+export const getResidentsByResidentIdBelongingsReturnDocument = (params) => request('GET', '/residents/{residentId}/belongings/return-document', params)
+
+/** Nhân viên nhận giữ đồ được (Hành chính, Điều dưỡng đang làm việc) để chọn theo tên khi Chuyển giữ, xem đồ đang giữ (bổ sung 2026-12-04, test luồng BF-14, Q-503) (FR-033, FR-014a) */
+export const getBelongingsCustodians = (params) => request('GET', '/belongings/custodians', params)
+
+/** Mẫu giấy đồng ý cho người cao tuổi tự giữ đồ PDF để người đại diện ký (Q-503) (FR-015a, FR-034) */
+export const getBelongingsByIdSelfCustodyConsentDocument = (params) => request('GET', '/belongings/{id}/self-custody-consent-document', params)
+
 /** Chi tiết đồ gửi và lịch sử bàn giao (cả đồ tách cùng lần tiếp nhận) (FR-011, FR-012) */
 export const getBelongingsById = (params) => request('GET', '/belongings/{id}', params)
 

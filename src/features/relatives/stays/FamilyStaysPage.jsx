@@ -89,6 +89,7 @@ export function FamilyStaysPage({ role }) {
 
   return (
     <DetailLayout
+      popup="lg"
       open={!!current}
       detailKey={opened}
       onClose={() => setOpened(null)}

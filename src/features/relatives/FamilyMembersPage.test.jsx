@@ -88,7 +88,7 @@ describe('FamilyMembersPage', () => {
 
     const detail = await screen.findByRole('heading', { name: 'Trần Văn Minh' })
     expect(detail).toBeInTheDocument()
-    expect(screen.getByText('Có, không có tác dụng')).toBeInTheDocument()
+    expect(screen.getByText('Có, chưa có tác dụng vì bản đồng ý chia sẻ dữ liệu chưa gồm người này')).toBeInTheDocument()
   })
 
   it('FR_006_ketThucQuanHe_batBuocLyDo_va409HienTaiKhung', async () => {
@@ -185,6 +185,28 @@ describe('FamilyMembersPage', () => {
       idDocumentNumber: 'THU-001',
       address: 'Số 1 đường Thử',
     })
+  })
+
+  it('BF12_cotTaiKhoanCong_khopTheoNguoiThanQuaCacTrang', async () => {
+    api.on(
+      'GET',
+      '/me/permissions',
+      json(200, [
+        { function: 'FAMILY_MEMBER_PERMISSION', operation: 'CREATE' },
+        { function: 'ACCOUNT_PERMISSION_PARAMETER', operation: 'VIEW' },
+      ]),
+    )
+    // Tên đăng nhập không phải số điện thoại: phải khớp theo familyMemberId, đi hết các trang
+    api.on('GET', '/accounts', (u) =>
+      u.searchParams.get('cursor') === 'c2'
+        ? json(200, { items: [{ id: 8, username: 'minh.tran', familyMemberId: 31, status: 'ACTIVE' }], nextCursor: null })
+        : json(200, { items: [{ id: 7, username: 'khac', familyMemberId: 99, status: 'ACTIVE' }], nextCursor: 'c2' }),
+    )
+    const table = await openResident()
+    const minh = within(table).getByRole('row', { name: /Trần Văn Minh/ })
+    expect(await within(minh).findByText('Hoạt động')).toBeInTheDocument()
+    expect(within(within(table).getByRole('row', { name: /Trần Thu Hà/ })).getByText('Chưa có')).toBeInTheDocument()
+    expect(api.calls('GET', '/accounts').every(([url]) => !new URL(url, 'http://x').searchParams.has('q'))).toBe(true)
   })
 
   it('FR_007_boGiayToCuaNguoiDuocPhepDon_409HienGoiY', async () => {

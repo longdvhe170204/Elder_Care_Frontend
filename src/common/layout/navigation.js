@@ -324,7 +324,7 @@ export const NAV_GROUPS = [
       // Dòng "Mong muốn về khách thăm, người đón" (Q-364)
       {
         key: 'relatives',
-        label: 'Người thân',
+        label: 'Mong muốn khách thăm, người đón',
         icon: 'HeartHandshake',
         functions: ['VISITOR_PREFERENCE'],
         roles: [QL, TT, DD, HC],

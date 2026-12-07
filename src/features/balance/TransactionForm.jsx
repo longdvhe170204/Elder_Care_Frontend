@@ -173,7 +173,7 @@ export function TransactionForm({
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
-      <FieldGroup>
+      <FieldGroup className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <SelectField id="tx-type" label="Loại giao dịch" value={v.type} onChange={changeType} options={TYPE_OPTIONS} />
         {v.type === 'ADJUSTMENT' && (
           <SelectField
@@ -185,7 +185,7 @@ export function TransactionForm({
           />
         )}
         {v.type === 'BOTH' ? (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:col-span-2 sm:grid-cols-2">
             <MoneyField
               id="tx-amount"
               label="Hoàn từ số dư"
@@ -219,7 +219,7 @@ export function TransactionForm({
           />
         )}
         {v.type !== 'REFUND' && isRefund(v.type) && balance?.balance < 0 && (
-          <p className="type-body-sm text-muted-foreground">
+          <p className="type-body-sm text-muted-foreground sm:col-span-2">
             Còn nợ {formatMoney(-balance.balance)}: số điền sẵn đã trừ khoản nợ khỏi tiền cọc.
           </p>
         )}
@@ -240,7 +240,7 @@ export function TransactionForm({
                 hint="Hoàn tiền cho người đại diện đang có quan hệ hiệu lực."
               />
             ) : (
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2 sm:col-span-2">
                 <p className="type-body-sm text-muted-foreground">
                   Hồ sơ chưa có người đại diện hiệu lực: ghi họ tên và giấy tờ của người nhận, Quản lý viện duyệt kèm lý
                   do.
