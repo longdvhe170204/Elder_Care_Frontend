@@ -55,7 +55,7 @@ const ACCOUNTANT = [
   { function: 'SETTLEMENT_RECORD', operation: 'UPDATE' },
 ]
 
-function setup(settlement, perms = ACCOUNTANT) {
+function setup(settlement, perms = ACCOUNTANT, props = {}) {
   const api = mockRoutes()
   api.on('GET', '/me/permissions', json(200, perms))
   api.on('GET', '/residents/7/settlement', json(200, settlement))
@@ -63,7 +63,7 @@ function setup(settlement, perms = ACCOUNTANT) {
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
   render(
     <PermissionsProvider>
-      <SettlementPanel residentId={7} />
+      <SettlementPanel residentId={7} {...props} />
     </PermissionsProvider>,
   )
   return api
@@ -75,12 +75,18 @@ describe('SettlementPanel (017)', () => {
     vi.restoreAllMocks()
   })
 
-  it('FR_022_haiDieuKien_hienDatChuaDatKemLyDoVaKhongMienDuocYXacNhan', async () => {
+  it('FR_022_haiDieuKien_hienDatChuaDatKemLyDo_khongGhiMienDuoc', async () => {
     setup(NOT_MET)
     expect(await screen.findByText('Số dư cọc còn 3.000.000 đ')).toBeInTheDocument()
     expect(screen.getByText('Còn 2 giao dịch Chờ duyệt')).toBeInTheDocument()
     expect(screen.getAllByText('Chưa đạt')).toHaveLength(2)
-    expect(screen.getByText('Miễn được bằng ngoại lệ')).toBeInTheDocument()
+    // Đã bỏ xin ngoại lệ khi kết thúc lưu trú (demo 2026-11-25): không ghi điều kiện miễn được hay không
+    expect(screen.queryByText(/miễn được/i)).not.toBeInTheDocument()
+  })
+
+  it('Q_387_quaDoi_ghiDieuKienMienDuocBangNgoaiLe', async () => {
+    setup(NOT_MET, ACCOUNTANT, { deceased: true })
+    expect(await screen.findByText('Miễn được bằng ngoại lệ')).toBeInTheDocument()
     expect(screen.getByText('Không miễn được')).toBeInTheDocument()
   })
 

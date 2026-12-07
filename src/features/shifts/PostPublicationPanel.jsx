@@ -10,7 +10,7 @@ import { FieldGroup, Field, FieldLabel, FieldError } from '@/components/ui/field
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { Choice } from './ShiftForm'
 import { DutyBasisPanel } from './DutyBasisPanel'
@@ -103,7 +103,7 @@ export function PostPublicationPanel({ shift, staff = [], scopeId, onDone }) {
       {action === 'history' && <DutyBasisPanel shift={shift} scopeId={scopeId} staff={staff} />}
       {ACTIONS[action] && (
         <form onSubmit={submit} className="flex flex-col gap-4" aria-label={ACTIONS[action].label}>
-          <ProblemAlert problem={failure}>
+          <ProblemDialog problem={failure}>
             {failure?.errorCode === 'OUTSIDE_ABSENCE_REPORTING_WINDOW' && (
               <p>Hãy lập yêu cầu nghỉ đột xuất tại mục Đổi ca, nghỉ phép.</p>
             )}
@@ -114,7 +114,7 @@ export function PostPublicationPanel({ shift, staff = [], scopeId, onDone }) {
                 Tải lại ca
               </Button>
             )}
-          </ProblemAlert>
+          </ProblemDialog>
           {action === 'cancelShift' && (
             <p className="type-body-sm">Ca và các phân công trong ca sẽ bị hủy. Nhân viên sẽ nhận thông báo.</p>
           )}

@@ -19,4 +19,22 @@ describe('FileInput', () => {
     fireEvent.change(input, { target: { files: [new File(['%PDF'], 'a.pdf', { type: 'application/pdf' })] } })
     expect(onChange).toHaveBeenCalledTimes(1)
   })
+
+  // Góp ý demo BF-10 (2026-12-01): trình duyệt tiếng Anh hiện "Choose File / No file chosen"; ô luôn ghi tiếng Việt
+  it('ghiTiengViet_khongTheoNgonNguTrinhDuyet_vaHienTenTepDaChon', () => {
+    const { container } = render(
+      <label>
+        Bản ký
+        <FileInput multiple />
+      </label>,
+    )
+    const text = (slot) => container.querySelector(`[data-slot=${slot}]`).getAttribute('data-text')
+    expect(text('file-input-button')).toBe('Chọn tệp')
+    expect(text('file-input-names')).toBe('Chưa chọn tệp')
+    // chữ vẽ bằng CSS nên nhãn bọc ngoài vẫn đúng tên
+    fireEvent.change(screen.getByLabelText('Bản ký'), {
+      target: { files: [new File(['a'], 'ban-ky.png'), new File(['b'], 'anh.png')] },
+    })
+    expect(text('file-input-names')).toBe('ban-ky.png, anh.png')
+  })
 })

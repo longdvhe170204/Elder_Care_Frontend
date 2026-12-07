@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { pickResident } from '@/test/pickResident'
-import { json, mockRoutes } from '@/test/fetchRoutes'
+import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { PermissionsProvider } from '@/common/permissions/permissions'
 import { EndingsPage } from './EndingsPage'
 
@@ -68,6 +68,25 @@ async function openEnding() {
   await screen.findByText('Chi phí kỳ cuối đã chốt')
 }
 
+// Mở hồ sơ, điền đủ form Xác nhận kết thúc với thời điểm đã cho rồi bấm; trả về nút của form
+async function fillConfirmForm(at) {
+  renderPage()
+  await openEnding()
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận kết thúc' }))
+  await screen.findByRole('option', { name: 'Trần Văn Minh' })
+  await screen.findByRole('option', { name: 'Hoàng Thu Hà' })
+  fireEvent.change(screen.getByLabelText('Người thân nhận'), { target: { value: '41' } })
+  fireEvent.change(screen.getByLabelText('Thời điểm bàn giao, kết thúc'), { target: { value: at } })
+  fireEvent.change(screen.getByLabelText('Nhân viên bàn giao'), { target: { value: '9' } })
+  fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Hết hạn hợp đồng' } })
+  const confirm = within(screen.getByRole('heading', { name: 'Xác nhận kết thúc lưu trú' }).parentElement).getByRole(
+    'button',
+    { name: 'Xác nhận kết thúc' },
+  )
+  fireEvent.click(confirm)
+  return confirm
+}
+
 beforeEach(() => {
   api = mockRoutes()
   api.on(
@@ -87,7 +106,11 @@ beforeEach(() => {
   )
   api.on('GET', '/residency-endings/14', json(200, ENDING))
   api.on('GET', '/residency-endings/14/conditions', json(200, CONDITIONS))
-  api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' } }))
+  api.on(
+    'GET',
+    '/residents/5',
+    json(200, { id: 5, profileCode: 'NCT-2026-000005', personalInfo: { fullName: 'Nguyễn Thị Lan' } }),
+  )
   api.on(
     'GET',
     '/residents/5/relationships',
@@ -104,6 +127,48 @@ beforeEach(() => {
 })
 
 describe('EndingsPage', () => {
+  // Tự demo 2026-12-07: điều kiện tải chậm thì báo đang tải, không để trống như hồ sơ không có điều kiện
+  it('dieuKienDangTai_hienDangTai_xongThiHienDanhSach', async () => {
+    let respond
+    api.on('GET', '/residency-endings/14/conditions', () => new Promise((resolve) => (respond = resolve)))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
+    expect(await screen.findByText('Đang tải điều kiện kết thúc')).toBeInTheDocument()
+
+    respond(json(200, CONDITIONS))
+    expect(await screen.findByText('Chi phí kỳ cuối đã chốt')).toBeInTheDocument()
+    expect(screen.queryByText('Đang tải điều kiện kết thúc')).not.toBeInTheDocument()
+  })
+
+  // Tự demo 2026-12-07: API trả 20 người một trang, người ở trang sau vẫn phải chọn được khi lập hồ sơ tại quầy
+  it('lapTaiQuay_chonDuocNguoiOTrangSau', async () => {
+    const person = (id, fullName) => ({ id, profileCode: `NCT-${id}`, personalInfo: { fullName } })
+    api.on('GET', '/residents', (url) =>
+      url.searchParams.get('cursor') === 'p2'
+        ? json(200, { items: [person(6, 'Võ Văn Phúc')] })
+        : json(200, { items: [person(5, 'Nguyễn Thị Lan')], nextCursor: 'p2' }),
+    )
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập hồ sơ kết thúc' }))
+    const sheet = await screen.findByRole('dialog')
+    await pickResident('Võ Văn Phúc', { container: sheet })
+
+    expect(within(sheet).getByLabelText('Người cao tuổi')).toHaveValue('Võ Văn Phúc (NCT-6)')
+    const second = api.calls('GET', '/residents').find(([url]) => url.includes('cursor=p2'))
+    expect(second[0]).toContain('status=IN_RESIDENCE')
+  })
+
+  it('dieuKienTaiLoi_khongConDangTai', async () => {
+    let respond
+    api.on('GET', '/residency-endings/14/conditions', () => new Promise((resolve) => (respond = resolve)))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
+    expect(await screen.findByText('Đang tải điều kiện kết thúc')).toBeInTheDocument()
+
+    respond(problem(409, 'CONFLICT'))
+    await waitFor(() => expect(screen.queryByText('Đang tải điều kiện kết thúc')).not.toBeInTheDocument())
+  })
+
   // Demo 2026-11-26: mở từ thông báo kết thúc lưu trú (Xử lý) thì hiện ngay hồ sơ đó
   it('moTuThongBao_hienNgayHoSoKetThuc', async () => {
     render(
@@ -138,7 +203,7 @@ describe('EndingsPage', () => {
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Lập hồ sơ từ yêu cầu' }))
     const sheet = await screen.findByRole('dialog')
-    expect(within(sheet).getByLabelText('Ngày kết thúc dự kiến')).toHaveValue('2026-11-30')
+    expect(within(sheet).getByLabelText('Ngày kết thúc dự kiến')).toHaveValue('30/11/2026')
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lập hồ sơ' }))
 
     await waitFor(() => expect(api.calls('POST', '/residency-endings')).toHaveLength(1))
@@ -149,6 +214,46 @@ describe('EndingsPage', () => {
       requestedBy: 'Trần Văn Minh (người thân)',
       reason: 'Gia đình đón về',
       endingRequestId: 7,
+    })
+  })
+
+  // Góp ý demo BF-10 (2026-12-05): danh sách người cao tuổi có phân trang, người gửi yêu cầu không ở trang đầu thì ô chọn
+  // trống và dễ chọn nhầm người trùng tên. Lập từ yêu cầu thì người cao tuổi cố định theo yêu cầu, không chọn lại
+  it('lapTuYeuCau_nguoiKhongOTrangDau_vanHienTen_khongChonLai', async () => {
+    api.on('GET', '/residency-ending-requests', json(200, [REQUEST]))
+    api.on('GET', '/residents', json(200, { items: [{ id: 6, profileCode: 'NCT-0006', personalInfo: { fullName: 'Hoàng Văn Em' } }] }))
+    api.on('POST', '/residency-endings', json(201, ENDING))
+    render(
+      <PermissionsProvider>
+        <EndingsPage role="OFFICE_STAFF" onNavigate={vi.fn()} requestId={7} />
+      </PermissionsProvider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập hồ sơ từ yêu cầu' }))
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByText('Nguyễn Thị Lan')).toBeInTheDocument()
+    expect(within(sheet).queryByRole('combobox', { name: 'Người cao tuổi' })).not.toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Lập hồ sơ' }))
+
+    await waitFor(() => expect(api.calls('POST', '/residency-endings')).toHaveLength(1))
+    expect(JSON.parse(api.calls('POST', '/residency-endings')[0][1].body)).toMatchObject({ residentId: 5, endingRequestId: 7 })
+  })
+
+  // Góp ý demo BF-10 (2026-12-05): ô ngày của trình duyệt hiện mm/dd/yyyy trên máy tiếng Anh; ngày nhập dạng dd/mm/yyyy
+  it('doiNgayKetThuc_nhapDdMmYyyy_guiNgayChuan', async () => {
+    api.on('POST', '/residency-endings/14/change-date', json(200, ENDING))
+    renderPage()
+    await openEnding()
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi ngày kết thúc…' }))
+    const field = screen.getByLabelText('Ngày kết thúc dự kiến mới')
+    expect(field).toHaveAttribute('placeholder', 'DD/MM/YYYY')
+    fireEvent.change(field, { target: { value: '25/11/2026' } })
+    fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Gia đình đổi lịch' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu ngày mới' }))
+
+    await waitFor(() => expect(api.calls('POST', '/residency-endings/14/change-date')).toHaveLength(1))
+    expect(JSON.parse(api.calls('POST', '/residency-endings/14/change-date')[0][1].body)).toEqual({
+      expectedEndDate: '2026-11-25',
+      reason: 'Gia đình đổi lịch',
     })
   })
 
@@ -167,8 +272,15 @@ describe('EndingsPage', () => {
     expect(await within(sheet).findByText(/Hợp đồng hết hạn ngày 30\/11\/2026/)).toBeInTheDocument()
     expect(within(sheet).getByText(/Kết thúc khi hết hạn hợp đồng/)).toBeInTheDocument()
 
-    fireEvent.change(within(sheet).getByLabelText('Ngày kết thúc dự kiến'), { target: { value: '2026-11-20' } })
-    expect(within(sheet).getByText(/Chấm dứt trước hạn hợp đồng/)).toBeInTheDocument()
+    fireEvent.change(within(sheet).getByLabelText('Ngày kết thúc dự kiến'), { target: { value: '20/11/2026' } })
+    // Góp ý demo BF-10 (2026-12-06, Q-505): chấm dứt trước hạn thu đủ tháng cuối (phạt vi phạm), phạt theo % tiền cọc vẫn có
+    const hint = within(sheet).getByText(/Chấm dứt trước hạn hợp đồng/)
+    expect(hint).toHaveTextContent('thu đủ giá tháng của tháng cuối')
+    expect(hint).toHaveTextContent('% tiền cọc')
+    // Tự demo 2026-12-07: ngắn ngày giá ngày, bán trú không thu đủ tháng (15.7)
+    expect(hint).toHaveTextContent('ngắn ngày giá tháng thu đủ gói, giá ngày tính đến ngày kết thúc')
+    expect(hint).toHaveTextContent('bán trú tính theo buổi')
+    expect(hint).not.toHaveTextContent('tính theo số ngày ở')
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lập hồ sơ' }))
 
     await waitFor(() => expect(api.calls('POST', '/residency-endings')).toHaveLength(1))
@@ -215,6 +327,8 @@ describe('EndingsPage', () => {
     api.on('GET', '/residency-endings', json(200, [first]))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lập hồ sơ' }))
     expect(await screen.findByText('Yêu cầu của Nguyễn Thị Lan đã được xử lý.')).toBeInTheDocument()
+    // Góp ý demo 2026-12-06: thông báo hiện bằng hộp thoại; đóng hộp rồi mới bấm lọc
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Thông báo' })).getByRole('button', { name: 'Đóng' }))
     for (const name of [/Đã kết thúc/, /Đã hủy/, /Đang chuẩn bị/]) fireEvent.click(screen.getByRole('button', { name }))
     await waitFor(() => expect(api.calls('GET', '/residency-endings/1/conditions').length).toBeGreaterThan(0))
     expect(screen.getAllByRole('heading', { name: 'Yêu cầu của người thân' })).toHaveLength(1)
@@ -263,6 +377,14 @@ describe('EndingsPage', () => {
     await openEnding()
     expect(await screen.findByText('Trần Văn Minh · 0911000004')).toBeInTheDocument()
     expect(screen.getByText('Phòng P102, giường G2')).toBeInTheDocument()
+  })
+
+  // Góp ý demo BF-10 (2026-12-01): tên phòng đã có chữ "Phòng" thì không thêm lần nữa
+  it('tenPhongDaCoChuPhong_khongLap', async () => {
+    api.on('GET', '/residents/5/location', json(200, { location: { room: 'Phòng 102', bed: 'G3' } }))
+    renderPage()
+    await openEnding()
+    expect(await screen.findByText('Phòng 102, giường G3')).toBeInTheDocument()
   })
 
   // Demo 2026-11-26: điều kiện bàn giao ở dòng cuối, sau quyết toán
@@ -334,6 +456,18 @@ describe('EndingsPage', () => {
     expect(screen.getByText(/Còn 3 điều kiện chưa đạt/)).toBeInTheDocument()
   })
 
+  // Hồ sơ quá ngày dự kiến thì lệnh Kết thúc bị chặn (FR-066a); điều này không nằm trong bảng điều kiện nên khóa nút
+  it('xacNhanKetThuc_khoaKhiHoSoQuaNgayDuKien_baoDoiNgay', async () => {
+    api.on('GET', '/residency-endings/14', json(200, { ...ENDING, overdueSince: '2026-11-21' }))
+    api.on('GET', '/residency-endings/14/conditions', json(200, READY))
+    renderPage()
+    await openEnding()
+
+    expect(screen.getByRole('button', { name: 'Xác nhận kết thúc' })).toBeDisabled()
+    expect(screen.getByText(/Hồ sơ đã quá ngày kết thúc dự kiến/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Đổi ngày kết thúc…' })).toBeEnabled()
+  })
+
   it('xacNhanKetThuc_ghiBanGiaoChoNguoiThan_roiGuiLenhKetThuc', async () => {
     api.on('GET', '/residency-endings/14/conditions', json(200, READY))
     api.on('POST', '/residency-endings/14/handover', json(201, {}))
@@ -364,6 +498,47 @@ describe('EndingsPage', () => {
       reason: 'Xuất viện theo hợp đồng',
       details: { residencyEndingId: 14, effectiveAt: '2026-11-20T09:00:00+07:00' },
     })
+  })
+
+  // Lệnh Kết thúc chỉ nhận thời điểm trong ngày kết thúc dự kiến (FR-066): sai ngày thì chặn trước khi ghi bàn giao
+  it('xacNhanKetThuc_thoiDiemKhacNgayDuKien_baoTaiO_khongGhiBanGiao', async () => {
+    api.on('GET', '/residency-endings/14/conditions', json(200, READY))
+    await fillConfirmForm('2026-11-19T09:00')
+
+    expect(screen.getByText(/Thời điểm phải trong ngày kết thúc dự kiến 20\/11\/2026/)).toBeInTheDocument()
+    expect(api.calls('POST', '/residency-endings/14/handover')).toHaveLength(0)
+    expect(api.calls('POST', '/residents/5/end-residency')).toHaveLength(0)
+  })
+
+  // Bàn giao đã ghi mà lệnh Kết thúc lỗi: bấm lại chỉ gửi lệnh Kết thúc, không gửi lại bàn giao
+  it('xacNhanKetThuc_lenhKetThucLoi_bamLaiKhongGhiBanGiaoLanHai', async () => {
+    api.on('GET', '/residency-endings/14/conditions', json(200, READY))
+    api.on('POST', '/residency-endings/14/handover', json(201, {}))
+    api.on('POST', '/residents/5/end-residency', json(409, { title: 'Conflict', detail: 'Còn điều kiện chưa đạt' }))
+    const confirm = await fillConfirmForm('2026-11-20T09:00')
+    expect(await screen.findByText('Đã ghi nhận bàn giao, chỉ còn xác nhận kết thúc')).toBeInTheDocument()
+
+    api.on('POST', '/residents/5/end-residency', json(200, {}))
+    fireEvent.change(screen.getByLabelText('Thời điểm bàn giao, kết thúc'), { target: { value: '2026-11-20T10:00' } })
+    await waitFor(() => expect(confirm).toBeEnabled())
+    fireEvent.click(confirm)
+
+    await waitFor(() => expect(api.calls('POST', '/residents/5/end-residency')).toHaveLength(2))
+    expect(api.calls('POST', '/residency-endings/14/handover')).toHaveLength(1)
+  })
+
+  it('xacNhanKetThuc_lenhKetThucLoi_dongMoLaiForm_vanKhongGhiBanGiaoLanHai', async () => {
+    api.on('GET', '/residency-endings/14/conditions', json(200, READY))
+    api.on('POST', '/residency-endings/14/handover', json(201, {}))
+    api.on('POST', '/residents/5/end-residency', json(409, { title: 'Conflict', detail: 'Còn điều kiện chưa đạt' }))
+    await fillConfirmForm('2026-11-20T09:00')
+    await screen.findByText('Đã ghi nhận bàn giao, chỉ còn xác nhận kết thúc')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận kết thúc' }))
+
+    expect(screen.getByText('Đã ghi nhận bàn giao, chỉ còn xác nhận kết thúc')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Người thân nhận')).not.toBeInTheDocument()
   })
 
   it('xacNhanKetThuc_hanhChinhKhongXemDuocNhanVien_hienTenNguoiGhi', async () => {
@@ -410,18 +585,14 @@ describe('EndingsPage', () => {
     expect(within(dialog).queryByText('Vì lý do y tế')).not.toBeInTheDocument()
   })
 
-  it('FR_062_lapHoSo_chuyenCoSoThieuNoiChuyenDen_baoTaiO', async () => {
+  // BF-10 (E chốt 2026-11-28, làm 2026-12-02): bỏ đường Bác sĩ; Bác sĩ không lập, không thao tác hồ sơ kết thúc (vẫn ghi
+  // nhận qua đời ở màn riêng)
+  it('FR_062_bacSi_khongLapKhongThaoTacHoSoKetThuc', async () => {
     renderPage('DOCTOR')
-    fireEvent.click(await screen.findByRole('button', { name: 'Lập hồ sơ kết thúc' }))
-    const dialog = screen.getByRole('dialog')
-    await pickResident('Nguyễn Thị Lan', { container: dialog })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Chuyển cơ sở' }))
-    fireEvent.change(within(dialog).getByLabelText('Ngày kết thúc dự kiến'), { target: { value: '2026-11-30' } })
-    fireEvent.change(within(dialog).getByLabelText('Người đề nghị'), { target: { value: 'Con gái' } })
-    fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Gia đình chuyển nơi ở' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Lập hồ sơ' }))
-    expect(await within(dialog).findByText('Nhập nơi chuyển đến')).toBeInTheDocument()
-    expect(api.calls('POST', '/residency-endings')).toHaveLength(0)
+    await openEnding()
+    expect(screen.queryByRole('button', { name: 'Lập hồ sơ kết thúc' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ghi nhận bàn giao…' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hủy hồ sơ…' })).not.toBeInTheDocument()
   })
 
   it('FR_067_hoSoDaKetThuc_khongCoNutLenh', async () => {
@@ -437,7 +608,43 @@ describe('EndingsPage', () => {
     const table = await screen.findByRole('table', { name: 'Hồ sơ kết thúc lưu trú' })
     expect(within(table).getAllByRole('row')).toHaveLength(2)
     fireEvent.click(screen.getByRole('button', { name: 'Đã hủy 1' }))
-    expect(await screen.findByText('Hồ sơ mã 15')).toBeInTheDocument()
-    expect(screen.queryByText('Hồ sơ mã 14')).not.toBeInTheDocument()
+    expect(await within(table).findByText('Đã hủy')).toBeInTheDocument()
+    expect(within(table).queryByText('Đang chuẩn bị')).not.toBeInTheDocument()
+  })
+
+  // Góp ý demo BF-10 (2026-12-01): dòng phụ dưới tên là mã hồ sơ người cao tuổi, không phải số hồ sơ kết thúc
+  it('dongPhu_laMaHoSoNguoiCaoTuoi', async () => {
+    renderPage()
+    const table = await screen.findByRole('table', { name: 'Hồ sơ kết thúc lưu trú' })
+    expect(await within(table).findByText('NCT-2026-000005')).toBeInTheDocument()
+    expect(within(table).queryByText(/Hồ sơ mã/)).not.toBeInTheDocument()
+  })
+  // Góp ý demo BF-10 (2026-12-01): hồ sơ đã hủy không gọi điều kiện (backend trả 409), không hiện khung lỗi
+  it('hoSoDaHuy_khongGoiDieuKien_khongHienLoi', async () => {
+    api.on('GET', '/residency-endings/15/conditions', problem(409, 'RESIDENCY_ENDING_NOT_PREPARING'))
+    api.on('GET', '/residency-endings/15', json(200, { ...ENDING, id: 15, status: 'CANCELLED' }))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Đã hủy 1' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
+    expect(await screen.findByText('Hồ sơ đã hủy, các điều kiện kết thúc không còn áp dụng.')).toBeInTheDocument()
+    expect(api.calls('GET', '/residency-endings/15/conditions')).toHaveLength(0)
+    expect(screen.queryByText('Chưa thực hiện được')).not.toBeInTheDocument()
+  })
+  // Hủy xong không tải lại điều kiện (backend trả 409) và không để lại bảng điều kiện cũ
+  it('huyHoSo_anBangDieuKien_khongTaiLaiDieuKien', async () => {
+    api.on('POST', '/residency-endings/14/cancel', () => {
+      api.on('GET', '/residency-endings/14', json(200, { ...ENDING, status: 'CANCELLED' }))
+      api.on('GET', '/residency-endings/14/conditions', problem(409, 'RESIDENCY_ENDING_NOT_PREPARING'))
+      return json(200, { ...ENDING, status: 'CANCELLED' })
+    })
+    renderPage()
+    await openEnding()
+    const before = api.calls('GET', '/residency-endings/14/conditions').length
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy hồ sơ…' }))
+    fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Gia đình đổi ý' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy hồ sơ' }))
+    expect(await screen.findByText('Hồ sơ đã hủy, các điều kiện kết thúc không còn áp dụng.')).toBeInTheDocument()
+    expect(screen.queryByText('Chi phí kỳ cuối đã chốt')).not.toBeInTheDocument()
+    expect(api.calls('GET', '/residency-endings/14/conditions')).toHaveLength(before)
   })
 })

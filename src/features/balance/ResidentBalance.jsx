@@ -102,6 +102,7 @@ export function ResidentBalance({ residentId, fullName, profileCode, residentSta
   const { can } = usePermissions()
   const [state, setState] = useState({ status: 'loading' })
   const [sheet, setSheet] = useState(null)
+  const [settlementRevision, setSettlementRevision] = useState(0)
   const [notice, setNotice] = useState('')
   const [receiptFailure, setReceiptFailure] = useState(null)
   const [settlementOpen, setSettlementOpen] = useState(
@@ -159,6 +160,8 @@ export function ResidentBalance({ residentId, fullName, profileCode, residentSta
     setSheet(null)
     setNotice(message)
     load()
+    // Góp ý demo BF-10 (2026-12-01): giao dịch mới đổi điều kiện quyết toán, khung Quyết toán tải lại
+    setSettlementRevision((n) => n + 1)
   }
 
   const canCreate = can('BALANCE_LEDGER', 'CREATE')
@@ -371,7 +374,11 @@ export function ResidentBalance({ residentId, fullName, profileCode, residentSta
                 open={settlementOpen}
                 onOpen={() => setSettlementOpen(true)}
               >
-                <SettlementPanel residentId={residentId} />
+                <SettlementPanel
+                  residentId={residentId}
+                  revision={settlementRevision}
+                  deceased={residentStatus === 'DECEASED'}
+                />
               </Fold>
             )}
           </CardContent>

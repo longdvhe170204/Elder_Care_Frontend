@@ -383,13 +383,68 @@ describe('StatusTab', () => {
     expect(alerts.some((a) => a.textContent.includes('Còn thuốc gửi chưa trả'))).toBe(true)
   })
 
+  // Ô bắt buộc của lệnh Ghi nhận qua đời (004 FR-069; details của api-001 record-death): thời điểm, nơi mất, người phát
+  // hiện, người xác nhận (nhân viên); nguyên nhân không bắt buộc
+  function deathRoutes() {
+    api.on('GET', '/staff', json(200, [{ id: 9005, fullName: 'Hoàng Thị Dung' }]))
+    api.on('GET', '/me', json(200, { accountId: 4, type: 'STAFF', fullName: 'Phạm Đức Bình', staffId: 9004 }))
+  }
+
+  async function fillDeath() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận qua đời' }))
+    fireEvent.change(await screen.findByLabelText(REASON), { target: { value: 'Mất tại nhà' } })
+    fireEvent.change(screen.getByLabelText(/Thời điểm qua đời/), { target: { value: '2026-12-03T05:30' } })
+    fireEvent.change(screen.getByLabelText(/Nơi mất/), { target: { value: 'Nhà riêng' } })
+    fireEvent.change(screen.getByLabelText(/Người phát hiện/), { target: { value: 'Con trai' } })
+    await screen.findByRole('option', { name: 'Tôi (Phạm Đức Bình)' })
+    fireEvent.change(screen.getByLabelText(/Người xác nhận/), { target: { value: '9004' } })
+  }
+
+  it('FR_069_ghiNhanQuaDoi_thieuThoiDiemNoiMatNguoiPhatHienNguoiXacNhan_baoTaiO_khongGui', async () => {
+    routes()
+    deathRoutes()
+    api.on('POST', '/residents/5/record-death', result('DECEASED'))
+    open({ allowedCommands: ['RECORD_DEATH'] })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận qua đời' }))
+    fireEvent.change(await screen.findByLabelText(REASON), { target: { value: 'Mất tại viện' } })
+    await submitReady('Xác nhận ghi nhận qua đời')
+
+    expect(await screen.findByText('Nhập thời điểm qua đời')).toBeInTheDocument()
+    expect(screen.getByText('Nhập nơi mất')).toBeInTheDocument()
+    expect(screen.getByText('Nhập người phát hiện')).toBeInTheDocument()
+    expect(screen.getByText('Chọn người xác nhận')).toBeInTheDocument()
+    expect(api.calls('POST', '/residents/5/record-death')).toHaveLength(0)
+  })
+
+  it('FR_069_bacSiGhiNhanQuaDoiTaiVien_guiDuThoiDiemNoiMatNguoiPhatHienNguoiXacNhanNguyenNhan', async () => {
+    routes()
+    deathRoutes()
+    api.on('POST', '/residents/5/record-death', result('DECEASED'))
+    open({ allowedCommands: ['RECORD_DEATH'] })
+
+    await fillDeath()
+    fireEvent.change(screen.getByLabelText(/Nguyên nhân/), { target: { value: 'Suy tim' } })
+    await submitReady('Xác nhận ghi nhận qua đời')
+
+    await waitFor(() => expect(api.calls('POST', '/residents/5/record-death')).toHaveLength(1))
+    expect(api.calls('POST', '/files')).toHaveLength(0)
+    expect(JSON.parse(api.calls('POST', '/residents/5/record-death')[0][1].body).details).toEqual({
+      deathAt: '2026-12-03T05:30:00+07:00',
+      place: 'Nhà riêng',
+      discoveredBy: 'Con trai',
+      confirmedById: 9004,
+      cause: 'Suy tim',
+    })
+  })
+
   it('Ghi nhận qua đời thiếu giấy tờ bằng chứng (422) báo tại ô chọn tệp', async () => {
     routes()
+    deathRoutes()
     api.on('POST', '/residents/5/record-death', problem(422, 'EVIDENCE_REQUIRED', { detail: 'Phải kèm giấy tờ' }))
     open({ status: 'TEMPORARILY_ABSENT', allowedCommands: ['RECORD_DEATH'] })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận qua đời' }))
-    fireEvent.change(await screen.findByLabelText(REASON), { target: { value: 'Mất tại nhà' } })
+    await fillDeath()
     await submitReady('Xác nhận ghi nhận qua đời')
 
     expect(await screen.findByText(/Phải kèm giấy tờ bằng chứng/)).toBeInTheDocument()
@@ -398,18 +453,22 @@ describe('StatusTab', () => {
 
   it('Ghi nhận qua đời: tải tệp bằng chứng lên rồi gửi details.evidenceFileId', async () => {
     routes()
+    deathRoutes()
     api.on('POST', '/files', json(201, { fileId: 4242 }))
     api.on('POST', '/residents/5/record-death', result('DECEASED'))
     open({ status: 'TEMPORARILY_ABSENT', allowedCommands: ['RECORD_DEATH'] })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận qua đời' }))
-    fireEvent.change(await screen.findByLabelText(REASON), { target: { value: 'Mất tại nhà' } })
+    await fillDeath()
     pick(/Giấy tờ bằng chứng/, [pdf('giay-bao-tu.pdf')])
     await submitReady('Xác nhận ghi nhận qua đời')
 
     await waitFor(() => expect(api.calls('POST', '/residents/5/record-death')).toHaveLength(1))
     expect(api.calls('POST', '/files')).toHaveLength(1)
     expect(JSON.parse(api.calls('POST', '/residents/5/record-death')[0][1].body).details).toEqual({
+      deathAt: '2026-12-03T05:30:00+07:00',
+      place: 'Nhà riêng',
+      discoveredBy: 'Con trai',
+      confirmedById: 9004,
       evidenceFileId: 4242,
     })
   })

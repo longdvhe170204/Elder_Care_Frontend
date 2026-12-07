@@ -6,7 +6,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Card } from '@/components/ui/card'
 import { DetailLayout } from '@/common/DetailLayout'
 import { PermissionDeniedState } from '@/common/PageState'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
+import { ResultDialog } from '@/common/ResultDialog'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import { formatDateTime } from '@/common/dateTime'
@@ -141,10 +142,10 @@ export function PurchaseRequests({ residentId, familyMode = false, sheetOnly = f
           Tải lại
         </Button>
       </div>
-      <ProblemAlert problem={failure} />
-      <p role="status" className="type-body-sm">
+      <ProblemDialog problem={failure} />
+      <ResultDialog open={!!announcement} title="Thông báo" onClose={() => setAnnouncement('')}>
         {announcement}
-      </p>
+      </ResultDialog>
       {creating && <PurchaseCreate residentId={residentId} onChanged={changed} onDenied={deny} />}
       {rows === null ? (
         <p className="type-body-sm">Đang tải đề nghị…</p>
@@ -388,7 +389,7 @@ function PurchaseDetail({ row, familyMode, onChanged, onDenied }) {
               />
             </label>
           )}
-          <ProblemAlert problem={failure} />
+          <ProblemDialog problem={failure} />
           <Button
             type="submit"
             disabled={pending || (needsReason && !reason.trim()) || (command === 'purchased' && !receipt)}
@@ -563,7 +564,7 @@ function PurchaseCreate({ residentId, onChanged, onDenied }) {
         />
       </label>
       {missing && <p className="text-destructive">Chọn người cao tuổi và người yêu cầu.</p>}
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
 
       <Button type="submit" disabled={pending}>
         Lưu đề nghị nháp

@@ -1,6 +1,6 @@
 ---
 name: Elder_Care
-version: 6.58.0
+version: 6.59.1
 status: Đã duyệt (chủ dự án, 2026-10-16; mục 2.2 duyệt 2026-10-18; mục 15 duyệt 2026-10-18; mục 15.6 duyệt 2026-10-19; 6.0.0 hướng "Dòng thời gian ca" duyệt 2026-10-28)
 platforms: { web: frontend/, mobile: mobile/ }
 updated: 2026-12-05
@@ -514,7 +514,7 @@ Nút bo tròn, cao 40px (nhỏ 32px, lớn 44px); nút trong form ghi nhận cao
 | Công thức | Component | Quy định |
 | --- | --- | --- |
 | `page-header` | `PageHeader` | Mục 5 |
-| `file-input` | `FileInput` (`src/common/FileInput.jsx`) | 6.15.0 (chủ dự án yêu cầu 2026-11-17): mọi ô chọn tệp dùng component này, không viết `input type="file"` riêng. Khung viền nét đứt màu `--input`, nền `muted` nhạt, bo 10px, cao tối thiểu 44px; nút chọn tệp bên trong bo tròn, viền `--border`, nền `background`, chữ 14/500. Ô nhìn khác hẳn chữ mô tả (`FieldDescription`) ngay dưới. Vẫn là ô nhập thật: nhãn qua `htmlFor`, focus viền 2px `--ring` (9.1); chữ "chọn tệp", "chưa chọn tệp" theo ngôn ngữ trình duyệt |
+| `file-input` | `FileInput` (`src/common/FileInput.jsx`) | 6.15.0 (chủ dự án yêu cầu 2026-11-17): mọi ô chọn tệp dùng component này, không viết `input type="file"` riêng. Khung viền nét đứt màu `--input`, nền `muted` nhạt, bo 10px, cao tối thiểu 44px; nút chọn tệp bên trong bo tròn, viền `--border`, nền `background`, chữ 14/500. Ô nhìn khác hẳn chữ mô tả (`FieldDescription`) ngay dưới. Vẫn là ô nhập thật: nhãn qua `htmlFor`, focus viền 2px `--ring` (9.1). *(6.47.0)* Chữ "Chọn tệp", "Chưa chọn tệp" (chọn xong thì tên tệp) luôn tiếng Việt: ô thật ẩn khỏi mắt nhìn (`sr-only`), khung vẽ nút và tên tệp bằng CSS (`data-text`) để không lẫn vào tên nhãn bọc ngoài |
 | `now-strip` | `NowStrip` (`src/common/NowStrip.jsx`) | Mục 5. Bề mặt trắng bo 12px, cao tối thiểu 48px; nhãn đỏ `label` "Cần làm ngay (n)", rồi các mục `body-sm` là nút bấm mở khung chi tiết; bên phải chữ phụ tóm tắt việc sắp tới ("4 việc đến hạn trước 10:30") |
 | `status-pill` | `Badge` + biến thể tông | Chữ màu 12/500, không nền, không viền (trừ `held`, `neutral-outline`), luôn có chữ trạng thái (mục 3.5) |
 | `shift-timeline` | `ol` | Checklist ca, từ trên xuống: (1) nhóm "Quá hạn (n)" nhãn đỏ `label`, các `task-block` Quá hạn xếp lưới, cũ nhất trước; không có thì không có nhóm (FR-030: Quá hạn lên đầu). (2) Dòng thời gian: mỗi giờ tròn của ca một hàng, cột trái giờ `label` rộng 52px, bên phải các `task-block` còn lại xếp theo thời điểm dự kiến, xuống dòng khi hết chỗ; việc Quá hạn không lặp lại ở đây. Giữa giờ hiện tại và giờ kế tiếp là vạch "Bây giờ" 2px xanh thương hiệu kèm chữ "Bây giờ" xanh trời đậm. Giờ không có việc thì bỏ hàng. Lưới khối `repeat(auto-fill, minmax(260px, 1fr))`, tối đa 3 khối một hàng giờ. Dưới 768px khối xếp một cột |
@@ -590,7 +590,7 @@ Mọi trạng thái đặt trên bề mặt trắng, không đặt trực tiếp
 ### 7.4 Lệnh và lỗi (research R-03 của 000)
 
 - Nút lệnh chỉ hiện theo danh sách lệnh được phép do backend trả; giao diện không tự suy ra quyền.
-- 409: hiện danh sách điều kiện chưa thỏa (`unmetConditions[]`) bằng `Alert` trong khung đang thao tác.
+- 409: hiện danh sách điều kiện chưa thỏa (`unmetConditions[]`) bằng `Alert` trong khung đang thao tác. Từ 6.59.0, màn Chi phí (010), Nhân sự, ca làm (008), Kết thúc lưu trú hiện lỗi lệnh bằng hộp thoại giữa màn `ProblemDialog` (`src/common/ProblemDialog.jsx`: tiêu đề, câu lỗi, danh sách điều kiện, nút "Đóng"; mỗi lỗi mới mở lại); lỗi trong hộp xác nhận vốn đã là `Dialog` vẫn hiện bằng `Alert` trong hộp đó, không mở hộp lồng. Từ 6.58.1, kết quả lệnh ở ba màn này (đã gom, đã lập, đã xử lý n khoản kèm khoản bị bỏ qua, đã lưu, đã sao chép, đã nhập, thông báo của màn) cũng hiện bằng hộp thoại `ResultDialog` (`src/common/ResultDialog.jsx`, tiêu đề mặc định "Đã thực hiện", nút "Đóng") thay vùng `role="status"` trong trang (mục 9.2 điều 7 không áp cho các kết quả này); giữ trong trang: trạng thái tải, bảng xem trước khi lưu, khối thay form sau khi lập (khoản nháp, tài khoản mới kèm mật khẩu tạm hiện một lần).
 - 412: báo dữ liệu đã đổi, hiện giá trị mới (`currentValue`).
 - 422: báo tại ô nhập bằng `data-invalid` trên `Field`, `aria-invalid` trên ô.
 
@@ -868,7 +868,10 @@ Cho tài khoản người cao tuổi (AC-16; nghiep-vu.md 14.6a, spec 012 mục 
 
 | Phiên bản | Ngày | Nội dung |
 | --- | --- | --- |
+| 6.59.1 | 2026-12-06 | Góp ý demo BF-10 (E chốt cho màn của E, chờ chủ dự án duyệt khi review PR): mục 7.4 thêm `ResultDialog`, kết quả lệnh ở màn Chi phí, Nhân sự ca làm, Kết thúc lưu trú hiện bằng hộp thoại giữa màn; trạng thái tải, bảng xem trước, khối thay form giữ trong trang. Không thêm màu |
+| 6.59.0 | 2026-12-06 | Góp ý demo BF-10 (E chốt cho màn của E, chờ chủ dự án duyệt khi review PR): mục 7.4 thêm `ProblemDialog`, lỗi lệnh ở màn Chi phí, Nhân sự ca làm, Kết thúc lưu trú hiện bằng hộp thoại giữa màn thay `Alert` trong trang; hộp xác nhận giữ `Alert` bên trong. Màn khác giữ như cũ. Không thêm màu |
 | 6.58.0 | 2026-12-05 | Chủ dự án chọn phương án B cùng ngày (mục 0, mục 5, mục 7.2 `popup-two-pane`): chi tiết và form của BF-12, BF-14, BF-16 thành popup giữa màn, chi tiết hai cột, không cuộn ở 1366×768 và 1280×720. Trả đồ chia hai bước (đồ trả hai cột, bốn đồ một trang; người nhận, chữ ký; đang lập xác nhận ngay thì phần lập chiếm cả bề ngang); form Lập hoàn tiền, điều chỉnh cỡ `lg` ba cột. Không thêm màu |
+| 6.57.3 | 2026-12-01 | Góp ý demo BF-10 (E): `file-input` (mục 7.2) luôn ghi "Chọn tệp", "Chưa chọn tệp" hoặc tên tệp đã chọn bằng tiếng Việt, không theo ngôn ngữ trình duyệt (trình duyệt tiếng Anh hiện "Choose File"). Không thêm màu |
 | 6.57.2 | 2026-12-04 | BF-16 demo, chủ dự án yêu cầu cùng ngày (mục 7.2 `balance-list-detail`): màn "Số dư, thu chi" đổi tên "Số dư", "Báo cáo thu chi" đổi tên "Tổng hợp số dư" (Q-500); bấm Xuất thì tải file ngay, bỏ bảng "Lần xuất trong phiên này". |
 | 6.57.1 | 2026-12-04 | BF-16 demo, chủ dự án duyệt cùng ngày (mục 7.2 `balance-list-detail`): khoản nộp chuyển khoản chỉ ghi ngày; form hoàn tiền của người còn lưu trú mặc định "Hoàn số dư", không điền sẵn tiền cọc. Không thêm màu |
 | 6.57.0 | 2026-12-04 | Audit phần Tình trạng số dư, chủ dự án duyệt bản phác cùng ngày (mục 7.2 `balance-list-detail`): nút lọc có số đếm, "Cần theo dõi" thay "Tất cả"; dòng chú thích lúc tính; cột Cần nộp thêm có dấu xếp, người chưa thiếu ghi "Còn đủ n ngày"; khung chi tiết ghi phần thiếu so với chi phí chưa chốt, Dừng nhắc chỉ cho hồ sơ trạng thái cuối, ghi tiền nộp xong khung giữ nguyên. Không thêm màu |

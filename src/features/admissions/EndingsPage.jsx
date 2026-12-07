@@ -7,7 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { PageHeader } from '@/common/PageHeader'
 import { PermissionDeniedState } from '@/common/PageState'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
+import { ResultDialog } from '@/common/ResultDialog'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate } from '@/common/dateTime'
 import { usePermissions } from '@/common/permissions/permissions'
@@ -39,6 +40,8 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
   const [version, setVersion] = useState(0)
   const [announcement, setAnnouncement] = useState('')
   const [names, setNames] = useState({})
+  // Góp ý demo BF-10 (2026-12-01): dòng phụ dưới tên là mã hồ sơ người cao tuổi ("Hồ sơ mã 1" là số hồ sơ kết thúc, dễ nhầm)
+  const [codes, setCodes] = useState({})
   const requested = useRef(new Set())
   const wanted = useRef(endingId)
 
@@ -47,7 +50,10 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
       if (requested.current.has(id)) continue
       requested.current.add(id)
       getResidentsById({ path: { id } })
-        .then(({ data }) => setNames((n) => ({ ...n, [id]: data.personalInfo?.fullName })))
+        .then(({ data }) => {
+          setNames((n) => ({ ...n, [id]: data.personalInfo?.fullName }))
+          setCodes((c) => ({ ...c, [id]: data.profileCode }))
+        })
         .catch(() => {})
     }
   }, [])
@@ -92,12 +98,16 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
   const nameOf = (e) => names[e.residentId] ?? `Người cao tuổi mã ${e.residentId}`
   const rows = (endings ?? []).filter((e) => e.status === filter)
 
+  // BF-10 (E chốt 2026-11-28): chỉ Hành chính lập, thao tác hồ sơ kết thúc; Bác sĩ có quyền RESIDENCY_END_DEATH để ghi
+  // nhận qua đời ở màn riêng nên ẩn lệnh ở màn này (backend cũng chặn)
+  const manages = role !== 'DOCTOR'
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-5">
       <PageHeader
         title="Kết thúc lưu trú"
-        subtitle="Hồ sơ kết thúc lưu trú của người cao tuổi: điều kiện, bàn giao, ngoại lệ."
+        subtitle="Hồ sơ kết thúc lưu trú của người cao tuổi: điều kiện, bàn giao."
         aside={
+          manages &&
           can('RESIDENCY_END_DEATH', 'CREATE') && (
             <Button className="h-11" onClick={() => setCreating(true)}>
               Lập hồ sơ kết thúc
@@ -107,7 +117,6 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
       />
       {(creating || fromRequest) && (
         <CreateEndingSheet
-          role={role}
           request={fromRequest}
           onClose={() => {
             setCreating(false)
@@ -123,7 +132,7 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
           }}
         />
       )}
-      {role !== 'DOCTOR' && can('RESIDENCY_END_DEATH', 'CREATE') && (
+      {manages && can('RESIDENCY_END_DEATH', 'CREATE') && (
         // Key có tiền tố: không trùng key của hồ sơ đang mở (cùng cấp) khi version bằng mã hồ sơ
         <EndingRequests
           key={`requests-${version}`}
@@ -145,10 +154,10 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <p role="status" className="empty:hidden type-body-sm">
+      <ResultDialog open={!!announcement} title="Thông báo" onClose={() => setAnnouncement('')}>
         {announcement}
-      </p>
-      <ProblemAlert problem={failure} />
+      </ResultDialog>
+      <ProblemDialog problem={failure} />
       {endings === null ? (
         <Skeleton className="h-24 w-full" />
       ) : rows.length === 0 ? (
@@ -176,7 +185,9 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
                     >
                       {nameOf(e)}
                     </button>
-                    <span className="block type-caption text-muted-foreground">{`Hồ sơ mã ${e.id}`}</span>
+                    {codes[e.residentId] && (
+                      <span className="block type-caption text-muted-foreground">{codes[e.residentId]}</span>
+                    )}
                   </TableCell>
                   <TableCell className="whitespace-normal">{labelOf(END_CASES, e.endCase)}</TableCell>
                   <TableCell className="tabular-nums">{formatDate(e.expectedEndDate)}</TableCell>
@@ -193,8 +204,7 @@ export function EndingsPage({ role, onNavigate, endingId = null, requestId = nul
         <EndingView
           key={`ending-${ending.id}`}
           ending={ending}
-          role={role}
-          canUpdate={can('RESIDENCY_END_DEATH', 'UPDATE')}
+          canUpdate={manages && can('RESIDENCY_END_DEATH', 'UPDATE')}
           onNavigate={onNavigate}
           onChanged={(message) => {
             setAnnouncement(message)
