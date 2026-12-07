@@ -210,6 +210,7 @@ it('BR_M15_06_mucDaNgung_batLaiHieuLuc_haiNutKhacMau', async () => {
     </PermissionsProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
+  fireEvent.click(await screen.findByRole('checkbox', { name: /Hiện cả mục đã ngừng/ }))
   const reactivate = await screen.findByRole('button', { name: 'Bật lại Thức dậy' })
   expect(screen.queryByRole('button', { name: 'Ngừng Thức dậy' })).not.toBeInTheDocument()
   expect(reactivate.className).toContain('bg-success')
@@ -224,6 +225,7 @@ it('BR_M15_06_mucDaNgung_batLaiHieuLuc_haiNutKhacMau', async () => {
 
   // Danh mục khác cần lý do như khi ngừng
   fireEvent.click(screen.getByRole('button', { name: 'Lý do không thực hiện' }))
+  // Ô "Hiện cả mục đã ngừng" giữ nguyên khi đổi tab
   fireEvent.click(await screen.findByRole('button', { name: 'Bật lại Lý do kiểm thử' }))
   dialog = await screen.findByRole('dialog')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận bật lại' }))
@@ -234,4 +236,35 @@ it('BR_M15_06_mucDaNgung_batLaiHieuLuc_haiNutKhacMau', async () => {
   expect(JSON.parse(api.calls('POST', '/non-performance-reason-types/8/reactivate')[0][1].body)).toEqual({
     reason: 'Dùng lại',
   })
+})
+
+it('BR_M15_06_mucDaNgung_anMacDinh_batOHienMoiThay', async () => {
+  api.on(
+    'GET',
+    '/daily-routines',
+    json(200, [
+      { id: 5, version: 2, name: 'Đi ngủ', time: '21:00', active: false, effectiveFrom: '2026-01-01' },
+      { id: 7, version: 1, name: 'Đi ngủ', time: '21:00', active: true, effectiveFrom: '2026-01-01' },
+    ]),
+  )
+  api.on('GET', '/non-performance-reason-types', json(200, [{ id: 8, version: 3, name: 'Lý do cũ', fixed: false, status: 'INACTIVE' }]))
+  render(
+    <PermissionsProvider>
+      <CareCatalogPage />
+    </PermissionsProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
+  expect(await screen.findByRole('button', { name: 'Ngừng Đi ngủ' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Bật lại Đi ngủ' })).not.toBeInTheDocument()
+  const show = screen.getByRole('checkbox', { name: 'Hiện cả mục đã ngừng (1)' })
+  expect(show).not.toBeChecked()
+
+  fireEvent.click(show)
+  expect(await screen.findByRole('button', { name: 'Bật lại Đi ngủ' })).toBeInTheDocument()
+  fireEvent.click(show)
+  expect(screen.queryByRole('button', { name: 'Bật lại Đi ngủ' })).not.toBeInTheDocument()
+
+  // Chỉ còn mục đã ngừng: nói rõ có mục đang ẩn thay vì "Chưa có mục"
+  fireEvent.click(screen.getByRole('button', { name: 'Lý do không thực hiện' }))
+  expect(await screen.findByText('Không có mục đang hiệu lực. Đánh dấu "Hiện cả mục đã ngừng" để xem 1 mục đã ngừng.')).toBeInTheDocument()
 })

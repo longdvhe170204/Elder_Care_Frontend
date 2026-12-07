@@ -428,6 +428,10 @@ export function CareCatalogPage() {
   const [failure, setFailure] = useState(null)
   const [reload, setReload] = useState(0)
   const [editing, setEditing] = useState(null)
+  // Mục đã ngừng không xoá được (luật 1.5) nên mặc định ẩn cho gọn; bật ô này để xem và bật lại (BR-M15-06)
+  const [showInactive, setShowInactive] = useState(false)
+  const inactiveCount = items.filter((row) => !isActive(row)).length
+  const visible = showInactive ? items : items.filter(isActive)
   useEffect(() => {
     let cancelled = false
     CATALOGS[kind]
@@ -481,12 +485,17 @@ export function CareCatalogPage() {
             )}
           </div>
           <ProblemAlert problem={failure} />
+          {!loading && inactiveCount > 0 && (
+            <CareCheck label={`Hiện cả mục đã ngừng (${inactiveCount})`} checked={showInactive} onChange={setShowInactive} />
+          )}
           {loading ? (
             <p role="status">Đang tải danh mục…</p>
           ) : items.length === 0 ? (
             <p>Chưa có mục danh mục.</p>
+          ) : visible.length === 0 ? (
+            <p>{`Không có mục đang hiệu lực. Đánh dấu "Hiện cả mục đã ngừng" để xem ${inactiveCount} mục đã ngừng.`}</p>
           ) : (
-            <CatalogTable kind={kind} items={items} canUpdate={can(CATALOGS[kind].fn ?? 'CARE_TASK_CATALOG', 'UPDATE')} onEdit={setEditing} />
+            <CatalogTable kind={kind} items={visible} canUpdate={can(CATALOGS[kind].fn ?? 'CARE_TASK_CATALOG', 'UPDATE')} onEdit={setEditing} />
           )}
         </section>
       )}
