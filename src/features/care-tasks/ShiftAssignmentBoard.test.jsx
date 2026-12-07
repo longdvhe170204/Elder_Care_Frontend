@@ -180,6 +180,7 @@ it('Q478_chiTietCu_viecDaGuiDoiDuocNguoiLam', async () => {
   expect(await screen.findByText('Có thay đổi chưa gửi')).toBeInTheDocument()
   fireEvent.click(await screen.findByRole('button', { name: /\[Họ tên kiểm thử\]/ }))
   const sheet = await screen.findByRole('dialog', { name: '[Họ tên kiểm thử]' })
+  expect(sheet).toHaveAttribute('data-side', 'center')
   const list = within(sheet).getByRole('list', { name: 'Công việc của [Họ tên kiểm thử]' })
   expect(within(list).getAllByRole('listitem')).toHaveLength(2)
   expect(within(list).getByText(/Sẽ giao: \[Nhân viên kiểm thử\]/)).toBeInTheDocument()

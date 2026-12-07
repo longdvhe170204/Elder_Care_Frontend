@@ -217,7 +217,7 @@ function StaffWorkspace() {
           }
         }}
       >
-        <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+        <SheetContent side="center" className="overflow-y-auto sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>{selected?.fullName ?? 'Thêm nhân viên'}</SheetTitle>
             <SheetDescription>

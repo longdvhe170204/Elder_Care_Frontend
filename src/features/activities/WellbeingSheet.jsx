@@ -99,7 +99,7 @@ export function WellbeingSheet({ residentId, residentName, onClose }) {
         if (!open) onClose()
       }}
     >
-      <SheetContent className="flex w-full flex-col gap-5 overflow-y-auto p-6 sm:max-w-3xl">
+      <SheetContent side="center" className="flex flex-col gap-5 overflow-y-auto p-6 sm:max-w-3xl">
         <SheetTitle className="type-title pr-8">Hồ sơ tinh thần của {residentName}</SheetTitle>
         <SheetDescription className="type-body-sm">
           Dữ liệu được ghi từ điểm danh, công việc chăm sóc và sở thích.

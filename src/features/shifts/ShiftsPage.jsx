@@ -325,7 +325,7 @@ function ShiftWorkspace({ initialMonth }) {
         )}
       </section>
       <Sheet open={!!panel} onOpenChange={(open) => !open && setPanel(null)}>
-        <SheetContent className="overflow-x-hidden overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+        <SheetContent side="center" className="overflow-x-hidden overflow-y-auto sm:max-w-2xl">
           <SheetHeader>
             <SheetTitle>{titles[panel?.kind]}</SheetTitle>
             <SheetDescription>

@@ -154,6 +154,7 @@ it('FR_014_themCa_guiPhienBan_vaChiXacNhanCanhBaoKhiCoLyDo', async () => {
   )
   render(<ShiftsPage initialMonth="2026-11" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Thêm ca' }))
+  expect(await screen.findByRole('dialog')).toHaveAttribute('data-side', 'center')
   fireEvent.change(screen.getByLabelText('Ngày'), { target: { value: '2026-11-01' } })
   fireEvent.change(screen.getByLabelText('Mẫu ca'), { target: { value: '3' } })
   fireEvent.click(screen.getByLabelText('[Nhân viên kiểm thử]'))
