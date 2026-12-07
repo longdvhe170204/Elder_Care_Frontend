@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { PopupSide } from '@/common/popupSide'
 import { ApiError, getResidentsById, getResidentsByIdLinkedProfiles, postResidentsByIdUpdatePersonalInfo } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -198,8 +199,9 @@ export function ResidentPartSheet({ residentId, part, onClose, onChanged }) {
   }
 
   return (
+    // Popup giữa màn như các bước khác của màn tiếp nhận (chủ dự án yêu cầu 2026-12-07); khung con trong phần cũng mở giữa màn
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="sm:max-w-3xl">
+      <SheetContent side="center" className="gap-0 sm:max-w-3xl">
         <SheetHeader className="pt-6">
           <SheetTitle className="type-title">
             {profile ? `${label}: ${profile.personalInfo?.fullName}` : label}
@@ -208,9 +210,11 @@ export function ResidentPartSheet({ residentId, part, onClose, onChanged }) {
             {profile?.profileCode ?? (failure ? 'Không mở được hồ sơ' : 'Đang tải hồ sơ')}
           </SheetDescription>
         </SheetHeader>
-        <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-6">
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-6">
           <ProblemAlert problem={failure} />
-          {profile && <PartContent part={part} residentId={residentId} profile={profile} onChanged={changed} />}
+          <PopupSide.Provider value="center">
+            {profile && <PartContent part={part} residentId={residentId} profile={profile} onChanged={changed} />}
+          </PopupSide.Provider>
         </div>
       </SheetContent>
     </Sheet>

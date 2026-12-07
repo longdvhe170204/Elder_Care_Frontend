@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { PermissionsProvider } from '@/common/permissions/permissions'
-import { ResidentDetail } from './ResidentDetail'
+import { ResidentDetail, ResidentPartSheet } from './ResidentDetail'
 
 // 001 T022: chi tiết hồ sơ và cập nhật thông tin cá nhân (US1 #6 → #9; FR-006, FR-007).
 
@@ -52,6 +52,20 @@ function routes({ view = profile(), linked = [] } = {}) {
 }
 
 describe('ResidentDetail', () => {
+  // Chủ dự án 2026-12-07: phần hồ sơ mở từ bước tiếp nhận (Đồng ý, Sức khỏe…) là popup giữa màn, không phải khung phải
+  it('phanHoSoTuBuocTiepNhan_moPopupGiuaMan', async () => {
+    routes()
+    api.on('GET', '/residents/7/consents', json(200, []))
+    render(
+      <PermissionsProvider>
+        <ResidentPartSheet residentId={7} part="consent" onClose={() => {}} />
+      </PermissionsProvider>,
+    )
+    const popup = await screen.findByRole('dialog')
+    expect(popup).toHaveAttribute('data-side', 'center')
+    expect(await within(popup).findByText('Đồng ý: Nguyễn Văn An')).toBeInTheDocument()
+  })
+
   it('FR_050a_hoSo_baSiGhiDauNguyKichKhiChuaCoSuCo', async () => {
     routes({ view: profile({ status: 'IN_RESIDENCE' }) })
     api.on('GET', '/me/permissions', json(200, [{ function: 'CRITICAL_SIGN', operation: 'CREATE' }]))

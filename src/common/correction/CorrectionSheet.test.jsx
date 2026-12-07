@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { CorrectionBadge } from './CorrectionBadge'
 import { CorrectionHistorySheet } from './CorrectionHistorySheet'
+import { PopupSide } from '@/common/popupSide'
 
 // 000 T106: component đính chính dùng chung (FR-028, FR-029, SC-007; hợp đồng api-000 /corrections).
 
@@ -273,14 +274,12 @@ describe('CorrectionHistorySheet – tạo đính chính', () => {
   })
 
   it('403_hienKhongDuocDinhChinh', async () => {
-    fetchMock
-      .mockReturnValueOnce(json(200, chain()))
-      .mockReturnValueOnce(
-        problem(403, 'CORRECTION_NOT_ALLOWED', {
-          title: 'Forbidden',
-          detail: 'Không được đính chính bản ghi này (FR-026)',
-        }),
-      )
+    fetchMock.mockReturnValueOnce(json(200, chain())).mockReturnValueOnce(
+      problem(403, 'CORRECTION_NOT_ALLOWED', {
+        title: 'Forbidden',
+        detail: 'Không được đính chính bản ghi này (FR-026)',
+      }),
+    )
     await openForm()
     type(screen.getByLabelText('Lý do'), 'Ghi nhầm')
     fireEvent.click(screen.getByRole('button', { name: 'Lưu đính chính' }))
@@ -352,5 +351,24 @@ describe('CorrectionHistorySheet – tạo đính chính', () => {
     const gets = fetchMock.mock.calls.filter(([, init]) => init?.method === 'GET')
     expect(gets).toHaveLength(2)
     expect(screen.getByText('Đã lưu bản đính chính.')).toBeInTheDocument()
+  })
+})
+
+describe('CorrectionHistorySheet trong popup', () => {
+  // Chủ dự án 2026-12-07: mở từ popup của bước tiếp nhận thì lịch sử đính chính cũng là popup giữa màn
+  it('trongPopupTiepNhan_moGiuaMan_ngoaiPopupVanBenPhai', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    )
+    const { unmount } = render(<CorrectionHistorySheet {...RECORD} fields={FIELDS} open onOpenChange={() => {}} />)
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-side', 'right')
+    unmount()
+    render(
+      <PopupSide.Provider value="center">
+        <CorrectionHistorySheet {...RECORD} fields={FIELDS} open onOpenChange={() => {}} />
+      </PopupSide.Provider>,
+    )
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-side', 'center')
   })
 })
