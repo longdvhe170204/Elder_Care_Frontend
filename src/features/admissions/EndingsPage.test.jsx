@@ -235,6 +235,9 @@ describe('EndingsPage', () => {
     const hint = within(sheet).getByText(/Chấm dứt trước hạn hợp đồng/)
     expect(hint).toHaveTextContent('thu đủ giá tháng của tháng cuối')
     expect(hint).toHaveTextContent('% tiền cọc')
+    // Tự demo 2026-12-07: ngắn ngày giá ngày, bán trú không thu đủ tháng (15.7)
+    expect(hint).toHaveTextContent('ngắn ngày giá tháng thu đủ gói, giá ngày tính đến ngày kết thúc')
+    expect(hint).toHaveTextContent('bán trú tính theo buổi')
     expect(hint).not.toHaveTextContent('tính theo số ngày ở')
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lập hồ sơ' }))
 
