@@ -552,9 +552,9 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
         }
         onOpenChange={(open) => !open && changed()}
       >
-        {/* Chi tiết hợp đồng mở bằng popup giữa màn như các bước khác (chủ dự án yêu cầu 2026-11-27); hồ sơ vẫn là khung phải */}
+        {/* Chi tiết hợp đồng (chủ dự án 2026-11-27) và hồ sơ người cao tuổi (2026-12-07) mở popup giữa màn như các bước khác */}
         <SheetContent
-          side={sheet?.kind === 'contract' ? 'center' : 'right'}
+          side="center"
           className={sheet?.kind === 'contract' ? 'gap-0 p-0 sm:max-w-3xl' : 'overflow-y-auto p-6 sm:max-w-3xl'}
         >
           {sheet?.kind === 'resident' && (
@@ -566,6 +566,7 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
               }}
               Title={SheetTitle}
               Description={SheetDescription}
+              inline
             />
           )}
           {sheet?.kind === 'contract' && contract && (

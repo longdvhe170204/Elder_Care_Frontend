@@ -217,7 +217,7 @@ export function ResidentPartSheet({ residentId, part, onClose, onChanged }) {
   )
 }
 
-export function ResidentDetail({ residentId, onChanged, Title = 'h2', Description = 'p' }) {
+export function ResidentDetail({ residentId, onChanged, Title = 'h2', Description = 'p', inline = false }) {
   const [profile, setProfile] = useState(null)
   const [etag, setEtag] = useState(null)
   const [linked, setLinked] = useState([])
@@ -361,6 +361,145 @@ export function ResidentDetail({ residentId, onChanged, Title = 'h2', Descriptio
     </ProblemAlert>
   )
 
+  const editForm =
+    editing && form ? (
+      <form
+        onSubmit={submit}
+        noValidate
+        className={inline ? 'flex flex-col gap-4' : 'flex flex-col gap-4 overflow-y-auto px-4 pb-6'}
+      >
+        {problem}
+        <FieldGroup>
+          <Field data-invalid={!!errors.fullName || undefined}>
+            <FieldLabel htmlFor="edit-name">Họ tên</FieldLabel>
+            <Input id="edit-name" value={form.fullName} onChange={set('fullName')} className="h-10" />
+            {errors.fullName && <FieldError>{errors.fullName}</FieldError>}
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field data-invalid={!!errors.dateOfBirth || undefined}>
+              <FieldLabel htmlFor="edit-dob">Ngày sinh</FieldLabel>
+              <Input
+                id="edit-dob"
+                type="date"
+                value={form.dateOfBirth}
+                onChange={set('dateOfBirth')}
+                className="h-10"
+              />
+              {errors.dateOfBirth && <FieldError>{errors.dateOfBirth}</FieldError>}
+            </Field>
+            <Field data-invalid={!!errors.gender || undefined}>
+              <FieldLabel htmlFor="edit-gender">Giới tính</FieldLabel>
+              <select
+                id="edit-gender"
+                value={form.gender}
+                onChange={set('gender')}
+                className="h-10 w-full rounded-lg border border-input bg-transparent px-3 text-base"
+              >
+                <option value="">Chọn</option>
+                {Object.entries(GENDER_LABELS).map(([code, label]) => (
+                  <option key={code} value={code}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              {errors.gender && <FieldError>{errors.gender}</FieldError>}
+            </Field>
+          </div>
+          <Field data-invalid={!!errors.idDocumentNumber || undefined}>
+            <FieldLabel htmlFor="edit-doc-number">Số CCCD</FieldLabel>
+            <Input
+              id="edit-doc-number"
+              value={form.idDocumentNumber}
+              onChange={set('idDocumentNumber')}
+              inputMode="numeric"
+              maxLength={12}
+              className="h-10 tabular-nums sm:max-w-xs"
+              aria-invalid={!!errors.idDocumentNumber || undefined}
+            />
+            {errors.idDocumentNumber && <FieldError>{errors.idDocumentNumber}</FieldError>}
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="edit-permanent">Địa chỉ thường trú</FieldLabel>
+            <Input
+              id="edit-permanent"
+              value={form.permanentAddress}
+              onChange={set('permanentAddress')}
+              className="h-10"
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="edit-contact-address">Địa chỉ liên hệ</FieldLabel>
+            <Input
+              id="edit-contact-address"
+              value={form.contactAddress}
+              onChange={set('contactAddress')}
+              className="h-10"
+            />
+          </Field>
+          <Field data-invalid={!!errors.phoneNumber || undefined}>
+            <FieldLabel htmlFor="edit-phone">Số điện thoại</FieldLabel>
+            <Input
+              id="edit-phone"
+              type="tel"
+              inputMode="tel"
+              maxLength={16}
+              value={form.phoneNumber}
+              onChange={set('phoneNumber')}
+              className="h-10 sm:max-w-xs"
+              aria-invalid={!!errors.phoneNumber || undefined}
+            />
+            {errors.phoneNumber && <FieldError>{errors.phoneNumber}</FieldError>}
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="edit-notes">Thông tin đặc biệt</FieldLabel>
+            <Textarea id="edit-notes" value={form.specialNotes} onChange={set('specialNotes')} />
+          </Field>
+          <Field data-invalid={!!errors.reason || undefined}>
+            <FieldLabel htmlFor="edit-reason">Lý do cập nhật</FieldLabel>
+            <Textarea id="edit-reason" value={form.reason} onChange={set('reason')} />
+            {errors.reason && <FieldError>{errors.reason}</FieldError>}
+          </Field>
+        </FieldGroup>
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" className="h-11" disabled={saving}>
+            Lưu thay đổi
+          </Button>
+          <Button type="button" variant="outline" className="h-11" onClick={() => setEditing(false)}>
+            Hủy
+          </Button>
+        </div>
+      </form>
+    ) : null
+  const partBody = <PartContent part={part} residentId={residentId} profile={profile} onChanged={changed} />
+  const backToProfile = () => {
+    setPartOpen(false)
+    load()
+  }
+
+  // inline: ResidentDetail đã nằm trong popup (bước tiếp nhận). Cập nhật thông tin, các phần mở ngay trong popup đó thay
+  // vì chồng thêm khung thứ hai (chủ dự án yêu cầu 2026-12-07)
+  if (inline && info && (editing || partOpen))
+    return (
+      <div className="flex flex-col gap-5">
+        <header className="flex flex-col gap-1">
+          <Title className="type-title">
+            {editing ? `Cập nhật thông tin: ${info.fullName}` : `${partLabel}: ${info.fullName}`}
+          </Title>
+          <Description className="type-caption text-muted-foreground tabular-nums">{profile.profileCode}</Description>
+        </header>
+        {editing ? (
+          editForm
+        ) : (
+          <>
+            <Button type="button" variant="outline" className="h-11 self-start" onClick={backToProfile}>
+              Quay lại hồ sơ
+            </Button>
+            {partBody}
+          </>
+        )}
+      </div>
+    )
+
   return (
     <div className="flex flex-col gap-5">
       {!profile && (
@@ -485,136 +624,35 @@ export function ResidentDetail({ residentId, onChanged, Title = 'h2', Descriptio
           )}
 
           {/* Đóng phần chi tiết thì nạp lại hồ sơ để khối An toàn, Nhu cầu chăm sóc theo dữ liệu vừa ghi (BUG-03) */}
-          <Sheet
-            open={partOpen}
-            onOpenChange={(open) => {
-              setPartOpen(open)
-              if (!open) load()
-            }}
-          >
-            <SheetContent className="sm:max-w-3xl">
-              <SheetHeader className="pt-6">
-                <SheetTitle className="type-title">{`${partLabel}: ${info.fullName}`}</SheetTitle>
-                <SheetDescription>{profile.profileCode}</SheetDescription>
-              </SheetHeader>
-              <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-6">
-                <PartContent part={part} residentId={residentId} profile={profile} onChanged={changed} />
-              </div>
-            </SheetContent>
-          </Sheet>
+          {!inline && (
+            <>
+              <Sheet
+                open={partOpen}
+                onOpenChange={(open) => {
+                  setPartOpen(open)
+                  if (!open) load()
+                }}
+              >
+                <SheetContent className="sm:max-w-3xl">
+                  <SheetHeader className="pt-6">
+                    <SheetTitle className="type-title">{`${partLabel}: ${info.fullName}`}</SheetTitle>
+                    <SheetDescription>{profile.profileCode}</SheetDescription>
+                  </SheetHeader>
+                  <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-6">{partBody}</div>
+                </SheetContent>
+              </Sheet>
 
-          <Sheet open={editing} onOpenChange={(open) => !open && setEditing(false)}>
-            <SheetContent className="sm:max-w-lg">
-              <SheetHeader className="pt-6">
-                <SheetTitle className="type-title">{`Cập nhật thông tin: ${info.fullName}`}</SheetTitle>
-                <SheetDescription>{profile.profileCode}</SheetDescription>
-              </SheetHeader>
-              {editing && (
-                <form onSubmit={submit} noValidate className="flex flex-col gap-4 overflow-y-auto px-4 pb-6">
-                  {problem}
-                  <FieldGroup>
-                    <Field data-invalid={!!errors.fullName || undefined}>
-                      <FieldLabel htmlFor="edit-name">Họ tên</FieldLabel>
-                      <Input id="edit-name" value={form.fullName} onChange={set('fullName')} className="h-10" />
-                      {errors.fullName && <FieldError>{errors.fullName}</FieldError>}
-                    </Field>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <Field data-invalid={!!errors.dateOfBirth || undefined}>
-                        <FieldLabel htmlFor="edit-dob">Ngày sinh</FieldLabel>
-                        <Input
-                          id="edit-dob"
-                          type="date"
-                          value={form.dateOfBirth}
-                          onChange={set('dateOfBirth')}
-                          className="h-10"
-                        />
-                        {errors.dateOfBirth && <FieldError>{errors.dateOfBirth}</FieldError>}
-                      </Field>
-                      <Field data-invalid={!!errors.gender || undefined}>
-                        <FieldLabel htmlFor="edit-gender">Giới tính</FieldLabel>
-                        <select
-                          id="edit-gender"
-                          value={form.gender}
-                          onChange={set('gender')}
-                          className="h-10 w-full rounded-lg border border-input bg-transparent px-3 text-base"
-                        >
-                          <option value="">Chọn</option>
-                          {Object.entries(GENDER_LABELS).map(([code, label]) => (
-                            <option key={code} value={code}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                        {errors.gender && <FieldError>{errors.gender}</FieldError>}
-                      </Field>
-                    </div>
-                    <Field data-invalid={!!errors.idDocumentNumber || undefined}>
-                      <FieldLabel htmlFor="edit-doc-number">Số CCCD</FieldLabel>
-                      <Input
-                        id="edit-doc-number"
-                        value={form.idDocumentNumber}
-                        onChange={set('idDocumentNumber')}
-                        inputMode="numeric"
-                        maxLength={12}
-                        className="h-10 tabular-nums sm:max-w-xs"
-                        aria-invalid={!!errors.idDocumentNumber || undefined}
-                      />
-                      {errors.idDocumentNumber && <FieldError>{errors.idDocumentNumber}</FieldError>}
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="edit-permanent">Địa chỉ thường trú</FieldLabel>
-                      <Input
-                        id="edit-permanent"
-                        value={form.permanentAddress}
-                        onChange={set('permanentAddress')}
-                        className="h-10"
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="edit-contact-address">Địa chỉ liên hệ</FieldLabel>
-                      <Input
-                        id="edit-contact-address"
-                        value={form.contactAddress}
-                        onChange={set('contactAddress')}
-                        className="h-10"
-                      />
-                    </Field>
-                    <Field data-invalid={!!errors.phoneNumber || undefined}>
-                      <FieldLabel htmlFor="edit-phone">Số điện thoại</FieldLabel>
-                      <Input
-                        id="edit-phone"
-                        type="tel"
-                        inputMode="tel"
-                        maxLength={16}
-                        value={form.phoneNumber}
-                        onChange={set('phoneNumber')}
-                        className="h-10 sm:max-w-xs"
-                        aria-invalid={!!errors.phoneNumber || undefined}
-                      />
-                      {errors.phoneNumber && <FieldError>{errors.phoneNumber}</FieldError>}
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="edit-notes">Thông tin đặc biệt</FieldLabel>
-                      <Textarea id="edit-notes" value={form.specialNotes} onChange={set('specialNotes')} />
-                    </Field>
-                    <Field data-invalid={!!errors.reason || undefined}>
-                      <FieldLabel htmlFor="edit-reason">Lý do cập nhật</FieldLabel>
-                      <Textarea id="edit-reason" value={form.reason} onChange={set('reason')} />
-                      {errors.reason && <FieldError>{errors.reason}</FieldError>}
-                    </Field>
-                  </FieldGroup>
-                  <div className="flex flex-wrap gap-3">
-                    <Button type="submit" className="h-11" disabled={saving}>
-                      Lưu thay đổi
-                    </Button>
-                    <Button type="button" variant="outline" className="h-11" onClick={() => setEditing(false)}>
-                      Hủy
-                    </Button>
-                  </div>
-                </form>
-              )}
-            </SheetContent>
-          </Sheet>
+              <Sheet open={editing} onOpenChange={(open) => !open && setEditing(false)}>
+                <SheetContent className="sm:max-w-lg">
+                  <SheetHeader className="pt-6">
+                    <SheetTitle className="type-title">{`Cập nhật thông tin: ${info.fullName}`}</SheetTitle>
+                    <SheetDescription>{profile.profileCode}</SheetDescription>
+                  </SheetHeader>
+                  {editForm}
+                </SheetContent>
+              </Sheet>
+            </>
+          )}
         </>
       )}
     </div>
