@@ -231,7 +231,7 @@ describe('EndingsPage', () => {
     expect(within(sheet).getByText(/Kết thúc khi hết hạn hợp đồng/)).toBeInTheDocument()
 
     fireEvent.change(within(sheet).getByLabelText('Ngày kết thúc dự kiến'), { target: { value: '20/11/2026' } })
-    // Góp ý demo BF-10 (2026-12-06, Q-503): chấm dứt trước hạn thu đủ tháng cuối (phạt vi phạm), phạt theo % tiền cọc vẫn có
+    // Góp ý demo BF-10 (2026-12-06, Q-505): chấm dứt trước hạn thu đủ tháng cuối (phạt vi phạm), phạt theo % tiền cọc vẫn có
     const hint = within(sheet).getByText(/Chấm dứt trước hạn hợp đồng/)
     expect(hint).toHaveTextContent('thu đủ giá tháng của tháng cuối')
     expect(hint).toHaveTextContent('% tiền cọc')
