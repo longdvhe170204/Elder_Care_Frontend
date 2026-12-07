@@ -80,14 +80,35 @@ export function ReasonField({ id, value, onChange, error, label = 'Lý do', show
   )
 }
 
+async function residentPages(query, allPages) {
+  const items = []
+  let cursor
+  do {
+    const { data } = await getResidents({ query: cursor ? { ...query, cursor } : query })
+    items.push(...data.items)
+    cursor = data.nextCursor
+  } while (allPages && cursor)
+  return items
+}
+
 // Chọn người cao tuổi theo trạng thái (api-001 GET /residents); không đọc được thì chỉ có ô trống
-export function ResidentSelect({ id, label = 'Người cao tuổi', statuses, value, onChange, error, onFailure }) {
+// allPages: đọc hết các trang (API trả 20 người một trang) để người ở trang sau cũng tìm được (tự demo BF-10 2026-12-07)
+export function ResidentSelect({
+  id,
+  label = 'Người cao tuổi',
+  statuses,
+  allPages = false,
+  value,
+  onChange,
+  error,
+  onFailure,
+}) {
   const [residents, setResidents] = useState(null)
 
   useEffect(() => {
     let cancelled = false
-    getResidents({ query: statuses ? { status: statuses } : {} })
-      .then(({ data }) => !cancelled && setResidents(data.items))
+    residentPages(statuses ? { status: statuses } : {}, allPages)
+      .then((items) => !cancelled && setResidents(items))
       .catch((e) => {
         if (!cancelled) {
           setResidents([])

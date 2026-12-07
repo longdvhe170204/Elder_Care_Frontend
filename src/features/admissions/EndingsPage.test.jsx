@@ -140,11 +140,32 @@ describe('EndingsPage', () => {
     expect(screen.queryByText('Đang tải điều kiện kết thúc')).not.toBeInTheDocument()
   })
 
+  // Tự demo 2026-12-07: API trả 20 người một trang, người ở trang sau vẫn phải chọn được khi lập hồ sơ tại quầy
+  it('lapTaiQuay_chonDuocNguoiOTrangSau', async () => {
+    const person = (id, fullName) => ({ id, profileCode: `NCT-${id}`, personalInfo: { fullName } })
+    api.on('GET', '/residents', (url) =>
+      url.searchParams.get('cursor') === 'p2'
+        ? json(200, { items: [person(6, 'Võ Văn Phúc')] })
+        : json(200, { items: [person(5, 'Nguyễn Thị Lan')], nextCursor: 'p2' }),
+    )
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập hồ sơ kết thúc' }))
+    const sheet = await screen.findByRole('dialog')
+    await pickResident('Võ Văn Phúc', { container: sheet })
+
+    expect(within(sheet).getByLabelText('Người cao tuổi')).toHaveValue('Võ Văn Phúc (NCT-6)')
+    const second = api.calls('GET', '/residents').find(([url]) => url.includes('cursor=p2'))
+    expect(second[0]).toContain('status=IN_RESIDENCE')
+  })
+
   it('dieuKienTaiLoi_khongConDangTai', async () => {
-    api.on('GET', '/residency-endings/14/conditions', problem(409, 'CONFLICT'))
+    let respond
+    api.on('GET', '/residency-endings/14/conditions', () => new Promise((resolve) => (respond = resolve)))
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
     expect(await screen.findByText('Đang tải điều kiện kết thúc')).toBeInTheDocument()
+
+    respond(problem(409, 'CONFLICT'))
     await waitFor(() => expect(screen.queryByText('Đang tải điều kiện kết thúc')).not.toBeInTheDocument())
   })
 
@@ -608,5 +629,22 @@ describe('EndingsPage', () => {
     expect(await screen.findByText('Hồ sơ đã hủy, các điều kiện kết thúc không còn áp dụng.')).toBeInTheDocument()
     expect(api.calls('GET', '/residency-endings/15/conditions')).toHaveLength(0)
     expect(screen.queryByText('Chưa thực hiện được')).not.toBeInTheDocument()
+  })
+  // Hủy xong không tải lại điều kiện (backend trả 409) và không để lại bảng điều kiện cũ
+  it('huyHoSo_anBangDieuKien_khongTaiLaiDieuKien', async () => {
+    api.on('POST', '/residency-endings/14/cancel', () => {
+      api.on('GET', '/residency-endings/14', json(200, { ...ENDING, status: 'CANCELLED' }))
+      api.on('GET', '/residency-endings/14/conditions', problem(409, 'RESIDENCY_ENDING_NOT_PREPARING'))
+      return json(200, { ...ENDING, status: 'CANCELLED' })
+    })
+    renderPage()
+    await openEnding()
+    const before = api.calls('GET', '/residency-endings/14/conditions').length
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy hồ sơ…' }))
+    fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Gia đình đổi ý' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy hồ sơ' }))
+    expect(await screen.findByText('Hồ sơ đã hủy, các điều kiện kết thúc không còn áp dụng.')).toBeInTheDocument()
+    expect(screen.queryByText('Chi phí kỳ cuối đã chốt')).not.toBeInTheDocument()
+    expect(api.calls('GET', '/residency-endings/14/conditions')).toHaveLength(before)
   })
 })

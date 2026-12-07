@@ -378,7 +378,8 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
     try {
       await call({ path: { id: ending.id }, headers: newKey(), body })
       open(null)
-      setReload((n) => n + 1)
+      // Hủy xong không còn điều kiện để tải lại (backend trả 409)
+      if (call !== postResidencyEndingsByIdCancel) setReload((n) => n + 1)
       onChanged(message)
     } catch (e) {
       setFailure(problemOf(e))
@@ -438,7 +439,9 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
           <Skeleton className="h-24 w-full" />
         </div>
       )}
-      {conditions && <Conditions conditions={conditions} ending={ending} onNavigate={onNavigate} />}
+      {conditions && ending.status !== 'CANCELLED' && (
+        <Conditions conditions={conditions} ending={ending} onNavigate={onNavigate} />
+      )}
 
       {preparing && canUpdate && mode === null && (
         <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
@@ -623,6 +626,7 @@ export function CreateEndingSheet({ request = null, onClose, onDone }) {
             <ResidentSelect
               id="ending-resident"
               statuses={['IN_RESIDENCE', 'TEMPORARILY_ABSENT', 'HOSPITALIZED']}
+              allPages
               value={residentId}
               onChange={setResidentId}
               error={shown('resident')}
