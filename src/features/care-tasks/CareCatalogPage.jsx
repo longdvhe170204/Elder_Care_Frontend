@@ -4,18 +4,22 @@ import {
   postTaskTypes,
   putTaskTypesById,
   postTaskTypesByIdDeactivate,
+  postTaskTypesByIdReactivate,
   getResultValues,
   postResultValues,
   putResultValuesById,
   postResultValuesByIdDeactivate,
+  postResultValuesByIdReactivate,
   getNonPerformanceReasonTypes,
   postNonPerformanceReasonTypes,
   putNonPerformanceReasonTypesById,
   postNonPerformanceReasonTypesByIdDeactivate,
+  postNonPerformanceReasonTypesByIdReactivate,
   getDailyRoutines,
   postDailyRoutines,
   putDailyRoutinesById,
   postDailyRoutinesByIdDeactivate,
+  postDailyRoutinesByIdReactivate,
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -38,6 +42,7 @@ const CATALOGS = {
     create: postTaskTypes,
     update: putTaskTypesById,
     deactivate: postTaskTypesByIdDeactivate,
+    reactivate: postTaskTypesByIdReactivate,
   },
   results: {
     title: 'Giá trị kết quả',
@@ -45,6 +50,7 @@ const CATALOGS = {
     create: postResultValues,
     update: putResultValuesById,
     deactivate: postResultValuesByIdDeactivate,
+    reactivate: postResultValuesByIdReactivate,
   },
   reasons: {
     title: 'Lý do không thực hiện',
@@ -52,6 +58,7 @@ const CATALOGS = {
     create: postNonPerformanceReasonTypes,
     update: putNonPerformanceReasonTypesById,
     deactivate: postNonPerformanceReasonTypesByIdDeactivate,
+    reactivate: postNonPerformanceReasonTypesByIdReactivate,
   },
   // 005 FR-056 (Q-416): mốc chung của toàn viện hiện trên Lịch chăm sóc hằng ngày; mọi thay đổi áp dụng từ ngày hôm sau
   routines: {
@@ -61,9 +68,12 @@ const CATALOGS = {
     create: postDailyRoutines,
     update: putDailyRoutinesById,
     deactivate: postDailyRoutinesByIdDeactivate,
+    reactivate: postDailyRoutinesByIdReactivate,
   },
 }
 
+// Nút bật lại dùng tông xanh lá "Đã xong, ổn định" (DESIGN.md), khác tông đỏ của nút Ngừng hiệu lực
+const REACTIVATE_CLASS = 'bg-success text-success-foreground hover:bg-[color-mix(in_oklch,var(--success),var(--success-foreground)_12%)]'
 const isActive = (row) => (row.status ? row.status === 'ACTIVE' : row.active)
 const today = () => new Date().toLocaleDateString('sv-SE')
 
@@ -146,7 +156,12 @@ function CatalogTable({ kind, items, canUpdate, onEdit }) {
               <TableCell className="align-top">
                 {!row.fixed && <div className="flex gap-2">
                   <Button size="lg" variant="outline" aria-label={`Sửa ${row.name}`} onClick={() => onEdit({ row })}>Sửa</Button>
-                  {isActive(row) && <Button size="lg" variant="outline" aria-label={`Ngừng ${row.name}`} onClick={() => onEdit({ row, deactivate: true })}>Ngừng hiệu lực</Button>}
+                  {/* BR-M15-06: mục đã ngừng được bật lại; hai nút khác màu để không bấm nhầm */}
+                  {isActive(row) ? (
+                    <Button size="lg" variant="destructive" aria-label={`Ngừng ${row.name}`} onClick={() => onEdit({ row, deactivate: true })}>Ngừng hiệu lực</Button>
+                  ) : (
+                    <Button size="lg" className={REACTIVATE_CLASS} aria-label={`Bật lại ${row.name}`} onClick={() => onEdit({ row, reactivate: true })}>Bật lại hiệu lực</Button>
+                  )}
                 </div>}
               </TableCell>
             )}
@@ -157,7 +172,8 @@ function CatalogTable({ kind, items, canUpdate, onEdit }) {
   )
 }
 
-function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
+function CatalogForm({ kind, row, deactivate, reactivate, onSaved, onReload }) {
+  const toggle = deactivate || reactivate
   const [values, setValues] = useState(() => ({
     name: '',
     group: '',
@@ -177,7 +193,7 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
   // Q-475: mốc có loại công việc thành mục mặc định của kế hoạch chăm sóc đầu tiên
   const [taskTypes, setTaskTypes] = useState(null)
   useEffect(() => {
-    if (kind !== 'routines' || deactivate) return undefined
+    if (kind !== 'routines' || toggle) return undefined
     let cancelled = false
     getTaskTypes()
       .then(({ data }) => {
@@ -189,7 +205,7 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
     return () => {
       cancelled = true
     }
-  }, [kind, deactivate])
+  }, [kind, toggle])
   const [reason, setReason] = useState('')
   const [error, setError] = useState(null)
   const [reasonError, setReasonError] = useState(false)
@@ -209,11 +225,11 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
   )
   async function submit(event) {
     event.preventDefault()
-    if (deactivate && kind !== 'routines' && !reason.trim()) {
+    if (toggle && kind !== 'routines' && !reason.trim()) {
       setReasonError(true)
       return
     }
-    if (!deactivate && kind === 'routines' && values.taskTypeId && values.careLevels.length === 0) {
+    if (!toggle && kind === 'routines' && values.taskTypeId && values.careLevels.length === 0) {
       setLevelsError(true)
       return
     }
@@ -248,17 +264,23 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
                 NUMBERS.map((key) => [key, values[key] === '' || values[key] == null ? null : Number(values[key])]),
               ),
             }
-    if (deactivate) body = kind === 'routines' ? undefined : { reason: reason.trim() }
+    if (toggle) body = kind === 'routines' ? undefined : { reason: reason.trim() }
     setBusy(true)
     setError(null)
     try {
-      const operation = deactivate ? CATALOGS[kind].deactivate : row ? CATALOGS[kind].update : CATALOGS[kind].create
+      const operation = deactivate
+        ? CATALOGS[kind].deactivate
+        : reactivate
+          ? CATALOGS[kind].reactivate
+          : row
+            ? CATALOGS[kind].update
+            : CATALOGS[kind].create
       await operation({
         path: row ? { id: row.id } : undefined,
         body,
         headers: {
           'Idempotency-Key': crypto.randomUUID(),
-          ...(row && (!deactivate || kind === 'routines') && { 'If-Match': `"${row.version}"` }),
+          ...(row && (!toggle || kind === 'routines') && { 'If-Match': `"${row.version}"` }),
         },
       })
       onSaved()
@@ -282,10 +304,14 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
       </ProblemAlert>
       {deactivate && kind === 'routines' ? (
         <p>Ngừng mốc {row.name}: từ ngày mai mốc không còn hiện trên lịch chăm sóc hằng ngày.</p>
-      ) : deactivate ? (
+      ) : reactivate && kind === 'routines' ? (
+        <p>Bật lại mốc {row.name}: từ ngày mai mốc hiện lại trên lịch chăm sóc hằng ngày.</p>
+      ) : toggle ? (
         <>
           <CareField label="Lý do" value={reason} onChange={setReason} type="textarea" maxLength={2000} />
-          <p className="type-body-sm text-muted-foreground">Ngừng hiệu lực: {row.name}</p>
+          <p className="type-body-sm text-muted-foreground">
+            {deactivate ? 'Ngừng hiệu lực' : 'Bật lại hiệu lực'}: {row.name}
+          </p>
           {reasonError && (
             <p role="alert" className="text-destructive">
               Nhập lý do trước khi thực hiện.
@@ -381,8 +407,14 @@ function CatalogForm({ kind, row, deactivate, onSaved, onReload }) {
           )}
         </>
       )}
-      <Button size="lg" disabled={busy || error?.status === 412} type="submit">
-        {busy ? 'Đang lưu…' : deactivate ? 'Xác nhận ngừng' : 'Lưu danh mục'}
+      <Button
+        size="lg"
+        variant={deactivate ? 'destructive' : 'default'}
+        className={reactivate ? REACTIVATE_CLASS : undefined}
+        disabled={busy || error?.status === 412}
+        type="submit"
+      >
+        {busy ? 'Đang lưu…' : deactivate ? 'Xác nhận ngừng' : reactivate ? 'Xác nhận bật lại' : 'Lưu danh mục'}
       </Button>
     </form>
   )
@@ -462,13 +494,19 @@ export function CareCatalogPage() {
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl [&_[data-slot=dialog-close]]:size-11">
           <DialogHeader className="pr-12">
             <DialogTitle>
-              {editing?.deactivate ? 'Ngừng hiệu lực' : editing?.row ? 'Sửa danh mục' : 'Thêm danh mục'}
+              {editing?.deactivate
+                ? 'Ngừng hiệu lực'
+                : editing?.reactivate
+                  ? 'Bật lại hiệu lực'
+                  : editing?.row
+                    ? 'Sửa danh mục'
+                    : 'Thêm danh mục'}
             </DialogTitle>
             <DialogDescription>{CATALOGS[kind].title}</DialogDescription>
           </DialogHeader>
           {editing && (
             <CatalogForm
-              key={`${kind}-${editing.row?.id ?? 'new'}-${editing.deactivate ?? false}`}
+              key={`${kind}-${editing.row?.id ?? 'new'}-${editing.deactivate ?? false}-${editing.reactivate ?? false}`}
               kind={kind}
               {...editing}
               onSaved={refresh}

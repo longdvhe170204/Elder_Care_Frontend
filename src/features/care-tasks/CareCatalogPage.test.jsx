@@ -186,3 +186,52 @@ it('Q_499_mocCoLoaiCongViec_chonMucChamSocApDung', async () => {
     careLevels: ['SPECIAL'],
   })
 })
+
+// BR-M15-06 (lỗi kiểm thử 2026-12-07): mục đã ngừng có nút Bật lại hiệu lực màu xanh, nút Ngừng hiệu lực màu đỏ
+it('BR_M15_06_mucDaNgung_batLaiHieuLuc_haiNutKhacMau', async () => {
+  api.on(
+    'GET',
+    '/daily-routines',
+    json(200, [
+      { id: 5, version: 2, name: 'Thức dậy', time: '06:00', active: false, effectiveFrom: '2026-01-01' },
+      { id: 6, version: 1, name: 'Ngủ trưa', time: '12:00', active: true, effectiveFrom: '2026-01-01' },
+    ]),
+  )
+  api.on('POST', '/daily-routines/5/reactivate', json(200, null))
+  api.on(
+    'GET',
+    '/non-performance-reason-types',
+    json(200, [{ id: 8, version: 3, name: 'Lý do kiểm thử', fixed: false, status: 'INACTIVE' }]),
+  )
+  api.on('POST', '/non-performance-reason-types/8/reactivate', json(200, null))
+  render(
+    <PermissionsProvider>
+      <CareCatalogPage />
+    </PermissionsProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
+  const reactivate = await screen.findByRole('button', { name: 'Bật lại Thức dậy' })
+  expect(screen.queryByRole('button', { name: 'Ngừng Thức dậy' })).not.toBeInTheDocument()
+  expect(reactivate.className).toContain('bg-success')
+  expect(screen.getByRole('button', { name: 'Ngừng Ngủ trưa' }).className).toContain('text-destructive')
+  expect(screen.queryByRole('button', { name: 'Bật lại Ngủ trưa' })).not.toBeInTheDocument()
+
+  fireEvent.click(reactivate)
+  let dialog = await screen.findByRole('dialog')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận bật lại' }))
+  await waitFor(() => expect(api.calls('POST', '/daily-routines/5/reactivate')).toHaveLength(1))
+  expect(api.calls('POST', '/daily-routines/5/reactivate')[0][1].headers['If-Match']).toBe('"2"')
+
+  // Danh mục khác cần lý do như khi ngừng
+  fireEvent.click(screen.getByRole('button', { name: 'Lý do không thực hiện' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Bật lại Lý do kiểm thử' }))
+  dialog = await screen.findByRole('dialog')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận bật lại' }))
+  expect(await within(dialog).findByText('Nhập lý do trước khi thực hiện.')).toBeInTheDocument()
+  fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Dùng lại' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận bật lại' }))
+  await waitFor(() => expect(api.calls('POST', '/non-performance-reason-types/8/reactivate')).toHaveLength(1))
+  expect(JSON.parse(api.calls('POST', '/non-performance-reason-types/8/reactivate')[0][1].body)).toEqual({
+    reason: 'Dùng lại',
+  })
+})
