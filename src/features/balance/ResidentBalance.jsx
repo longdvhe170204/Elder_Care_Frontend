@@ -374,7 +374,11 @@ export function ResidentBalance({ residentId, fullName, profileCode, residentSta
                 open={settlementOpen}
                 onOpen={() => setSettlementOpen(true)}
               >
-                <SettlementPanel residentId={residentId} revision={settlementRevision} />
+                <SettlementPanel
+                  residentId={residentId}
+                  revision={settlementRevision}
+                  deceased={residentStatus === 'DECEASED'}
+                />
               </Fold>
             )}
           </CardContent>

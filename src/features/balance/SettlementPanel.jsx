@@ -35,7 +35,8 @@ const CONDITION_LABELS = {
   END_H_SETTLEMENT_CONFIRMATION: 'Không còn giao dịch Chờ duyệt và Kế toán đã xác nhận quyết toán',
 }
 
-export function SettlementPanel({ residentId, revision = 0 }) {
+// deceased: chỉ việc sau qua đời còn xin ngoại lệ quyết toán (Q-387, màn Qua đời); kết thúc lưu trú đã bỏ (demo 2026-11-25)
+export function SettlementPanel({ residentId, revision = 0, deceased = false }) {
   const { can } = usePermissions()
   const [state, setState] = useState({ status: 'loading' })
   const [confirming, setConfirming] = useState(false)
@@ -123,9 +124,11 @@ export function SettlementPanel({ residentId, revision = 0 }) {
                 {condition.status === 'MET' ? 'Đạt' : 'Chưa đạt'}
               </Badge>
               <span className="type-label">{CONDITION_LABELS[condition.code] ?? condition.code}</span>
-              <span className="type-caption text-muted-foreground">
-                {condition.waivable ? 'Miễn được bằng ngoại lệ' : 'Không miễn được'}
-              </span>
+              {deceased && (
+                <span className="type-caption text-muted-foreground">
+                  {condition.waivable ? 'Miễn được bằng ngoại lệ' : 'Không miễn được'}
+                </span>
+              )}
             </div>
             {condition.reasons.length > 0 && (
               <ul className="ml-4 list-disc type-body-sm">
