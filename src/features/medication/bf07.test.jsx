@@ -252,10 +252,12 @@ describe('FamilyMedicationPanel', () => {
 
   it('BR_M07_30_hoanTra_batBuocNguoiChungKien', async () => {
     api.on('POST', '/family-medications/32/return', json(200, {}))
+    api.on('GET', '/residents/5/belongings/family-contacts', json(200, [{ familyMemberId: 3, fullName: 'Con gái', relationship: 'CHILD', representative: true }]))
     await open()
     fireEvent.click(screen.getAllByRole('button', { name: 'Hoàn trả' })[1])
     fireEvent.change(await screen.findByLabelText('Số lượng đếm thực tế lúc trả'), { target: { value: '10' } })
-    fireEvent.change(screen.getByLabelText('Người nhận'), { target: { value: 'Con gái' } })
+    await screen.findByRole('option', { name: 'Con gái' })
+    fireEvent.change(screen.getByLabelText('Người nhận'), { target: { value: '3' } })
     fireEvent.click(screen.getAllByRole('button', { name: 'Hoàn trả' }).at(-1))
     expect(await screen.findByText('Nhập đủ các ô bắt buộc')).toBeTruthy()
     expect(api.calls('POST', '/family-medications/32/return')).toHaveLength(0)
@@ -264,7 +266,8 @@ describe('FamilyMedicationPanel', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Hoàn trả' }).at(-1))
     await waitFor(() => expect(api.calls('POST', '/family-medications/32/return')).toHaveLength(1))
     const [, init] = api.calls('POST', '/family-medications/32/return')[0]
-    expect(JSON.parse(init.body)).toMatchObject({ witness: 'Điều dưỡng Mai', quantity: 10, recipient: { fullName: 'Con gái' } })
+    expect(JSON.parse(init.body)).toMatchObject({ witness: 'Điều dưỡng Mai', quantity: 10, recipient: { type: 'FAMILY_MEMBER', id: 3, fullName: 'Con gái' } })
+    expect(JSON.parse(init.body).recipient).not.toHaveProperty('relationship')
   })
 
   it('M07_11_4_bacSiDuocXacNhanSuDungHoacGiuHo_khongCoNutTiepNhanVaHoanTra', async () => {
