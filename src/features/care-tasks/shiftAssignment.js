@@ -6,6 +6,10 @@ export const CAREGIVER = 'CAREGIVER'
 export const NURSE = 'NURSING_STAFF'
 export const CARE_ROLE_LABELS = { [CAREGIVER]: 'Chăm sóc', [NURSE]: 'Điều dưỡng' }
 const LIVE = ['DRAFT', 'SCHEDULED', 'ACTIVE']
+// Còn tính là người phụ trách: chưa kết thúc, hoặc hết giờ tự nhiên (không ghi giờ kết thúc sớm) để ca đã qua vẫn xem được
+const counts = (a) =>
+  LIVE.includes(a.status) ||
+  (a.status === 'ENDED' && (!a.actualEndAt || new Date(a.actualEndAt) >= new Date(a.endsAt)))
 const OPEN_TASKS = ['NOT_YET_DUE', 'DUE', 'OVERDUE']
 
 // Vai trò làm việc: Điều dưỡng hoặc Chăm sóc (việc của vai trò khác tính vào Chăm sóc như lúc giao việc)
@@ -30,7 +34,7 @@ export function residentAssignment(assignments, residentId, role) {
         a.targetId === residentId &&
         a.role === role &&
         a.assignmentKind === 'PRIMARY' &&
-        LIVE.includes(a.status),
+        counts(a),
     ) ?? null
   )
 }
@@ -38,7 +42,7 @@ export function residentAssignment(assignments, residentId, role) {
 // Giờ trực chung: phân công còn hiệu lực của ca không gắn với một người cao tuổi
 export const dutyAssignments = (assignments) =>
   assignments
-    .filter((a) => a.targetType !== 'RESIDENT' && LIVE.includes(a.status))
+    .filter((a) => a.targetType !== 'RESIDENT' && counts(a))
     .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt))
 
 export const minutesBetween = (from, to) => Math.max(0, Math.round((new Date(to) - new Date(from)) / 60_000))

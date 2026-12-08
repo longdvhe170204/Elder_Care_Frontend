@@ -17,6 +17,7 @@ import {
   postAssignmentsByIdCancel,
   postAssignmentsByIdEnd,
   postShiftsByIdAssignments,
+  postShiftsByShiftIdCareTasksPlanFromCarePlans,
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import {
@@ -40,7 +41,7 @@ import { ShiftResidentDetail } from './ShiftResidentDetail'
 import { ShiftSendDialog } from './ShiftSendDialog'
 import { ShiftSourceDialog } from './ShiftSourceDialog'
 import { ShiftTaskBatchDialog } from './ShiftTaskBatchDialog'
-import { CARE_ROLE_LABELS, CAREGIVER, NURSE, residentAssignment, shiftBoard } from './shiftAssignment'
+import { CARE_ROLE_LABELS, CAREGIVER, NURSE, present, residentAssignment, shiftBoard } from './shiftAssignment'
 import { dateOf, formatDate, nextDate, shiftLabel, timeOf } from './shiftPlanning'
 
 const control =
@@ -483,6 +484,73 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     setRevision((n) => n + 1)
   }
 
+  // Chủ dự án 2026-12-09: tuần tính từ thứ Hai tới Chủ nhật. Phân ở thứ Hai thì áp dụng cả tuần; phân giữa tuần (ví dụ có
+  // người cao tuổi mới vào) thì áp dụng từ ngày hôm sau tới Chủ nhật của tuần đó. Ca Chủ nhật không còn ngày sau.
+  const weekDates = shift
+    ? Array.from({ length: (7 - new Date(`${dateOf(shift.startsAt)}T00:00:00Z`).getUTCDay()) % 7 }).reduce(
+        (list) => [...list, nextDate(list.at(-1) ?? dateOf(shift.startsAt))],
+        [],
+      )
+    : []
+  const weekly = manager && weekDates.length > 0
+
+  // Chủ dự án 2026-12-09: gửi cả tuần. Mỗi ca cùng giờ, cùng tầng của các ngày còn lại tới Chủ nhật (chưa bắt đầu): chép người phụ trách
+  // của ca này vào chỗ còn trống (người đó phải có trong ca, đúng vai trò), giữ người đã chọn, rồi gửi việc của ca đó
+  async function sendWeek() {
+    const result = { shifts: 0, assigned: 0, created: 0, failed: 0 }
+    const mine = data.assignments.filter(
+      (a) =>
+        a.targetType === 'RESIDENT' &&
+        a.assignmentKind === 'PRIMARY' &&
+        [CAREGIVER, NURSE].includes(a.role) &&
+        residentAssignment(data.assignments, a.targetId, a.role)?.id === a.id,
+    )
+    for (const day of weekDates) {
+      let target
+      try {
+        target = (await shiftsOn(day, manager)).find(
+          (s) => timeOf(s.startsAt) === timeOf(shift.startsAt) && (s.floorId ?? floorId) === floorId,
+        )
+      } catch {
+        result.failed++
+        continue
+      }
+      if (!target || hasStarted(target)) continue
+      result.shifts++
+      try {
+        const [{ data: source }, { data: existing }] = await Promise.all([
+          getShiftsByShiftIdSourceData({ path: { shiftId: target.id } }),
+          getShiftsByIdAssignments({ path: { id: target.id } }).catch(() => ({ data: [] })),
+        ])
+        const staffRoles = new Map((source.members ?? []).map((m) => [m.staffId, m.role]))
+        const here = new Set(source.residents.filter(present).map((r) => r.residentId))
+        for (const a of mine) {
+          if (!here.has(a.targetId) || residentAssignment(existing, a.targetId, a.role)) continue
+          const role = staffRoles.get(a.staffId)
+          if (!role || (a.role === NURSE && role !== NURSE)) continue
+          try {
+            await postShiftsByIdAssignments({
+              path: { id: target.id },
+              headers: { 'Idempotency-Key': crypto.randomUUID() },
+              body: { staffId: a.staffId, targetType: 'RESIDENT', targetId: a.targetId, role: a.role, assignmentKind: 'PRIMARY', assignedNurse: false },
+            })
+            result.assigned++
+          } catch {
+            // người đó trùng giờ hoặc không còn hợp lệ ở ca này: để trống, Trưởng tầng phân tay
+          }
+        }
+        const { data: sent } = await postShiftsByShiftIdCareTasksPlanFromCarePlans({
+          path: { shiftId: target.id },
+          headers: { 'Idempotency-Key': crypto.randomUUID() },
+        })
+        result.created += sent?.created ?? 0
+      } catch {
+        result.failed++
+      }
+    }
+    return result
+  }
+
   const gapOf = (s) => (s.id === shift?.id ? (board?.missing.length ?? 0) : (gaps[s.id] ?? 0))
   const lacking = shifts.filter((s) => new Date(s.endsAt) > new Date() && gapOf(s) > 0)
   const lackingOthers = lacking.filter((s) => s.id !== shiftId)
@@ -533,10 +601,15 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
             : board.sent
               ? ['Đã gửi', 'text-success-foreground']
               : ['Chưa có việc trong ca', 'text-muted-foreground']
+  // Ca đã kết thúc vẫn dùng làm mẫu để gửi các ngày sau trong tuần
   const sendLabel = ended
-    ? 'Ca đã kết thúc'
+    ? weekly
+      ? 'Gửi các ngày sau trong tuần'
+      : 'Ca đã kết thúc'
     : !board?.pending
-      ? board?.sent
+      ? weekly
+        ? 'Gửi các ngày sau trong tuần'
+        : board?.sent
         ? 'Đã gửi'
         : 'Chưa có việc để gửi'
       : board.sent
@@ -944,7 +1017,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
           {create && (
             <Button
               className="h-11 min-w-52"
-              disabled={!ready || busy || ended || !board.pending}
+              disabled={!ready || busy || (!weekly && (ended || !board.pending))}
               onClick={() => setDialog('send')}
             >
               {sendLabel}
@@ -1031,10 +1104,17 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
           shiftId={shift.id}
           context={context}
           board={board}
-          onSent={(result) => {
+          weekLabel={weekDates.length ? `(${formatDate(weekDates[0])} – Chủ nhật ${formatDate(weekDates.at(-1))})` : ''}
+          onWeek={weekly ? sendWeek : undefined}
+          onSent={(result, week) => {
             setDialog(null)
+            const weekText = !week
+              ? ''
+              : week.shifts
+                ? ` Các ngày sau: ${week.shifts} ca, phân thêm ${week.assigned} vị trí, gửi ${week.created} việc.${week.failed ? ` ${week.failed} ca chưa gửi được, mở ca đó để gửi lại.` : ''}`
+                : ' Các ngày sau trong tuần không có ca cùng giờ, cùng tầng chưa bắt đầu.'
             setNotice(
-              `Đã gửi ${result.created} việc cho nhân viên trong ca.${result.skipped ? ` ${result.skipped} mốc không lập được (đã có việc, đã qua giờ hoặc không còn hợp lệ).` : ''}`,
+              `Đã gửi ${result.created} việc cho nhân viên trong ca.${result.skipped ? ` ${result.skipped} mốc không lập được (đã có việc, đã qua giờ hoặc không còn hợp lệ).` : ''}${weekText}`,
             )
             setRevision((n) => n + 1)
           }}
