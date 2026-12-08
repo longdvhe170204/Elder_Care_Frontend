@@ -235,6 +235,8 @@ describe('MedicationPage', () => {
     renderPage(<MedicationPage role="FLOOR_MANAGER" mode="reconciliation" residentId="9" />)
     expect(await screen.findByText('Metformin 500mg')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Đối chiếu thuốc' })).toBeNull()
+    // Cùng dòng quyền: Trưởng tầng cũng không xem thuốc gia đình gửi (006 FR-049)
+    expect(screen.queryByRole('button', { name: 'Thuốc gia đình gửi' })).toBeNull()
     expect(api.calls('GET', '/residents/9/medication-reconciliations')).toHaveLength(0)
   })
 

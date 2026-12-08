@@ -400,7 +400,8 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   // kết có chế độ đối chiếu thì về vòng phát thuốc (test luồng BF-01 2026-11-29)
   const { can } = usePermissions()
   const canReconcile = can('MEDICATION_RECONCILIATION', 'VIEW')
-  const mode = chosenMode === 'reconciliation' && !canReconcile ? 'scheduled' : chosenMode
+  // Thuốc gia đình gửi cùng dòng quyền (006 FR-049)
+  const mode = ['reconciliation', 'family'].includes(chosenMode) && !canReconcile ? 'scheduled' : chosenMode
   const [filter, setFilter] = useState('Tất cả')
   const [search, setSearch] = useState('')
   const [round, setRound] = useState(null)
@@ -584,17 +585,19 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                 Đối chiếu thuốc
               </ToggleGroupItem>
             )}
-            <ToggleGroupItem
-              value="family"
-              className={cn(
-                'rounded-full px-4 py-2.5 text-sm font-extrabold transition-all duration-200',
-                mode === 'family'
-                  ? '!bg-white !text-[#24496F] shadow-md border-2 border-[#24496F] -translate-y-0.5'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
-              )}
-            >
-              Thuốc gia đình gửi
-            </ToggleGroupItem>
+            {canReconcile && (
+              <ToggleGroupItem
+                value="family"
+                className={cn(
+                  'rounded-full px-4 py-2.5 text-sm font-extrabold transition-all duration-200',
+                  mode === 'family'
+                    ? '!bg-white !text-[#24496F] shadow-md border-2 border-[#24496F] -translate-y-0.5'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
+                )}
+              >
+                Thuốc gia đình gửi
+              </ToggleGroupItem>
+            )}
             <ToggleGroupItem
               value="history"
               className={cn(
