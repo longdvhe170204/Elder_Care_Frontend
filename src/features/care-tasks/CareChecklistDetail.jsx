@@ -101,12 +101,12 @@ export function CareChecklistDetail({ task, reasons, Title, Description, onSaved
         />
       )}
       {can('claim') && (
-        <Button disabled={busy} onClick={() => command('claim')}>
+        <Button size="lg" disabled={busy} onClick={() => command('claim')}>
           Nhận công việc
         </Button>
       )}
       {can('notPerform') && !notPerformed && (
-        <Button variant="outline" disabled={busy} onClick={() => setNotPerformed(true)}>
+        <Button variant="outline" size="lg" disabled={busy} onClick={() => setNotPerformed(true)}>
           Không thực hiện được…
         </Button>
       )}
@@ -139,6 +139,7 @@ export function CareChecklistDetail({ task, reasons, Title, Description, onSaved
           <CareField label="Ghi chú" value={note} type="textarea" maxLength={2000} disabled={busy} onChange={setNote} />
           <p className="type-body-sm text-muted-foreground">Có thể ghi điều người cao tuổi đã nói.</p>
           <Button
+            size="lg"
             disabled={busy}
             onClick={() => {
               if (!reasonId) {

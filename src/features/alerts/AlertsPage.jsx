@@ -897,6 +897,7 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
       <CaseBlock title="Thông tin cảnh báo">
         <CaseFacts
           rows={[
+            ['Ghi nhận lúc', formatDateTime(alert.firstAt)],
             ['Mô tả', alert.description || undefined, true],
             ['Người xử lý', handlerText(alert)],
             ['Vì sao mức này', levelWhy(alert)],
@@ -938,7 +939,6 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
             rows={[
               ['Nguồn', originLabel(alert.origin)],
               ['Hạn tiếp nhận', waiting ? formatDateTime(alert.acknowledgementDeadline) : undefined],
-              ['Lần đầu', formatDateTime(alert.firstAt)],
               ['Lần gần nhất', alert.latestAt !== alert.firstAt ? formatDateTime(alert.latestAt) : undefined],
               ['Số lần gộp', alert.occurrenceCount > 1 ? String(alert.occurrenceCount) : undefined],
             ]}
