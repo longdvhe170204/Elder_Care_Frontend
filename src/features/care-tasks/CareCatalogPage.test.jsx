@@ -172,7 +172,7 @@ it('Q_499_mocCoLoaiCongViec_chonMucChamSocApDung', async () => {
   )
   fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
   fireEvent.click(screen.getByRole('button', { name: 'Tất cả mốc' }))
-  expect(await screen.findByText('Việc mặc định: Thường xuyên, Đặc biệt')).toBeInTheDocument()
+  expect(await screen.findByText('Việc mặc định: riêng Thường xuyên, Đặc biệt')).toBeInTheDocument()
   expect(screen.getByText('Việc mặc định: mọi mức chăm sóc')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Sửa Xoa bóp' }))
   const dialog = await screen.findByRole('dialog')
@@ -306,7 +306,8 @@ it('Q_499_mocSinhHoat_chonTungMucChamSoc', async () => {
   expect(screen.getByText(/2 mốc, trong đó 1 việc mặc định/)).toBeInTheDocument()
 
   fireEvent.click(screen.getByRole('button', { name: 'Chăm sóc thường xuyên' }))
-  expect(names()).toEqual(['Xoa bóp', 'Tắm', 'Ngủ trưa'])
+  expect(names()).toEqual(['Xoa bóp'])
+  expect(screen.getByText(/lịch chăm sóc cơ bản \(2 mốc\) \+ 1 mốc riêng/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Sửa Xoa bóp' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Ngừng Xoa bóp' })).toBeInTheDocument()
   expect(screen.queryByText('Đã ngừng')).not.toBeInTheDocument()
@@ -345,6 +346,34 @@ it('Q_499_themMocKhiDangXemMuc_tichSanMucDo', async () => {
     taskTypeId: 3,
     careLevels: ['SPECIAL'],
   })
+})
+
+// Chủ dự án 2026-12-08: tích Cơ bản là mốc của lịch nền, hai mức kia tích theo và khoá lại
+it('Q_499_tichCoBan_moiMucDeuCo', async () => {
+  api.on('GET', '/daily-routines', json(200, []))
+  api.on('GET', '/task-types', json(200, [{ id: 3, name: 'Hỗ trợ uống nước', status: 'ACTIVE', group: 'EATING_ASSISTANCE' }]))
+  api.on('POST', '/daily-routines', json(201, null, { ETag: '"0"' }))
+  render(
+    <PermissionsProvider>
+      <CareCatalogPage />
+    </PermissionsProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Chăm sóc thường xuyên' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Thêm danh mục' }))
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.change(within(dialog).getByLabelText('Tên'), { target: { value: 'Uống nước' } })
+  fireEvent.change(within(dialog).getByLabelText('Giờ (HH:mm)'), { target: { value: '16:00' } })
+  fireEvent.click(within(dialog).getByRole('radio', { name: /Là việc chăm sóc cần làm/ }))
+  const type = within(dialog).getByLabelText('Loại công việc')
+  await within(type).findByRole('option', { name: 'Hỗ trợ uống nước' })
+  fireEvent.change(type, { target: { value: '3' } })
+  fireEvent.click(within(dialog).getByLabelText('Cơ bản'))
+  expect(within(dialog).getByLabelText('Thường xuyên')).toBeChecked()
+  expect(within(dialog).getByLabelText('Đặc biệt')).toBeDisabled()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu danh mục' }))
+  await waitFor(() => expect(api.calls('POST', '/daily-routines')).toHaveLength(1))
+  expect(JSON.parse(api.calls('POST', '/daily-routines')[0][1].body).careLevels).toEqual(['BASIC', 'REGULAR', 'SPECIAL'])
 })
 
 // Form loại công việc chỉ còn tên, kết quả, vai trò, mức quan trọng, thời lượng; loại mới thuộc nhóm Khác

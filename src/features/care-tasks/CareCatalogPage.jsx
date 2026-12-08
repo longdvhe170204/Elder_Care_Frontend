@@ -82,17 +82,18 @@ function effectiveNote(row) {
   const [y, m, d] = row.effectiveFrom.split('-')
   return `${row.active ? 'Giá trị mới' : 'Ngừng'} áp dụng từ ${d}/${m}/${y}`
 }
-// Q-499: mức chăm sóc được việc mặc định của mốc; rỗng là mọi mức
+// Chủ dự án 2026-12-08: lịch mức Thường xuyên, Đặc biệt = lịch Cơ bản + mốc riêng của mức đó.
+// Mốc lịch chung và việc mặc định rỗng mức hoặc có mức Cơ bản là lịch Cơ bản (mọi mức đều có)
+const isBasic = (row) => row.taskTypeId == null || !row.careLevels?.length || row.careLevels.includes('BASIC')
+// Q-499: mức chăm sóc được việc mặc định của mốc
 function levelsNote(row) {
   if (row.taskTypeId == null) return null
-  const levels = row.careLevels ?? []
   return `Việc mặc định: ${
-    levels.length === 0 ? 'mọi mức chăm sóc' : levels.map((level) => CARE_LEVEL_SHORT_LABELS[level]).join(', ')
+    isBasic(row) ? 'mọi mức chăm sóc' : `riêng ${row.careLevels.map((level) => CARE_LEVEL_SHORT_LABELS[level]).join(', ')}`
   }`
 }
-// Mốc lịch chung hiện ở cả ba mức; việc mặc định chỉ hiện ở mức được chọn (rỗng là mọi mức)
-const appliesTo = (row, level) =>
-  row.taskTypeId == null || !row.careLevels?.length || row.careLevels.includes(level)
+// Tab Cơ bản hiện lịch nền; tab Thường xuyên, Đặc biệt chỉ hiện mốc riêng của mức đó
+const appliesTo = (row, level) => (level === 'BASIC' ? isBasic(row) : !isBasic(row) && row.careLevels.includes(level))
 
 const NUMBERS = ['windowBeforeMinutes', 'windowAfterMinutes', 'serviceId', 'upperLimit', 'estimatedMinutes']
 const labelOf = (labels, value) => labels[value] ?? value ?? '—'
@@ -190,7 +191,8 @@ function CatalogForm({ kind, row, level, deactivate, reactivate, onSaved, onRelo
     ...row,
     taskTypeId: row?.taskTypeId == null ? '' : String(row.taskTypeId),
     // Thêm mốc khi đang xem một mức thì tích sẵn mức đó
-    careLevels: row?.careLevels?.length ? row.careLevels : level ? [level] : CARE_LEVEL_ORDER,
+    careLevels:
+      row && isBasic(row) ? CARE_LEVEL_ORDER : row?.careLevels?.length ? row.careLevels : level && level !== 'BASIC' ? [level] : CARE_LEVEL_ORDER,
     certificates: (row?.certificates ?? []).join(', '),
   }))
   // Q-475: mốc có loại công việc thành mục mặc định của kế hoạch chăm sóc đầu tiên
@@ -391,23 +393,32 @@ function CatalogForm({ kind, row, level, deactivate, reactivate, onSaved, onRelo
                   <fieldset className="flex flex-col gap-2">
                     <legend className="type-label">Áp dụng cho mức chăm sóc</legend>
                     <div className="flex flex-wrap gap-x-6">
+                      {/* Tích Cơ bản là mốc của lịch nền, mọi mức đều có nên tích luôn hai mức kia */}
                       {CARE_LEVEL_ORDER.map((careLevel) => (
                         <CareCheck
                           key={careLevel}
                           label={CARE_LEVEL_SHORT_LABELS[careLevel]}
                           checked={values.careLevels.includes(careLevel)}
+                          disabled={careLevel !== 'BASIC' && values.careLevels.includes('BASIC')}
                           onChange={(checked) => {
                             setLevelsError(false)
                             set(
                               'careLevels',
-                              checked
-                                ? [...values.careLevels, careLevel]
-                                : values.careLevels.filter((value) => value !== careLevel),
+                              careLevel === 'BASIC'
+                                ? checked
+                                  ? CARE_LEVEL_ORDER
+                                  : []
+                                : checked
+                                  ? [...values.careLevels, careLevel]
+                                  : values.careLevels.filter((value) => value !== careLevel),
                             )
                           }}
                         />
                       ))}
                     </div>
+                    <p className="type-body-sm text-muted-foreground">
+                      Mốc của mức Cơ bản có ở mọi mức. Mức Thường xuyên, Đặc biệt có lịch Cơ bản cộng mốc riêng của mức đó.
+                    </p>
                     {levelsError && (
                       <p role="alert" className="text-destructive">
                         Chọn ít nhất một mức chăm sóc.
@@ -465,6 +476,7 @@ export function CareCatalogPage() {
     .filter((row) => !level || appliesTo(row, level))
     .sort((a, b) => (level ? (a.time ?? '').localeCompare(b.time ?? '') : 0))
   const levelTasks = visible.filter((row) => row.taskTypeId != null).length
+  const basicCount = items.filter(isActive).filter(isBasic).length
   useEffect(() => {
     let cancelled = false
     CATALOGS[kind]
@@ -528,9 +540,15 @@ export function CareCatalogPage() {
               tabs={[...CARE_LEVEL_ORDER.map((key) => [key, CARE_LEVEL_LABELS[key]]), ['all', 'Tất cả mốc']]}
             />
           )}
-          {!loading && level && (
+          {!loading && level === 'BASIC' && (
             <p className="type-body-sm text-muted-foreground">
-              Lịch một ngày của {CARE_LEVEL_LABELS[level].toLowerCase()}: {visible.length} mốc, trong đó {levelTasks} việc mặc định.
+              Lịch nền của mọi mức chăm sóc: {visible.length} mốc, trong đó {levelTasks} việc mặc định.
+            </p>
+          )}
+          {!loading && level && level !== 'BASIC' && (
+            <p className="type-body-sm text-muted-foreground">
+              Lịch một ngày của {CARE_LEVEL_LABELS[level].toLowerCase()} = lịch chăm sóc cơ bản ({basicCount} mốc) +{' '}
+              {visible.length} mốc riêng dưới đây.
             </p>
           )}
           {!loading && inactiveCount > 0 && (
@@ -541,7 +559,7 @@ export function CareCatalogPage() {
           ) : items.length === 0 ? (
             <p>Chưa có mục danh mục.</p>
           ) : visible.length === 0 && level ? (
-            <p>Mức này chưa có mốc sinh hoạt.</p>
+            <p>{level === 'BASIC' ? 'Mức này chưa có mốc sinh hoạt.' : 'Mức này chưa có mốc riêng; lịch một ngày giống chăm sóc cơ bản.'}</p>
           ) : visible.length === 0 ? (
             <p>{`Không có mục đang hiệu lực. Đánh dấu "Hiện cả mục đã ngừng" để xem ${inactiveCount} mục đã ngừng.`}</p>
           ) : (
