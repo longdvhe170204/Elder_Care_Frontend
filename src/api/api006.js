@@ -81,15 +81,14 @@ export const postMedicationDosesByDoseKeyPostpone = (params) => request('POST', 
 /** Tạm giữ 1 liều do chỉ số đo bất thường (chỉ tạm giữ liều này, không ngừng toàn đơn) */
 export const postMedicationDosesByDoseKeyHold = (params) => request('POST', '/medication-doses/{doseKey}/hold', params)
 
-/** Nhận thuốc của liều trước khi cho uống (BR-M07-26, Q-463) */
+/** Nhận thuốc của liều trước khi cho uống (BR-M07-26, Q-490) */
 export const postMedicationDosesByDoseKeyReceive = (params) => request('POST', '/medication-doses/{doseKey}/receive', params)
 
-/** Trả lại thuốc đã nhận (Q-463) */
+/** Trả lại thuốc đã nhận (Q-490) */
 export const postMedicationDosesByDoseKeyReturn = (params) => request('POST', '/medication-doses/{doseKey}/return', params)
 
-/** Xử lý liều thuốc khi Điều dưỡng trong ca gặp sự cố */
-export const postMedicationDosesByDoseKeyHandoffReceipt = (params) =>
-  request('POST', '/medication-doses/{doseKey}/handoff-receipt', params)
+/** Xử lý liều thuốc khi Điều dưỡng trong ca gặp sự cố (Q-490 mở rộng) */
+export const postMedicationDosesByDoseKeyHandoffReceipt = (params) => request('POST', '/medication-doses/{doseKey}/handoff-receipt', params)
 
 /** Điều dưỡng đang được chỉ định phụ trách tạm của tầng (còn hiệu lực) (BR-M07-31) */
 export const getFloorsByFloorAreaIdTemporaryNurses = (params) => request('GET', '/floors/{floorAreaId}/temporary-nurses', params)
@@ -111,6 +110,18 @@ export const postPrescriptionsByIdPrnAdministrations = (params) => request('POST
 
 /** Ghi hiệu quả của một lần dùng PRN (BR-M07-04) */
 export const postPrescriptionsByIdPrnAdministrationsByPrnIdEffectiveness = (params) => request('POST', '/prescriptions/{id}/prn-administrations/{prnId}/effectiveness', params)
+
+/** Bác sĩ xác nhận lại lần dùng thuốc khi cần mà mình đã đồng ý (Q-504) (BR-M07-04, BR-M07-33) */
+export const postPrescriptionsByIdPrnAdministrationsByPrnIdDoctorConfirmation = (params) => request('POST', '/prescriptions/{id}/prn-administrations/{prnId}/doctor-confirmation', params)
+
+/** Lần dùng thuốc khi cần Bác sĩ đang đăng nhập đã đồng ý mà chưa xác nhận lại (Q-504, 7 ngày gần nhất) */
+export const getPrnAdministrationsAwaitingDoctorConfirmation = (params) => request('GET', '/prn-administrations/awaiting-doctor-confirmation', params)
+
+/** Đơn dùng khi cần Hiệu lực của cả viện hoặc một tầng (theo vị trí hiện tại), để xem một lượt (Q-504) */
+export const getPrnOrders = (params) => request('GET', '/prn-orders', params)
+
+/** Bác sĩ đang hoạt động để Điều dưỡng chọn người đã đồng ý cho lần dùng thuốc khi cần (Q-504) */
+export const getPrnDoctors = (params) => request('GET', '/prn-doctors', params)
 
 /** Các phiếu đối chiếu; kèm hạn đối chiếu hiện hành và dữ liệu nguồn (đơn chờ đối chiếu, thuốc đang dùng khi tiếp nhận) để hiển thị (FR-034, FR-034a, FR-049) */
 export const getResidentsByResidentIdMedicationReconciliations = (params) => request('GET', '/residents/{residentId}/medication-reconciliations', params)
