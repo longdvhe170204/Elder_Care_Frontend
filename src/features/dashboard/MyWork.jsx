@@ -26,6 +26,7 @@ const FLOW_LABELS = {
   FAMILY_STAY: 'Người thân ở lại',
   FEEDBACK: 'Phản hồi',
   INVENTORY_CHECK: 'Kiểm kê đồ gửi',
+  MEDICATION_RECONCILIATION: 'Đối chiếu thuốc',
 }
 const STEP_LABELS = {
   CONTACTS: 'Ghi người thân',
@@ -51,6 +52,8 @@ const STEP_LABELS = {
   CONFIRM_STAY: 'Xác nhận lượt ở lại',
   HANDLE_FEEDBACK: 'Xử lý phản hồi',
   COUNT_INVENTORY: 'Kiểm kê',
+  CONFIRM_RECONCILIATION: 'Xác nhận phiếu đối chiếu',
+  REVISE_RECONCILIATION: 'Sửa và gửi lại phiếu',
 }
 // Màn mở của các luồng có nguồn việc riêng (000 FR-075b): [màn, tham số theo mã đối tượng]
 const OPEN_PAGES = {
@@ -117,6 +120,9 @@ export function MyWork({ onNavigate, reloadKey }) {
       const [fullName, profileCode] = item.title.split(' · ')
       setPaymentFor({ id: item.residentId, fullName, profileCode })
     } else if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
+    // Q-507: phiếu đối chiếu thuốc mở thẳng tab Đối chiếu của người cao tuổi đó
+    else if (item.subject.type === 'MEDICATION_RECONCILIATION')
+      onNavigate?.('medication', { mode: 'reconciliation', residentId: item.residentId })
     else if (item.subject.type === 'APPROVAL_REQUEST') onNavigate?.('approval-requests', { requestId: item.subject.id })
     else if (OPEN_PAGES[item.subject.type]) {
       const [page, params] = OPEN_PAGES[item.subject.type]
