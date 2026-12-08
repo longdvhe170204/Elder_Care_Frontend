@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { postCareTasksByIdClaim, postCareTasksByIdNotPerform, postCareTasksByIdRecord } from '@/api'
+import { useEffect, useRef, useState } from 'react'
+import { getResidentsById, postCareTasksByIdClaim, postCareTasksByIdNotPerform, postCareTasksByIdRecord } from '@/api'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { CareNote, ChoiceNote } from '@/common/CareNotes'
@@ -10,6 +10,26 @@ import { CareField } from './CareField'
 import { WhoLine } from './TaskCard'
 import { sourceText, timeText } from './taskText'
 import { CareResultForm } from './CareResultForm'
+
+// Mã hồ sơ để đối chiếu đúng người trước khi ghi (USA-09); thẻ người cao tuổi của api-005 không có mã nên đọc từ hồ sơ.
+// Giữ kèm id để không hiện mã của người trước khi đổi sang việc khác.
+function ProfileCodeLine({ residentId }) {
+  const [loaded, setLoaded] = useState(null)
+  useEffect(() => {
+    let cancelled = false
+    getResidentsById({ path: { id: residentId } }).then(
+      ({ data }) => !cancelled && setLoaded({ residentId, code: data.profileCode }),
+      () => !cancelled && setLoaded({ residentId, code: null }),
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [residentId])
+  if (loaded?.residentId !== residentId) return null
+  return (
+    <p className="type-label tabular-nums">{loaded.code ? `Mã hồ sơ ${loaded.code}` : 'Chưa đọc được mã hồ sơ'}</p>
+  )
+}
 
 export function CareChecklistDetail({ task, reasons, Title, Description, onSaved, onBusy, readOnly, serverClock }) {
   const [notPerformed, setNotPerformed] = useState(false)
@@ -60,6 +80,7 @@ export function CareChecklistDetail({ task, reasons, Title, Description, onSaved
           {timeText(task)}, {sourceText(task)}
         </Description>
         <WhoLine task={task} />
+        {task.nctId && <ProfileCodeLine residentId={task.nctId} />}
         {task.content && <p>{task.content}</p>}
         {task.awaitingRemeasure && <p className="text-warning-foreground">Chờ xác nhận đo lại</p>}
         <ChoiceNote choices={task.riskChoices} />

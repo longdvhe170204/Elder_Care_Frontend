@@ -409,6 +409,8 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   const [clock, setClock] = useState(() => hhmm(new Date()))
   const [opening, setOpening] = useState(null)
   const [lating, setLating] = useState(null)
+  // Lỗi lệnh trong khung liều: để riêng vì tải lại vòng thuốc xóa lỗi của trang
+  const [sheetProblem, setSheetProblem] = useState(null)
   const [announcement, setAnnouncement] = useState('')
   // Người đang chọn ở chế độ Đối chiếu thuốc; tab Đơn thuốc chuyển sang đúng người khi có đơn chờ đối chiếu (006 T074)
   const [reconciling, setReconciling] = useState(() => (residentId ? { id: Number(residentId) } : null))
@@ -463,9 +465,9 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
     try {
       await receiveDoses(doses)
       setAnnouncement(`Đã nhận thuốc ${doses.length} liều của ${opening.resident.name}.`)
-      setProblem(null)
+      setSheetProblem(null)
     } catch (error) {
-      setProblem(problemOf(error))
+      setSheetProblem(problemOf(error))
     }
     await reload()
   }
@@ -474,9 +476,9 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
     try {
       await returnDose(dose, reason)
       setAnnouncement(`Đã trả lại thuốc ${dose.drug} của ${opening.resident.name}.`)
-      setProblem(null)
+      setSheetProblem(null)
     } catch (error) {
-      setProblem(problemOf(error))
+      setSheetProblem(problemOf(error))
     }
     await reload()
   }
@@ -486,9 +488,9 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
       await recordDoses(results)
       setAnnouncement(`Đã lưu ${results.length} liều của ${opening.resident.name}.`)
       setOpening(null)
-      setProblem(null)
+      setSheetProblem(null)
     } catch (error) {
-      setProblem(problemOf(error))
+      setSheetProblem(problemOf(error))
     }
     await reload()
   }
@@ -893,6 +895,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
 
       <LateDoseSheet
         dose={lating}
+        resident={round?.residents.find((r) => r.code === lating?.residentCode)}
         now={shift.now}
         onClose={() => setLating(null)}
         onSaved={async (message) => {
@@ -904,7 +907,12 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
       <DoseSheet
         group={opening && (groups.find((g) => g.key === opening.key) ?? opening)}
         now={shift.now}
-        onOpenChange={(open) => !open && setOpening(null)}
+        problem={sheetProblem}
+        onOpenChange={(open) => {
+          if (open) return
+          setOpening(null)
+          setSheetProblem(null)
+        }}
         onSave={save}
         onReceive={receive}
         onReturn={giveBack}
