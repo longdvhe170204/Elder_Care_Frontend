@@ -35,6 +35,7 @@ it('Q_499_bangDanhMuc_hienThuocTinhCongViecVaPhanBietMocLichChung', async () => 
   expect(screen.getByText('Có tính phí')).toBeInTheDocument()
   expect(screen.getByText('15 phút')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Tất cả mốc' }))
   expect(await screen.findByText('Chỉ hiện trên lịch chung')).toBeInTheDocument()
 })
 
@@ -113,15 +114,24 @@ it('FR_056_mocSinhHoat_themVaNgungGuiIfMatch_khongCanLyDo', async () => {
     </PermissionsProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Tất cả mốc' }))
   expect(await screen.findByText('06:00')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Thêm danh mục' }))
   let dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByLabelText('Tên'), { target: { value: 'Ngủ trưa' } })
   fireEvent.change(within(dialog).getByLabelText('Giờ (HH:mm)'), { target: { value: '12:30' } })
-  // Q-475: loại công việc không bắt buộc; không có nhóm uống thuốc
-  const type = within(dialog).getByLabelText('Loại công việc (không bắt buộc)')
+  // Q-475: mốc mới mặc định chỉ là mốc lịch chung; chọn "việc cần làm" mới hiện loại công việc (không có nhóm uống thuốc)
+  expect(within(dialog).getByRole('radio', { name: /Chỉ là mốc trên lịch chung/ })).toBeChecked()
+  expect(within(dialog).queryByLabelText('Loại công việc')).not.toBeInTheDocument()
+  fireEvent.click(within(dialog).getByRole('radio', { name: /Là việc chăm sóc cần làm/ }))
+  const type = within(dialog).getByLabelText('Loại công việc')
   await within(type).findByRole('option', { name: 'Hỗ trợ ăn' })
   expect(within(type).queryByRole('option', { name: 'Uống thuốc' })).not.toBeInTheDocument()
+  // Chưa chọn loại công việc thì không lưu được
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu danh mục' }))
+  expect(await within(dialog).findByText('Chọn loại công việc.')).toBeInTheDocument()
+  expect(api.calls('POST', '/daily-routines')).toHaveLength(0)
+  fireEvent.click(within(dialog).getByRole('radio', { name: /Chỉ là mốc trên lịch chung/ }))
   fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu danh mục' }))
   await waitFor(() => expect(api.calls('POST', '/daily-routines')).toHaveLength(1))
   expect(JSON.parse(api.calls('POST', '/daily-routines')[0][1].body)).toEqual({
@@ -162,11 +172,13 @@ it('Q_499_mocCoLoaiCongViec_chonMucChamSocApDung', async () => {
     </PermissionsProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Tất cả mốc' }))
   expect(await screen.findByText('Việc mặc định: Thường xuyên, Đặc biệt')).toBeInTheDocument()
   expect(screen.getByText('Việc mặc định: mọi mức chăm sóc')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Sửa Xoa bóp' }))
   const dialog = await screen.findByRole('dialog')
-  await within(within(dialog).getByLabelText('Loại công việc (không bắt buộc)')).findByRole('option', {
+  expect(within(dialog).getByRole('radio', { name: /Là việc chăm sóc cần làm/ })).toBeChecked()
+  await within(within(dialog).getByLabelText('Loại công việc')).findByRole('option', {
     name: 'Xoa bóp, tập nhẹ',
   })
   expect(within(dialog).getByLabelText('Cơ bản')).not.toBeChecked()
@@ -210,6 +222,7 @@ it('BR_M15_06_mucDaNgung_batLaiHieuLuc_haiNutKhacMau', async () => {
     </PermissionsProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Tất cả mốc' }))
   fireEvent.click(await screen.findByRole('checkbox', { name: /Hiện cả mục đã ngừng/ }))
   const reactivate = await screen.findByRole('button', { name: 'Bật lại Thức dậy' })
   expect(screen.queryByRole('button', { name: 'Ngừng Thức dậy' })).not.toBeInTheDocument()
@@ -254,6 +267,7 @@ it('BR_M15_06_mucDaNgung_anMacDinh_batOHienMoiThay', async () => {
     </PermissionsProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Tất cả mốc' }))
   expect(await screen.findByRole('button', { name: 'Ngừng Đi ngủ' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Bật lại Đi ngủ' })).not.toBeInTheDocument()
   const show = screen.getByRole('checkbox', { name: 'Hiện cả mục đã ngừng (1)' })
@@ -267,4 +281,69 @@ it('BR_M15_06_mucDaNgung_anMacDinh_batOHienMoiThay', async () => {
   // Chỉ còn mục đã ngừng: nói rõ có mục đang ẩn thay vì "Chưa có mục"
   fireEvent.click(screen.getByRole('button', { name: 'Lý do không thực hiện' }))
   expect(await screen.findByText('Không có mục đang hiệu lực. Đánh dấu "Hiện cả mục đã ngừng" để xem 1 mục đã ngừng.')).toBeInTheDocument()
+})
+
+// Mốc sinh hoạt chọn từng mức chăm sóc: lịch chung ở mọi mức, việc mặc định chỉ ở mức được chọn, sửa ngay trong mức
+it('Q_499_mocSinhHoat_chonTungMucChamSoc', async () => {
+  api.on(
+    'GET',
+    '/daily-routines',
+    json(200, [
+      { id: 1, version: 0, name: 'Ngủ trưa', time: '12:00', active: true, effectiveFrom: '2026-01-01' },
+      { id: 2, version: 0, name: 'Xoa bóp', time: '08:30', active: true, effectiveFrom: '2026-01-01', taskTypeId: 3, careLevels: ['REGULAR', 'SPECIAL'] },
+      { id: 3, version: 0, name: 'Tắm', time: '09:00', active: true, effectiveFrom: '2026-01-01', taskTypeId: 3, careLevels: [] },
+      { id: 4, version: 0, name: 'Đã ngừng', time: '07:00', active: false, effectiveFrom: '2026-01-01' },
+    ]),
+  )
+  render(
+    <PermissionsProvider>
+      <CareCatalogPage />
+    </PermissionsProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
+  expect(await screen.findByRole('button', { name: 'Chăm sóc cơ bản' })).toHaveAttribute('aria-pressed', 'true')
+  const names = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[1].textContent)
+  expect(names()).toEqual(['Tắm', 'Ngủ trưa'])
+  expect(screen.getByText(/2 mốc, trong đó 1 việc mặc định/)).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Chăm sóc thường xuyên' }))
+  expect(names()).toEqual(['Xoa bóp', 'Tắm', 'Ngủ trưa'])
+  expect(screen.getByRole('button', { name: 'Sửa Xoa bóp' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Ngừng Xoa bóp' })).toBeInTheDocument()
+  expect(screen.queryByText('Đã ngừng')).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Tất cả mốc' }))
+  expect(names()).toEqual(['Ngủ trưa', 'Xoa bóp', 'Tắm'])
+})
+
+// Thêm mốc khi đang xem một mức thì tích sẵn mức đó
+it('Q_499_themMocKhiDangXemMuc_tichSanMucDo', async () => {
+  api.on('GET', '/daily-routines', json(200, []))
+  api.on('GET', '/task-types', json(200, [{ id: 3, name: 'Hỗ trợ uống nước', status: 'ACTIVE', group: 'EATING_ASSISTANCE' }]))
+  api.on('POST', '/daily-routines', json(201, null, { ETag: '"0"' }))
+  render(
+    <PermissionsProvider>
+      <CareCatalogPage />
+    </PermissionsProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Chăm sóc đặc biệt' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Thêm danh mục' }))
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.change(within(dialog).getByLabelText('Tên'), { target: { value: 'Uống nước' } })
+  fireEvent.change(within(dialog).getByLabelText('Giờ (HH:mm)'), { target: { value: '16:00' } })
+  fireEvent.click(within(dialog).getByRole('radio', { name: /Là việc chăm sóc cần làm/ }))
+  const type = within(dialog).getByLabelText('Loại công việc')
+  await within(type).findByRole('option', { name: 'Hỗ trợ uống nước' })
+  fireEvent.change(type, { target: { value: '3' } })
+  expect(within(dialog).getByLabelText('Đặc biệt')).toBeChecked()
+  expect(within(dialog).getByLabelText('Cơ bản')).not.toBeChecked()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu danh mục' }))
+  await waitFor(() => expect(api.calls('POST', '/daily-routines')).toHaveLength(1))
+  expect(JSON.parse(api.calls('POST', '/daily-routines')[0][1].body)).toEqual({
+    name: 'Uống nước',
+    time: '16:00',
+    taskTypeId: 3,
+    careLevels: ['SPECIAL'],
+  })
 })
