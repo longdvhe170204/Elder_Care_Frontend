@@ -176,6 +176,7 @@ export function needsOf(resident, shift, tasks, drafts) {
         basis: `${s.type}:${s.id}`,
         kind: BASIS[s.type] || 'Nguồn khác',
         text: s.description,
+        taskTypeId: s.taskTypeId ?? null,
         time: timeOf(s.at),
       })),
   ]

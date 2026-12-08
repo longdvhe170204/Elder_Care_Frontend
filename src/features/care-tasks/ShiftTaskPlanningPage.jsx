@@ -535,8 +535,6 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
               : ['Chưa có việc trong ca', 'text-muted-foreground']
   const sendLabel = ended
     ? 'Ca đã kết thúc'
-    : missing
-    ? `Còn ${missing} vị trí chưa phân`
     : !board?.pending
       ? board?.sent
         ? 'Đã gửi'
@@ -938,13 +936,15 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
             <p className="type-caption text-muted-foreground">
               {ended
                 ? 'Ca đã kết thúc, không đổi người phụ trách được.'
-                : 'Đổi người phụ trách được lưu ngay. Nhân viên chỉ thấy công việc sau khi anh/chị gửi.'}
+                : missing
+                  ? `Còn ${missing} vị trí chưa có người: vẫn gửi được, việc của vị trí đó thành việc chung của ca.`
+                  : 'Đổi người phụ trách được lưu ngay. Nhân viên chỉ thấy công việc sau khi anh/chị gửi.'}
             </p>
           </div>
           {create && (
             <Button
               className="h-11 min-w-52"
-              disabled={!ready || busy || ended || missing > 0 || !board.pending}
+              disabled={!ready || busy || ended || !board.pending}
               onClick={() => setDialog('send')}
             >
               {sendLabel}

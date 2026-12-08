@@ -137,13 +137,18 @@ it('Q478_doiNguoiChamSoc_huyPhanCongCuRoiLapPhanCongMoi', async () => {
   expect(await screen.findByText('Đã phân [Nhân viên thứ hai] chăm sóc cho [Họ tên kiểm thử].')).toBeInTheDocument()
 })
 
-it('Q478_thieuNguoiPhuTrach_khoaGuiVaBaoViTri', async () => {
+it('Q478_thieuNguoiPhuTrach_vanGuiDuocVaCanhBao', async () => {
   api.on('GET', '/shifts/5/assignments', json(200, []))
   view()
-  expect(await screen.findByRole('button', { name: 'Còn 1 vị trí chưa phân' })).toBeDisabled()
+  const send = await screen.findByRole('button', { name: 'Rà soát và gửi' })
+  expect(send).toBeEnabled()
+  expect(screen.getByText(/Còn 1 vị trí chưa có người: vẫn gửi được/)).toBeInTheDocument()
   expect(screen.getByText('0/1 có người chăm sóc')).toBeInTheDocument()
   expect(await screen.findByLabelText('Người chăm sóc cho [Họ tên kiểm thử]')).toHaveAttribute('aria-invalid', 'true')
   expect(screen.getByText('Chưa phân đủ')).toBeInTheDocument()
+  fireEvent.click(send)
+  const dialog = await screen.findByRole('dialog', { name: 'Gửi phân công cho nhân viên?' })
+  expect(within(dialog).getByRole('alert')).toHaveTextContent('Còn 1 vị trí chưa có người phụ trách')
 })
 
 it('Q478_raSoatVaGui_lapViecCuaCaTuKeHoach', async () => {

@@ -52,6 +52,11 @@ export function ShiftSendDialog({ open, onOpenChange, shiftId, context, board, o
             </div>
           ))}
         </dl>
+        {board.missing.length > 0 && (
+          <p role="alert" className="rounded-xl border border-warning-foreground/40 bg-warning/15 p-3 type-body-sm">
+            {`Còn ${board.missing.length} vị trí chưa có người phụ trách. Vẫn gửi được: việc của vị trí đó thành việc chung của ca.`}
+          </p>
+        )}
         <ProblemAlert problem={failure} />
         <p className="type-body-sm text-muted-foreground">
           Sau khi gửi, {staff} nhân viên trong ca sẽ nhìn thấy công việc trên ứng dụng.
