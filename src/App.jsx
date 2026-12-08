@@ -40,7 +40,7 @@ import { HealthCatalogPage } from '@/features/health-catalog/HealthCatalogPage'
 import { MonitoringSettingsPage } from '@/features/measurement-schedules/MonitoringSettingsPage'
 import { InfectionControlPage } from '@/features/infection-control/InfectionControlPage'
 import { FacilityLicensePage } from '@/features/facility-license/FacilityLicensePage'
-import { RelativesPage } from '@/features/relatives/RelativesPage'
+import { VisitorWishesPage } from '@/features/relatives/VisitorWishesPage'
 import { FamilyMembersPage } from '@/features/relatives/FamilyMembersPage'
 import { PickupPage } from '@/features/relatives/pickups/PickupPage'
 import { VisitsPage } from '@/features/relatives/visits/VisitsPage'
@@ -104,7 +104,7 @@ const PAGES = {
   handovers: HandoverPage,
   'residence-registrations': ResidenceRegistrationPage,
   balance: BalancePage,
-  relatives: RelativesPage,
+  relatives: VisitorWishesPage,
   'family-members': FamilyMembersPage,
   pickups: PickupPage,
   visits: VisitsPage,
@@ -310,6 +310,7 @@ function App() {
             role={role}
             onNavigate={navigate}
             {...(page === ACCOUNT_PAGE ? { session, built: BUILT } : {})}
+            {...(page === 'feedback' ? { accountId: session.accountId } : {})}
             {...params}
           />
         ) : (

@@ -514,6 +514,10 @@ function NotificationRow({ notification: n, selected, onOpen, status }) {
             {n.title}
           </Button>
         </div>
+        {/* Góp ý demo BF-10 (2026-12-01): tóm tắt nội dung để phân biệt các thông báo cùng tiêu đề */}
+        {n.content?.[0]?.content && (
+          <p className="type-body-sm line-clamp-1 text-muted-foreground">{n.content[0].content}</p>
+        )}
       </div>
       <div className="flex items-center gap-3">
         <span className="type-body-sm tabular-nums">{n.sentAt ? formatDateTime(n.sentAt) : ''}</span>

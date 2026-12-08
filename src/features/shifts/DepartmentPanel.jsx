@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { Choice } from './ShiftForm'
 export function DepartmentPanel({ departments, staff, create, update, onDone }) {
@@ -51,7 +51,7 @@ export function DepartmentPanel({ departments, staff, create, update, onDone }) 
           </Button>
         )}
       </div>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {departments.map((d) => (
         <div key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
           <div>

@@ -147,6 +147,47 @@ async function openRecordSheet() {
 }
 
 describe('Quy trình đón', () => {
+  // Test luồng BF-12 (2026-12-05): đầu màn có ngoại lệ đón đang chờ của cả viện, bấm Xem mở người cao tuổi; loại đón lọc
+  // theo loại lưu trú (nội trú không có Bán trú về); loại giấy tờ chọn trong danh sách
+  it('BF12_ngoaiLeChoCuaCaVien_loaiDonTheoLuuTru', async () => {
+    permissions([['PICKUP', 'CREATE']])
+    api.on(
+      'GET',
+      '/residents',
+      json(200, {
+        items: [
+          {
+            id: 5,
+            profileCode: 'NCT-0005',
+            personalInfo: { fullName: 'Nguyễn Thị Lan' },
+            status: 'IN_RESIDENCE',
+            currentResidenceType: 'LONG_TERM_RESIDENTIAL',
+          },
+        ],
+        nextCursor: null,
+      }),
+    )
+    api.on(
+      'GET',
+      (u) => u.pathname === '/api/v1/pickup-exceptions' && u.searchParams.get('status') === 'PENDING_CONFIRMATION',
+      json(200, [EXCEPTIONS[0]]),
+    )
+    render(
+      <PermissionsProvider>
+        <PickupPage />
+      </PermissionsProvider>,
+    )
+    expect(await screen.findByText('Ngoại lệ đón đang chờ xác nhận (1)')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText('Nguyễn Thị Lan').length).toBeGreaterThan(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Xem Ngô Hàng Xóm, giấy tờ 0099' }))
+    await screen.findByRole('table', { name: 'Bản ghi đón' })
+
+    const sheet = await openRecordSheet()
+    expect(within(sheet).getByRole('radio', { name: 'Tạm vắng' })).toBeInTheDocument()
+    expect(within(sheet).queryByRole('radio', { name: 'Bán trú về' })).not.toBeInTheDocument()
+    expect(within(sheet).getByRole('option', { name: 'Hộ chiếu' })).toBeInTheDocument()
+  })
+
   it('FR_026_bangBanGhiDon_loai_canCu_trangThai', async () => {
     permissions([['PICKUP', 'VIEW']])
     const table = await openResident()
@@ -181,7 +222,9 @@ describe('Quy trình đón', () => {
     expect(await within(sheet).findByText('Chọn loại đón')).toBeInTheDocument()
     expect(within(sheet).getByText('Chọn người đón')).toBeInTheDocument()
     expect(within(sheet).getByText('Nhập số giấy tờ xuất trình')).toBeInTheDocument()
-    expect(within(sheet).getByText('Chọn nhân viên bàn giao')).toBeInTheDocument()
+    // Chỉ một nhân viên bàn giao thì chọn sẵn (test luồng BF-12 2026-12-05)
+    expect(within(sheet).queryByText('Chọn nhân viên bàn giao')).not.toBeInTheDocument()
+    expect(within(sheet).getByLabelText('Nhân viên bàn giao')).toHaveValue('9003')
     expect(api.calls('POST', '/residents/5/pickups')).toHaveLength(0)
 
     fireEvent.click(within(sheet).getByRole('radio', { name: 'Tạm vắng' }))
@@ -201,6 +244,33 @@ describe('Quy trình đón', () => {
     })
     expect(init.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     expect(await screen.findByText('Đã ghi đón')).toBeInTheDocument()
+  })
+
+  // Test luồng BF-12 (2026-12-05): chọn người đón thì hiện giấy tờ đã đăng ký để đối chiếu, bấm một lần để điền
+  it('BF12_chonNguoiDon_hienGiayToDaDangKy_dienNhanh', async () => {
+    permissions([
+      ['PICKUP', 'VIEW'],
+      ['PICKUP', 'CREATE'],
+    ])
+    api.on(
+      'GET',
+      '/residents/5/relationships',
+      json(200, [
+        {
+          id: 12,
+          familyMember: { id: 32, fullName: 'Trần Thu Hà', idDocumentType: 'CCCD', idDocumentNumber: '079000000002' },
+          status: 'ACTIVE',
+        },
+      ]),
+    )
+    await openResident()
+    const sheet = await openRecordSheet()
+    expect(within(sheet).queryByText(/Giấy tờ đã đăng ký/)).not.toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('radio', { name: /Trần Thu Hà/ }))
+    expect(await within(sheet).findByText('Giấy tờ đã đăng ký: CCCD 079000000002')).toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Khớp, điền giấy tờ này' }))
+    expect(within(sheet).getByLabelText('Loại giấy tờ xuất trình')).toHaveValue('CCCD')
+    expect(within(sheet).getByLabelText('Số giấy tờ xuất trình')).toHaveValue('079000000002')
   })
 
   // Test BF-12 (2026-11-24): Hành chính không có ca nên /staff rỗng; người ghi chọn chính mình làm người bàn giao

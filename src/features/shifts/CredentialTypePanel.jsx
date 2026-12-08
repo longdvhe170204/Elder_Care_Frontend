@@ -3,7 +3,7 @@ import { postCredentialTypes } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { ROLES } from '@/common/layout/navigation'
 import { Choice } from './ShiftForm'
@@ -44,7 +44,7 @@ export function CredentialTypePanel({ types, create, onDone }) {
           </Button>
         )}
       </div>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {types.map((t) => (
         <article key={t.id} className="rounded-xl border p-3">
           <p className="font-medium">{t.name}</p>

@@ -19,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { PageHeader } from '@/common/PageHeader'
 import { EmptyState } from '@/common/PageState'
 import { PermissionDeniedState } from '@/common/PageState'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDateTime } from '@/common/dateTime'
@@ -208,7 +208,7 @@ function ShiftWorkspace({ initialMonth }) {
           )}
         </div>
       </PageHeader>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       <section className="flex flex-col gap-4 rounded-2xl border bg-card p-4 md:p-5" aria-busy={loading}>
         {manage && (
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -410,7 +410,7 @@ function ShiftWorkspace({ initialMonth }) {
             {panel?.kind === 'delete' && (
               <div className="flex flex-col gap-4">
                 <p>Xóa ca bắt đầu {formatDateTime(panel.shift.startsAt)} khỏi lịch nháp?</p>
-                <ProblemAlert problem={panel.failure} />
+                <ProblemDialog problem={panel.failure} />
                 {panel.failure?.status === 412 ? (
                   <Button onClick={() => openShift(panel.shift, 'delete')}>Tải lại ca</Button>
                 ) : (

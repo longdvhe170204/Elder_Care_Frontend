@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { PopupContent } from '@/common/PopupContent'
 import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { uploadFile } from '@/common/files'
@@ -146,14 +147,17 @@ export function CreateRightChangeRequestSheet({ open, residentId, residentName, 
 
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-      {/* Popup giữa màn như Thêm người thân (chủ dự án yêu cầu 2026-12-07) */}
-      <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-2xl">
+      <PopupContent size="lg">
         <SheetTitle className="type-title">Lập yêu cầu thay đổi quyền</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Yêu cầu cho {residentName} theo đề nghị của gia đình tại quầy. Có bản ký của người đại diện thì có hiệu lực
           ngay; không thì chờ người đại diện xác nhận hoặc Quản lý viện duyệt.
         </SheetDescription>
-        <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
+        <form
+          onSubmit={submit}
+          noValidate
+          className="mt-4 grid items-start gap-4 sm:grid-cols-3 [&>[role=alert]]:col-span-full"
+        >
           <Field>
             <FieldLabel htmlFor="request-type">Loại yêu cầu</FieldLabel>
             <select id="request-type" value={type} onChange={(e) => changeType(e.target.value)} className={SELECT}>
@@ -190,7 +194,7 @@ export function CreateRightChangeRequestSheet({ open, residentId, residentName, 
           )}
 
           {newPicker && (
-            <fieldset className="flex flex-col gap-3 rounded-lg border p-4">
+            <fieldset className="grid items-start gap-3 rounded-lg border p-3 sm:col-span-full sm:grid-cols-3">
               <legend className="type-label px-1">Người đón mới, được bật quyền Được phép đón</legend>
               <TextField
                 id="picker-name"
@@ -322,11 +326,11 @@ export function CreateRightChangeRequestSheet({ open, residentId, residentName, 
             </Field>
           )}
 
-          <Field data-invalid={show('reason') || undefined}>
+          <Field data-invalid={show('reason') || undefined} className="sm:col-span-full">
             <FieldLabel htmlFor="create-request-reason">Lý do</FieldLabel>
             <Textarea
               id="create-request-reason"
-              rows={3}
+              rows={2}
               maxLength={2000}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
@@ -338,11 +342,11 @@ export function CreateRightChangeRequestSheet({ open, residentId, residentName, 
           <ProblemAlert problem={failure}>
             {failure && REQUEST_HINTS[failure.errorCode] && <p>{REQUEST_HINTS[failure.errorCode]}</p>}
           </ProblemAlert>
-          <Button type="submit" className="h-11 self-start" disabled={busy}>
+          <Button type="submit" className="h-11 justify-self-start sm:col-span-full" disabled={busy}>
             Lập yêu cầu thay đổi quyền
           </Button>
         </form>
-      </SheetContent>
+      </PopupContent>
     </Sheet>
   )
 }

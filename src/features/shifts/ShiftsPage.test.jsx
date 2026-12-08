@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { ShiftsPage } from './ShiftsPage'
 
@@ -188,6 +188,8 @@ it('FR_014_themCa_guiPhienBan_vaChiXacNhanCanhBaoKhiCoLyDo', async () => {
   fireEvent.click(screen.getByLabelText('[Nhân viên kiểm thử]'))
   fireEvent.click(screen.getByRole('button', { name: 'Lưu ca' }))
   expect(await screen.findByText('Chuỗi ca liên tục vượt ngưỡng cấu hình')).toBeVisible()
+  // Góp ý demo 2026-12-06: lỗi lệnh hiện bằng hộp thoại; đóng hộp rồi mới thao tác tiếp
+  fireEvent.click(await screen.findByRole('button', { name: 'Đóng' }))
   expect(api.calls('POST', '/shift-schedules/7/shifts')).toHaveLength(1)
   fireEvent.click(screen.getByLabelText('Tôi đã xem các cảnh báo'))
   fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Đã rà soát việc xếp ca' } })
@@ -239,8 +241,10 @@ it('FR_017_phienBanCuBao412_vaChoTaiLaiThayViTuGhiDe', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Sửa ca' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Lưu ca' }))
   expect(await screen.findByText('Dữ liệu đã thay đổi')).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Tải lại ca' })).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Lưu ca' })).toBeDisabled()
+  // Góp ý demo 2026-12-06: lỗi lệnh hiện bằng hộp thoại, nút Tải lại ca nằm trong hộp; form phía sau bị che
+  const errorDialog = screen.getByRole('dialog', { name: 'Dữ liệu đã thay đổi' })
+  expect(within(errorDialog).getByRole('button', { name: 'Tải lại ca' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Lưu ca', hidden: true })).toBeDisabled()
   expect(api.calls('PUT', '/shifts/20')).toHaveLength(1)
 })
 

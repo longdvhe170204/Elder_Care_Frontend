@@ -88,7 +88,7 @@ describe('FamilyMembersPage', () => {
 
     const detail = await screen.findByRole('heading', { name: 'Trần Văn Minh' })
     expect(detail).toBeInTheDocument()
-    expect(screen.getByText('Có, không có tác dụng')).toBeInTheDocument()
+    expect(screen.getByText('Có, chưa có tác dụng vì bản đồng ý chia sẻ dữ liệu chưa gồm người này')).toBeInTheDocument()
   })
 
   it('FR_006_ketThucQuanHe_batBuocLyDo_va409HienTaiKhung', async () => {
@@ -151,6 +151,17 @@ describe('FamilyMembersPage', () => {
     expect(await screen.findByRole('dialog')).toHaveAttribute('data-side', 'center')
   })
 
+  // Q-498 (2026-12-03, FR-010a): người đại diện tự có quyền xem chi phí nên phiếu không ghi quyền này cho họ
+  it('Q_498_phieuDangKy_khongCoXemChiPhiChoNguoiDaiDien', async () => {
+    await openResident()
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi phiếu đăng ký' }))
+
+    const ha = await screen.findByRole('group', { name: 'Trần Thu Hà' })
+    expect(within(ha).queryAllByLabelText('Xem chi phí')).not.toHaveLength(0)
+    const minh = screen.getByRole('group', { name: 'Trần Văn Minh' })
+    expect(within(minh).queryAllByLabelText('Xem chi phí')).toHaveLength(0)
+  })
+
   // Test BF-12 C-1 (2026-11-24): sửa hồ sơ người thân (thêm giấy tờ) qua PUT /family-members/{id} có If-Match (FR-001)
   it('FR_001_suaThongTinLienHe_guiIfMatch_vaDuTruong', async () => {
     const table = await openResident()
@@ -183,6 +194,28 @@ describe('FamilyMembersPage', () => {
       idDocumentNumber: 'THU-001',
       address: 'Số 1 đường Thử',
     })
+  })
+
+  it('BF12_cotTaiKhoanCong_khopTheoNguoiThanQuaCacTrang', async () => {
+    api.on(
+      'GET',
+      '/me/permissions',
+      json(200, [
+        { function: 'FAMILY_MEMBER_PERMISSION', operation: 'CREATE' },
+        { function: 'ACCOUNT_PERMISSION_PARAMETER', operation: 'VIEW' },
+      ]),
+    )
+    // Tên đăng nhập không phải số điện thoại: phải khớp theo familyMemberId, đi hết các trang
+    api.on('GET', '/accounts', (u) =>
+      u.searchParams.get('cursor') === 'c2'
+        ? json(200, { items: [{ id: 8, username: 'minh.tran', familyMemberId: 31, status: 'ACTIVE' }], nextCursor: null })
+        : json(200, { items: [{ id: 7, username: 'khac', familyMemberId: 99, status: 'ACTIVE' }], nextCursor: 'c2' }),
+    )
+    const table = await openResident()
+    const minh = within(table).getByRole('row', { name: /Trần Văn Minh/ })
+    expect(await within(minh).findByText('Hoạt động')).toBeInTheDocument()
+    expect(within(within(table).getByRole('row', { name: /Trần Thu Hà/ })).getByText('Chưa có')).toBeInTheDocument()
+    expect(api.calls('GET', '/accounts').every(([url]) => !new URL(url, 'http://x').searchParams.has('q'))).toBe(true)
   })
 
   it('FR_007_boGiayToCuaNguoiDuocPhepDon_409HienGoiY', async () => {

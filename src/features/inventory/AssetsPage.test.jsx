@@ -239,6 +239,11 @@ describe('Tài sản', () => {
     renderPage('DOCTOR')
     await screen.findByRole('table', { name: 'Tài sản' })
     api.on('POST', '/assets', () => new Response(null, { status: 201 }))
+    // Ô chọn yêu cầu mua sắm (BF-18 2026-12-04): chỉ liệt kê yêu cầu Đã duyệt loại Tài sản của bộ phận đã chọn
+    api.on('GET', '/procurement-requests', json(200, [
+      { id: 42, departmentId: 3, type: 'ASSET', status: 'APPROVED', approvedAmount: 1500000, estimatedTotal: 1500000, lines: [{ name: 'Máy tạo oxy' }] },
+      { id: 43, departmentId: 3, type: 'SERVICE', status: 'APPROVED', approvedAmount: 300000, estimatedTotal: 300000, lines: [{ name: 'Bảo trì' }] },
+    ]))
     fireEvent.click(screen.getByRole('button', { name: 'Ghi tăng tài sản' }))
     const sheet = await screen.findByRole('dialog', { name: 'Ghi tăng tài sản' })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu tài sản' }))
@@ -256,9 +261,12 @@ describe('Tài sản', () => {
     fireEvent.change(within(sheet).getByLabelText('Bộ phận quản lý'), { target: { value: '3' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Mua mới' }))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu tài sản' }))
-    expect(await within(sheet).findByText('Nhập số yêu cầu mua sắm Đã duyệt')).toBeInTheDocument()
+    expect(await within(sheet).findByText('Chọn yêu cầu mua sắm Đã duyệt')).toBeInTheDocument()
     expect(within(sheet).getByText('Nhập nguyên giá')).toBeInTheDocument()
-    fireEvent.change(within(sheet).getByLabelText('Yêu cầu mua sắm đã duyệt (số)'), { target: { value: '42' } })
+    const picker = within(sheet).getByLabelText('Yêu cầu mua sắm đã duyệt')
+    await waitFor(() => expect(within(picker).getByRole('option', { name: /Yêu cầu #42: .*Máy tạo oxy/ })).toBeInTheDocument())
+    expect(within(picker).queryByRole('option', { name: /Yêu cầu #43/ })).not.toBeInTheDocument()
+    fireEvent.change(picker, { target: { value: '42' } })
     fireEvent.change(within(sheet).getByLabelText('Nguyên giá (đồng)'), { target: { value: '1500000' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu tài sản' }))
     await waitFor(() => expect(api.calls('POST', '/assets')).toHaveLength(1))

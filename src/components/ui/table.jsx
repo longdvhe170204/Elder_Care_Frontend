@@ -1,8 +1,8 @@
 import * as React from "react"
 import { cn } from "cn"
 
-// DESIGN.md 7.2 data-table (6.43.0): variant="grid" là bảng có viền ngoài bo góc, tiêu đề cột nền xanh đậm của menu
-// (--sidebar) chữ trắng, kẻ ngang giữa các dòng; mặc định "plain" giữ kiểu cũ cho các màn chưa đổi.
+// DESIGN.md 7.2 data-table (6.43.0; 6.55.0 đổi tiêu đề cột sang nền nhạt --muted, chữ chính đậm vì nền xanh đậm trùng
+// menu, nặng mắt): variant="grid" là bảng có viền ngoài bo góc, kẻ ngang giữa các dòng; mặc định "plain" giữ kiểu cũ.
 const TableVariant = React.createContext("plain")
 
 function Table({
@@ -99,7 +99,7 @@ function TableHead({
       className={cn(
         "text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0",
         grid
-          ? "h-11 bg-sidebar px-4 font-semibold text-sidebar-primary-foreground"
+          ? "h-11 bg-muted px-4 font-semibold text-foreground"
           : "h-10 px-2 text-foreground",
         className
       )}

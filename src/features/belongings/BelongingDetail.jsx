@@ -1,35 +1,47 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getBelongingsById, postBelongingsHandoversByIdLinkIncident } from '@/api'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Pager } from '@/common/Pager'
 import { ProblemAlert } from '@/common/ProblemAlert'
+import { TwoPane } from '@/common/TwoPane'
+import { usePaged } from '@/common/usePaged'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDateTime } from '@/common/dateTime'
 import { openFile } from '@/common/files'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import { ConsentForm } from './ConsentForm'
+import { IncidentField } from './BelongingFields'
 import { HandoverForm } from './HandoverForm'
 import { WithdrawConsentForm } from './WithdrawConsentForm'
 import { memberName, useFamilyContacts } from './useFamilyContacts'
-import { amountText, commandsFor, GIVER_LABELS, holderLabel, kindLabel, statusLabel } from './belongingLabels'
+import {
+  amountText,
+  commandsFor,
+  GIVER_LABELS,
+  holderLabel,
+  kindLabel,
+  statusLabel,
+  TASK_LABELS,
+} from './belongingLabels'
 
 // Khung chi tiết một đồ gửi (013 T011; FR-011, FR-012; api-013 GET /belongings/{id}): thông tin đồ, lịch sử bàn giao
 // (cả lần chặn trả) và các lệnh. Hợp đồng không trả danh sách lệnh được phép nên nút hiện theo khóa quyền "Đồ gửi" của
-// /me/permissions và trạng thái đồ; backend kiểm lại mọi lệnh.
+// /me/permissions và trạng thái đồ; backend kiểm lại mọi lệnh. Q-503 (test luồng BF-14 2026-12-04): mỗi lệnh bàn giao
+// một nút theo việc; người giữ hiện họ tên; đồ tách hiện nút mở đồ gốc; liên kết sự cố chọn trong sự cố đang mở.
 
 // Bản ghi liên kết được sự cố ghi sau, một lần (FR-021, FR-024)
 const LINKABLE = ['REPORT_LOST', 'RECORD_DAMAGE']
 
-function IncidentLink({ entry, onLinked }) {
+function IncidentLink({ entry, residentId, onLinked }) {
   const [incidentId, setIncidentId] = useState('')
   const [failure, setFailure] = useState(null)
   const [busy, setBusy] = useState(false)
   async function link() {
     setFailure(null)
     if (!/^[1-9]\d*$/.test(incidentId)) {
-      setFailure({ title: 'Nhập mã sự cố', detail: 'Mã sự cố là số đã ghi ở màn Sự cố.', unmetConditions: [] })
+      setFailure({ title: 'Chọn sự cố', detail: 'Chọn sự cố đang mở cần liên kết.', unmetConditions: [] })
       return
     }
     setBusy(true)
@@ -48,15 +60,17 @@ function IncidentLink({ entry, onLinked }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          aria-label={'Mã sự cố cho ' + kindLabel(entry.kind).toLowerCase()}
-          inputMode="numeric"
-          className="h-10 w-32"
-          value={incidentId}
-          onChange={(e) => setIncidentId(e.target.value)}
-        />
-        <Button type="button" variant="outline" size="sm" className="h-10" disabled={busy} onClick={link}>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <IncidentField
+            id={`incident-link-${entry.id}`}
+            label={'Sự cố cho ' + kindLabel(entry.kind).toLowerCase()}
+            residentId={residentId}
+            value={incidentId}
+            onChange={setIncidentId}
+          />
+        </div>
+        <Button type="button" variant="outline" className="h-11" disabled={busy} onClick={link}>
           Liên kết sự cố
         </Button>
       </div>
@@ -65,7 +79,7 @@ function IncidentLink({ entry, onLinked }) {
   )
 }
 
-function HistoryEntry({ entry, levelName, onFailure, canLink, onLinked }) {
+function HistoryEntry({ entry, residentId, levelName, onFailure, canLink, onLinked }) {
   // Backend điền tên khi tra được (2026-11-23); không tra được thì hiện vai trò thay cho vế bị trống
   const giver = entry.giverName ?? GIVER_LABELS[entry.giverType]
   const recipient = entry.recipientName ?? GIVER_LABELS[entry.recipientType]
@@ -91,7 +105,7 @@ function HistoryEntry({ entry, levelName, onFailure, canLink, onLinked }) {
       {entry.reason && <span className="type-body-sm">Lý do: {entry.reason}</span>}
       {entry.incidentId != null && <span className="type-body-sm">Sự cố #{entry.incidentId}</span>}
       {entry.incidentId == null && canLink && LINKABLE.includes(entry.kind) && (
-        <IncidentLink entry={entry} onLinked={onLinked} />
+        <IncidentLink entry={entry} residentId={residentId} onLinked={onLinked} />
       )}
       {entry.photoFileIds?.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -133,12 +147,14 @@ function RepresentativeName({ residentId, id }) {
   return memberName(contacts.members, id)
 }
 
-export function BelongingDetail({ belongingId, catalogs, onChanged, Title, Description }) {
+export function BelongingDetail({ belongingId, catalogs, onChanged, onOpenBelonging, Title, Description }) {
   const { can } = usePermissions()
   const [state, setState] = useState({ status: 'loading' })
   const [action, setAction] = useState(null)
   const [notice, setNotice] = useState('')
   const [failure, setFailure] = useState(null)
+  // Lịch sử dài chia trang để popup không phải cuộn
+  const history = usePaged(state.handovers ?? [], 3)
 
   const load = useCallback(async () => {
     try {
@@ -161,14 +177,20 @@ export function BelongingDetail({ belongingId, catalogs, onChanged, Title, Descr
     onChanged?.()
   }
 
-  if (state.status === 'loading') return <Skeleton className="h-40 w-full" />
-  if (state.status === 'error') return <ProblemAlert problem={state.problem} />
+  if (state.status !== 'ready')
+    return (
+      <div className="flex flex-col gap-3 p-6 pt-16">
+        <Title className="type-title">Chi tiết đồ gửi</Title>
+        {state.status === 'loading' ? <Skeleton className="h-40 w-full" /> : <ProblemAlert problem={state.problem} />}
+      </div>
+    )
 
   const b = state.belonging
   const type = catalogs.typeOf(b.typeId)
   const canUpdate = can('BELONGINGS', 'UPDATE')
+  const needsConsent = !!type?.requiresConsentForUse && !state.selfCustodyConsent
   const actions = [
-    canUpdate && commandsFor(b.status).length > 0 && ['handover', 'Bàn giao'],
+    ...(canUpdate ? commandsFor(b.status).map((c) => [c, TASK_LABELS[c]]) : []),
     canUpdate &&
       ['HELD', 'IN_USE'].includes(b.status) &&
       type?.requiresConsentForUse &&
@@ -177,63 +199,90 @@ export function BelongingDetail({ belongingId, catalogs, onChanged, Title, Descr
   ].filter(Boolean)
 
   return (
-    <div className="flex flex-col gap-5 type-body-sm">
-      <div className="flex flex-col gap-1">
-        <Title className="type-title">{b.description}</Title>
-        <Description className="type-body-sm text-muted-foreground">
-          {catalogs.typeName(b.typeId)}
-          {type?.valuable ? ', đồ có giá trị' : ''}
-        </Description>
-      </div>
-      <StatusBadge status={statusLabel(b.status)} className="self-start" />
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-        <dt className="text-muted-foreground">{b.cashAmount != null ? 'Số tiền' : 'Số lượng'}</dt>
-        <dd className="tabular-nums">{amountText(b)}</dd>
-        <dt className="text-muted-foreground">Người giữ</dt>
-        <dd>{holderLabel(b.holder)}</dd>
-        {state.selfCustodyConsent && (
-          <>
-            <dt className="text-muted-foreground">Đồng ý cho tự giữ</dt>
-            <dd>
-              Có hiệu lực, người đại diện{' '}
-              <RepresentativeName residentId={b.residentId} id={state.selfCustodyConsent.representativeId} />
-            </dd>
-          </>
-        )}
-        <dt className="text-muted-foreground">Vị trí</dt>
-        <dd>{catalogs.locationName(b.storageLocationId)}</dd>
-        {b.originalBelongingId != null && (
-          <>
-            <dt className="text-muted-foreground">Tách từ đồ</dt>
-            <dd className="tabular-nums">#{b.originalBelongingId}</dd>
-          </>
-        )}
-      </dl>
-
-      <div role="status" className="type-body-sm text-success-foreground">
-        {notice}
-      </div>
-      <ProblemAlert problem={failure} />
-
-      {actions.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {actions.map(([name, label]) => (
-            <Button
-              key={name}
-              variant="outline"
-              className="h-11"
-              aria-pressed={action === name}
-              onClick={() => setAction(action === name ? null : name)}
-            >
-              {label}
-            </Button>
-          ))}
+    <TwoPane
+      side={
+        <div className="flex flex-col gap-4 type-body-sm">
+          <div className="flex flex-col gap-1">
+            <Title className="type-title">{b.description}</Title>
+            <Description className="type-body-sm text-muted-foreground">
+              {catalogs.typeName(b.typeId)}
+              {type?.valuable ? ', đồ có giá trị' : ''}
+            </Description>
+          </div>
+          <StatusBadge status={statusLabel(b.status)} className="self-start" />
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            <dt className="text-muted-foreground">{b.cashAmount != null ? 'Số tiền' : 'Số lượng'}</dt>
+            <dd className="tabular-nums">{amountText(b, b.unit)}</dd>
+            <dt className="text-muted-foreground">Người giữ</dt>
+            <dd>{b.holderName ? `${b.holderName} (${holderLabel(b.holder).toLowerCase()})` : holderLabel(b.holder)}</dd>
+            {b.conditionLevelId != null && (
+              <>
+                <dt className="text-muted-foreground">Tình trạng hiện tại</dt>
+                <dd>{catalogs.levelName(b.conditionLevelId)}</dd>
+              </>
+            )}
+            {state.selfCustodyConsent && (
+              <>
+                <dt className="text-muted-foreground">Đồng ý cho tự giữ</dt>
+                <dd>
+                  Có hiệu lực, người đại diện{' '}
+                  <RepresentativeName residentId={b.residentId} id={state.selfCustodyConsent.representativeId} />
+                </dd>
+              </>
+            )}
+            <dt className="text-muted-foreground">Vị trí</dt>
+            <dd>{catalogs.locationName(b.storageLocationId)}</dd>
+            {b.originalBelongingId != null && (
+              <>
+                <dt className="text-muted-foreground">Tách từ</dt>
+                <dd>
+                  {onOpenBelonging ? (
+                    <Button
+                      variant="link"
+                      className="h-auto p-0"
+                      onClick={() => onOpenBelonging(b.originalBelongingId)}
+                    >
+                      Mở đồ gốc
+                    </Button>
+                  ) : (
+                    'một đồ gửi khác (đã chia phần)'
+                  )}
+                </dd>
+              </>
+            )}
+          </dl>
+          {actions.length > 0 && (
+            <div className="flex flex-col gap-2 border-t pt-4">
+              {actions.map(([name, label]) => (
+                <Button
+                  key={name}
+                  variant="outline"
+                  className="h-11"
+                  aria-pressed={action === name}
+                  onClick={() => setAction(action === name ? null : name)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          )}
         </div>
-      )}
-      {action === 'handover' && (
-        <section className="flex flex-col gap-3 rounded-xl border p-3" aria-label="Bàn giao">
+      }
+    >
+      <div className="flex flex-col gap-4 type-body-sm empty:hidden">
+        <div role="status" className="type-body-sm text-success-foreground">
+          {notice}
+        </div>
+        <ProblemAlert problem={failure} />
+      </div>
+      {commandsFor(b.status).includes(action) && (
+        <section className="flex flex-col gap-3" aria-label={TASK_LABELS[action]}>
           <HandoverForm
+            key={action}
             belonging={b}
+            type={action}
+            needsConsent={needsConsent}
+            onRecordConsent={() => setAction('consent')}
             levels={catalogs.levels}
             locations={catalogs.locations}
             valuable={!!type?.valuable}
@@ -243,31 +292,35 @@ export function BelongingDetail({ belongingId, catalogs, onChanged, Title, Descr
         </section>
       )}
       {action === 'withdraw' && state.selfCustodyConsent && (
-        <section className="flex flex-col gap-3 rounded-xl border p-3" aria-label="Rút đồng ý cho tự giữ">
+        <section className="flex flex-col gap-3" aria-label="Rút đồng ý cho tự giữ">
           <WithdrawConsentForm consent={state.selfCustodyConsent} residentId={b.residentId} onDone={done} />
         </section>
       )}
       {action === 'consent' && (
-        <section className="flex flex-col gap-3 rounded-xl border p-3" aria-label="Ghi đồng ý cho tự giữ">
+        <section className="flex flex-col gap-3" aria-label="Ghi đồng ý cho tự giữ">
           <ConsentForm belonging={b} onDone={done} />
         </section>
       )}
 
-      <section className="flex flex-col gap-2">
-        <h3 className="type-card-title">Lịch sử bàn giao</h3>
-        <ul className="flex flex-col">
-          {state.handovers.map((h) => (
-            <HistoryEntry
-              key={h.id}
-              entry={h}
-              levelName={catalogs.levelName}
-              onFailure={setFailure}
-              canLink={canUpdate}
-              onLinked={done}
-            />
-          ))}
-        </ul>
-      </section>
-    </div>
+      {action === null && (
+        <section className="flex flex-col gap-2 type-body-sm">
+          <h3 className="type-card-title">Lịch sử bàn giao</h3>
+          <ul className="flex flex-col">
+            {history.items.map((h) => (
+              <HistoryEntry
+                key={h.id}
+                entry={h}
+                residentId={b.residentId}
+                levelName={catalogs.levelName}
+                onFailure={setFailure}
+                canLink={canUpdate}
+                onLinked={done}
+              />
+            ))}
+          </ul>
+          <Pager {...history} label="Trang lịch sử bàn giao" />
+        </section>
+      )}
+    </TwoPane>
   )
 }

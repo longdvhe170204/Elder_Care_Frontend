@@ -39,7 +39,8 @@ import { TemporaryNursePanel } from './TemporaryNursePanel'
 const RECORD_ROLE = 'NURSING_STAFF'
 const MANAGER_ROLE = 'NURSING_HOME_MANAGER'
 const OPEN = ['Đến giờ', 'Trễ']
-const FILTERS = ['Tất cả', 'Trễ', 'Đến giờ', 'Chưa đến giờ', 'Đã xong']
+// Bỏ lỡ còn việc (ghi đã dùng muộn) nên có nhóm riêng, không gộp vào Đã xong (audit BF-07 2026-12-04)
+const FILTERS = ['Tất cả', 'Trễ', 'Đến giờ', 'Bỏ lỡ', 'Chưa đến giờ', 'Đã xong']
 
 const FILTER_BADGES = {
   'Tất cả': {
@@ -53,6 +54,10 @@ const FILTER_BADGES = {
   'Đến giờ': {
     active: 'bg-white/25 text-white',
     inactive: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
+  },
+  'Bỏ lỡ': {
+    active: 'bg-white/25 text-white',
+    inactive: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
   },
   'Chưa đến giờ': {
     active: 'bg-white/25 text-white',
@@ -139,7 +144,7 @@ function DoseStatus({ status }) {
 
 // Trạng thái của thẻ theo liều gấp nhất trong thẻ
 function groupStatus(doses) {
-  for (const s of ['Trễ', 'Đến giờ', 'Chưa đến giờ']) if (doses.some((d) => d.status === s)) return s
+  for (const s of ['Trễ', 'Đến giờ', 'Bỏ lỡ', 'Chưa đến giờ']) if (doses.some((d) => d.status === s)) return s
   // Tạm dừng (người cao tuổi vắng, đơn tạm dừng) không phải đã xong: giữ ở giờ của nó, không có nút (BR-M07-03)
   if (doses.every((d) => d.status === 'Tạm dừng')) return 'Tạm dừng'
   return 'Đã xong'
@@ -259,7 +264,7 @@ function Section({ label, sub, count, defaultOpen, urgent, current, children }) 
               : 'bg-slate-100 text-slate-700 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700',
           )}
         >
-          {count} người cao tuổi
+          {count} lượt
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
@@ -395,7 +400,8 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   // kết có chế độ đối chiếu thì về vòng phát thuốc (test luồng BF-01 2026-11-29)
   const { can } = usePermissions()
   const canReconcile = can('MEDICATION_RECONCILIATION', 'VIEW')
-  const mode = chosenMode === 'reconciliation' && !canReconcile ? 'scheduled' : chosenMode
+  // Thuốc gia đình gửi cùng dòng quyền (006 FR-049)
+  const mode = ['reconciliation', 'family'].includes(chosenMode) && !canReconcile ? 'scheduled' : chosenMode
   const [filter, setFilter] = useState('Tất cả')
   const [search, setSearch] = useState('')
   const [round, setRound] = useState(null)
@@ -493,7 +499,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
         title={<span className="text-[#142B45] dark:text-[#C9D6E5] font-bold tracking-tight">Phát thuốc</span>}
         subtitle={
           canRecord
-            ? 'Liều của người cao tuổi bạn phụ trách và liều chung của tầng.'
+            ? 'Liều của người cao tuổi được phân công cho bạn trong ca. Mỗi thẻ là một lượt phát: một người ở một mốc giờ.'
             : 'Bạn chỉ xem; xác nhận liều do Điều dưỡng thực hiện.'
         }
         aside={
@@ -505,12 +511,19 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
             </div>
             <div className="flex items-center gap-2 rounded-2xl border border-sky-100 bg-sky-50/80 px-4 py-2 text-xs font-semibold text-sky-900 shadow-xs dark:border-sky-900/40 dark:bg-sky-950/40 dark:text-sky-200">
               <Clock className="size-3.5 text-sky-600 dark:text-sky-400" />
-              <span>Ca trực: {shift.start ? `${shift.start} - ${shift.end}` : '07:00 - 18:00'}</span>
-              <span className="text-sky-300 dark:text-sky-700">|</span>
-              <span className="flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400">
-                <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Đang trực
-              </span>
+              {/* Không bịa giờ ca: chưa có ca thì nói chưa có (audit BF-07 2026-12-04) */}
+              {shift.start ? (
+                <>
+                  <span>Ca trực: {`${shift.start} - ${shift.end}`}</span>
+                  <span className="text-sky-300 dark:text-sky-700">|</span>
+                  <span className="flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400">
+                    <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Đang trực
+                  </span>
+                </>
+              ) : (
+                <span>Chưa có ca trực lúc này</span>
+              )}
             </div>
           </div>
         }
@@ -572,17 +585,19 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                 Đối chiếu thuốc
               </ToggleGroupItem>
             )}
-            <ToggleGroupItem
-              value="family"
-              className={cn(
-                'rounded-full px-4 py-2.5 text-sm font-extrabold transition-all duration-200',
-                mode === 'family'
-                  ? '!bg-white !text-[#24496F] shadow-md border-2 border-[#24496F] -translate-y-0.5'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
-              )}
-            >
-              Thuốc gia đình gửi
-            </ToggleGroupItem>
+            {canReconcile && (
+              <ToggleGroupItem
+                value="family"
+                className={cn(
+                  'rounded-full px-4 py-2.5 text-sm font-extrabold transition-all duration-200',
+                  mode === 'family'
+                    ? '!bg-white !text-[#24496F] shadow-md border-2 border-[#24496F] -translate-y-0.5'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
+                )}
+              >
+                Thuốc gia đình gửi
+              </ToggleGroupItem>
+            )}
             <ToggleGroupItem
               value="history"
               className={cn(
@@ -654,7 +669,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                     <span className={cn('text-3xl font-extrabold tracking-tight tabular-nums', cfg.count)}>
                       {count(filterValue)}
                     </span>
-                    <span className="text-xs font-semibold text-slate-500">liều</span>
+                    <span className="text-xs font-semibold text-slate-500">lượt</span>
                   </div>
 
                   <span className={cn('text-[11px] font-medium mt-0.5', cfg.hintColor)}>
@@ -746,7 +761,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
             label: `${g.resident.name} ${g.time}`,
             onSelect: () => canRecord && setOpening(g),
           }))}
-          summary={`${count('Đến giờ')} thẻ Đến giờ`}
+          summary={`${count('Đến giờ')} lượt Đến giờ`}
         />
       )}
 
@@ -838,7 +853,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                 onClick={() => setFilter('Tất cả')}
                 className="font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
               >
-                Xem tất cả ({groups.length} liều)
+                Xem tất cả ({groups.length} lượt)
               </button>
             </>
           )}
@@ -847,7 +862,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
         <div className="flex flex-col gap-6">
           {times.map((t) => {
             const inSlot = active.filter((g) => g.time === t)
-            const urgent = inSlot.some((g) => g.status === 'Trễ')
+            const urgent = inSlot.some((g) => g.status === 'Trễ' || g.status === 'Bỏ lỡ')
             const first = inSlot[0].doses[0]
             const w = { from: first.from ?? windowOf(t).from, to: first.to ?? windowOf(t).to }
             return (
@@ -858,7 +873,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                 count={inSlot.length}
                 urgent={urgent}
                 current={t === current}
-                defaultOpen={inSlot.some((g) => OPEN.includes(g.status))}
+                defaultOpen={inSlot.some((g) => OPEN.includes(g.status) || g.status === 'Bỏ lỡ')}
               >
                 {inSlot.map((g) => (
                   <DoseCard key={g.key} group={g} canRecord={canRecord} onOpen={setOpening} onLate={canRecord ? setLating : undefined} />

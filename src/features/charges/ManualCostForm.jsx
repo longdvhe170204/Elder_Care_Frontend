@@ -4,7 +4,7 @@ import { formatMoney } from '@/features/balance/amounts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { uploadFile } from '@/common/files'
 import { FileInput } from '@/common/FileInput'
@@ -209,7 +209,7 @@ export function ManualCostForm({ today = todayIso(), onCreated = () => {} }) {
         />
       </label>
       {evidence && <p>Đã chọn: {evidence.name}</p>}
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       <Button type="submit" disabled={pending || !values.reason.trim() || !values.description.trim()}>
         Lập khoản nhập tay
       </Button>

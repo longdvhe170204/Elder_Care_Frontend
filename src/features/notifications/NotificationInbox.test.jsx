@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { PermissionsProvider } from '@/common/permissions/permissions'
 import { DetailHost } from '@/test/DetailHost'
@@ -69,9 +69,28 @@ describe('NotificationInbox', () => {
     ).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Công việc quá hạn 30 phút' }))
-    expect(await screen.findByText('Đo huyết áp lúc 08:00 chưa ghi nhận')).toBeInTheDocument()
+    // ba dòng tóm tắt trong danh sách và nội dung ở chi tiết
+    await waitFor(() => expect(screen.getAllByText('Đo huyết áp lúc 08:00 chưa ghi nhận')).toHaveLength(4))
     expect(screen.queryByText('TASK_OVERDUE')).toBeNull()
     expect(screen.queryByText('M05.CARE_TASK 88')).toBeNull()
+  })
+
+  // Góp ý demo BF-10 (2026-12-01): mỗi dòng có tóm tắt nội dung để phân biệt các thông báo cùng tiêu đề
+  it('dongThongBao_coTomTatNoiDung', async () => {
+    const a = notification({
+      id: 31,
+      title: 'Sắp hết tiền',
+      content: [{ informationType: 'GENERAL', content: 'Trịnh Thị Mận chuyển Sắp hết tiền' }],
+    })
+    const b = notification({
+      id: 32,
+      title: 'Sắp hết tiền',
+      content: [{ informationType: 'GENERAL', content: 'Vũ Văn Hải chuyển Sắp hết tiền' }],
+    })
+    api.on('GET', '/me/notifications', json(200, { ...PAGE, items: [a, b] }))
+    render(<DetailHost>{(host) => <NotificationInbox {...host} />}</DetailHost>)
+    expect(await screen.findByText('Trịnh Thị Mận chuyển Sắp hết tiền')).toBeInTheDocument()
+    expect(screen.getByText('Vũ Văn Hải chuyển Sắp hết tiền')).toBeInTheDocument()
   })
 
   // Hoàn thiện BF-14 (2026-11-23): thông báo đồ gửi mở được (canOpen) thì có nút mở, bấm là sang màn Đồ gửi đúng đồ
@@ -103,7 +122,7 @@ describe('NotificationInbox', () => {
     render(<DetailHost>{(host) => <NotificationInbox {...host} onNavigate={vi.fn()} />}</DetailHost>)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Đồ gửi thất lạc' }))
-    expect(await screen.findByText('Đo huyết áp lúc 08:00 chưa ghi nhận')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText('Đo huyết áp lúc 08:00 chưa ghi nhận')).toHaveLength(2))
     expect(screen.queryByRole('button', { name: 'Mở đồ gửi' })).toBeNull()
   })
 

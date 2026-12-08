@@ -83,6 +83,15 @@ describe('ApprovalInbox', () => {
     expect(within(panel).queryByText(/amount|transactionId|REFUND/)).toBeNull()
   })
 
+  // Demo BF-16 (2026-12-04): điều chỉnh ghi dấu và chiều để người duyệt biết số dư tăng hay giảm
+  it('dieuChinhAm_ghiDauVaGiamSoDu', async () => {
+    api.on('GET', isList('AWAITING_MY_APPROVAL'), json(200, PAGE))
+    const panel = await openDetail(
+      request({ type: 'M11.BALANCE_TRANSACTION', content: { type: 'ADJUSTMENT', amount: -200000, transactionId: 9 } }),
+    )
+    expect(await within(panel).findByText('−200.000 đồng (giảm số dư)')).toBeInTheDocument()
+  })
+
   // Demo 2026-11-26: mở từ thông báo (Xử lý) thì hiện ngay chi tiết yêu cầu đó
   it('moTuThongBao_hienNgayChiTietYeuCau', async () => {
     api.on('GET', isList('AWAITING_MY_APPROVAL'), json(200, PAGE))
@@ -347,9 +356,9 @@ describe('ApprovalInbox', () => {
     api.on('GET', '/residents/9005/belongings', json(200, [{ id: 9, description: 'Bộ quần áo cũ', quantity: 1 }]))
     api.on(
       'GET',
-      '/residents/9005/relationships',
+      '/residents/9005/belongings/family-contacts',
       json(200, [
-        { id: 1, familyMember: { id: 9005, fullName: 'Phạm Thị Đại Diện' }, representative: true, rights: {} },
+        { familyMemberId: 9005, fullName: 'Phạm Thị Đại Diện', representative: true, pickupAllowed: false },
       ]),
     )
     render(<ApprovalInbox />)

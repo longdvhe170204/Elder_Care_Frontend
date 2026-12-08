@@ -5,9 +5,8 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
-import { formatDateTime } from '@/common/dateTime'
 import { MoneyField, SelectField, TextField } from './BalanceFields'
-import { LEDGER_LABELS, TYPE_LABELS, formatMoney, labelOf } from './balanceLabels'
+import { LEDGER_LABELS, TYPE_LABELS, formatMoney, labelOf, transactionTime } from './balanceLabels'
 
 // Lập hoàn tiền, hoàn cọc hoặc điều chỉnh (017 T027; FR-010, FR-011, FR-013, FR-014, BR-M11-10, BR-M11-14). Giao dịch
 // vào trạng thái Chờ duyệt, Quản lý viện duyệt ở màn Yêu cầu phê duyệt của 000; giới hạn số tiền và người nhận do máy chủ
@@ -17,6 +16,9 @@ import { LEDGER_LABELS, TYPE_LABELS, formatMoney, labelOf } from './balanceLabel
 // api-017). Demo 2026-11-26 (E): mở form là "Hoàn số dư và tiền cọc", điền sẵn toàn bộ số còn hoàn được (bỏ nút Hoàn toàn
 // bộ), đổi loại hoàn thì điền lại; vượt số còn hoàn được báo đỏ ngay; "Hoàn tiền" đổi tên "Hoàn số dư"; bỏ phương thức
 // Khác. Số tiền vẫn sửa tay được.
+// BF-16 demo 2026-12-04 (chủ dự án duyệt): chỉ hồ sơ đang kết thúc (mở từ Kết thúc lưu trú) hoặc đã ở trạng thái cuối mới
+// mở form ở "Hoàn số dư và tiền cọc" điền sẵn cả cọc (ending); người còn lưu trú mở ở "Hoàn số dư", không điền sẵn tiền
+// cọc, để không gửi nhầm yêu cầu hoàn hết cọc.
 
 const TYPE_OPTIONS = [
   { value: 'BOTH', label: 'Hoàn số dư và tiền cọc' },
@@ -61,17 +63,25 @@ const originalOptions = (transactions, ledger) =>
     .filter((t) => t.ledger === ledger && t.status === 'CONFIRMED' && t.type !== 'STATEMENT_PAYMENT')
     .map((t) => ({
       value: String(t.id),
-      label: `${formatDateTime(t.at)} · ${labelOf(TYPE_LABELS, t.type)} · ${formatMoney(t.amount)}`,
+      label: `${transactionTime(t)} · ${labelOf(TYPE_LABELS, t.type)} · ${formatMoney(t.amount)}`,
     }))
 
 // representative: người đại diện hiệu lực của sổ (api-017 Balance.representative); có thì người nhận hoàn là người này,
 // không có thì ghi người nhận khác (FR-014)
-export function TransactionForm({ residentId, transactions = [], representative = null, balance = null, onDone }) {
+export function TransactionForm({
+  residentId,
+  transactions = [],
+  representative = null,
+  balance = null,
+  ending = false,
+  onDone,
+}) {
   const available = refundable(balance)
+  const initialType = ending ? 'BOTH' : 'REFUND'
   const [v, setV] = useState(() => ({
-    type: 'BOTH',
+    type: initialType,
     ledger: 'BALANCE',
-    ...prefill('BOTH', available),
+    ...prefill(initialType, available),
     familyMemberId: representative ? String(representative.familyMemberId) : '',
     otherName: '',
     otherDocument: '',
@@ -163,7 +173,7 @@ export function TransactionForm({ residentId, transactions = [], representative 
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
-      <FieldGroup>
+      <FieldGroup className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <SelectField id="tx-type" label="Loại giao dịch" value={v.type} onChange={changeType} options={TYPE_OPTIONS} />
         {v.type === 'ADJUSTMENT' && (
           <SelectField
@@ -175,7 +185,7 @@ export function TransactionForm({ residentId, transactions = [], representative 
           />
         )}
         {v.type === 'BOTH' ? (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:col-span-2 sm:grid-cols-2">
             <MoneyField
               id="tx-amount"
               label="Hoàn từ số dư"
@@ -209,7 +219,7 @@ export function TransactionForm({ residentId, transactions = [], representative 
           />
         )}
         {v.type !== 'REFUND' && isRefund(v.type) && balance?.balance < 0 && (
-          <p className="type-body-sm text-muted-foreground">
+          <p className="type-body-sm text-muted-foreground sm:col-span-2">
             Còn nợ {formatMoney(-balance.balance)}: số điền sẵn đã trừ khoản nợ khỏi tiền cọc.
           </p>
         )}
@@ -230,7 +240,7 @@ export function TransactionForm({ residentId, transactions = [], representative 
                 hint="Hoàn tiền cho người đại diện đang có quan hệ hiệu lực."
               />
             ) : (
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2 sm:col-span-2">
                 <p className="type-body-sm text-muted-foreground">
                   Hồ sơ chưa có người đại diện hiệu lực: ghi họ tên và giấy tờ của người nhận, Quản lý viện duyệt kèm lý
                   do.

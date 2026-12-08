@@ -13,11 +13,14 @@ import {
   FieldSet,
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { DiscardChangesDialog } from '@/common/DiscardChangesDialog'
 import { FileInput } from '@/common/FileInput'
+import { Pager } from '@/common/Pager'
+import { PopupContent } from '@/common/PopupContent'
 import { ProblemAlert } from '@/common/ProblemAlert'
+import { usePaged } from '@/common/usePaged'
 import { uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
@@ -75,6 +78,8 @@ export function AddRelationshipSheet({
   const [keys] = useState(() => ({ member: crypto.randomUUID(), relationship: crypto.randomUUID() }))
   const [q, setQ] = useState('')
   const [found, setFound] = useState(null)
+  // Ba kết quả một trang để popup không phải cuộn
+  const paged = usePaged(found ?? [], 3)
   const [choice, setChoice] = useState(null)
   const [member, setMember] = useState(EMPTY_MEMBER)
   const [relationship, setRelationship] = useState('')
@@ -104,6 +109,7 @@ export function AddRelationshipSheet({
     try {
       const { data } = await getFamilyMembers({ query: { q: text } })
       setFound(data)
+      paged.setPage(0)
       setFailure(null)
       // Không thấy thì mở "Người thân mới", điền sẵn chữ vừa tìm (số thì vào số điện thoại)
       if (data.length === 0) {
@@ -208,7 +214,7 @@ export function AddRelationshipSheet({
 
   return (
     <Sheet open={open} onOpenChange={(next) => !next && requestClose()}>
-      <SheetContent side="center" className="gap-0 p-0 sm:max-w-3xl">
+      <PopupContent size="lg" className="gap-0 overflow-hidden p-0">
         <div className="flex h-full min-h-0 flex-col">
           <div className="flex shrink-0 flex-col gap-1 border-b px-6 pt-6 pb-4 pr-12">
             <SheetTitle className="type-title">{`Thêm người thân cho ${residentName}`}</SheetTitle>
@@ -219,9 +225,12 @@ export function AddRelationshipSheet({
             onSubmit={submit}
             noValidate
             aria-busy={busy || undefined}
-            className="flex min-h-0 flex-1 flex-col divide-y overflow-y-auto px-6"
+            className={cn(
+              'grid min-h-0 flex-1 content-start items-start gap-x-6 overflow-y-auto px-6',
+              creating ? 'md:grid-cols-3' : 'md:grid-cols-2',
+            )}
           >
-            <div className="py-6">
+            <div className="py-5">
               <FieldSet disabled={busy}>
                 <FieldLegend className="type-label mb-4">
                   01 · Người thân <Required />
@@ -245,7 +254,7 @@ export function AddRelationshipSheet({
                   </Button>
                 </div>
                 <div role="radiogroup" aria-label="Người thân" className="mt-2 flex flex-col gap-1.5">
-                  {(found ?? []).map((m) => {
+                  {paged.items.map((m) => {
                     const related = existingMemberIds.includes(m.id)
                     return (
                       <button
@@ -277,10 +286,15 @@ export function AddRelationshipSheet({
                     <span className="type-body-sm">Người thân mới</span>
                   </button>
                 </div>
+                <Pager {...paged} label="Trang kết quả tìm" />
                 {shown('choice') && <FieldError>{shown('choice')}</FieldError>}
+              </FieldSet>
+            </div>
 
-                {creating && (
-                  <div className="mt-4 flex flex-col gap-4">
+            {creating && (
+              <div className="py-5">
+                <FieldSet disabled={busy}>
+                  <div className="flex flex-col gap-4">
                     <Field data-invalid={!!shown('fullName') || undefined}>
                       <FieldLabel htmlFor="member-name">
                         Họ tên <Required />
@@ -369,11 +383,11 @@ export function AddRelationshipSheet({
                       </CollapsibleContent>
                     </Collapsible>
                   </div>
-                )}
-              </FieldSet>
-            </div>
+                </FieldSet>
+              </div>
+            )}
 
-            <div className="py-6">
+            <div className="flex flex-col gap-5 py-5">
               <FieldSet disabled={busy}>
                 <Choices
                   label="02 · Quan hệ"
@@ -384,80 +398,80 @@ export function AddRelationshipSheet({
                   error={shown('relationship')}
                 />
               </FieldSet>
+
+              {(!hasPrimaryContact || !hasRepresentative) && (
+                <div>
+                  <FieldSet disabled={busy}>
+                    <FieldLegend className="type-label mb-4">03 · Vai trò</FieldLegend>
+                    <div className="flex flex-col gap-3">
+                      {!hasPrimaryContact && (
+                        <Field orientation="horizontal">
+                          <Checkbox id="primary-contact" checked={primaryContact} onCheckedChange={setPrimaryContact} />
+                          <FieldContent>
+                            <FieldLabel htmlFor="primary-contact">Là người liên hệ chính</FieldLabel>
+                            <FieldDescription>Viện liên hệ đầu tiên; luôn nhận thông báo khẩn.</FieldDescription>
+                          </FieldContent>
+                        </Field>
+                      )}
+                      {!hasRepresentative && (
+                        <Field orientation="horizontal">
+                          <Checkbox
+                            id="first-representative"
+                            checked={firstRepresentative}
+                            onCheckedChange={setFirstRepresentative}
+                          />
+                          <FieldContent>
+                            <FieldLabel htmlFor="first-representative">Là người đại diện</FieldLabel>
+                            <FieldDescription>Ký hợp đồng lưu trú; được yêu cầu thay đổi dịch vụ.</FieldDescription>
+                          </FieldContent>
+                        </Field>
+                      )}
+                      {firstRepresentative && (
+                        <div className="ml-7 flex flex-col gap-4">
+                          <Field data-invalid={!!shown('evidence') || undefined}>
+                            <FieldLabel htmlFor="new-evidence">
+                              Bằng chứng <Required />
+                            </FieldLabel>
+                            <FileInput
+                              id="new-evidence"
+                              accept="application/pdf,image/jpeg,image/png"
+                              onChange={(e) => setEvidence(e.target.files?.[0] ?? null)}
+                              aria-invalid={!!shown('evidence') || undefined}
+                              aria-describedby={describedBy('evidence')}
+                            />
+                            {shown('evidence') ? (
+                              <FieldError id="evidence-error">{shown('evidence')}</FieldError>
+                            ) : (
+                              <FieldDescription id="evidence-hint">
+                                Văn bản ủy quyền, giấy tờ quan hệ hoặc hợp đồng đã ký; tệp PDF, JPG, PNG.
+                              </FieldDescription>
+                            )}
+                          </Field>
+                          <Field data-invalid={!!shown('reason') || undefined}>
+                            <FieldLabel htmlFor="new-reason">
+                              Lý do <Required />
+                            </FieldLabel>
+                            <Textarea
+                              id="new-reason"
+                              rows={3}
+                              maxLength={2000}
+                              placeholder="Ví dụ: con trai đứng tên ký hợp đồng lưu trú"
+                              value={reason}
+                              onChange={(e) => setReason(e.target.value)}
+                              aria-invalid={!!shown('reason') || undefined}
+                            />
+                            {shown('reason') && <FieldError>{shown('reason')}</FieldError>}
+                          </Field>
+                        </div>
+                      )}
+                    </div>
+                  </FieldSet>
+                </div>
+              )}
             </div>
 
-            {(!hasPrimaryContact || !hasRepresentative) && (
-              <div className="py-6">
-                <FieldSet disabled={busy}>
-                  <FieldLegend className="type-label mb-4">03 · Vai trò</FieldLegend>
-                  <div className="flex flex-col gap-3">
-                    {!hasPrimaryContact && (
-                      <Field orientation="horizontal">
-                        <Checkbox id="primary-contact" checked={primaryContact} onCheckedChange={setPrimaryContact} />
-                        <FieldContent>
-                          <FieldLabel htmlFor="primary-contact">Là người liên hệ chính</FieldLabel>
-                          <FieldDescription>Viện liên hệ đầu tiên; luôn nhận thông báo khẩn.</FieldDescription>
-                        </FieldContent>
-                      </Field>
-                    )}
-                    {!hasRepresentative && (
-                      <Field orientation="horizontal">
-                        <Checkbox
-                          id="first-representative"
-                          checked={firstRepresentative}
-                          onCheckedChange={setFirstRepresentative}
-                        />
-                        <FieldContent>
-                          <FieldLabel htmlFor="first-representative">Là người đại diện</FieldLabel>
-                          <FieldDescription>Ký hợp đồng lưu trú; được yêu cầu thay đổi dịch vụ.</FieldDescription>
-                        </FieldContent>
-                      </Field>
-                    )}
-                    {firstRepresentative && (
-                      <div className="ml-7 flex flex-col gap-4">
-                        <Field data-invalid={!!shown('evidence') || undefined}>
-                          <FieldLabel htmlFor="new-evidence">
-                            Bằng chứng <Required />
-                          </FieldLabel>
-                          <FileInput
-                            id="new-evidence"
-                            accept="application/pdf,image/jpeg,image/png"
-                            onChange={(e) => setEvidence(e.target.files?.[0] ?? null)}
-                            aria-invalid={!!shown('evidence') || undefined}
-                            aria-describedby={describedBy('evidence')}
-                          />
-                          {shown('evidence') ? (
-                            <FieldError id="evidence-error">{shown('evidence')}</FieldError>
-                          ) : (
-                            <FieldDescription id="evidence-hint">
-                              Văn bản ủy quyền, giấy tờ quan hệ hoặc hợp đồng đã ký; tệp PDF, JPG, PNG.
-                            </FieldDescription>
-                          )}
-                        </Field>
-                        <Field data-invalid={!!shown('reason') || undefined}>
-                          <FieldLabel htmlFor="new-reason">
-                            Lý do <Required />
-                          </FieldLabel>
-                          <Textarea
-                            id="new-reason"
-                            rows={3}
-                            maxLength={2000}
-                            placeholder="Ví dụ: con trai đứng tên ký hợp đồng lưu trú"
-                            value={reason}
-                            onChange={(e) => setReason(e.target.value)}
-                            aria-invalid={!!shown('reason') || undefined}
-                          />
-                          {shown('reason') && <FieldError>{shown('reason')}</FieldError>}
-                        </Field>
-                      </div>
-                    )}
-                  </div>
-                </FieldSet>
-              </div>
-            )}
-
             {failure && (
-              <div className="py-6">
+              <div className="col-span-full pb-5">
                 <ProblemAlert problem={failure}>
                   {CONFLICT_HINTS[failure.errorCode] && <p>{CONFLICT_HINTS[failure.errorCode]}</p>}
                 </ProblemAlert>
@@ -474,7 +488,7 @@ export function AddRelationshipSheet({
             </Button>
           </div>
         </div>
-      </SheetContent>
+      </PopupContent>
       <DiscardChangesDialog
         open={confirmClose}
         onKeep={() => setConfirmClose(false)}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { StaffPage } from './StaffPage'
 let api
@@ -62,6 +62,9 @@ it('FR_001_suaMoTaGuiIfMatch_va412CoTaiLai', async () => {
   await open()
   fireEvent.click(screen.getByRole('button', { name: 'Sửa hồ sơ' }))
   fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ' }))
+  // Góp ý demo 2026-12-06: lỗi lệnh hiện bằng hộp thoại; đóng hộp rồi mới thao tác tiếp
+  const errorDialog = await screen.findByRole('dialog', { name: 'Dữ liệu đã thay đổi' })
+  fireEvent.click(within(errorDialog).getByRole('button', { name: 'Đóng' }))
   expect(await screen.findByRole('button', { name: 'Tải lại hồ sơ' })).toBeVisible()
   expect(api.calls('PUT', '/staff/10')[0][1].headers['If-Match']).toBe('"4"')
 })
@@ -114,4 +117,51 @@ it('Q_474_themNhanVienMoTrongHopThoaiGiuaMan', async () => {
   expect(dialog).toHaveTextContent('Chức danh dùng hệ thống thì tạo được luôn tài khoản')
   expect(screen.queryByText(/chưa tạo tài khoản/)).not.toBeInTheDocument()
   expect(screen.getByLabelText('Chức danh').tagName).toBe('SELECT')
+})
+it('Q_473_importXongTaiLaiDanhSach_vanGiuBangMatKhauTam', async () => {
+  const row = { rowNumber: 2, fullName: 'Trần Thu Hà', position: 'Điều dưỡng', phoneNumber: '0901234568' }
+  api.on('POST', '/staff/import/preview', json(200, { rowCount: 1, rows: [row], errors: [], canConfirm: true }))
+  api.on(
+    'POST',
+    '/staff/import/confirm',
+    json(201, {
+      createdProfileCount: 1,
+      accounts: [{ ...row, staffId: 11, username: '0901234568', temporaryPassword: 'Tam12345abcd' }],
+    }),
+  )
+  render(<StaffPage />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Import Excel' }))
+  fireEvent.change(await screen.findByLabelText('File Excel'), { target: { files: [new File(['x'], 'staff.xlsx')] } })
+  fireEvent.click(screen.getByRole('button', { name: 'Xem trước' }))
+  await screen.findByText('Trần Thu Hà')
+  const loaded = api.calls('GET', '/staff').length
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận nhập' }))
+  // Danh sách nhân viên được đọc lại sau khi nhập; mật khẩu chỉ trả một lần nên khung import không được dựng lại
+  await waitFor(() => expect(api.calls('GET', '/staff').length).toBeGreaterThan(loaded))
+  const result = await screen.findByRole('dialog', { name: 'Đã thực hiện' })
+  fireEvent.click(within(result).getByRole('button', { name: 'Đóng' }))
+  const table = await screen.findByRole('table', { name: 'Mật khẩu tạm của tài khoản vừa tạo' })
+  expect(within(table).getByText('Tam12345abcd')).toBeVisible()
+})
+it('Q_473_themXongDongBangNutX_danhSachCoNguoiMoi', async () => {
+  const created = { ...PERSON, id: 11, fullName: 'Trần Thu Hà' }
+  api.on(
+    'POST',
+    '/staff',
+    json(201, { id: 11, account: { accountId: 4, username: '0901234568', temporaryPassword: 'Tam12345abcd' } }),
+  )
+  render(<StaffPage />)
+  await screen.findByRole('button', { name: '[Nhân viên kiểm thử]' })
+  fireEvent.click(screen.getByRole('button', { name: 'Thêm nhân viên' }))
+  fireEvent.change(await screen.findByLabelText('Họ tên'), { target: { value: 'Trần Thu Hà' } })
+  fireEvent.change(screen.getByLabelText('Chức danh'), { target: { value: 'Điều dưỡng' } })
+  fireEvent.change(screen.getByLabelText('Bộ phận'), { target: { value: '2' } })
+  api.on('GET', '/staff', json(200, [PERSON, created]))
+  const loaded = api.calls('GET', '/staff').length
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ và tạo tài khoản' }))
+  // Đọc lại danh sách ngay khi tạo xong, khung mật khẩu tạm vẫn giữ
+  await waitFor(() => expect(api.calls('GET', '/staff').length).toBeGreaterThan(loaded))
+  expect(await screen.findByTestId('temporary-password')).toHaveTextContent('Tam12345abcd')
+  fireEvent.click(screen.getByRole('button', { name: /^(Close|Đóng)$/ }))
+  expect(await screen.findByRole('button', { name: 'Trần Thu Hà' })).toBeVisible()
 })

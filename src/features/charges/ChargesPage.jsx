@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { SearchIcon } from 'lucide-react'
-import { getCostsPeriods, getCostsStatements } from '@/api'
+import { getCostsPeriods, getCostsStatements, getPaymentNoticesPendingIssue } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -13,7 +13,8 @@ import { DetailLayout } from '@/common/DetailLayout'
 import { PageHeader } from '@/common/PageHeader'
 import { EmptyState } from '@/common/PageState'
 import { PermissionDeniedState } from '@/common/PageState'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
+import { ResultDialog } from '@/common/ResultDialog'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { StatusBadge } from '@/common/StatusBadge'
 import { usePermissions } from '@/common/permissions/permissions'
@@ -25,7 +26,9 @@ import { PostFinalizationChanges } from './PostFinalizationChanges'
 import { PurchaseRequests } from './PurchaseRequests'
 import { ManualCostForm } from './ManualCostForm'
 import { AccountingExport } from './AccountingExport'
+import { PaymentNotices } from '@/features/balance/PaymentNotices'
 import { controlClass, money, periodLabel, STATEMENT_STATUS } from './chargeLabels'
+import { ACTOR_LABEL, ROLE, nextStep } from './statementProgress'
 import {
   residentCode,
   residentFullName,
@@ -41,6 +44,20 @@ const SEGMENTS = [
   { status: 'FINALIZED', tone: 'bg-(--success-foreground)' },
 ]
 const sumOf = (list) => list.reduce((sum, row) => sum + (row.total ?? 0), 0)
+
+// Kỳ mở sẵn khi vào màn (BF-09, 2026-12-03): kỳ đã kết thúc gần nhất còn bảng chưa chốt; Kế toán làm việc sau chốt nên lấy
+// kỳ đã kết thúc gần nhất. Danh sách kỳ máy chủ trả theo tháng giảm dần. Người dùng vẫn đổi kỳ được.
+function defaultPeriod(periods, role) {
+  if (!periods?.length) return ''
+  const today = new Date().toLocaleDateString('en-CA')
+  const ended = periods.filter((period) => period.throughDate < today)
+  const pick =
+    role === ROLE.ACCOUNTANT
+      ? ended[0]
+      : (ended.find((period) => period.status !== 'FINALIZED') ??
+        periods.find((period) => period.status !== 'FINALIZED'))
+  return String((pick ?? periods[0]).id)
+}
 
 // Dòng phụ dưới tên: mã hồ sơ, rồi ghi chú chỉ khi khác bảng thường ("bảng bổ sung", "kỳ cuối"). Không hiện số bảng.
 function subline(code, row) {
@@ -67,7 +84,11 @@ export function ChargesPage({
   const [periods, setPeriods] = useState(null)
   const [periodId, setPeriodId] = useState('')
   const [rows, setRows] = useState(null)
-  const [filter, setFilter] = useState('ALL')
+  // "Việc của tôi" mở sẵn cho Hành chính, Quản lý viện, Kế toán: chỉ bảng có việc tiếp theo thuộc vai trò đang đăng nhập
+  const mine = Object.values(ROLE).includes(role)
+  const [filter, setFilter] = useState(mine ? 'MINE' : 'ALL')
+  // Bảng đã chốt còn chờ phát hành phiếu báo phí (Kế toán, Quản lý viện xem được); null: không biết
+  const [noticePending, setNoticePending] = useState(null)
   const [search, setSearch] = useState('')
   const residents = useResidentDirectory()
   const [opened, setOpened] = useState(statementId)
@@ -93,6 +114,7 @@ export function ChargesPage({
       .then(({ data }) => {
         if (active) {
           setPeriods(data)
+          setPeriodId((current) => current || defaultPeriod(data, role))
           setFailure(null)
         }
       })
@@ -105,7 +127,24 @@ export function ChargesPage({
     return () => {
       active = false
     }
-  }, [status, canView, periodRevision, deny])
+  }, [status, canView, periodRevision, deny, role])
+
+  const canSeeNotices = status === 'ready' && can('PAYMENT_NOTICE', 'VIEW')
+  useEffect(() => {
+    if (!canSeeNotices || !periodId || denied) return
+    let active = true
+    getPaymentNoticesPendingIssue()
+      .then(({ data }) => {
+        if (active) setNoticePending(new Set((data ?? []).map((item) => item.costStatementId)))
+      })
+      .catch(() => {
+        // Không đọc được phiếu chờ phát hành: cột Việc tiếp theo chỉ nêu việc xuất file
+        if (active) setNoticePending(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [canSeeNotices, periodId, revision, denied])
 
   useEffect(() => {
     if (!periodId || !canView || denied) return
@@ -132,18 +171,32 @@ export function ChargesPage({
   }, [periodId, revision, canView, denied, deny])
 
   if (denied || (status === 'ready' && !canView) || status === 'error') return <PermissionDeniedState label="Chi phí" />
+  const afterOf = (row) => ({
+    exported: row?.progress?.exported,
+    noticePending: noticePending ? noticePending.has(row?.id) : undefined,
+  })
+  const stepOf = (row) => nextStep(row, afterOf(row))
   const visible = (rows ?? []).filter(
-    (row) => (filter === 'ALL' || row.status === filter) && residentMatches(residents, row.residentId, search),
+    (row) =>
+      (filter === 'ALL' || (filter === 'MINE' ? stepOf(row).actor === role : row.status === filter)) &&
+      residentMatches(residents, row.residentId, search),
   )
+  const mineCount = (rows ?? []).filter((row) => stepOf(row).actor === role).length
   function changed(message) {
     setAnnouncement(message)
     setRevision((value) => value + 1)
   }
-  // Q-486: Quản lý viện chốt nhiều bảng Chờ chốt, Hành chính gửi chốt nhiều bảng Mở; người dùng tự chọn bảng
-  const batchAction = can('PERIOD_CLOSING', 'FINALIZE') ? 'FINALIZE' : can('PERIOD_CLOSING', 'UPDATE') ? 'SUBMIT' : null
-  const batchStatus = batchAction === 'FINALIZE' ? 'AWAITING_FINALIZATION' : 'OPEN'
-  const pickable = (rows ?? []).filter((row) => row.status === batchStatus)
+  // Q-486: Quản lý viện duyệt và chốt nhiều bảng Chờ chốt; Hành chính kiểm tra khoản nháp và gửi chốt nhiều bảng Đang mở.
+  // Người dùng tự chọn bảng.
+  const batchActions = can('PERIOD_CLOSING', 'FINALIZE')
+    ? ['FINALIZE']
+    : can('PERIOD_CLOSING', 'UPDATE')
+      ? [...(can('COST_ADJUSTMENT', 'UPDATE') ? ['CHECK'] : []), 'SUBMIT']
+      : []
+  const batchStatus = batchActions.includes('FINALIZE') ? 'AWAITING_FINALIZATION' : 'OPEN'
+  const pickable = batchActions.length ? (rows ?? []).filter((row) => row.status === batchStatus) : []
   const pickedRows = pickable.filter((row) => picked.includes(row.id))
+  const openedRow = (rows ?? []).find((row) => row.id === opened)
 
   if (workspace === 'purchases' && can('PURCHASE_ON_BEHALF', 'VIEW'))
     return (
@@ -194,11 +247,15 @@ export function ChargesPage({
           residents={residents}
           onChanged={changed}
           onDenied={deny}
+          after={afterOf(openedRow)}
           {...titles}
         />
       )}
     >
-      <PageHeader title="Chi phí" subtitle="Kiểm tra từng khoản, duyệt và chốt bảng chi phí theo kỳ.">
+      <PageHeader
+        title="Chi phí"
+        subtitle="Hành chính kiểm tra khoản và gửi chốt, Quản lý viện duyệt và chốt, Kế toán xuất file và phát hành phiếu báo phí."
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             {can('COST_ADJUSTMENT', 'CREATE') && (
@@ -246,6 +303,8 @@ export function ChargesPage({
               value={periodId}
               disabled={!periods}
               onChange={(event) => {
+                // Chọn lại đúng kỳ đang mở: giữ danh sách (xóa rows thì effect không chạy lại vì periodId không đổi)
+                if (event.target.value === periodId) return
                 setPeriodId(event.target.value)
                 setRows(null)
                 setOpened(null)
@@ -299,11 +358,27 @@ export function ChargesPage({
           </>
         )}
       </Card>
-      {role === 'ACCOUNTANT' && can('PERIOD_CLOSING', 'CREATE') && <AccountingExport periodId={periodId} />}
-      <p role="status" className="empty:hidden type-body-sm">
+      {role === ROLE.ACCOUNTANT && (can('PERIOD_CLOSING', 'CREATE') || can('PAYMENT_NOTICE', 'VIEW')) && (
+        <section aria-label="Việc sau chốt" className="flex flex-col gap-3">
+          <h2 className="type-title">Việc sau chốt</h2>
+          <p className="type-body-sm text-muted-foreground">
+            Bảng Quản lý viện đã chốt đã trừ vào số dư. Xuất file cho kế toán và phát hành phiếu báo phí để người thân
+            xem, tải trên cổng.
+          </p>
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_1fr]">
+            {can('PERIOD_CLOSING', 'CREATE') && (
+              <AccountingExport periodId={periodId} onExported={() => changed('Đã xuất file kế toán.')} />
+            )}
+            {can('PAYMENT_NOTICE', 'VIEW') && (
+              <PaymentNotices onIssued={() => changed('Đã phát hành phiếu báo phí.')} />
+            )}
+          </div>
+        </section>
+      )}
+      <ResultDialog open={!!announcement} title="Thông báo" onClose={() => setAnnouncement('')}>
         {announcement}
-      </p>
-      <ProblemAlert problem={failure} />
+      </ResultDialog>
+      <ProblemDialog problem={failure} />
       {failure && (
         <Button
           variant="outline"
@@ -331,15 +406,19 @@ export function ChargesPage({
             }}
             aria-label="Trạng thái bảng"
           >
-            {Object.entries({ ALL: 'Tất cả', ...STATEMENT_STATUS }).map(([key, label]) => (
+            {Object.entries({
+              ...(mine && { MINE: `Việc của tôi (${mineCount})` }),
+              ALL: 'Tất cả',
+              ...STATEMENT_STATUS,
+            }).map(([key, label]) => (
               <ToggleGroupItem key={key} value={key}>
                 {label}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-          {batchAction && pickable.length > 0 && (
+          {batchActions.length > 0 && pickable.length > 0 && (
             <StatementBatchActions
-              action={batchAction}
+              actions={batchActions}
               rows={pickable}
               selected={pickedRows.map((row) => row.id)}
               labelOf={(id) => {
@@ -357,25 +436,29 @@ export function ChargesPage({
           ) : visible.length === 0 ? (
             <Card className="py-0">
               <p className="p-4 type-body-sm">
-                Không có bảng chi phí khớp bộ lọc. Bảng được lập cùng lệnh tạo khoản chi phí.
+                {filter === 'MINE'
+                  ? `Kỳ này không còn bảng nào chờ ${ACTOR_LABEL[role]}. Chọn Tất cả để xem mọi bảng.`
+                  : 'Không có bảng chi phí khớp bộ lọc. Bảng được lập cùng lệnh tạo khoản chi phí.'}
               </p>
             </Card>
           ) : (
             <Table variant="grid" aria-label="Bảng chi phí">
               <TableHeader>
                 <TableRow>
-                  {batchAction && pickable.length > 0 && <TableHead className="w-10">Chọn</TableHead>}
+                  {batchActions.length > 0 && pickable.length > 0 && <TableHead className="w-10">Chọn</TableHead>}
                   <TableHead>Người cao tuổi</TableHead>
                   <TableHead className="text-right">Tổng</TableHead>
                   <TableHead>Trạng thái</TableHead>
+                  <TableHead>Việc tiếp theo</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {visible.map((row) => {
                   const name = residentFullName(residents, row.residentId) || residentLabel(residents, row.residentId)
+                  const step = stepOf(row)
                   return (
                     <TableRow key={row.id} data-state={opened === row.id ? 'selected' : undefined}>
-                      {batchAction && pickable.length > 0 && (
+                      {batchActions.length > 0 && pickable.length > 0 && (
                         <TableCell>
                           {row.status === batchStatus && (
                             <Checkbox
@@ -416,6 +499,18 @@ export function ChargesPage({
                       <TableCell className="type-card-title text-right tabular-nums">{money(row.total)}</TableCell>
                       <TableCell>
                         <StatusBadge status={STATEMENT_STATUS[row.status]} />
+                      </TableCell>
+                      <TableCell>
+                        {step.done ? (
+                          <span className="type-body-sm text-muted-foreground">{step.text}</span>
+                        ) : (
+                          <div className={step.actor === role ? 'type-label' : 'type-body-sm'}>
+                            <span className="block type-caption text-muted-foreground">
+                              {step.actor === role ? 'Việc của bạn' : ACTOR_LABEL[step.actor]}
+                            </span>
+                            {step.text}
+                          </div>
+                        )}
                       </TableCell>
                     </TableRow>
                   )

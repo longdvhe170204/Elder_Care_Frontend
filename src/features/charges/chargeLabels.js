@@ -31,6 +31,23 @@ export const COMMAND = {
   CANCEL: 'Hủy',
   FINALIZE: 'Chốt',
 }
+// Nguyên nhân của biến động sau chốt (FR-027): phần trước dấu ":" là mã, phần sau là mã bản ghi
+const CHANGE_CAUSE = {
+  END_DATE_CHANGED: 'Đổi ngày kết thúc hoặc hủy hồ sơ kết thúc lưu trú',
+  RESIDENCY_ENDING_OVERDUE: 'Quá ngày kết thúc dự kiến',
+  RECORD_DEATH: 'Ghi nhận qua đời',
+  ADMISSION_CANCELLED: 'Hủy tiếp nhận',
+  BED_RELEASED: 'Giải phóng giường khi tạm vắng',
+  ABSENCE_CORRECTION: 'Đính chính lượt tạm vắng',
+  ADDENDUM: 'Áp dụng phụ lục hợp đồng',
+  ATTENDANCE: 'Điểm danh bán trú thay đổi',
+  DAY_CARE_CLOSURE: 'Ngày nghỉ của khu bán trú thay đổi',
+  DAY_CARE_ABSENCE: 'Báo nghỉ bán trú',
+  'M06.CORRECTION': 'Đính chính ghi nhận thuốc',
+  'M06.RETURNED': 'Nhận lại thuốc',
+  CORRECTION: 'Đính chính điểm danh hoạt động',
+}
+export const changeCause = (event) => CHANGE_CAUSE[String(event ?? '').split(':')[0]] ?? 'Nguồn tính phí thay đổi'
 const MONEY = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 })
 export const money = (value) => (value == null ? 'Chưa có số tiền' : MONEY.format(value))
 export const periodLabel = (value) => (value ? `${value.slice(5)}/${value.slice(0, 4)}` : '')

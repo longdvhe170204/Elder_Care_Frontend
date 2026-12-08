@@ -41,8 +41,9 @@ export function holderLabel(holder) {
 
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 
-// Đồ tiền mặt mang số tiền (cashAmount), đồ khác mang số lượng (quantity) kèm đơn vị nếu có (FR-005)
-export function amountText(item, unit) {
+// Đồ tiền mặt mang số tiền (cashAmount), đồ khác mang số lượng (quantity) kèm đơn vị nếu có (FR-005); đơn vị mặc định lấy
+// trường unit của đồ (Q-503)
+export function amountText(item, unit = item.unit) {
   if (item.cashAmount != null) return `${number.format(item.cashAmount)} đồng`
   if (item.quantity == null) return ''
   return unit ? `${number.format(item.quantity)} ${unit}` : number.format(item.quantity)
@@ -127,3 +128,23 @@ export const CHANNEL_OPTIONS = [
   { value: 'TEXT_MESSAGE', label: 'Tin nhắn' },
   { value: 'PORTAL_NOTIFICATION', label: 'Thông báo trên cổng' },
 ]
+
+// Nhãn nút theo việc của lệnh bàn giao (Q-503, test luồng BF-14 2026-12-04)
+export const TASK_LABELS = {
+  GIVE_FOR_USE: 'Giao người cao tuổi dùng',
+  TAKE_BACK: 'Thu lại',
+  TRANSFER_CUSTODY: 'Chuyển người giữ, vị trí',
+  REPORT_LOST: 'Báo thất lạc',
+  RECORD_DAMAGE: 'Ghi hư hỏng',
+  FOUND: 'Đã tìm thấy',
+}
+
+// Ô đầu tiên báo lỗi được đưa vào tầm nhìn và nhận tiêu điểm (Q-503: lỗi nằm ngoài khung nhìn thì người dùng không thấy)
+export function focusFirstError(form) {
+  requestAnimationFrame(() => {
+    const el = form?.querySelector('[aria-invalid="true"]')
+    if (!el) return
+    el.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    el.focus?.({ preventScroll: true })
+  })
+}

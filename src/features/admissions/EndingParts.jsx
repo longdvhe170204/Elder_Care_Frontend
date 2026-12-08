@@ -16,17 +16,19 @@ import {
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { SuggestField } from '@/common/SuggestField'
 import { StatusBadge } from '@/common/StatusBadge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate, formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { CONDITION_STATUS, END_CASES, ENDING_STATUS, SELECT, labelOf, newKey, vietnamIso } from './admissionLabels'
-import { Choices, Info, ReasonField, ResidentSelect } from './FormParts'
+import { Info, ReasonField, ResidentSelect } from './FormParts'
 import { DateTimeField } from '@/common/DateTimeField'
+import { DateField } from '@/common/DateField'
+import { displayDate, isoDate } from '@/common/dateText'
 
 // Hồ sơ kết thúc lưu trú (004 T061, T107; US7, FR-062 → FR-067, Q-379). Điều kiện (a) → (h); (h) có hai ý (quyết toán số dư,
 // tiền cọc và Kế toán đã xác nhận quyết toán). Demo 2026-11-25 (chủ dự án chốt): bỏ xin ngoại lệ; nút Xác nhận kết thúc mở
@@ -48,8 +50,8 @@ const HANDLERS = {
   END_B_BELONGINGS: { page: 'belongings', label: 'Đồ gửi', withResident: true },
   END_C_STORED_MEDICATION: { page: 'medication', label: 'Thuốc', withResident: true },
   END_D_ALERTS_INCIDENTS: { page: 'alerts', label: 'Cảnh báo', withResident: false },
-  END_H_SETTLEMENT: { page: 'balance', label: 'Số dư, thu chi', withResident: true, focus: 'resident' },
-  END_H_SETTLEMENT_CONFIRMATION: { page: 'balance', label: 'Số dư, thu chi', withResident: true, focus: 'resident' },
+  END_H_SETTLEMENT: { page: 'balance', label: 'Số dư', withResident: true, focus: 'resident' },
+  END_H_SETTLEMENT_CONFIRMATION: { page: 'balance', label: 'Số dư', withResident: true, focus: 'resident' },
 }
 
 // Trạng thái có màu (Đạt xanh, Chưa đạt đỏ; DESIGN.md mục 3.5). Lý do chỉ hiện khi Chưa đạt: dòng Đạt, Tự động backend
@@ -144,10 +146,10 @@ const blockingLines = (conditions) => conditions.filter((c) => c.status === 'NOT
 
 // Xác nhận kết thúc (demo 2026-11-25, chủ dự án chốt): chỉ mở khi mọi điều kiện khác đã đạt; form ghi bàn giao (người nhận
 // là người thân, bỏ lựa chọn cơ sở tiếp nhận và mã bản ghi đón) rồi gửi luôn lệnh Kết thúc lưu trú của 001 với thời điểm
-// bàn giao. Đã có bàn giao (lần trước lệnh kết thúc lỗi) thì chỉ gửi lệnh kết thúc. Người ghi không xem được hồ sơ nhân
+// bàn giao. Thời điểm phải trong ngày kết thúc dự kiến (FR-066), sai ngày thì chặn trước khi ghi bàn giao. Đã có bàn giao
+// (lần trước lệnh kết thúc lỗi) thì chỉ gửi lệnh kết thúc. Người ghi không xem được hồ sơ nhân
 // viên (Hành chính) thì nhân viên bàn giao là chính người ghi, hiện họ tên theo /me.
-function ConfirmEndForm({ ending, onDone, onCancel }) {
-  const handedOver = !!ending.handover
+function ConfirmEndForm({ ending, handedOver, onHandedOver, onDone, onCancel }) {
   const [members, setMembers] = useState([])
   // null: đang tải. Rỗng: người ghi không xem được hồ sơ nhân viên thì backend lấy chính người ghi (BF-10 bước 6)
   const [staff, setStaff] = useState(null)
@@ -187,7 +189,10 @@ function ConfirmEndForm({ ending, onDone, onCancel }) {
   const recorderIsStaff = staff !== null && staff.length === 0
   const errors = {
     member: !handedOver && !memberId && 'Chọn người thân nhận',
-    at: !at && 'Nhập thời điểm bàn giao',
+    at: !at
+      ? 'Nhập thời điểm bàn giao'
+      : !at.startsWith(ending.expectedEndDate) &&
+        `Thời điểm phải trong ngày kết thúc dự kiến ${formatDate(ending.expectedEndDate)}. Muốn kết thúc ngày khác thì đổi ngày kết thúc trước.`,
     staff: !handedOver && !recorderIsStaff && !staffId && 'Chọn nhân viên bàn giao',
     reason: !reason.trim() && 'Nhập lý do',
   }
@@ -198,7 +203,7 @@ function ConfirmEndForm({ ending, onDone, onCancel }) {
     setBusy(true)
     setFailure(null)
     try {
-      if (!handedOver)
+      if (!handedOver) {
         await postResidencyEndingsByIdHandover({
           path: { id: ending.id },
           headers: keys.handover,
@@ -209,6 +214,8 @@ function ConfirmEndForm({ ending, onDone, onCancel }) {
             ...(!recorderIsStaff && { handoverStaffId: Number(staffId) }),
           },
         })
+        onHandedOver()
+      }
       await postResidentsByIdEndResidency({
         path: { id: ending.residentId },
         headers: { 'Idempotency-Key': keys.end },
@@ -276,7 +283,7 @@ function ConfirmEndForm({ ending, onDone, onCancel }) {
         )}
         <ReasonField id="end-reason" value={reason} onChange={setReason} error={shown('reason')} />
       </FieldGroup>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       <div className="flex justify-end gap-2">
         <Button variant="ghost" className="h-11" onClick={onCancel}>
           Đóng
@@ -309,7 +316,11 @@ function useEndingContacts(residentId) {
       .then(({ data }) => {
         const place = data?.location
         if (live && place?.room)
-          setContacts((c) => ({ ...c, place: `Phòng ${place.room}${place.bed ? `, giường ${place.bed}` : ''}` }))
+          setContacts((c) => ({
+            ...c,
+            // Góp ý demo BF-10 (2026-12-01): tên phòng đã có chữ "Phòng" thì không thêm lần nữa
+            place: `${/^phòng\s/i.test(place.room) ? place.room : `Phòng ${place.room}`}${place.bed ? `, giường ${place.bed}` : ''}`,
+          }))
       })
       .catch(() => {})
     return () => {
@@ -323,9 +334,14 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
   const [name, setName] = useState('')
   const contacts = useEndingContacts(ending.residentId)
   const [conditions, setConditions] = useState(null)
+  const [loadingConditions, setLoadingConditions] = useState(true)
   const [mode, setMode] = useState(null)
+  // Bàn giao vừa ghi trong phiên này (hồ sơ đang mở chưa tải lại), để mở lại form không ghi lần hai
+  const [handoverSaved, setHandoverSaved] = useState(false)
   const [reason, setReason] = useState('')
-  const [date, setDate] = useState('')
+  // Ô ngày dạng DD/MM/YYYY (góp ý demo 2026-12-05); gửi đi dạng yyyy-mm-dd
+  const [dateText, setDateText] = useState('')
+  const date = isoDate(dateText) ?? ''
   const [submitted, setSubmitted] = useState(false)
   const [failure, setFailure] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -337,9 +353,12 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
     getResidentsById({ path: { id: ending.residentId } })
       .then(({ data }) => !cancelled && setName(data.personalInfo?.fullName ?? ''))
       .catch(() => {})
-    getResidencyEndingsByIdConditions({ path: { id: ending.id } })
-      .then(({ data }) => !cancelled && setConditions(data.conditions))
-      .catch((e) => !cancelled && setFailure(problemOf(e)))
+    // Góp ý demo BF-10 (2026-12-01): hồ sơ đã hủy không còn danh sách điều kiện (backend trả 409)
+    if (ending.status !== 'CANCELLED')
+      getResidencyEndingsByIdConditions({ path: { id: ending.id } })
+        .then(({ data }) => !cancelled && setConditions(data.conditions))
+        .catch((e) => !cancelled && setFailure(problemOf(e)))
+        .finally(() => !cancelled && setLoadingConditions(false))
     return () => {
       cancelled = true
     }
@@ -348,7 +367,7 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
   function open(next) {
     setMode(next)
     setReason('')
-    setDate('')
+    setDateText('')
     setSubmitted(false)
     setFailure(null)
   }
@@ -359,7 +378,8 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
     try {
       await call({ path: { id: ending.id }, headers: newKey(), body })
       open(null)
-      setReload((n) => n + 1)
+      // Hủy xong không còn điều kiện để tải lại (backend trả 409)
+      if (call !== postResidencyEndingsByIdCancel) setReload((n) => n + 1)
       onChanged(message)
     } catch (e) {
       setFailure(problemOf(e))
@@ -384,7 +404,9 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
   }
 
   const blocking = conditions ? blockingLines(conditions) : null
-  const canConfirm = blocking !== null && blocking.length === 0
+  // Quá ngày dự kiến thì lệnh Kết thúc bị chặn tới khi đặt ngày mới (FR-066a); bảng điều kiện không có dòng này
+  const overdue = !!ending.overdueSince
+  const canConfirm = blocking !== null && blocking.length === 0 && !overdue
   const reasonError = submitted && !reason.trim() ? 'Nhập lý do' : null
 
   return (
@@ -407,14 +429,27 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
           </Info>
         )}
       </div>
-      <ProblemAlert problem={failure} />
-      {conditions && <Conditions conditions={conditions} ending={ending} onNavigate={onNavigate} />}
+      <ProblemDialog problem={failure} />
+      {ending.status === 'CANCELLED' && (
+        <p className="type-body-sm text-muted-foreground">Hồ sơ đã hủy, các điều kiện kết thúc không còn áp dụng.</p>
+      )}
+      {ending.status !== 'CANCELLED' && loadingConditions && (
+        <div>
+          <span className="sr-only">Đang tải điều kiện kết thúc</span>
+          <Skeleton className="h-24 w-full" />
+        </div>
+      )}
+      {conditions && ending.status !== 'CANCELLED' && (
+        <Conditions conditions={conditions} ending={ending} onNavigate={onNavigate} />
+      )}
 
       {preparing && canUpdate && mode === null && (
         <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
           {!canConfirm && blocking && (
             <p className="type-body-sm mr-auto self-center text-muted-foreground">
-              Còn {blocking.length} điều kiện chưa đạt, xử lý xong mới xác nhận kết thúc được.
+              {overdue
+                ? 'Hồ sơ đã quá ngày kết thúc dự kiến, đổi ngày kết thúc từ hôm nay trở đi rồi mới xác nhận kết thúc được.'
+                : `Còn ${blocking.length} điều kiện chưa đạt, xử lý xong mới xác nhận kết thúc được.`}
             </p>
           )}
           <Button variant="outline" className="h-11" onClick={() => open('change-date')}>
@@ -432,6 +467,8 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
       {mode === 'confirm' && (
         <ConfirmEndForm
           ending={ending}
+          handedOver={!!ending.handover || handoverSaved}
+          onHandedOver={() => setHandoverSaved(true)}
           onCancel={() => open(null)}
           onDone={(message) => {
             open(null)
@@ -446,12 +483,11 @@ export function EndingView({ ending, canUpdate, onChanged, onNavigate }) {
             {mode === 'change-date' && (
               <Field data-invalid={(submitted && !date) || undefined}>
                 <FieldLabel htmlFor="ending-new-date">Ngày kết thúc dự kiến mới</FieldLabel>
-                <Input
+                <DateField
                   id="ending-new-date"
-                  type="date"
-                  className="h-11"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  value={dateText}
+                  onChange={setDateText}
+                  invalid={(submitted && !date) || undefined}
                 />
                 {submitted && !date && <FieldError>Nhập ngày mới</FieldError>}
               </Field>
@@ -526,33 +562,24 @@ function useRequesterOptions(residentId) {
 }
 
 // request: yêu cầu người đại diện gửi trên app (demo 2026-11-26), điền sẵn form và gửi kèm endingRequestId
-export function CreateEndingSheet({ role, request = null, onClose, onDone }) {
+export function CreateEndingSheet({ request = null, onClose, onDone }) {
   const [residentId, setResidentId] = useState(request ? String(request.residentId) : '')
-  const [endCase, setEndCase] = useState(request?.endCase ?? '')
-  const [medical, setMedical] = useState(false)
-  const [date, setDate] = useState(request?.expectedEndDate ?? '')
-  const [destination, setDestination] = useState('')
+  const [dateText, setDateText] = useState(displayDate(request?.expectedEndDate))
+  const date = isoDate(dateText) ?? ''
   const [requestedBy, setRequestedBy] = useState(request ? `${request.familyMemberName} (người thân)` : '')
   const [reason, setReason] = useState(request?.reason ?? '')
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
   const requesterOptions = useRequesterOptions(residentId)
-  // Demo 2026-11-26 (E): Bác sĩ lập xuất viện, chuyển cơ sở (kèm lý do y tế, nơi chuyển đến); vai trò khác (Hành chính) chỉ
-  // lập hết hạn, chấm dứt hợp đồng, không có hai ô đó
-  const clinical = role === 'DOCTOR'
-  const cases = END_CASES.filter(([c]) => ['DISCHARGE', 'TRANSFER_TO_ANOTHER_FACILITY'].includes(c))
   // Demo BF-10 (2026-11-27): Hành chính không chọn hết hạn hay chấm dứt; theo ngày so với ngày hết hạn hợp đồng Hiệu
-  // lực (backend xét lại khi lưu)
-  const contractEnd = useContractEnd(clinical ? '' : residentId)
+  // lực (backend xét lại khi lưu). Chỉ hai trường hợp này; đường Bác sĩ (xuất viện, chuyển cơ sở) bỏ (E chốt 2026-11-28)
+  const contractEnd = useContractEnd(residentId)
   const contractCase = !date ? '' : contractEnd && date >= contractEnd ? 'CONTRACT_EXPIRED' : 'CONTRACT_TERMINATION'
-  const chosenCase = clinical ? endCase : contractCase
 
   const errors = {
     resident: !residentId && 'Chọn người cao tuổi',
-    endCase: clinical && !endCase && 'Chọn trường hợp kết thúc',
     date: !date && 'Nhập ngày kết thúc dự kiến',
-    destination: endCase === 'TRANSFER_TO_ANOTHER_FACILITY' && !destination.trim() && 'Nhập nơi chuyển đến',
     requestedBy: !requestedBy.trim() && 'Nhập người đề nghị',
     reason: !reason.trim() && 'Nhập lý do',
   }
@@ -568,10 +595,8 @@ export function CreateEndingSheet({ role, request = null, onClose, onDone }) {
         headers: newKey(),
         body: {
           residentId: Number(residentId),
-          endCase: chosenCase,
-          medicalReason: medical,
+          endCase: contractCase,
           expectedEndDate: date,
-          ...(destination.trim() && { destination: destination.trim() }),
           requestedBy: requestedBy.trim(),
           reason: reason.trim(),
           ...(request && { endingRequestId: request.id }),
@@ -593,62 +618,34 @@ export function CreateEndingSheet({ role, request = null, onClose, onDone }) {
           Mỗi người tối đa một hồ sơ chưa ở trạng thái cuối; bảng kỳ cuối nháp được tạo cùng lúc.
         </SheetDescription>
         <FieldGroup className="mt-4">
-          <ResidentSelect
-            id="ending-resident"
-            statuses={['IN_RESIDENCE', 'TEMPORARILY_ABSENT', 'HOSPITALIZED']}
-            value={residentId}
-            onChange={setResidentId}
-            error={shown('resident')}
-            onFailure={(e) => setFailure(problemOf(e))}
-          />
-          {clinical && (
-            <Choices
-              label="Trường hợp kết thúc"
-              options={cases}
-              value={endCase}
-              onChange={setEndCase}
-              error={shown('endCase')}
+          {/* Góp ý demo 2026-12-05: lập từ yêu cầu thì người cao tuổi cố định theo yêu cầu (danh sách chọn có phân trang,
+              người gửi có thể không ở trang đầu nên ô chọn trống, dễ chọn nhầm người trùng tên) */}
+          {request ? (
+            <Info label="Người cao tuổi">{request.residentName}</Info>
+          ) : (
+            <ResidentSelect
+              id="ending-resident"
+              statuses={['IN_RESIDENCE', 'TEMPORARILY_ABSENT', 'HOSPITALIZED']}
+              allPages
+              value={residentId}
+              onChange={setResidentId}
+              error={shown('resident')}
+              onFailure={(e) => setFailure(problemOf(e))}
             />
-          )}
-          {clinical && (
-            <Field>
-              <label className="flex items-center gap-2 type-body-sm">
-                <input type="checkbox" checked={medical} onChange={(e) => setMedical(e.target.checked)} />
-                Vì lý do y tế
-              </label>
-            </Field>
           )}
           <Field data-invalid={!!shown('date') || undefined}>
             <FieldLabel htmlFor="ending-date">Ngày kết thúc dự kiến</FieldLabel>
-            <Input
-              id="ending-date"
-              type="date"
-              className="h-11"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
+            <DateField id="ending-date" value={dateText} onChange={setDateText} invalid={!!shown('date')} />
             {shown('date') && <FieldError>{shown('date')}</FieldError>}
-            {!clinical && residentId && (
+            {residentId && (
               <p className="type-caption text-muted-foreground">
                 {contractEnd ? `Hợp đồng hết hạn ngày ${formatDate(contractEnd)}. ` : 'Hợp đồng không có ngày hết hạn. '}
                 {contractCase === 'CONTRACT_EXPIRED' && 'Kết thúc khi hết hạn hợp đồng: tháng cuối tính theo số ngày ở.'}
                 {contractCase === 'CONTRACT_TERMINATION' &&
-                  'Chấm dứt trước hạn hợp đồng: nội trú dài hạn trả đủ tháng cuối; phí chấm dứt sớm (nếu hợp đồng có) nhập tay.'}
+                  'Chấm dứt trước hạn hợp đồng: nội trú dài hạn thu đủ giá tháng của tháng cuối, coi như phạt vi phạm; ngắn ngày giá tháng thu đủ gói, giá ngày tính đến ngày kết thúc; bán trú tính theo buổi; phạt thêm theo % tiền cọc (nếu hợp đồng có) lập trên bảng kỳ cuối.'}
               </p>
             )}
           </Field>
-          {clinical && (
-            <Field data-invalid={!!shown('destination') || undefined}>
-              <FieldLabel htmlFor="ending-destination">Nơi chuyển đến</FieldLabel>
-              <Input
-                id="ending-destination"
-                className="h-11"
-                value={destination}
-                onChange={(e) => setDestination(e.target.value)}
-              />
-              {shown('destination') && <FieldError>{shown('destination')}</FieldError>}
-            </Field>
-          )}
           <SuggestField
             id="ending-requested-by"
             label="Người đề nghị"
@@ -661,7 +658,7 @@ export function CreateEndingSheet({ role, request = null, onClose, onDone }) {
           <ReasonField id="ending-create-reason" value={reason} onChange={setReason} error={shown('reason')} />
         </FieldGroup>
         <div className="mt-4">
-          <ProblemAlert problem={failure} />
+          <ProblemDialog problem={failure} />
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="ghost" className="h-11" onClick={onClose}>

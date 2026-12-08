@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import {
+  getBeds,
   getResidents,
+  getResidentsByResidentIdLocation,
   getResidentsByResidentIdRelationships,
   postFamilyStays,
   postFamilyStaysByIdByCommand,
@@ -8,7 +10,9 @@ import {
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { PopupContent } from '@/common/PopupContent'
+import { TwoPane } from '@/common/TwoPane'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -16,7 +20,15 @@ import { ResidentCombobox } from '@/common/ResidentCombobox'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
-import { ROOMMATE_RESULTS, ROOM_OF_RESIDENT, STAY_STATUS_LABELS, locationLabel, vietnamIso } from './stayLabels'
+import {
+  ROOMMATE_RESULTS,
+  ROOM_OF_RESIDENT,
+  STAY_STATUS_LABELS,
+  expectedNights,
+  locationLabel,
+  roomOf,
+  vietnamIso,
+} from './stayLabels'
 import { DateTimeField } from '@/common/DateTimeField'
 
 // Khung chi tiết và khung đăng ký của lượt ở lại (012 T035; FR-040 → FR-045). Lệnh theo trạng thái (FR-045) và vai trò
@@ -60,6 +72,37 @@ function Info({ label, children }) {
     <div className="flex flex-col">
       <span className="type-caption text-muted-foreground">{label}</span>
       <span className="type-body-sm tabular-nums">{children}</span>
+    </div>
+  )
+}
+
+// Phòng của người cao tuổi và số giường đang dùng (test luồng BF-12 2026-12-05), để biết có phải hỏi ý kiến người cùng
+// phòng trước khi xác nhận (backend chặn khi phòng có từ hai giường đang dùng). Bảng giường chưa trả người nằm nên chỉ
+// đếm giường; vai trò không xem được vị trí, bảng giường hoặc chưa có giường thì ẩn.
+function RoomInfo({ residentId }) {
+  const [room, setRoom] = useState(null)
+  useEffect(() => {
+    let active = true
+    getResidentsByResidentIdLocation({ path: { residentId } })
+      .then(async ({ data }) => {
+        if (!data.location?.roomId) return
+        const { data: board } = await getBeds({ query: { roomId: data.location.roomId } })
+        if (active) setRoom(roomOf(data.location, board.beds))
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [residentId])
+  if (!room) return null
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="type-body-sm">{`Phòng của người cao tuổi: ${room.label}`}</p>
+      <p className="type-body-sm text-muted-foreground">
+        {room.occupiedBeds > 1
+          ? `Phòng có ${room.occupiedBeds} giường đang dùng: hỏi ý kiến người cùng phòng (hoặc người đại diện của họ) trước khi xác nhận.`
+          : 'Phòng không có người cùng phòng, không cần hỏi ý kiến.'}
+      </p>
     </div>
   )
 }
@@ -147,34 +190,64 @@ export function StayDetail({ stay, role, memberName, residentName, onChanged, Ti
   const reasonError = submitted && !reason.trim() ? 'Nhập lý do' : null
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <StatusBadge status={STAY_STATUS_LABELS[status] ?? status} />
-        <Title className="type-title">{`${memberName} ở lại với ${residentName}`}</Title>
-        <Description className="type-body-sm text-muted-foreground">{locationLabel(stay.location)}</Description>
-      </div>
-      <div className="grid gap-3">
-        <Info label="Thời gian dự kiến">
-          {formatDateTime(stay.expectedStartAt)} → {formatDateTime(stay.expectedEndAt)}
-        </Info>
-        {stay.actualStartAt && (
-          <Info label="Thực tế">
-            Từ {formatDateTime(stay.actualStartAt)}
-            {stay.actualEndAt ? ` tới ${formatDateTime(stay.actualEndAt)}` : ''}, {stay.nightCount} đêm
-          </Info>
-        )}
-        <Info label="Lý do">{stay.reason}</Info>
-        <Info label="Đăng ký ăn">{stay.mealRegistered ? 'Có' : 'Không'}</Info>
-        {stay.roommateOpinion && (
-          // Góp ý test BF-12 (2026-11-25): ý kiến ghi lúc xác nhận; backend chỉ trả cho nhân viên
-          <Info label="Ý kiến người cùng phòng">{roommateOpinionText(stay.roommateOpinion)}</Info>
-        )}
-      </div>
+    <TwoPane
+      side={
+        <>
+          <div className="flex flex-col gap-1">
+            <StatusBadge status={STAY_STATUS_LABELS[status] ?? status} />
+            <Title className="type-title">{`${memberName} ở lại với ${residentName}`}</Title>
+            <Description className="type-body-sm text-muted-foreground">{locationLabel(stay.location)}</Description>
+          </div>
+          <div className="grid gap-3">
+            <Info label="Thời gian dự kiến">
+              {formatDateTime(stay.expectedStartAt)} → {formatDateTime(stay.expectedEndAt)}
+            </Info>
+            {stay.actualStartAt && (
+              <Info label="Thực tế">
+                Từ {formatDateTime(stay.actualStartAt)}
+                {stay.actualEndAt ? ` tới ${formatDateTime(stay.actualEndAt)}` : ''}, {stay.nightCount} đêm
+              </Info>
+            )}
+            <Info label="Đăng ký ăn">{stay.mealRegistered ? 'Có' : 'Không'}</Info>
+          </div>
+          {mode === null && (
+            <div className="flex flex-col gap-2 border-t pt-4">
+              {office && ['PENDING_CONFIRMATION', 'CONFIRMED'].includes(status) && (
+                <Button variant="ghost" className="h-11" onClick={() => open('cancel')}>
+                  Hủy lượt…
+                </Button>
+              )}
+              {office && status === 'STAYING' && (
+                <Button variant="outline" className="h-11" onClick={() => open('extend')}>
+                  Gia hạn…
+                </Button>
+              )}
+              {STARTERS.includes(role) && status === 'CONFIRMED' && (
+                <Button className="h-11" disabled={busy} onClick={() => run('start', {}, 'Đã ghi bắt đầu ở lại')}>
+                  Bắt đầu ở lại
+                </Button>
+              )}
+              {STARTERS.includes(role) && status === 'STAYING' && (
+                <Button className="h-11" onClick={() => open('end')}>
+                  Kết thúc ở lại
+                </Button>
+              )}
+            </div>
+          )}
+        </>
+      }
+    >
+      <Info label="Lý do">{stay.reason}</Info>
+      {stay.roommateOpinion && (
+        // Góp ý test BF-12 (2026-11-25): ý kiến ghi lúc xác nhận; backend chỉ trả cho nhân viên
+        <Info label="Ý kiến người cùng phòng">{roommateOpinionText(stay.roommateOpinion)}</Info>
+      )}
       <ProblemAlert problem={failure} />
 
       {status === 'PENDING_CONFIRMATION' && confirmer && mode === null && (
         <div className="flex flex-col gap-3 border-t pt-4">
           <h3 className="type-card-title">Ý kiến người cùng phòng</h3>
+          <RoomInfo residentId={stay.residentId} />
           <p className="type-body-sm text-muted-foreground">
             Bắt buộc khi phòng có từ hai giường đang dùng: ghi người cùng phòng (hoặc người đại diện của họ) đã được hỏi
             và kết quả.
@@ -268,12 +341,7 @@ export function StayDetail({ stay, role, memberName, residentName, onChanged, Ti
         <div className="flex flex-col gap-3 border-t pt-4">
           <Field>
             <FieldLabel htmlFor="stay-end-at">Thời điểm kết thúc thực tế</FieldLabel>
-            <DateTimeField
-              id="stay-end-at"
-              className="h-11"
-              value={endAt}
-              onChange={(e) => setEndAt(e.target.value)}
-            />
+            <DateTimeField id="stay-end-at" className="h-11" value={endAt} onChange={(e) => setEndAt(e.target.value)} />
             <FieldDescription>Để trống thì ghi theo lúc bấm; không sớm hơn lúc bắt đầu.</FieldDescription>
           </Field>
           <div className="flex justify-end gap-2">
@@ -290,36 +358,15 @@ export function StayDetail({ stay, role, memberName, residentName, onChanged, Ti
           </div>
         </div>
       )}
-
-      {mode === null && (
-        <div className="flex flex-wrap justify-end gap-2">
-          {office && ['PENDING_CONFIRMATION', 'CONFIRMED'].includes(status) && (
-            <Button variant="ghost" className="h-11" onClick={() => open('cancel')}>
-              Hủy lượt…
-            </Button>
-          )}
-          {office && status === 'STAYING' && (
-            <Button variant="outline" className="h-11" onClick={() => open('extend')}>
-              Gia hạn…
-            </Button>
-          )}
-          {STARTERS.includes(role) && status === 'CONFIRMED' && (
-            <Button className="h-11" disabled={busy} onClick={() => run('start', {}, 'Đã ghi bắt đầu ở lại')}>
-              Bắt đầu ở lại
-            </Button>
-          )}
-          {STARTERS.includes(role) && status === 'STAYING' && (
-            <Button className="h-11" onClick={() => open('end')}>
-              Kết thúc ở lại
-            </Button>
-          )}
-        </div>
-      )}
-    </div>
+    </TwoPane>
   )
 }
 
-/** Đăng ký ở lại (FR-040): Hành chính; người thân có quan hệ Hiệu lực với người cao tuổi Đang lưu trú. */
+/**
+ * Đăng ký ở lại (FR-040): Hành chính; người thân có quan hệ Hiệu lực với người cao tuổi Đang lưu trú. Test luồng BF-12
+ * 2026-12-05: chỉ một người thân thì chọn sẵn; ghi số đêm dự kiến và cách tính phí (Q-123), nhắc hỏi ý kiến người cùng
+ * phòng (Q-128). Danh sách người cao tuổi không trả phòng nên chưa ghi số phòng.
+ */
 export function RegisterStaySheet({ onClose, onDone }) {
   const [key] = useState(() => crypto.randomUUID())
   const [residents, setResidents] = useState(null)
@@ -355,7 +402,11 @@ export function RegisterStaySheet({ onClose, onDone }) {
     setRelationships([])
     if (!id) return
     getResidentsByResidentIdRelationships({ path: { residentId: Number(id) } })
-      .then(({ data }) => setRelationships(data.filter((r) => r.status === 'ACTIVE')))
+      .then(({ data }) => {
+        const active = data.filter((r) => r.status === 'ACTIVE')
+        setRelationships(active)
+        if (active.length === 1) setFamilyMemberId(String(active[0].familyMember.id))
+      })
       .catch((e) => setFailure(problemOf(e)))
   }
 
@@ -398,13 +449,13 @@ export function RegisterStaySheet({ onClose, onDone }) {
 
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-2xl">
+      <PopupContent size="lg">
         <SheetTitle className="type-title">Đăng ký người thân ở lại</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Lượt mới chờ Trưởng tầng được giao của tầng xác nhận; chỉ lượt đã xác nhận mới bắt đầu được.
         </SheetDescription>
         <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
-          <FieldGroup>
+          <FieldGroup className="grid items-start gap-4 md:grid-cols-3">
             {/* Demo 2026-11-26 (E): ô tìm theo tên hoặc mã hồ sơ thay dropdown */}
             <ResidentCombobox
               id="stay-resident"
@@ -435,7 +486,7 @@ export function RegisterStaySheet({ onClose, onDone }) {
               </select>
               {show('member') && <FieldError>{errors.member}</FieldError>}
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid items-start gap-4 sm:grid-cols-2 md:col-span-2">
               <Field data-invalid={!!show('start') || undefined}>
                 <FieldLabel htmlFor="stay-start">Bắt đầu dự kiến</FieldLabel>
                 <DateTimeField
@@ -448,17 +499,24 @@ export function RegisterStaySheet({ onClose, onDone }) {
               </Field>
               <Field data-invalid={!!show('end') || undefined}>
                 <FieldLabel htmlFor="stay-end">Kết thúc dự kiến</FieldLabel>
-                <DateTimeField
-                  id="stay-end"
-                  className="h-11"
-                  value={end}
-                  onChange={(e) => setEnd(e.target.value)}
-                />
+                <DateTimeField id="stay-end" className="h-11" value={end} onChange={(e) => setEnd(e.target.value)} />
                 {show('end') && <FieldError>{errors.end}</FieldError>}
               </Field>
             </div>
+            <Info label="Phí ở lại">
+              {expectedNights(start, end) === null
+                ? 'Tính theo số đêm: mỗi lần qua mốc 00:00 là một đêm; ở trong ngày không tính phí.'
+                : expectedNights(start, end) === 0
+                  ? 'Ở trong ngày, không qua đêm nên không tính phí ở lại.'
+                  : `Dự kiến ${expectedNights(start, end)} đêm, tính phí theo đơn giá "người thân ở lại" của viện.`}
+            </Info>
             <Info label="Vị trí">{locationLabel(ROOM_OF_RESIDENT)}</Info>
-            <Field data-invalid={!!show('reason') || undefined}>
+            {residentId && <RoomInfo key={residentId} residentId={Number(residentId)} />}
+            <p className="type-body-sm text-muted-foreground md:col-span-3">
+              Phòng có từ hai giường đang dùng thì Trưởng tầng hỏi ý kiến người cùng phòng (hoặc người đại diện của họ)
+              trước khi xác nhận.
+            </p>
+            <Field data-invalid={!!show('reason') || undefined} className="md:col-span-2">
               <FieldLabel htmlFor="stay-register-reason">Lý do</FieldLabel>
               <Textarea
                 id="stay-register-reason"
@@ -490,7 +548,7 @@ export function RegisterStaySheet({ onClose, onDone }) {
             </Button>
           </div>
         </form>
-      </SheetContent>
+      </PopupContent>
     </Sheet>
   )
 }

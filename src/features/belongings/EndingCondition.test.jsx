@@ -117,3 +117,22 @@ describe('EndingCondition (013 T026, US5)', () => {
     expect(await screen.findByText('Đã gửi đề nghị duyệt, mã yêu cầu YC-5.')).toBeInTheDocument()
   })
 })
+
+// Q-503 (test luồng BF-14 2026-12-04): còn lưu trú thì không có nút lập đề nghị xử lý đồ không người nhận
+it('Q_503_conLuuTru_khongCoNutDeNghiXuLy', async () => {
+  const api = mockRoutes()
+  api.on('GET', '/me/permissions', json(200, [{ function: 'BELONGINGS', operation: 'CREATE' }]))
+  api.on(
+    'GET',
+    '/residents/7/belongings/ending-condition',
+    json(200, { met: false, blocking: [PHONE], lostWithOpenIncident: [], postDeathItem: null }),
+  )
+  render(
+    <PermissionsProvider>
+      <EndingCondition residentId={7} residentStatus="IN_RESIDENCE" catalogs={catalogs} />
+    </PermissionsProvider>,
+  )
+  expect(await screen.findByText('Đồ chưa trả hoặc chưa xử lý:')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Lập đề nghị xử lý đồ không người nhận' })).not.toBeInTheDocument()
+  vi.unstubAllGlobals()
+})

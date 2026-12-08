@@ -93,6 +93,8 @@ it('FR_024_uploadsReceiptOnceAndKeepsIdempotencyKeyWhenRetrying', async () => {
   fireEvent.change(screen.getByLabelText('Chứng từ (bắt buộc)'), { target: { files: [file] } })
   fireEvent.submit(screen.getByRole('button', { name: 'Xác nhận ghi đã mua' }).closest('form'))
   await waitFor(() => expect(api.postPurchaseAssistanceRequestsByIdRecordPurchased).toHaveBeenCalledTimes(1))
+  // Góp ý demo 2026-12-06: lỗi hiện bằng hộp thoại; đóng hộp rồi mới thử lại
+  fireEvent.click(await screen.findByRole('button', { name: 'Đóng' }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Xác nhận ghi đã mua' })).not.toBeDisabled())
   fireEvent.submit(screen.getByRole('button', { name: 'Xác nhận ghi đã mua' }).closest('form'))
   await waitFor(() => expect(api.postPurchaseAssistanceRequestsByIdRecordPurchased).toHaveBeenCalledTimes(2))
@@ -109,7 +111,8 @@ it('FR_023_conflictReloadsAndDoesNotAnnounceSuccessfulDecision', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Đồng ý' }))
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận đồng ý' }))
   await waitFor(() => expect(api.getPurchaseAssistanceRequests).toHaveBeenCalledTimes(2))
-  expect(screen.getByRole('status')).toHaveTextContent('Đề nghị đã thay đổi')
+  // Góp ý demo 2026-12-06: thông báo hiện bằng hộp thoại giữa màn
+  expect(await screen.findByRole('dialog', { name: 'Thông báo' })).toHaveTextContent('Đề nghị đã thay đổi')
 })
 it('FR_023_requiresReviewBeforeConsentAndReloadsAfterDecision', async () => {
   render(<PurchaseRequests />)

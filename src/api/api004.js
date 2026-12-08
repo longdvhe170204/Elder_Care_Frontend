@@ -192,7 +192,7 @@ export const postResidencyEndingRequestsByIdReject = (params) => request('POST',
 /** Danh sách hồ sơ kết thúc lưu trú (FR-062, FR-067) */
 export const getResidencyEndings = (params) => request('GET', '/residency-endings', params)
 
-/** Lập hồ sơ kết thúc lưu trú (Hành chính; Bác sĩ với Xuất viện, Chuyển cơ sở vì lý do y tế) (FR-062, FR-063, FR-066) */
+/** Lập hồ sơ kết thúc lưu trú (chỉ Hành chính; bỏ đường Bác sĩ 2026-12-02) (FR-062, FR-063, FR-066) */
 export const postResidencyEndings = (params) => request('POST', '/residency-endings', params)
 
 /** Xem hồ sơ kết thúc (FR-062, FR-067, FR-068) */

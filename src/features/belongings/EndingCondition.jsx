@@ -224,7 +224,10 @@ function BelongingLines({ items, catalogs }) {
   )
 }
 
-export function EndingCondition({ residentId, catalogs }) {
+// Còn lưu trú thì chưa có đồ "không người nhận" để đề nghị xử lý (Q-503, test luồng BF-14 2026-12-04)
+const STAYING = ['IN_RESIDENCE', 'TEMPORARILY_ABSENT', 'OFF_SITE_ACTIVITY', 'HOSPITALIZED']
+
+export function EndingCondition({ residentId, catalogs, residentStatus }) {
   const { can } = usePermissions()
   const [state, setState] = useState({ status: 'loading' })
   const [disposing, setDisposing] = useState(false)
@@ -277,7 +280,7 @@ export function EndingCondition({ residentId, catalogs }) {
       <div role="status" className="type-body-sm text-success-foreground">
         {notice}
       </div>
-      {can('BELONGINGS', 'CREATE') && disposable.length > 0 && (
+      {can('BELONGINGS', 'CREATE') && disposable.length > 0 && !STAYING.includes(residentStatus) && (
         <Button
           variant="outline"
           className="h-11 self-start"

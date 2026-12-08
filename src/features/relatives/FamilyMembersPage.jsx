@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  getAccounts,
   getResidents,
   getResidentsById,
   getResidentsByResidentIdRelationships,
@@ -19,8 +20,12 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { StatusBadge } from '@/common/StatusBadge'
 import { usePermissions } from '@/common/permissions/permissions'
+import { RESIDENCE_TYPES } from '@/features/admissions/admissionLabels'
+import { STATUS_LABELS } from '@/features/residents/residentLabels'
+import { STATUS_LABELS as ACCOUNT_STATUS_LABELS } from '@/features/accounts/accountLabels'
 import { problemOf } from '@/common/problem'
 import { AddRelationshipSheet } from './AddRelationshipSheet'
+import { PendingQueue } from './PendingQueue'
 import { RegistrationFormSheet } from './RegistrationFormSheet'
 import { RelationshipDetail } from './RelationshipDetail'
 import { RELATIONSHIP_LABELS, enabledRightsText, rolesOf } from './relationshipLabels'
@@ -39,6 +44,16 @@ import { describeRequest } from './right-change-requests/requestLabels'
 
 const FUNCTION = 'FAMILY_MEMBER_PERMISSION'
 const WISHES = 'VISITOR_PREFERENCE'
+const pendingRequests = () =>
+  getRightChangeRequests({ query: { status: 'PENDING_CONFIRMATION' } }).then(({ data }) => data)
+
+// Dòng phụ để phân biệt người trùng tên (test luồng BF-12 2026-12-05): mã hồ sơ · năm sinh · loại lưu trú · trạng thái.
+// Danh sách người cao tuổi không trả phòng nên không ghi phòng.
+function pickerLine(p) {
+  const year = p.personalInfo?.dateOfBirth?.slice(0, 4)
+  const residence = RESIDENCE_TYPES.find(([value]) => value === p.currentResidenceType)?.[1]
+  return [p.profileCode, year && `sinh ${year}`, residence, STATUS_LABELS[p.status]].filter(Boolean).join(' · ')
+}
 
 export function ResidentPicker({ onPick }) {
   const [q, setQ] = useState('')
@@ -99,12 +114,19 @@ export function ResidentPicker({ onPick }) {
                 <button
                   type="button"
                   className="flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-muted"
-                  onClick={() => onPick({ id: p.id, name: p.personalInfo.fullName, code: p.profileCode })}
+                  onClick={() =>
+                    onPick({
+                      id: p.id,
+                      name: p.personalInfo.fullName,
+                      code: p.profileCode,
+                      residenceType: p.currentResidenceType,
+                    })
+                  }
                 >
                   <ResidentAvatar name={p.personalInfo.fullName} code={String(p.id)} />
                   <span className="flex flex-col">
                     <span className="type-label">{p.personalInfo.fullName}</span>
-                    <span className="type-caption text-muted-foreground tabular-nums">{p.profileCode}</span>
+                    <span className="type-caption text-muted-foreground tabular-nums">{pickerLine(p)}</span>
                   </span>
                 </button>
               </li>
@@ -116,7 +138,30 @@ export function ResidentPicker({ onPick }) {
   )
 }
 
-function RelationshipTable({ relationships, selectedId, onSelect }) {
+// Tài khoản cổng của từng người thân. Danh sách tài khoản chỉ lọc theo tên đăng nhập (không theo số điện thoại hay
+// người thân) nên đi các trang tài khoản người thân rồi khớp theo familyMemberId; lỗi thì để "—".
+async function accountsOf(relationships) {
+  const found = new Map()
+  try {
+    let cursor
+    do {
+      const { data } = await getAccounts({ query: { type: 'FAMILY_MEMBER', cursor } })
+      data.items.forEach((a) => a.familyMemberId != null && found.set(a.familyMemberId, a))
+      cursor = data.nextCursor ?? undefined
+    } while (cursor)
+  } catch {
+    return {}
+  }
+  return Object.fromEntries(relationships.map(({ familyMember: m }) => [m.id, found.get(m.id) ?? null]))
+}
+
+function accountText(account) {
+  if (account === undefined) return '—'
+  if (account === null) return 'Chưa có'
+  return ACCOUNT_STATUS_LABELS[account.status] ?? account.status
+}
+
+function RelationshipTable({ relationships, accounts, selectedId, onSelect }) {
   return (
     <Card className="py-0">
       <Table>
@@ -126,6 +171,8 @@ function RelationshipTable({ relationships, selectedId, onSelect }) {
             <TableHead>Quan hệ</TableHead>
             <TableHead>Thứ tự liên hệ</TableHead>
             <TableHead>Quyền đang bật</TableHead>
+            <TableHead>Được phép đón</TableHead>
+            {accounts && <TableHead>Tài khoản cổng</TableHead>}
             <TableHead className="pr-4">Trạng thái</TableHead>
           </TableRow>
         </TableHeader>
@@ -146,6 +193,8 @@ function RelationshipTable({ relationships, selectedId, onSelect }) {
               <TableCell>{RELATIONSHIP_LABELS[r.relationship] ?? r.relationship}</TableCell>
               <TableCell className="tabular-nums">{r.contactOrder}</TableCell>
               <TableCell className="whitespace-normal">{enabledRightsText(r)}</TableCell>
+              <TableCell>{r.rights?.PICKUP_ALLOWED?.enabled ? 'Có' : 'Không'}</TableCell>
+              {accounts && <TableCell>{accountText(accounts[r.familyMember.id])}</TableCell>}
               <TableCell className="pr-4">
                 <StatusBadge status={r.status === 'ACTIVE' ? 'Hiệu lực' : 'Đã kết thúc'} />
               </TableCell>
@@ -168,6 +217,7 @@ export function FamilyMembersPage({ residentId = null, openAdd = false } = {}) {
   const [requests, setRequests] = useState(null)
   const [requestFailure, setRequestFailure] = useState(null)
   const [wishes, setWishes] = useState(null)
+  const [accounts, setAccounts] = useState(null)
   const [selection, setSelection] = useState(null)
   const [sheet, setSheet] = useState(null)
   const [announcement, setAnnouncement] = useState('')
@@ -206,11 +256,22 @@ export function FamilyMembersPage({ residentId = null, openAdd = false } = {}) {
       .catch((error) => setFailure(problemOf(error)))
   }, [residentId, openAdd, load])
 
+  const canViewAccounts = can('ACCOUNT_PERMISSION_PARAMETER', 'VIEW')
+  useEffect(() => {
+    if (!relationships || !canViewAccounts) return
+    let active = true
+    accountsOf(relationships).then((map) => active && setAccounts(map))
+    return () => {
+      active = false
+    }
+  }, [relationships, canViewAccounts])
+
   function pick(next) {
     setResident(next)
     setRelationships(null)
     setRequests(null)
     setWishes(null)
+    setAccounts(null)
     setSelection(null)
     load(next.id)
   }
@@ -235,6 +296,7 @@ export function FamilyMembersPage({ residentId = null, openAdd = false } = {}) {
 
   return (
     <DetailLayout
+      popup={selectedRequest ? 'md' : 'lg'}
       open={!!selected || !!selectedRequest}
       detailKey={selection && `${selection.kind}:${selection.id}`}
       onClose={() => setSelection(null)}
@@ -248,6 +310,7 @@ export function FamilyMembersPage({ residentId = null, openAdd = false } = {}) {
       renderDetail={({ Title, Description }) =>
         selectedRequest ? (
           <RightChangeRequestDetail
+            key={selectedRequest.id}
             request={selectedRequest}
             relationships={relationships ?? []}
             can={(operation) => can(FUNCTION, operation)}
@@ -258,9 +321,12 @@ export function FamilyMembersPage({ residentId = null, openAdd = false } = {}) {
         ) : (
           selected && (
             <RelationshipDetail
+              key={selected.id}
               relationship={selected}
               hasRepresentative={hasRepresentative}
               canUpdate={can(FUNCTION, 'UPDATE')}
+              account={accounts ? accounts[selected.familyMember.id] : undefined}
+              canCreateAccount={can('ACCOUNT_PERMISSION_PARAMETER', 'CREATE')}
               onChanged={changed}
               Title={Title}
               Description={Description}
@@ -282,7 +348,16 @@ export function FamilyMembersPage({ residentId = null, openAdd = false } = {}) {
       </p>
 
       {!resident ? (
-        <ResidentPicker onPick={pick} />
+        <>
+          <PendingQueue
+            id="pending-right-change-requests"
+            title="Yêu cầu thay đổi quyền đang chờ xác nhận"
+            load={pendingRequests}
+            describe={(q) => describeRequest(q, [])}
+            onOpen={pick}
+          />
+          <ResidentPicker onPick={pick} />
+        </>
       ) : (
         <>
           <div className="flex flex-wrap gap-3">
@@ -322,6 +397,7 @@ export function FamilyMembersPage({ residentId = null, openAdd = false } = {}) {
           ) : (
             <RelationshipTable
               relationships={relationships}
+              accounts={accounts}
               selectedId={selectedId}
               onSelect={(id) => setSelection({ kind: 'relationship', id })}
             />

@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
+import { ResultDialog } from '@/common/ResultDialog'
 import { problemOf } from '@/common/problem'
 import { formatDate } from '@/common/dateTime'
 import { FileInput } from '@/common/FileInput'
@@ -20,22 +21,19 @@ const COLUMNS = [
   ['email', 'Email'],
   ['department', 'Bộ phận'],
 ]
-// Q-473: danh sách mật khẩu tạm tạo ở trình duyệt từ phản hồi xác nhận; hệ thống không lưu (BOM để Excel đọc đúng tiếng Việt)
-function passwordFile(accounts, withSms) {
-  const cell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v))
-  const lines = [
-    ['Dòng', 'Họ tên', 'Tên đăng nhập', 'Mật khẩu tạm', ...(withSms ? ['Tin nhắn'] : [])],
-    ...accounts.map((a) => [
-      a.rowNumber,
-      a.fullName,
-      a.username,
-      a.temporaryPassword,
-      ...(withSms ? [a.smsSent ? 'Đã gửi' : 'Chưa gửi được'] : []),
-    ]),
-  ]
-  return new Blob(['﻿' + lines.map((l) => l.map(cell).join(',')).join('\r\n')], {
-    type: 'text/csv;charset=utf-8',
-  })
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+function saveFile(blob, name) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  URL.revokeObjectURL(url)
+}
+// Q-473: file tài khoản, mật khẩu tạm (.xlsx, base64) chỉ có trong phản hồi xác nhận; hệ thống không lưu
+function saveAccounts(base64) {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+  saveFile(new Blob([bytes], { type: XLSX }), 'tai-khoan-nhan-vien.xlsx')
 }
 export function StaffImportPanel({ onDone }) {
   const [file, setFile] = useState(null),
@@ -43,29 +41,17 @@ export function StaffImportPanel({ onDone }) {
     [failure, setFailure] = useState(null),
     [notice, setNotice] = useState(''),
     [accounts, setAccounts] = useState([]),
+    [accountsFile, setAccountsFile] = useState(null),
     [busy, setBusy] = useState(false),
     // Q-474: gửi tài khoản qua tin nhắn cho cả lô (bật sẵn) khi kênh tin nhắn đã cấu hình
     [sendSms, setSendSms] = useState(true),
     [smsRequested, setSmsRequested] = useState(false)
   const smsAvailable = useSmsChannel()
-  function savePasswords() {
-    const url = URL.createObjectURL(passwordFile(accounts, smsRequested))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'mat-khau-tam.csv'
-    link.click()
-    URL.revokeObjectURL(url)
-  }
   async function download() {
     setBusy(true)
     try {
       const { data } = await getStaffImportTemplate({ responseType: 'blob' })
-      const url = URL.createObjectURL(data)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = 'staff-template.xlsx'
-      link.click()
-      URL.revokeObjectURL(url)
+      saveFile(data, 'staff-template.xlsx')
     } catch (error) {
       setFailure(problemOf(error))
     } finally {
@@ -91,11 +77,13 @@ export function StaffImportPanel({ onDone }) {
         setPreview(null)
         const created = data.accounts ?? []
         setAccounts(created)
+        setAccountsFile(data.accountsFile ?? null)
         setSmsRequested(requested)
         setNotice(
           `Đã tạo ${data.createdProfileCount} hồ sơ nhân viên${created.length ? `, ${created.length} tài khoản` : ''}.`,
         )
         onDone?.()
+        if (data.accountsFile) saveAccounts(data.accountsFile)
       } else setPreview(data)
     } catch (error) {
       if (error instanceof ApiError && error.status === 409 && Array.isArray(error.problem?.errors)) {
@@ -115,8 +103,8 @@ export function StaffImportPanel({ onDone }) {
       </div>
       <p className="text-muted-foreground">
         Dùng file .xlsx đúng mẫu, tối đa 5 MB. Bốn cột đầu bắt buộc. Chức danh dùng hệ thống được tạo luôn tài khoản,
-        tên đăng nhập là số điện thoại, cần ghi bộ phận (trừ Quản lý viện). Xem trước để kiểm tra; hệ thống kiểm lại
-        toàn bộ file khi xác nhận.
+        tên đăng nhập là số điện thoại, cần ghi bộ phận (trừ Quản lý viện); nhập xong hệ thống tải về file Excel tài
+        khoản, mật khẩu tạm. Xem trước để kiểm tra; hệ thống kiểm lại toàn bộ file khi xác nhận.
       </p>
       <Field>
         <FieldLabel htmlFor="staff-import-file">File Excel</FieldLabel>
@@ -133,26 +121,31 @@ export function StaffImportPanel({ onDone }) {
           }}
         />
       </Field>
-      <ProblemAlert problem={failure} />
-      {notice && <p role="status">{notice}</p>}
+      <ProblemDialog problem={failure} />
+      <ResultDialog open={!!notice} onClose={() => setNotice('')}>
+        {notice}
+      </ResultDialog>
       {accounts.length > 0 && (
         <div className="flex flex-col gap-3">
           <Alert variant="attention">
             <KeyRound aria-hidden="true" />
-            <AlertTitle>Mật khẩu tạm của {accounts.length} tài khoản vừa tạo</AlertTitle>
+            <AlertTitle>Tài khoản, mật khẩu tạm của {accounts.length} nhân viên vừa nhập</AlertTitle>
             <AlertDescription>
-              Chỉ hiện một lần: tải danh sách hoặc ghi lại trước khi rời màn hay chọn file khác.{' '}
+              File Excel tài khoản đã được tải về máy. Mật khẩu chỉ hiện một lần: kiểm tra file trước khi rời màn hay
+              chọn file khác.{' '}
               {smsRequested
                 ? 'Tài khoản đã gửi tin nhắn ghi ở cột Tin nhắn; tài khoản chưa gửi được thì giao trực tiếp.'
                 : 'Giao trực tiếp cho từng người.'}{' '}
               Người dùng phải đổi mật khẩu khi đăng nhập.
             </AlertDescription>
           </Alert>
-          <div>
-            <Button variant="outline" onClick={savePasswords}>
-              Tải danh sách mật khẩu tạm
-            </Button>
-          </div>
+          {accountsFile && (
+            <div>
+              <Button variant="outline" onClick={() => saveAccounts(accountsFile)}>
+                Tải lại file tài khoản
+              </Button>
+            </div>
+          )}
           <Table aria-label="Mật khẩu tạm của tài khoản vừa tạo">
             <TableHeader>
               <TableRow>
@@ -169,10 +162,15 @@ export function StaffImportPanel({ onDone }) {
                   <TableCell>{a.rowNumber}</TableCell>
                   <TableCell>{a.fullName}</TableCell>
                   <TableCell>{a.username}</TableCell>
-                  <TableCell className="tabular-nums select-all">{a.temporaryPassword}</TableCell>
+                  {/* Q-462: gắn vào tài khoản người thân có sẵn thì không có mật khẩu tạm, không gửi tin */}
+                  {a.temporaryPassword ? (
+                    <TableCell className="tabular-nums select-all">{a.temporaryPassword}</TableCell>
+                  ) : (
+                    <TableCell className="whitespace-normal">Tài khoản có sẵn, dùng mật khẩu đang có</TableCell>
+                  )}
                   {smsRequested && (
-                    <TableCell className={a.smsSent ? '' : 'text-attention'}>
-                      {a.smsSent ? 'Đã gửi' : 'Chưa gửi được'}
+                    <TableCell className={a.smsSent || !a.temporaryPassword ? '' : 'text-attention'}>
+                      {!a.temporaryPassword ? 'Không gửi' : a.smsSent ? 'Đã gửi' : 'Chưa gửi được'}
                     </TableCell>
                   )}
                 </TableRow>
