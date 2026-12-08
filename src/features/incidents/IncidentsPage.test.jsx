@@ -108,6 +108,16 @@ const openReport = () => fireEvent.click(screen.getByRole('button', { name: 'Ghi
 const save = () => fireEvent.click(screen.getByRole('button', { name: /^Lưu/ }))
 
 describe('IncidentsPage', () => {
+  it('FR_041_mayChuAnPhanSucKhoe_ghiRoKhongDuocXem_khongBaoChuaGhiDienBien', async () => {
+    const hidden = { ...NEW_INCIDENT, content: { ...NEW_INCIDENT.content, description: null }, allowedCommands: [] }
+    api.on('GET', '/incidents/11', json(200, hidden))
+    render(<IncidentsPage />)
+    const list = await rows()
+    fireEvent.click(within(list[0]).getByRole('button'))
+    expect((await screen.findAllByText('Chỉ người chăm sóc được xem.')).length).toBe(2)
+    expect(screen.queryByText('Chưa ghi diễn biến.')).toBeNull()
+  })
+
   it('FR_048_suCoKhanCap_hienTheThongTinKhanCap', async () => {
     api.on(
       'GET',

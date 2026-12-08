@@ -54,6 +54,15 @@ export function typeLabel(type) {
   return TYPE_LABEL[type] ?? incidentTypeNames[type] ?? 'Cảnh báo'
 }
 
+// Nút bấm cố định tại chỗ dùng loại hỗ trợ khẩn cấp, phân biệt bằng khóa FIXED_BUTTON:<nút>; mô tả ghi sẵn vị trí
+export function isFixedButton(alert) {
+  return alert?.typeKey?.startsWith('FIXED_BUTTON:') ?? false
+}
+
+export function alertTitle(alert) {
+  return isFixedButton(alert) ? alert.description : typeLabel(alert?.type)
+}
+
 export function originLabel(origin) {
   return ORIGIN_LABEL[origin] ?? 'Hệ thống'
 }
@@ -79,7 +88,8 @@ export function statusTone(alert) {
 
 // Ai lo cảnh báo, nói rõ đã nhận hay chưa: "Phụ trách" cũ bị hiểu là đã có người nhận (góp ý test demo 2026-11-23)
 export function handlerText(alert) {
-  if (alert.status === 'CONVERTED_TO_INCIDENT' && alert.incidentId != null) return `Đã thành sự cố SC-${alert.incidentId}`
+  if (alert.status === 'CONVERTED_TO_INCIDENT' && alert.incidentId != null)
+    return `Đã thành sự cố SC-${alert.incidentId}`
   if (['NEW', 'ESCALATED'].includes(alert.status)) {
     if (alert.pressedByMe) return 'Bạn gửi, đang chờ người khác nhận'
     return alert.assignee ? `Chờ ${alert.assignee} nhận` : 'Chưa giao ai, người đang trực nhận được'

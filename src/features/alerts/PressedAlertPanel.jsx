@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { postAlertsByIdMarkArrived } from '@/api'
+import { postAlertsByIdMarkArrived, request } from '@/api'
 import { Button } from '@/components/ui/button'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { AlertLocation } from './AlertLocation'
+import { isFixedButton, isOpen } from './alertView'
+import { ResidentSearch } from './AssistRequest'
 import { Call115Panel } from './Call115Panel'
 
 // Khối chi tiết của cảnh báo Khẩn cấp (007 T102; FR-026 (d), (e), FR-047f → FR-047k): nguồn (nút SOS, nút hỗ trợ),
@@ -27,7 +29,52 @@ const PLACE = {
 }
 const timeFormat = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false })
 
-export function PressedAlertPanel({ alert, onChanged, dial }) {
+// Cảnh báo nút bấm chưa rõ là ai: người tới nơi chọn cụ ngay khi đang xử lý, để khung 115 có tên và dị ứng
+function AttachResident({ alertId, onAttached }) {
+  const [open, setOpen] = useState(false)
+  const [picked, setPicked] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState(null)
+
+  async function attach() {
+    setBusy(true)
+    setProblem(null)
+    try {
+      // Gọi trực tiếp: chưa sinh lại src/api (gen:api còn kéo theo thay đổi của phần khác)
+      await request('POST', '/alerts/{id}/resident', { path: { id: alertId }, body: { residentId: picked.id } })
+      await onAttached?.()
+    } catch (error) {
+      setProblem(problemOf(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!open) {
+    return (
+      <Button variant="outline" className="h-11 self-start" onClick={() => setOpen(true)}>
+        Chọn người cao tuổi
+      </Button>
+    )
+  }
+  return (
+    <section aria-label="Chọn người cao tuổi" className="flex flex-col gap-2">
+      <ResidentSearch id="alert-attach-resident" picked={picked} onPick={setPicked} />
+      <p className="type-caption text-muted-foreground">Gắn rồi thì không đổi được người khác.</p>
+      <div className="flex gap-2">
+        <Button className="h-11" onClick={attach} disabled={busy || !picked}>
+          Gắn vào cảnh báo
+        </Button>
+        <Button variant="ghost" className="h-11" onClick={() => setOpen(false)}>
+          Thôi
+        </Button>
+      </div>
+      <ProblemAlert problem={problem} />
+    </section>
+  )
+}
+
+export function PressedAlertPanel({ alert, onChanged, onAttached = onChanged, dial }) {
   const commands = alert.allowedCommands ?? []
   const [arriveKey] = useState(() => crypto.randomUUID())
   // Giờ tới nơi lấy từ máy chủ (alert.arrivedAt sau khi tải lại), không lấy giờ máy người dùng
@@ -57,7 +104,7 @@ export function PressedAlertPanel({ alert, onChanged, dial }) {
     ? `${alert.chosenPlace === 'OTHER' ? 'chỗ khác' : PLACE[alert.chosenPlace]}${alert.placeNote ? ` · ${alert.placeNote}` : ''}`
     : 'Cụ chưa báo đang ở đâu'
   const facts = [
-    ['Nguồn', ORIGIN[alert.origin]],
+    ['Nguồn', isFixedButton(alert) ? 'Nút bấm tại chỗ' : ORIGIN[alert.origin]],
     ['Người bấm', alert.pressedBy && (alert.senderOffShift ? `${alert.pressedBy} (ngoài ca)` : alert.pressedBy)],
     ['Loại sự việc', EVENT[alert.eventType]],
     isSos ? ['Cụ đang ở', sosPlace] : ['Nơi đã chọn', PLACE[alert.chosenPlace]],
@@ -79,6 +126,9 @@ export function PressedAlertPanel({ alert, onChanged, dial }) {
           ))}
         </dl>
       )}
+      {alert.origin === 'ASSIST_BUTTON' && alert.residentId == null && isOpen(alert) && (
+        <AttachResident alertId={alert.id} onAttached={onAttached} />
+      )}
       {messages.length > 0 && (
         <section aria-label="Người gửi nhắn" className="flex flex-col gap-2 border-t pt-3">
           <h3 className="type-caption text-muted-foreground">Người gửi nhắn</h3>
@@ -91,7 +141,7 @@ export function PressedAlertPanel({ alert, onChanged, dial }) {
           </ol>
         </section>
       )}
-      {(alert.origin === 'SOS' || alert.origin === 'ASSIST_BUTTON') && (
+      {(alert.origin === 'SOS' || (alert.origin === 'ASSIST_BUTTON' && !isFixedButton(alert))) && (
         <AlertLocation location={alert.latestLocation} />
       )}
       {arrivedAt || justArrived ? (
@@ -106,7 +156,15 @@ export function PressedAlertPanel({ alert, onChanged, dial }) {
         )
       )}
       <ProblemAlert problem={problem} />
-      {commands.includes('call-115') && <Call115Panel subject="alerts" id={alert.id} dial={dial} />}
+      {commands.includes('call-115') && (
+        <Call115Panel
+          key={alert.residentId ?? 'none'}
+          subject="alerts"
+          id={alert.id}
+          dial={dial}
+          reportedPlace={isSos && alert.chosenPlace ? sosPlace : null}
+        />
+      )}
     </section>
   )
 }

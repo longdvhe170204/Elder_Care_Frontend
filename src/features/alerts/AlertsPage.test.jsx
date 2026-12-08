@@ -177,6 +177,30 @@ describe('AlertsPage', () => {
     expect(JSON.parse(api.calls('POST', '/alerts/3/close')[0][1].body)).toEqual({ resolution: 'Đã đo lại, ổn định' })
   })
 
+  it('BF_06_chamSocDongCanhBaoUongNuoc_guiKemLyDo', async () => {
+    const water = { ...ALERT_IN_PROGRESS, type: 'LOW_WATER_INTAKE', status: 'NEW', allowedCommands: ['close'] }
+    api.on('GET', '/alerts', json(200, [water]))
+    api.on('GET', '/alerts/3', json(200, water))
+    // Nhân viên chăm sóc thật cũng có quyền sửa sự cố, nên không dựa vào quyền đó để gửi lý do
+    api.on('GET', '/me/permissions', json(200, [{ function: 'INCIDENT_EMERGENCY', operation: 'UPDATE' }]))
+    api.on('POST', '/alerts/3/close', json(200, {}))
+    render(
+      <PermissionsProvider>
+        <AlertsPage role="CAREGIVER" />
+      </PermissionsProvider>,
+    )
+    const cards = await screen.findAllByRole('article')
+    fireEvent.click(within(cards[0]).getByRole('button', { name: /Chi tiết/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Đóng cảnh báo' }))
+    fireEvent.change(screen.getByLabelText('Kết quả xử lý'), { target: { value: 'Đã cho cụ uống nước' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu và đóng cảnh báo' }))
+    await waitFor(() => expect(api.calls('POST', '/alerts/3/close')).toHaveLength(1))
+    expect(JSON.parse(api.calls('POST', '/alerts/3/close')[0][1].body)).toEqual({
+      resolution: 'Đã cho cụ uống nước',
+      reason: 'Đã cho cụ uống nước',
+    })
+  })
+
   it('FR_029_doiMuc_xongOLaiChiTiet', async () => {
     api.on('POST', '/alerts/3/change-level', json(200, {}))
     render(<AlertsPage role="NURSING_STAFF" />)

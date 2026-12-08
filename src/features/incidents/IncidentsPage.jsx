@@ -646,6 +646,9 @@ function IncidentDetail({ id, name, types, onChanged, onNavigate }) {
   )
   const content = incident.content ?? {}
   const progressions = incident.progressions ?? []
+  // FR-041: mô tả luôn bắt buộc khi ghi, nên không có mô tả nghĩa là máy chủ đã ẩn phần sức khỏe
+  const healthHidden = content.residentId != null && content.description === null
+  const HIDDEN = 'Chỉ người chăm sóc được xem.'
   // Thanh lệnh ở chân trang (đề xuất 2026-11-24, góp ý test demo): nút chính theo trạng thái (Tiếp nhận, Chuyển theo dõi,
   // Đóng sự cố), lệnh hay dùng là nút viền, lệnh ít dùng gom vào "Thêm thao tác"
   const actions = [
@@ -817,7 +820,7 @@ function IncidentDetail({ id, name, types, onChanged, onNavigate }) {
           <CaseBlock title="Ghi nhận">
             <CaseFacts
               rows={[
-                ['Mô tả', content.description ?? '', true],
+                ['Mô tả', healthHidden ? HIDDEN : (content.description ?? ''), true],
                 ['Nơi xảy ra', content.location ?? ''],
                 ['Người xử lý', incident.assignee ?? (incident.closedBy ? `${incident.closedBy} (người đóng)` : 'Chưa ai nhận')],
                 ['Cùng xử lý', (incident.handlers ?? []).join(', ') || undefined],
@@ -837,7 +840,7 @@ function IncidentDetail({ id, name, types, onChanged, onNavigate }) {
                       : undefined,
                   ],
                   ['Tiếp nhận lúc', incident.receivedAt ? formatDateTime(incident.receivedAt) : undefined],
-                  ['Xử lý ban đầu', content.initialResponse ?? '', true],
+                  ['Xử lý ban đầu', healthHidden ? undefined : (content.initialResponse ?? ''), true],
                 ]}
               />
               <NotifiedSection recipients={incident.notifiedRecipients ?? []} />
@@ -873,14 +876,14 @@ function IncidentDetail({ id, name, types, onChanged, onNavigate }) {
               <ProgressionComposer
                 key={progressions.length}
                 types={progressionTypes}
-                missing={commands.includes('move-to-monitoring') ? missingGroups : []}
+                missing={commands.includes('move-to-monitoring') ? missingGroups : null}
                 emergency={incident.level === 'CRITICAL'}
                 busy={busy}
                 onSubmit={(body) => run('progressions', body, 'Đã ghi diễn biến')}
               />
             )}
             {progressions.length === 0 ? (
-              <p className="type-body-sm text-muted-foreground">Chưa ghi diễn biến.</p>
+              <p className="type-body-sm text-muted-foreground">{healthHidden ? HIDDEN : 'Chưa ghi diễn biến.'}</p>
             ) : (
               // Mỗi lần ghi một dòng: giờ, loại (chấm màu theo nhóm), nội dung; dòng hệ thống tự ghi chữ nhạt
               <ol className="flex flex-col divide-y">

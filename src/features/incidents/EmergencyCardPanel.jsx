@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { getIncidentsByIdEmergencyCard } from '@/api'
+import { getIncidentsByIdEmergencyCard, getIncidentsByIdTransferOutInfo } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProblemAlert } from '@/common/ProblemAlert'
-import { formatDate } from '@/common/dateTime'
+import { formatDate, formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { CHOICE_LABELS, SIGNER_LABELS } from '@/features/wishes/wishLabels'
 import { runIncidentCommand } from './incidents'
@@ -12,6 +12,17 @@ import { runIncidentCommand } from './incidents'
 // người liên hệ chính, nguyện vọng cuối đời Hiệu lực (hoặc "chưa có"). Người xem đủ thẻ bấm "Xác nhận đã đối chiếu nguyện
 // vọng" (FR-048a, BR-M05-13; mỗi sự cố một lần, trước khi ghi biện pháp hồi sức). Người không có quyền xem sức khỏe chỉ
 // nhận phần nhận dạng; không tải được thì ẩn khối này. children (Gọi 115) nằm cùng thẻ, luôn hiện kể cả khi không có thẻ.
+
+const SECTION = {
+  identification: 'nhận dạng',
+  endOfLifeWish: 'nguyện vọng cuối đời',
+  criticalFlag: 'dấu nguy kịch',
+  allergies: 'dị ứng',
+  chronicConditions: 'bệnh nền',
+  currentMedications: 'thuốc đang dùng',
+  careNotes: 'lưu ý chăm sóc',
+  primaryContact: 'người liên hệ chính',
+}
 
 function itemText(item) {
   const named = item.name ?? item.substanceName ?? item.medicationName ?? item.title ?? item.description
@@ -37,6 +48,18 @@ export function EmergencyCardPanel({ incidentId, children = null }) {
   const [checked, setChecked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState(null)
+  // Bệnh viện mong muốn theo nguyện vọng khi điều trị: chỉ để tham khảo; người không được xem thì không có dòng này
+  const [hospitals, setHospitals] = useState([])
+  useEffect(() => {
+    let live = true
+    getIncidentsByIdTransferOutInfo({ path: { id: incidentId } }).then(
+      ({ data }) => live && setHospitals(data?.treatmentWish?.preferredHospitals ?? []),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [incidentId])
   useEffect(() => {
     let live = true
     getIncidentsByIdEmergencyCard({ path: { id: incidentId } }).then(
@@ -80,6 +103,11 @@ export function EmergencyCardPanel({ incidentId, children = null }) {
       className="flex flex-col gap-3 rounded-xl border border-destructive/40 bg-card p-4"
     >
       <h2 className="type-title text-destructive">Thông tin khẩn cấp</h2>
+      {card.snapshotAt && (
+        <p className="type-caption text-muted-foreground">
+          Thông tin chụp lúc {formatDateTime(card.snapshotAt)}; thuốc, dị ứng sau đó có thể đã đổi.
+        </p>
+      )}
       <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
         {who && (
           <div className="flex flex-col">
@@ -98,6 +126,7 @@ export function EmergencyCardPanel({ incidentId, children = null }) {
                   <span className="type-label">{CHOICE_LABELS[wish.choice] ?? wish.choice}</span>
                   {wish.signerType && <span>, ký bởi {SIGNER_LABELS[wish.signerType] ?? wish.signerType}</span>}
                   {wish.note && <span>. {wish.note}</span>}
+                  {wish.firstContact && <span className="block">Liên hệ trước: {wish.firstContact}</span>}
                 </>
               ) : (
                 'Chưa có nguyện vọng cuối đời'
@@ -112,6 +141,12 @@ export function EmergencyCardPanel({ incidentId, children = null }) {
           <div className="flex flex-col">
             <dt className="type-caption text-muted-foreground">Lưu ý chăm sóc</dt>
             <dd className="type-body-sm">{card.careNotes}</dd>
+          </div>
+        )}
+        {hospitals.length > 0 && (
+          <div className="flex flex-col">
+            <dt className="type-caption text-muted-foreground">Cụ muốn đến (tham khảo, không bắt buộc)</dt>
+            <dd className="type-body-sm">{hospitals.map((h) => h.name).join('; ')}</dd>
           </div>
         )}
         {card.primaryContact && (
@@ -161,7 +196,9 @@ export function EmergencyCardPanel({ incidentId, children = null }) {
         </p>
       )}
       {card.unavailable?.length > 0 && (
-        <p className="type-caption text-muted-foreground">Chưa có dữ liệu: {card.unavailable.join(', ')}</p>
+        <p className="type-body-sm text-destructive">
+          Không tải được: {card.unavailable.map((key) => SECTION[key] ?? key).join(', ')}. Xem ở hồ sơ người cao tuổi.
+        </p>
       )}
       {children}
     </section>

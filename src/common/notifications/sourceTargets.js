@@ -33,6 +33,10 @@ export function sourceNavigation(record) {
 const ALL_CONFIRMATION_STATUSES = 'PENDING_CONFIRMATION,EFFECTIVE,REJECTED,CANCELLED,USED,EXPIRED'
 
 export const SOURCE_TARGETS = {
+  // Cảnh báo, sự cố (007): mở thẳng chi tiết. alwaysOpen: backend chưa có cổng canOpen cho hai nguồn này (module
+  // incident không được phụ thuộc module thông báo), màn đích tự kiểm quyền.
+  'M05.ALERT': { label: 'Mở cảnh báo', alwaysOpen: true, resolve: async (id) => ['alerts', { alertId: Number(id) }] },
+  'M05.INCIDENT': { label: 'Mở sự cố', alwaysOpen: true, resolve: async (id) => ['incidents', { incidentId: Number(id) }] },
   'M12.BELONGING_HANDOVER': {
     label: 'Mở đồ gửi',
     resolve: async (id) => {

@@ -71,7 +71,7 @@ export function ProgressionComposer({ types, missing = [], emergency = false, bu
     </Button>
   )
 
-  const lack = missing.map((g) => (g === 'EVALUATION' ? 'đánh giá' : g === 'ACTION' ? 'xử lý' : null)).filter(Boolean)
+  const lack = (missing ?? []).map((g) => (g === 'EVALUATION' ? 'đánh giá' : g === 'ACTION' ? 'xử lý' : null)).filter(Boolean)
   return (
     <form
       onSubmit={(e) => {
@@ -81,9 +81,11 @@ export function ProgressionComposer({ types, missing = [], emergency = false, bu
       noValidate
       className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3"
     >
-      <p className="type-body-sm text-muted-foreground">
-        {lack.length > 0 ? `Còn thiếu để Chuyển theo dõi: ${lack.join(', ')}.` : 'Đủ điều kiện Chuyển theo dõi.'}
-      </p>
+      {missing && (
+        <p className="type-body-sm text-muted-foreground">
+          {lack.length > 0 ? `Còn thiếu để Chuyển theo dõi: ${lack.join(', ')}.` : 'Đủ điều kiện Chuyển theo dõi.'}
+        </p>
+      )}
       <Input
         aria-label="Nội dung diễn biến"
         className="h-11 bg-card"
@@ -101,7 +103,7 @@ export function ProgressionComposer({ types, missing = [], emergency = false, bu
             <Button
               key={g}
               type="button"
-              variant={missing.includes(g) ? 'default' : 'outline'}
+              variant={missing?.includes(g) ? 'default' : 'outline'}
               className="h-11"
               disabled={busy || !quick[g]}
               onClick={() => save(quick[g]?.id)}

@@ -133,7 +133,7 @@ export function NotificationDetail({
           {SOURCE_PAGES[n.sourceRecord.type][2]}
         </Button>
       )}
-      {onNavigate && n.sourceRecord?.canOpen && SOURCE_TARGETS[n.sourceRecord.type] && (
+      {onNavigate && (n.sourceRecord?.canOpen || SOURCE_TARGETS[n.sourceRecord?.type]?.alwaysOpen) && SOURCE_TARGETS[n.sourceRecord.type] && (
         <Button
           variant="outline"
           className="self-start"
