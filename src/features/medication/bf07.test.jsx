@@ -329,50 +329,62 @@ describe('FamilyMedicationPanel', () => {
     expect(screen.queryByText(/Thuốc #10/)).toBeNull()
   })
 
-  it('Q461_dieuDuongNhapDonDungKhiCanChoLoGiaDinhGui_moSanHuongDanGiaDinh', async () => {
+  it('Q504_dieuDuongVaBacSiLapDonDungKhiCanTheoHuongDanGiaDinhChoLo', async () => {
     api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
     api.on('GET', '/medications', json(200, [{ id: 10, name: 'Vitamin C', concentration: '1 g', usageUnit: 'viên', defaultRoute: 'Uống' }]))
     api.on('GET', '/residents/5/family-medications', json(200, [
-      { id: 34, medicationId: null, customName: 'Vitamin C', concentration: '1 g', quantity: 10, unit: 'viên', expiryDate: '2030-01-01', status: 'PENDING_RECONCILIATION', intakeChecks: CHECKED, boundPrescriptionIds: [] },
+      { id: 34, medicationId: null, customName: 'Vitamin C', concentration: '1 g', quantity: 10, unit: 'viên', expiryDate: '2030-01-01', hasPrescription: false, status: 'PENDING_RECONCILIATION', intakeChecks: CHECKED, boundPrescriptionIds: [] },
     ]))
     api.on('GET', '/residents/5/prescriptions', json(200, []))
 
-    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
+    const { unmount } = render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
     await screen.findByText('Vitamin C')
+    expect(screen.getByText('Tủ thuốc khi cần (Sẵn sàng)')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Tạo đơn cho lô này/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Lập đơn dùng khi cần/ })).toBeTruthy()
+    unmount()
 
-    fireEvent.click(screen.getByRole('button', { name: /Tạo đơn cho lô này/ }))
+    render(<FamilyMedicationPanel role="DOCTOR" canRecord={false} onSaved={() => { }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    await screen.findByText('Vitamin C')
+    fireEvent.click(screen.getByRole('button', { name: /Lập đơn dùng khi cần/ }))
     const dialog = await screen.findByRole('dialog')
+    // Viện không kê đơn (Q-461, Q-504): đơn ghi theo hướng dẫn của gia đình
     expect(dialog.textContent).toContain('Hướng dẫn của gia đình')
-    expect(dialog.querySelector('#medSource')).toBeNull()
+    expect(dialog.querySelector('#guideName')).not.toBeNull()
   })
 
-  it('BF_07_taoDonChoLo_tuyChonXacNhanSuDungNgaySauKhiLuu', async () => {
+  it('BF_07_lapDonDungKhiCanChoLo_tuyChonXacNhanSuDungNgaySauKhiLuu', async () => {
     api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
     api.on('GET', '/medications', json(200, [{ id: 10, name: 'Vitamin C', concentration: '1 g', usageUnit: 'viên', defaultRoute: 'Uống' }]))
     api.on('GET', '/residents/5/family-medications', json(200, [
-      { id: 34, medicationId: 10, customName: 'Vitamin C', concentration: '1 g', quantity: 10, unit: 'viên', expiryDate: '2030-01-01', status: 'PENDING_RECONCILIATION', intakeChecks: CHECKED, boundPrescriptionIds: [] },
+      { id: 34, medicationId: 10, customName: 'Vitamin C', concentration: '1 g', quantity: 10, unit: 'viên', expiryDate: '2030-01-01', hasPrescription: false, status: 'PENDING_RECONCILIATION', intakeChecks: CHECKED, boundPrescriptionIds: [] },
     ]))
     api.on('GET', '/residents/5/prescriptions', json(200, []))
     api.on('POST', '/residents/5/prescriptions', json(201, { id: 88, residentId: 5, medicationId: 10, medicationSource: 'FAMILY_SENT', status: 'ACTIVE' }))
     api.on('POST', '/family-medications/34/confirm-use', json(200, {}))
 
-    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
+    render(<FamilyMedicationPanel role="DOCTOR" canRecord={false} onSaved={() => { }} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
     await screen.findByText('Vitamin C')
 
-    fireEvent.click(screen.getByRole('button', { name: /Tạo đơn cho lô này/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Lập đơn dùng khi cần/ }))
     const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Người đại diện hướng dẫn *'), { target: { value: 'Con gái' } })
     const confirmCheckbox = within(dialog).getByLabelText('Xác nhận lô thuốc này Được sử dụng ngay sau khi lưu đơn')
     expect(confirmCheckbox.checked).toBe(true)
 
     fireEvent.change(within(dialog).getByLabelText(/Liều mỗi lần/), { target: { value: '1' } })
     fireEvent.change(within(dialog).getByLabelText(/Ngày kết thúc/), { target: { value: '2030-01-01' } })
     fireEvent.change(within(dialog).getByLabelText(/Dùng khi nào/), { target: { value: 'Sốt trên 38,5 °C' } })
-    fireEvent.change(within(dialog).getByLabelText(/Người đại diện hướng dẫn/), { target: { value: 'Nguyễn Văn Con' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu đơn thuốc' }))
 
     await waitFor(() => expect(api.calls('POST', '/residents/5/prescriptions')).toHaveLength(1))
+    expect(JSON.parse(api.calls('POST', '/residents/5/prescriptions')[0][1].body)).toMatchObject({
+      prescriptionType: 'PRN',
+      prescriber: { type: 'FAMILY', prescriberName: 'Con gái' },
+    })
     await waitFor(() => expect(api.calls('POST', '/family-medications/34/confirm-use')).toHaveLength(1))
     expect(JSON.parse(api.calls('POST', '/family-medications/34/confirm-use')[0][1].body)).toMatchObject({
       prescriptionIds: [88],
@@ -380,7 +392,7 @@ describe('FamilyMedicationPanel', () => {
     })
   })
 
-  it('BF_07_loChoDoiChieu_hienGoiYTheoTrangThaiDon_vaNutMoDoiChieu', async () => {
+  it('BF_07_loChoDoiChieu_hienGoiYTheoPhanLoai_vaNutMoDoiChieu', async () => {
     const onReconcile = vi.fn()
     api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
     api.on('GET', '/medications', json(200, [
@@ -388,8 +400,8 @@ describe('FamilyMedicationPanel', () => {
       { id: 11, name: 'Amlodipin', concentration: '5 mg', usageUnit: 'viên', defaultRoute: 'Uống' },
     ]))
     api.on('GET', '/residents/5/family-medications', json(200, [
-      { id: 34, medicationId: 10, customName: 'Vitamin C', concentration: '1 g', quantity: 10, unit: 'viên', expiryDate: '2030-01-01', status: 'PENDING_RECONCILIATION', intakeChecks: CHECKED, boundPrescriptionIds: [] },
-      { id: 35, medicationId: 11, customName: 'Amlodipin', concentration: '5 mg', quantity: 20, unit: 'viên', expiryDate: '2030-01-01', status: 'PENDING_RECONCILIATION', intakeChecks: CHECKED, boundPrescriptionIds: [] },
+      { id: 34, medicationId: 10, customName: 'Vitamin C', concentration: '1 g', quantity: 10, unit: 'viên', expiryDate: '2030-01-01', hasPrescription: false, status: 'PENDING_RECONCILIATION', intakeChecks: CHECKED, boundPrescriptionIds: [] },
+      { id: 35, medicationId: 11, customName: 'Amlodipin', concentration: '5 mg', quantity: 20, unit: 'viên', expiryDate: '2030-01-01', hasPrescription: true, status: 'PENDING_RECONCILIATION', intakeChecks: CHECKED, boundPrescriptionIds: [] },
     ]))
     api.on('GET', '/residents/5/prescriptions', json(200, [
       { id: 70, residentId: 5, medicationId: 10, dosage: 1, medicationSource: 'FAMILY_SENT', status: 'ACTIVE' },
@@ -400,7 +412,7 @@ describe('FamilyMedicationPanel', () => {
     await screen.findByText('Vitamin C')
 
     expect(screen.getByText(/Đã có đơn thuốc phù hợp đang Hiệu lực/)).toBeTruthy()
-    expect(screen.getByText(/Chưa gắn đơn thuốc/)).toBeTruthy()
+    expect(screen.getByText(/Thuốc định kỳ \/ theo toa: đang chờ Bác sĩ xác nhận đối chiếu/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Đi tới Đối chiếu thuốc' }))
     expect(onReconcile).toHaveBeenCalledWith({ id: 5, name: 'Nguyễn Thị Lan' })
   })
@@ -442,10 +454,52 @@ describe('FamilyMedicationPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
     await screen.findByText('Amlodipin')
 
-    expect(screen.getByText('Có toa kèm theo')).toBeTruthy()
+    expect(screen.getByText('Định kỳ / Theo toa')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Tạo đơn cho lô này/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Đi tới Đối chiếu thuốc' }))
     expect(onReconcile).toHaveBeenCalledWith({ id: 5, name: 'Nguyễn Thị Lan' })
+  })
+
+  it('BF_07_tiepNhanThuocDinhKy_guiThangBacSiDoiChieuTrongCungLenh', async () => {
+    api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
+    api.on('GET', '/medications', json(200, []))
+    api.on('GET', '/residents/5/prescriptions', json(200, []))
+    api.on('POST', '/residents/5/family-medications', json(201, { id: 99, status: 'PENDING_RECONCILIATION' }))
+
+    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    await screen.findByText('Paracetamol')
+
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp nhận lô thuốc mới/ }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Tên thuốc *'), { target: { value: 'Glucophage' } })
+    fireEvent.change(within(dialog).getByLabelText('Hoạt chất chính'), { target: { value: 'Metformin' } })
+    fireEvent.change(within(dialog).getByLabelText('Hàm lượng *'), { target: { value: '500 mg' } })
+    fireEvent.change(within(dialog).getByLabelText('Số lượng lúc nhận *'), { target: { value: '30' } })
+    fireEvent.change(within(dialog).getByLabelText('Hạn dùng *'), { target: { value: '2030-01-01' } })
+    fireEvent.change(within(dialog).getByLabelText('Tình trạng bao bì *'), { target: { value: 'Nguyên vẹn' } })
+    fireEvent.change(within(dialog).getByLabelText('Người giao *'), { target: { value: 'Con trai' } })
+    fireEvent.click(within(dialog).getByLabelText(/Thuốc định kỳ \/ Theo toa/))
+    fireEvent.change(within(dialog).getByLabelText('Cơ sở kê đơn *'), { target: { value: 'BV Bạch Mai' } })
+    fireEvent.change(within(dialog).getByLabelText('Bác sĩ kê *'), { target: { value: 'BS. Minh' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tiếp nhận & Gửi bác sĩ đối chiếu' }))
+
+    await waitFor(() => expect(api.calls('POST', '/residents/5/family-medications')).toHaveLength(1))
+    const body = JSON.parse(api.calls('POST', '/residents/5/family-medications')[0][1].body)
+    expect(body).toMatchObject({
+      customName: 'Glucophage',
+      customActiveIngredient: 'Metformin',
+      hasPrescription: true,
+      reconciliationOrder: {
+        facilityName: 'BV Bạch Mai',
+        prescriberName: 'BS. Minh',
+        newPrescription: {
+          customMedicationName: 'Glucophage',
+          customActiveIngredient: 'Metformin',
+          prescriptionType: 'PERIODIC',
+        },
+      },
+    })
   })
 })
 

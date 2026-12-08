@@ -4,6 +4,8 @@ export const MEASUREMENTS = [
   { code: 'BLOOD_PRESSURE', label: 'Huyết áp tâm thu', unit: 'mmHg' },
   { code: 'HEART_RATE', label: 'Mạch', unit: 'nhịp/phút' },
   { code: 'BLOOD_GLUCOSE', label: 'Đường huyết', unit: 'mmol/L' },
+  { code: 'BODY_TEMPERATURE', label: 'Nhiệt độ', unit: '°C' },
+  { code: 'SPO2', label: 'SpO2', unit: '%' },
 ]
 
 export const measurementLabel = (code) => MEASUREMENTS.find((m) => m.code === code)?.label ?? code

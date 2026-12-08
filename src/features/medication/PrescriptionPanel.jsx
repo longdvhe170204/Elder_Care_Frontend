@@ -16,6 +16,8 @@ import { CommandSheet } from './CommandSheet'
 import { hhmm } from './doseRoundView'
 import { PrescriptionSheet } from './PrescriptionSheet'
 import { PrnActionSheets, PrnStatusSection } from './PrnActions'
+import { PrnDoctorQueue } from './PrnDoctorQueue'
+import { PrnOverview } from './PrnOverview'
 import { measurementLabel } from './measurements'
 import { loadPrescriptionBoard } from './prescriptions'
 import { recordEffectiveness, recordPrn } from './prnApi'
@@ -103,9 +105,8 @@ function PrescriptionStatusBadge({ status }) {
 }
 
 // onReconcile(resident): mở chế độ Đối chiếu thuốc cho người đang chọn khi có đơn chờ đối chiếu (006 T074)
-export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', now, onSaved, onReconcile, onOpenFamily }) {
+export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', now, onSaved, onReconcile }) {
   const isDoctor = role === 'DOCTOR'
-  const canPrescribe = isDoctor || role === 'NURSING_STAFF'
 
   const [resident, setResident] = useState(null)
   const [board, setBoard] = useState(null)
@@ -196,6 +197,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
       {/* Cột phải: Banner cụ đang chọn, thanh lọc pill và lưới thẻ đơn thuốc */}
       <div className="flex min-w-0 flex-1 flex-col gap-5">
         <ProblemAlert problem={problem} />
+        {isDoctor && <PrnDoctorQueue onSaved={onSaved} />}
 
         {/* Banner lâm sàng tóm tắt của người cao tuổi đang chọn */}
         {resident && (
@@ -288,13 +290,13 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
                   <option value="PRN">Loại: Khi cần (PRN)</option>
                 </select>
               )}
-              {canPrescribe && board && !isDoctor && (
+              {(isDoctor || canRecord) && board && (
                 <Button
                   onClick={() => setCreating(true)}
                   className="h-9.5 gap-2 rounded-xl bg-[#24496f] hover:bg-[#193552] text-white px-4 text-xs font-bold shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5"
                 >
                   <Plus className="size-4" aria-hidden="true" />
-                  Thêm thuốc dùng khi cần
+                  Lập đơn dùng khi cần
                 </Button>
               )}
               {board && onReconcile && (
@@ -330,6 +332,8 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
         )}
 
         {/* Trạng thái chưa chọn người cao tuổi */}
+        {!resident && <PrnOverview onPick={pick} />}
+
         {!resident && (
           <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white/60 p-12 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900/50">
             <div className="flex size-14 items-center justify-center rounded-2xl bg-sky-50 text-sky-600 dark:bg-sky-950 dark:text-sky-400">
@@ -440,7 +444,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
                   </div>
 
                   {/* Tầng 3: Cảnh báo an toàn lâm sàng */}
-                  {(p.critical || p.measurements.length > 0 || p.awaitingReconciliation || p.noMedicationAvailable) && (
+                  {(p.critical || p.measurements.length > 0 || p.awaitingReconciliation) && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       {p.critical && (
                         <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs font-bold border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
@@ -456,22 +460,6 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 dark:text-amber-400">
                           <ShieldAlert className="size-3.5" />
                           Chờ đối chiếu thuốc
-                        </span>
-                      )}
-                      {p.noMedicationAvailable && (
-                        <span className="inline-flex flex-wrap items-center gap-2 text-xs text-red-600 font-bold">
-                          <span>Chưa có lô thuốc gia đình gửi Được sử dụng</span>
-                          {onOpenFamily && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={onOpenFamily}
-                              className="h-7 rounded-lg border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
-                            >
-                              Mở Tiếp nhận thuốc
-                            </Button>
-                          )}
                         </span>
                       )}
                     </div>
@@ -768,7 +756,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
           medications={board.medications}
           allergenMap={allergenMap}
           isDoctor={isDoctor}
-          prefill={{ prescriberType: 'FAMILY' }}
+          prefill={{ prescriberType: 'FAMILY', prescriptionType: 'PRN' }}
           onSaved={saved}
         />
       )}
