@@ -915,6 +915,7 @@ function IncidentDetail({ id, name, types, onChanged, onNavigate }) {
             tasks={followUps}
             open={isOpen(incident)}
             canAdd={isOpen(incident) && content.residentId != null && can('TASK_CHECKLIST', 'CREATE')}
+            hospitalized={residentStatus === 'HOSPITALIZED'}
             onAdd={() => setMode('follow-up')}
             onOpenTask={
               onNavigate &&

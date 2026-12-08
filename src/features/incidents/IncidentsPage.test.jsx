@@ -569,6 +569,20 @@ describe('IncidentsPage', () => {
     expect(within(list[1]).queryByText('Đang ở bệnh viện')).toBeNull()
   })
 
+  it('FR_045b_dangODBenhVien_anNutGiaoViec_noiRoLyDo', async () => {
+    api.on('GET', '/residents/10', json(200, { id: 10, status: 'HOSPITALIZED' }))
+    api.on('GET', '/incidents/12/follow-up-tasks', json(200, []))
+    api.on('GET', '/me/permissions', json(200, [{ function: 'TASK_CHECKLIST', operation: 'CREATE' }]))
+    render(
+      <PermissionsProvider>
+        <IncidentsPage incidentId={12} />
+      </PermissionsProvider>,
+    )
+    expect(await screen.findByText('Đang ở bệnh viện, trở về rồi mới giao việc được.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Giao việc tiếp theo' })).toBeNull()
+    expect(screen.queryByText('Chưa ghi việc tiếp theo')).toBeNull()
+  })
+
   it('FR_045b_chuaCoViecTiepTheo_hienNhan_vaGiaoViecCoCanCuSuCo', async () => {
     api.on('GET', '/incidents/12/follow-up-tasks', json(200, []))
     api.on('GET', '/me/permissions', json(200, [{ function: 'TASK_CHECKLIST', operation: 'CREATE' }]))

@@ -187,22 +187,28 @@ export function FollowUpForm({ incidentId, residentId, onClose, onSaved }) {
 }
 
 // tasks: null khi chưa tải được; canAdd: người xem giao được việc; onOpenTask: mở đúng việc ở Checklist ca (nếu được xem)
-export function FollowUpBlock({ tasks, open, canAdd, onAdd, onOpenTask }) {
+// hospitalized: người cao tuổi đang nằm viện thì máy chủ không nhận việc, nên ẩn nút và nói rõ lý do
+export function FollowUpBlock({ tasks, open, canAdd: mayAdd, hospitalized, onAdd, onOpenTask }) {
   if (!tasks) return null
+  const away = open && hospitalized
+  const canAdd = mayAdd && !hospitalized
   const pending = tasks.filter((t) => FOLLOW_UP_OPEN.includes(t.status))
   return (
     <CaseBlock
       title="Việc tiếp theo"
-      aside={open && pending.length === 0 && <Badge variant="attention">Chưa ghi việc tiếp theo</Badge>}
+      aside={open && !away && pending.length === 0 && <Badge variant="attention">Chưa ghi việc tiếp theo</Badge>}
     >
+      {away && <p className="type-body-sm text-muted-foreground">Đang ở bệnh viện, trở về rồi mới giao việc được.</p>}
       {tasks.length === 0 ? (
-        <p className="type-body-sm text-muted-foreground">
-          {!open
-            ? 'Không có việc tiếp theo.'
-            : canAdd
-              ? 'Ghi việc ca sau cần làm, người làm và giờ làm.'
-              : 'Trưởng tầng hoặc Điều dưỡng giao việc cho ca sau.'}
-        </p>
+        away ? null : (
+          <p className="type-body-sm text-muted-foreground">
+            {!open
+              ? 'Không có việc tiếp theo.'
+              : canAdd
+                ? 'Ghi việc ca sau cần làm, người làm và giờ làm.'
+                : 'Trưởng tầng hoặc Điều dưỡng giao việc cho ca sau.'}
+          </p>
+        )
       ) : (
         <ul className="flex flex-col gap-3">
           {tasks.map((t) => {
