@@ -35,7 +35,8 @@ import {
   putMedicationsById,
 } from '@/api/api006'
 
-export function MedicationCatalogPage({ role }) {
+// embedded: mở trong tab "Danh mục thuốc" của màn Phát thuốc (Q-506), không lặp tiêu đề trang
+export function MedicationCatalogPage({ role, embedded = false }) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -280,8 +281,8 @@ export function MedicationCatalogPage({ role }) {
   const paginatedItems = items.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <PageHeader
+    <div className={embedded ? 'flex flex-col gap-6' : 'flex flex-col gap-6 p-6'}>
+      {!embedded && <PageHeader
         title="Danh mục thuốc"
         subtitle={
           canManage
@@ -295,7 +296,7 @@ export function MedicationCatalogPage({ role }) {
             </div>
           ) : null
         }
-      />
+      />}
 
       {problem && <ProblemAlert problem={problem} onDismiss={() => setProblem(null)} />}
 

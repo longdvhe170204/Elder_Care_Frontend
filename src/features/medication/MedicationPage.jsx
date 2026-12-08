@@ -20,6 +20,7 @@ import { handoffDoseReceipt, loadDoseRound, receiveDoses, recordDoses, returnDos
 import { hhmm } from './doseRoundView'
 import { windowOf } from './medicationTime'
 import { FamilyMedicationPanel } from './FamilyMedicationPanel'
+import { MedicationCatalogPage } from '@/features/medication-catalog/MedicationCatalogPage'
 import { DoseHistoryPanel } from './DoseHistoryPanel'
 import { LateDoseSheet } from './LateDoseSheet'
 import { PrescriptionPanel } from './PrescriptionPanel'
@@ -406,6 +407,8 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   // kết có chế độ đối chiếu thì về vòng phát thuốc (test luồng BF-01 2026-11-29)
   const { can } = usePermissions()
   const canReconcile = can('MEDICATION_RECONCILIATION', 'VIEW')
+  // Q-506: Bác sĩ, Quản lý viện sửa cờ thuốc không kê đơn khi người tiếp nhận khai sai
+  const canEditCatalog = can('MEDICATION_CATALOG', 'UPDATE')
   const mode = chosenMode === 'reconciliation' && !canReconcile ? 'scheduled' : chosenMode
   const [filter, setFilter] = useState('Tất cả')
   const [search, setSearch] = useState('')
@@ -648,6 +651,19 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
             >
               Lịch sử phát thuốc
             </ToggleGroupItem>
+            {canEditCatalog && (
+              <ToggleGroupItem
+                value="catalog"
+                className={cn(
+                  'rounded-full px-4 py-2.5 text-sm font-extrabold transition-all duration-200',
+                  mode === 'catalog'
+                    ? '!bg-white !text-[#24496F] shadow-md border-2 border-[#24496F] -translate-y-0.5'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
+                )}
+              >
+                Danh mục thuốc
+              </ToggleGroupItem>
+            )}
             {role === MANAGER_ROLE && (
               <ToggleGroupItem
                 value="temporary"
@@ -812,6 +828,8 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
 
       {mode === 'history' ? (
         <DoseHistoryPanel />
+      ) : mode === 'catalog' ? (
+        <MedicationCatalogPage role={role} embedded />
       ) : mode === 'family' ? (
         <FamilyMedicationPanel
           role={role}

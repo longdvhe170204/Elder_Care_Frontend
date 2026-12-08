@@ -238,6 +238,22 @@ describe('MedicationPage', () => {
     expect(api.calls('GET', '/residents/9/medication-reconciliations')).toHaveLength(0)
   })
 
+  // Q-506: Bác sĩ, Quản lý viện sửa cờ thuốc không kê đơn ở tab Danh mục thuốc; Điều dưỡng không có tab này
+  it('Q506_coQuyenSuaDanhMuc_hienTabDanhMucThuoc_dieuDuongKhongThay', async () => {
+    api.on('GET', '/me/permissions', json(200, [
+      { function: 'MEDICATION_ADMINISTRATION', operation: 'VIEW' },
+      { function: 'MEDICATION_CATALOG', operation: 'UPDATE' },
+    ]))
+    const { unmount } = renderPage(<MedicationPage role="DOCTOR" />)
+    expect(await screen.findByRole('button', { name: 'Danh mục thuốc' })).toBeTruthy()
+    unmount()
+
+    api.on('GET', '/me/permissions', json(200, [{ function: 'MEDICATION_ADMINISTRATION', operation: 'CREATE' }]))
+    renderPage(<MedicationPage role="NURSING_STAFF" />)
+    expect(await screen.findByRole('button', { name: 'Đơn thuốc' })).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Danh mục thuốc' })).toBeNull())
+  })
+
   it('006_T078_moTuCanhBao_vaoThangCheDoDoiChieuDungNguoi', async () => {
     api.on('GET', '/residents', json(200, { items: [] }))
     api.on('GET', '/medication-reconciliation-worklist', json(200, []))
