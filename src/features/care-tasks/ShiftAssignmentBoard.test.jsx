@@ -330,3 +330,27 @@ it('ngaySau_ngayConCaThieu_hoiTruoc', async () => {
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Vẫn sang ngày sau' }))
   expect(await screen.findByText('Thứ Sáu, 11/01/2030')).toBeInTheDocument()
 })
+
+// Chủ dự án 2026-12-08: ca đã hết giờ (kể cả ca của ngày đã qua) thì chỉ xem, không đổi phân công, không gửi, không lập việc
+it('caDaKetThuc_khoaDoiPhanCong', async () => {
+  const ended = { ...SHIFT, startsAt: '2020-01-10T00:00:00Z', endsAt: '2020-01-10T08:00:00Z' }
+  api.on('GET', '/me/permissions', json(200, MANAGER))
+  api.on('GET', '/shift-schedules', json(200, []))
+  api.on('GET', '/shifts/5/source-data', json(200, { shift: ended, members: [{ staffId: 22, role: 'CAREGIVER' }], residents: [] }))
+  view()
+  expect(await screen.findByText(/Phân công chỉ để xem, không đổi được/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Chép phân công ca trước' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Việc phát sinh' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Ca đã kết thúc' })).toBeDisabled()
+})
+
+// Chủ dự án 2026-12-08: chọn ngày trên lịch để nhảy thẳng tới ngày đó
+it('chonNgayTrenLich_nhayToiNgayDo', async () => {
+  api.on('GET', '/me/permissions', json(200, MANAGER))
+  api.on('GET', '/shift-schedules', json(200, []))
+  const { container } = view()
+  expect(await screen.findByRole('button', { name: /Chọn ngày, đang xem Thứ Năm, 10\/01\/2030/ })).toBeEnabled()
+  fireEvent.change(container.querySelector('input[type="date"]'), { target: { value: '2030-02-15' } })
+  expect(await screen.findByRole('button', { name: /Chọn ngày, đang xem Thứ Sáu, 15\/02\/2030/ })).toBeInTheDocument()
+  await waitFor(() => expect(api.calls('GET', '/shift-schedules').some(([url]) => String(url).includes('2030-02'))).toBe(true))
+})

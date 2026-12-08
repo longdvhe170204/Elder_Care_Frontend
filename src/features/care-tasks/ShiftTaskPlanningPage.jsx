@@ -132,7 +132,9 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
   const [gaps, setGaps] = useState({})
+  const [, setTick] = useState(0)
   const opened = useRef(false)
+  const picker = useRef(null)
   const residentPage = useRef(null)
   const sameStart = useRef(null)
   const view = can('SHIFT_TASK_PLANNING', 'VIEW')
@@ -306,6 +308,16 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     }
   }, [memberIds, staffNames])
 
+  // Ca hết giờ khi màn đang mở: render lại đúng lúc kết thúc để khóa phân công
+  const endsAt = data?.source.shift.endsAt
+  useEffect(() => {
+    if (!endsAt) return
+    const wait = new Date(endsAt) - Date.now()
+    if (wait <= 0 || wait > 2 ** 31 - 1) return
+    const timer = setTimeout(() => setTick((n) => n + 1), wait + 500)
+    return () => clearTimeout(timer)
+  }, [endsAt])
+
   const board = useMemo(
     () => (data ? shiftBoard({ source: data.source, tasks: data.tasks, assignments: data.assignments, types }) : null),
     [data, types],
@@ -329,6 +341,9 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   const shiftName = (s) => `${shiftLabel(s)}${s.floorId && floorNames[s.floorId] ? ` · ${floorNames[s.floorId]}` : ''}`
   const context = shift ? [shiftLabel(shift), floorName, formatDate(dateOf(shift.startsAt))].filter(Boolean).join(' · ') : ''
   const ready = board && String(shift.id) === String(shiftId) && !loading
+  // Chủ dự án 2026-12-08: ca đã hết giờ (kể cả ca của ngày đã qua) thì chỉ xem, không đổi phân công, không gửi việc
+  const ended = !!shift && new Date(shift.endsAt) <= new Date()
+  const editable = manager && !ended
   const places = [
     ...(floorId ? [{ key: `FLOOR:${floorId}`, targetType: 'FLOOR', targetId: floorId, name: floorName || 'Cả tầng' }] : []),
     ...rooms.map((r) => ({ key: `ROOM:${r.id}`, targetType: 'ROOM', targetId: r.id, name: r.name || `Phòng ${r.code}` })),
@@ -485,6 +500,14 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     else changeDate(nextDate(date))
   }
 
+  function openPicker() {
+    const input = picker.current
+    if (!input) return
+    input.value = date
+    if (typeof input.showPicker === 'function') input.showPicker()
+    else input.click()
+  }
+
   function changeDate(next) {
     sameStart.current = shift ? timeOf(shift.startsAt) : null
     setDetailId(null)
@@ -499,16 +522,20 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   const missing = board?.missing.length ?? 0
   const state = !board
     ? null
+    : ended
+      ? ['Ca đã kết thúc', 'text-muted-foreground']
+      : missing
+        ? ['Chưa phân đủ', 'text-destructive']
+        : board.pending && board.sent
+          ? ['Có thay đổi chưa gửi', 'text-warning-foreground']
+          : board.pending
+            ? ['Bản nháp · Chưa gửi', 'text-foreground']
+            : board.sent
+              ? ['Đã gửi', 'text-success-foreground']
+              : ['Chưa có việc trong ca', 'text-muted-foreground']
+  const sendLabel = ended
+    ? 'Ca đã kết thúc'
     : missing
-      ? ['Chưa phân đủ', 'text-destructive']
-      : board.pending && board.sent
-        ? ['Có thay đổi chưa gửi', 'text-warning-foreground']
-        : board.pending
-          ? ['Bản nháp · Chưa gửi', 'text-foreground']
-          : board.sent
-            ? ['Đã gửi', 'text-success-foreground']
-            : ['Chưa có việc trong ca', 'text-muted-foreground']
-  const sendLabel = missing
     ? `Còn ${missing} vị trí chưa phân`
     : !board?.pending
       ? board?.sent
@@ -536,15 +563,38 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
         aria-label="Ca đang phân công"
         className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-4 py-3"
       >
-        <div className="flex items-center gap-1">
-          <CalendarIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+        <div className="relative flex items-center gap-1">
           <Button variant="ghost" size="icon" aria-label="Ngày trước" disabled={!date} onClick={() => changeDate(previousDate(date))}>
             <ChevronLeftIcon aria-hidden="true" />
           </Button>
-          <span className="type-label tabular-nums">{date ? `${weekday(date)}, ${formatDate(date)}` : '…'}</span>
+          {/* Chủ dự án 2026-12-08: bấm ngày để chọn ngày trên lịch, nhảy thẳng tới ngày đó */}
+          <Button
+            variant="ghost"
+            className="h-11 gap-2 px-2 type-label tabular-nums"
+            aria-label={date ? `Chọn ngày, đang xem ${weekday(date)}, ${formatDate(date)}` : 'Chọn ngày'}
+            aria-haspopup="dialog"
+            disabled={!date}
+            onClick={openPicker}
+          >
+            <CalendarIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+            {date ? `${weekday(date)}, ${formatDate(date)}` : '…'}
+          </Button>
+          <input
+            ref={picker}
+            type="date"
+            tabIndex={-1}
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-12 size-px opacity-0"
+            onChange={(e) => e.target.value && e.target.value !== date && changeDate(e.target.value)}
+          />
           <Button variant="ghost" size="icon" aria-label="Ngày sau" disabled={!date} onClick={goNextDay}>
             <ChevronRightIcon aria-hidden="true" />
           </Button>
+          {date && date !== dateOf(new Date()) && (
+            <Button variant="outline" className="h-11" onClick={() => changeDate(dateOf(new Date()))}>
+              Hôm nay
+            </Button>
+          )}
         </div>
         <label className="flex min-w-56 items-center gap-2">
           <ClockIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
@@ -579,7 +629,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
           <Button
             variant="outline"
             className="ml-auto h-11"
-            disabled={!ready}
+            disabled={!ready || ended}
             onClick={() => {
               setRows([])
               setActiveKey(null)
@@ -625,6 +675,12 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
         </section>
       )}
 
+      {ended && (
+        <p role="note" className="rounded-xl border bg-muted px-4 py-3 type-label text-muted-foreground">
+          Ca đã kết thúc lúc {timeOf(shift.endsAt)} {formatDate(dateOf(shift.endsAt))}. Phân công chỉ để xem, không đổi được.
+        </p>
+      )}
+
       <ProblemAlert problem={failure} />
       {notice && (
         <p role="status" className="rounded-xl bg-success p-4 text-success-foreground">
@@ -661,7 +717,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
                     />
                   </InputGroup>
                   {manager && (
-                    <Button variant="outline" className="h-11" disabled={busy || !ready} onClick={copyPrevious}>
+                    <Button variant="outline" className="h-11" disabled={busy || !ready || ended} onClick={copyPrevious}>
                       Chép phân công ca trước
                     </Button>
                   )}
@@ -716,7 +772,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
                               aria-label={`Người chăm sóc cho ${name}`}
                               aria-invalid={!row.caregiver || undefined}
                               value={row.caregiver ? String(row.caregiver.staffId) : ''}
-                              disabled={!manager || busy}
+                              disabled={!editable || busy}
                               onChange={(e) => choose(row, CAREGIVER, Number(e.target.value) || null)}
                               className={control}
                             >
@@ -738,7 +794,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
                               aria-label={`Điều dưỡng cho ${name}`}
                               aria-invalid={!row.nurse || undefined}
                               value={row.nurse ? String(row.nurse.staffId) : ''}
-                              disabled={!manager || busy}
+                              disabled={!editable || busy}
                               onChange={(e) => choose(row, NURSE, Number(e.target.value) || null)}
                               className={control}
                             >
@@ -776,7 +832,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
               places={places}
               members={members}
               staffName={staffName}
-              canEdit={manager}
+              canEdit={editable}
               busy={busy}
               onChange={(d, staffId) => {
                 const member = members.find((m) => m.staffId === staffId)
@@ -880,13 +936,15 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
                   : 'Chưa có việc theo kế hoạch trong ca'}
             </p>
             <p className="type-caption text-muted-foreground">
-              Đổi người phụ trách được lưu ngay. Nhân viên chỉ thấy công việc sau khi anh/chị gửi.
+              {ended
+                ? 'Ca đã kết thúc, không đổi người phụ trách được.'
+                : 'Đổi người phụ trách được lưu ngay. Nhân viên chỉ thấy công việc sau khi anh/chị gửi.'}
             </p>
           </div>
           {create && (
             <Button
               className="h-11 min-w-52"
-              disabled={!ready || busy || missing > 0 || !board.pending}
+              disabled={!ready || busy || ended || missing > 0 || !board.pending}
               onClick={() => setDialog('send')}
             >
               {sendLabel}
@@ -903,7 +961,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
           members={members}
           staffName={staffName}
           residentName={residentName}
-          canReassign={create}
+          canReassign={create && !ended}
           onClose={() => setDetailId(null)}
           onChanged={() => setRevision((n) => n + 1)}
         />
