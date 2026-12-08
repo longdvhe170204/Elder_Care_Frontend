@@ -48,9 +48,12 @@ import {
   buildAutoRows,
   describeCurrentPrescription,
   formatComparisonSummary,
+  INTAKE_ALL_PASS,
+  intakeFromChecks,
   itemErrors,
   itemsBody,
 } from './reconciliationView'
+import { CHECKS, EXTRA_CHECKS } from './familyMedicationApi'
 import { DateTimeField } from '@/common/DateTimeField'
 
 // Phiếu đối chiếu thuốc của một người cao tuổi (spec 006 User Story 4; FR-034 → FR-039; 006 T072). Bác sĩ hoặc Điều
@@ -88,6 +91,7 @@ function useStaffName() {
 export function ReconciliationPanel({
   residentId,
   residentName,
+  residentStatus,
   defaultReason = 'HOSPITAL_RETURN',
   isDoctor = false,
   onChanged,
@@ -132,10 +136,11 @@ export function ReconciliationPanel({
     )
   }, [load, residentId])
 
-  async function changed(message) {
+  async function changed(message, preferredId) {
     setAnnouncement(message)
     onChanged?.(message)
     await load()
+    if (preferredId) setSelectedId(preferredId)
     setRevision((n) => n + 1)
   }
 
@@ -218,11 +223,17 @@ export function ReconciliationPanel({
           residentName={residentName}
           isDoctor={isDoctor}
           defaultReason={defaultReason}
+          canChooseAdmission={
+            (!(residentStatus ?? sources?.resident?.status) ||
+              (residentStatus ?? sources?.resident?.status) === 'ADMISSION_IN_PROGRESS') &&
+            (sources?.prescriptions ?? []).length === 0 &&
+            !tickets.some((t) => t.reason === 'ADMISSION' && t.status !== 'CANCELLED')
+          }
           sources={sources}
           onClose={() => setCreateOpen(false)}
-          onDone={async (msg) => {
+          onDone={async (msg, createdId) => {
             setCreateOpen(false)
-            await changed(msg)
+            await changed(msg, createdId)
           }}
         />
       )}
@@ -367,8 +378,8 @@ const COMPARISON_SOURCE_PRESETS = [
   'Thuốc gia đình mang đến',
 ]
 
-function CreateTicket({ residentId, residentName, isDoctor, defaultReason, sources, onClose, onDone }) {
-  const [reason, setReason] = useState(defaultReason)
+function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canChooseAdmission = true, sources, onClose, onDone }) {
+  const [reason, setReason] = useState(defaultReason === 'ADMISSION' && !canChooseAdmission ? 'HOSPITAL_RETURN' : defaultReason)
   const [detail, setDetail] = useState('')
   const [facilityName, setFacilityName] = useState('')
   const [prescriberName, setPrescriberName] = useState('')
@@ -447,17 +458,17 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, sourc
     setProblem(null)
     try {
       await createReconciliation(residentId, body, keyFor(body))
+      const list = await listReconciliations(residentId).catch(() => [])
+      const created = activeTicket(list)
       if (!isDoctor) {
-        const list = await listReconciliations(residentId)
-        const created = activeTicket(list)
         if (created) {
           const { etag } = await getReconciliation(created.id)
           await saveItems(created.id, etag, itemsBody(rows), keyFor({ save: created.id }))
           await submitReconciliation(created.id, keyFor({ submit: created.id }))
         }
-        await onDone('Đã gửi phiếu đối chiếu cho bác sĩ.')
+        await onDone('Đã gửi phiếu đối chiếu cho bác sĩ.', created?.id)
       } else {
-        await onDone(`Đã lập phiếu đối chiếu thuốc, lý do ${REASONS[reason].toLowerCase()}.`)
+        await onDone(`Đã lập phiếu đối chiếu thuốc, lý do ${REASONS[reason].toLowerCase()}.`, created?.id)
       }
     } catch (error) {
       setProblem(problemOf(error))
@@ -497,11 +508,14 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, sourc
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                 >
-                  {Object.entries(REASONS).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
+                  {Object.entries(REASONS).map(([value, label]) => {
+                    const lockedAdmission = value === 'ADMISSION' && !canChooseAdmission
+                    return (
+                      <option key={value} value={value} disabled={lockedAdmission}>
+                        {lockedAdmission ? `${label} (đã khóa)` : label}
+                      </option>
+                    )
+                  })}
                 </select>
               </div>
             </div>
@@ -584,6 +598,18 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, sourc
             {reason === 'PROFESSIONAL_REQUEST' && (
               <Field data-invalid={(submitted && detailMissing) || undefined}>
                 <FieldLabel htmlFor="reconciliation-detail" className="text-xs font-semibold">Chi tiết lý do (bắt buộc)</FieldLabel>
+                <div className="mb-1.5 flex flex-wrap gap-1.5">
+                  {['Rà soát lại thuốc định kỳ', 'Khám chuyên khoa ngoài viện', 'Điều chỉnh phác đồ điều trị'].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setDetail(preset)}
+                      className="rounded-full border border-sky-200 bg-sky-50/70 px-2.5 py-0.5 text-[11px] font-medium text-sky-900 hover:bg-sky-100"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
                 <Textarea
                   id="reconciliation-detail"
                   rows={2}
@@ -704,6 +730,11 @@ function hydrateNurseRow(item, prescriptions = [], medications = []) {
     nurseFinding: item.nurseFinding || (isCurrent ? 'NO_CHANGE' : 'NEW_MEDICATION'),
     lineNote: item.lineNote || parsed.note || '',
     lastHospitalDoseAt: item.lastHospitalDoseAt ?? '',
+    batchId: item.batchId ?? '',
+    receivedQuantity: item.receivedQuantity ?? '',
+    receivedUnit: item.receivedUnit ?? '',
+    expiryDate: item.expiryDate ?? '',
+    intake: intakeFromChecks(item.intakeChecks),
   }
 }
 
@@ -779,6 +810,11 @@ const FREQUENCY_PRESETS = [
   'Không đề cập trong đơn',
 ]
 const SCHEDULE_PRESETS = ['08:00', '08:00, 20:00', '11:30, 20:30', '08:00, 11:30, 20:30', '21:00']
+const PRN_SCHEDULE_PRESETS = [
+  'Cách ít nhất 4 giờ, tối đa 3 lần/24h',
+  'Cách ít nhất 6 giờ, tối đa 4 lần/24h',
+  'Cách ít nhất 8 giờ, tối đa 2 lần/24h',
+]
 
 const DOCTOR_REASON_PRESETS = {
   CONTINUE: ['Tiếp tục theo đơn ra viện', 'Duy trì theo phác đồ ổn định', 'Đã hết đợt cấp, dùng lại đơn cũ'],
@@ -787,7 +823,7 @@ const DOCTOR_REASON_PRESETS = {
   ADD_NEW: ['Bổ sung theo đơn ra viện', 'Thêm thuốc điều trị phối hợp'],
 }
 
-function PresetOrCustomInput({ label, value, options, placeholder, onChange }) {
+function PresetOrCustomInput({ label, value, options, placeholder, onChange, className = '' }) {
   const listId = `preset-${label.replace(/\s+/g, '-').toLowerCase()}`
   return (
     <>
@@ -797,7 +833,7 @@ function PresetOrCustomInput({ label, value, options, placeholder, onChange }) {
         value={value ?? ''}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="h-8 text-xs"
+        className={`h-8 text-xs ${className}`.trim()}
       />
       <datalist id={listId}>
         {options.map((opt) => (
@@ -879,11 +915,17 @@ function NurseReconciliationLines({
                       onChange={(e) => onPatchRow(idx, { nurseFinding: e.target.value })}
                       className="h-8 rounded-lg border bg-background px-2.5 text-xs font-semibold"
                     >
-                      {Object.entries(NURSE_FINDINGS).map(([val, label]) => (
-                        <option key={val} value={val}>
-                          {label}
-                        </option>
-                      ))}
+                      {Object.entries(NURSE_FINDINGS)
+                        .filter(([val]) =>
+                          r.source === 'CURRENT_PRESCRIPTION'
+                            ? val !== 'NEW_MEDICATION'
+                            : ['NEW_MEDICATION', 'CONTINUE', 'UNCLEAR_INDICATION'].includes(val),
+                        )
+                        .map(([val, label]) => (
+                          <option key={val} value={val}>
+                            {label}
+                          </option>
+                        ))}
                     </select>
                   ) : (
                     hasNurseSubmission && (
@@ -916,17 +958,101 @@ function NurseReconciliationLines({
                       <span className="text-[11px] font-bold uppercase text-muted-foreground">
                         {isDoctor && hasNurseSubmission ? 'Đơn đối chiếu (ĐD đã nhập)' : 'Đơn đối chiếu'}
                       </span>
-                      {isDoctor && hasNurseSubmission && (
-                        <button
-                          type="button"
-                          onClick={() => setEditingCompare((prev) => ({ ...prev, [rowKey]: !prev[rowKey] }))}
-                          className="text-[11px] font-semibold text-sky-600 hover:underline"
-                        >
-                          {editingCompare[rowKey] ? 'Xong' : 'Sửa thông tin đối chiếu'}
-                        </button>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {r.source === 'CURRENT_PRESCRIPTION' &&
+                          (isDoctor
+                            ? r.decision === 'CHANGE_DOSE' && (!hasNurseSubmission || editingCompare[rowKey])
+                            : r.nurseFinding === 'DOSE_CHANGED') && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPatchRow(idx, {
+                                ...(r.currentConcentration && r.currentConcentration !== '—' && { compareConcentration: r.currentConcentration }),
+                                ...(r.currentDosage && r.currentDosage !== '—' && { compareDosage: r.currentDosage }),
+                                ...(r.currentRoute && r.currentRoute !== '—' && { compareRoute: r.currentRoute }),
+                                ...(r.currentFrequency && r.currentFrequency !== '—' && { compareFrequency: r.currentFrequency }),
+                                ...(r.currentSchedule && r.currentSchedule !== '—' && { compareSchedule: r.currentSchedule }),
+                              })
+                            }
+                            className="text-[11px] font-semibold text-sky-600 hover:underline"
+                          >
+                            Điền giống đơn hiện tại
+                          </button>
+                        )}
+                        {(isDoctor && hasNurseSubmission) ||
+                        (r.source === 'CURRENT_PRESCRIPTION' &&
+                          (isDoctor
+                            ? !hasNurseSubmission && r.decision === 'CONTINUE'
+                            : ['NO_CHANGE', 'CONTINUE'].includes(r.nurseFinding ?? 'NO_CHANGE'))) ? (
+                          <button
+                            type="button"
+                            onClick={() => setEditingCompare((prev) => ({ ...prev, [rowKey]: !prev[rowKey] }))}
+                            className="text-[11px] font-semibold text-sky-600 hover:underline"
+                          >
+                            {isDoctor && hasNurseSubmission ? (editingCompare[rowKey] ? 'Xong' : 'Sửa thông tin đối chiếu') : editingCompare[rowKey] ? 'Thu gọn' : 'Nhập / sửa chi tiết'}
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
-                    {isDoctor && hasNurseSubmission && !editingCompare[rowKey] ? (
+                    {r.source === 'CURRENT_PRESCRIPTION' &&
+                    !editingCompare[rowKey] &&
+                    (isDoctor
+                      ? !hasNurseSubmission && r.decision === 'CONTINUE'
+                      : ['NO_CHANGE', 'CONTINUE'].includes(r.nurseFinding ?? 'NO_CHANGE')) ? (
+                      <div className="flex flex-col gap-1.5 text-muted-foreground">
+                        <span>
+                          {!isDoctor && (r.nurseFinding ?? 'NO_CHANGE') === 'NO_CHANGE'
+                            ? 'Giữ nguyên theo đơn hiện tại.'
+                            : 'Tiếp tục dùng theo đơn hiện tại.'}
+                        </span>
+                        {isHospitalReturn && (
+                          <div className="flex flex-col gap-1 pt-1">
+                            <span className="text-[11px] text-muted-foreground">Liều cuối BV</span>
+                            <DateTimeField
+                              aria-label={`Liều cuối tại BV dòng ${idx + 1}`}
+                              value={r.lastHospitalDoseAt ?? ''}
+                              onChange={(e) => onPatchRow(idx, { lastHospitalDoseAt: e.target.value })}
+                              className="h-8 text-[11px]"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    ) : !editingCompare[rowKey] &&
+                      (isDoctor
+                        ? !hasNurseSubmission && r.decision === 'DISCONTINUE'
+                        : ['DISCONTINUE', 'NOT_FOUND_IN_NEW'].includes(r.nurseFinding)) ? (
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <div className="flex flex-col gap-1">
+                          <span className="text-[11px] text-muted-foreground">Nguồn</span>
+                          <select
+                            aria-label={`Nguồn đối chiếu dòng ${idx + 1}`}
+                            value={r.compareSource ?? 'Đơn ra viện'}
+                            onChange={(e) => onPatchRow(idx, { compareSource: e.target.value })}
+                            className="h-8 rounded-md border bg-background px-2 text-xs"
+                          >
+                            <option value="Đơn ra viện">Đơn ra viện</option>
+                            <option value="Đơn ngoài viện">Đơn ngoài viện</option>
+                            <option value="Thuốc đang dùng khi tiếp nhận">Thuốc đang dùng khi tiếp nhận</option>
+                          </select>
+                        </div>
+                        <div className="flex items-end pb-1 text-xs text-amber-800 dark:text-amber-300">
+                          {isDoctor || r.nurseFinding === 'DISCONTINUE'
+                            ? 'Ngừng sử dụng thuốc này.'
+                            : 'Không tìm thấy thuốc này trong đơn mới.'}
+                        </div>
+                        {isHospitalReturn && (
+                          <div className="flex flex-col gap-1 sm:col-span-2">
+                            <span className="text-[11px] text-muted-foreground">Liều cuối BV</span>
+                            <DateTimeField
+                              aria-label={`Liều cuối tại BV dòng ${idx + 1}`}
+                              value={r.lastHospitalDoseAt ?? ''}
+                              onChange={(e) => onPatchRow(idx, { lastHospitalDoseAt: e.target.value })}
+                              className="h-8 text-[11px]"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    ) : isDoctor && hasNurseSubmission && !editingCompare[rowKey] ? (
                       <div className="flex flex-col gap-1.5">
                         <div><span className="text-muted-foreground">Nguồn:</span> <strong>{r.compareSource || 'Đơn ra viện'}</strong></div>
                         <div><span className="text-muted-foreground">Tên thuốc:</span> <strong>{r.compareName || 'Chưa nhập'}</strong></div>
@@ -968,70 +1094,96 @@ function NurseReconciliationLines({
                               })
                             }}
                             placeholder="Chọn hoặc nhập tên thuốc"
+                            aria-invalid={!!rowErr.medicationDescription || undefined}
                             className="h-8 text-xs"
                           />
+                          {rowErr.medicationDescription && <FieldError>{rowErr.medicationDescription}</FieldError>}
                         </div>
 
-                        <div className="flex flex-col gap-1">
-                          <span className="text-[11px] text-muted-foreground">Hàm lượng</span>
-                          <PresetOrCustomInput
-                            label={`Hàm lượng đối chiếu dòng ${idx + 1}`}
-                            value={r.compareConcentration ?? ''}
-                            options={
-                              r.currentConcentration &&
-                                r.currentConcentration !== '—' &&
-                                !CONCENTRATION_PRESETS.includes(r.currentConcentration)
-                                ? [r.currentConcentration, ...CONCENTRATION_PRESETS]
-                                : CONCENTRATION_PRESETS
-                            }
-                            placeholder="Ví dụ: 100 UI/ml"
-                            onChange={(val) => onPatchRow(idx, { compareConcentration: val })}
-                          />
-                        </div>
+                        {(() => {
+                          const isPrnFreq =
+                            (r.compareFrequency ?? '').includes('PRN') ||
+                            (r.compareFrequency ?? '').toLowerCase().includes('khi cần')
+                          const isChanging = isDoctor ? r.decision === 'CHANGE_DOSE' : r.nurseFinding === 'DOSE_CHANGED'
+                          const diff = (val, cur) =>
+                            isChanging &&
+                            Boolean(val?.trim()) &&
+                            Boolean(cur && cur !== '—') &&
+                            val.trim().toLowerCase() !== cur.trim().toLowerCase()
+                              ? 'border-amber-400 bg-amber-50/40'
+                              : ''
+                          return (
+                            <>
+                              <div className="flex flex-col gap-1">
+                                <span className="text-[11px] text-muted-foreground">Hàm lượng</span>
+                                <PresetOrCustomInput
+                                  label={`Hàm lượng đối chiếu dòng ${idx + 1}`}
+                                  value={r.compareConcentration ?? ''}
+                                  options={
+                                    r.currentConcentration &&
+                                      r.currentConcentration !== '—' &&
+                                      !CONCENTRATION_PRESETS.includes(r.currentConcentration)
+                                      ? [r.currentConcentration, ...CONCENTRATION_PRESETS]
+                                      : CONCENTRATION_PRESETS
+                                  }
+                                  placeholder="Ví dụ: 100 UI/ml"
+                                  className={diff(r.compareConcentration, r.currentConcentration)}
+                                  onChange={(val) => onPatchRow(idx, { compareConcentration: val })}
+                                />
+                              </div>
 
-                        <div className="flex flex-col gap-1">
-                          <span className="text-[11px] text-muted-foreground">Liều dùng</span>
-                          <PresetOrCustomInput
-                            label={`Liều dùng đối chiếu dòng ${idx + 1}`}
-                            value={r.compareDosage ?? ''}
-                            options={DOSAGE_PRESETS}
-                            placeholder="Ví dụ: 1 viên, 10 ml"
-                            onChange={(val) => onPatchRow(idx, { compareDosage: val })}
-                          />
-                        </div>
+                              <div className="flex flex-col gap-1">
+                                <span className="text-[11px] text-muted-foreground">Liều dùng</span>
+                                <PresetOrCustomInput
+                                  label={`Liều dùng đối chiếu dòng ${idx + 1}`}
+                                  value={r.compareDosage ?? ''}
+                                  options={DOSAGE_PRESETS}
+                                  placeholder="Ví dụ: 1 viên, 10 ml"
+                                  className={diff(r.compareDosage, r.currentDosage)}
+                                  onChange={(val) => onPatchRow(idx, { compareDosage: val })}
+                                />
+                              </div>
 
-                        <div className="flex flex-col gap-1">
-                          <span className="text-[11px] text-muted-foreground">Đường dùng</span>
-                          <PresetOrCustomInput
-                            label={`Đường dùng đối chiếu dòng ${idx + 1}`}
-                            value={r.compareRoute ?? ''}
-                            options={ROUTE_PRESETS}
-                            placeholder="Ví dụ: Uống, Tiêm"
-                            onChange={(val) => onPatchRow(idx, { compareRoute: val })}
-                          />
-                        </div>
+                              <div className="flex flex-col gap-1">
+                                <span className="text-[11px] text-muted-foreground">Đường dùng</span>
+                                <PresetOrCustomInput
+                                  label={`Đường dùng đối chiếu dòng ${idx + 1}`}
+                                  value={r.compareRoute ?? ''}
+                                  options={ROUTE_PRESETS}
+                                  placeholder="Ví dụ: Uống, Tiêm"
+                                  className={diff(r.compareRoute, r.currentRoute)}
+                                  onChange={(val) => onPatchRow(idx, { compareRoute: val })}
+                                />
+                              </div>
 
-                        <div className="flex flex-col gap-1">
-                          <span className="text-[11px] text-muted-foreground">Tần suất</span>
-                          <PresetOrCustomInput
-                            label={`Tần suất đối chiếu dòng ${idx + 1}`}
-                            value={r.compareFrequency ?? ''}
-                            options={FREQUENCY_PRESETS}
-                            placeholder="Ví dụ: 2 lần/ngày"
-                            onChange={(val) => onPatchRow(idx, { compareFrequency: val })}
-                          />
-                        </div>
+                              <div className="flex flex-col gap-1">
+                                <span className="text-[11px] text-muted-foreground">Tần suất</span>
+                                <PresetOrCustomInput
+                                  label={`Tần suất đối chiếu dòng ${idx + 1}`}
+                                  value={r.compareFrequency ?? ''}
+                                  options={FREQUENCY_PRESETS}
+                                  placeholder="Ví dụ: 2 lần/ngày"
+                                  className={diff(r.compareFrequency, r.currentFrequency)}
+                                  onChange={(val) => onPatchRow(idx, { compareFrequency: val })}
+                                />
+                              </div>
 
-                        <div className="flex flex-col gap-1">
-                          <span className="text-[11px] text-muted-foreground">Khung giờ</span>
-                          <PresetOrCustomInput
-                            label={`Khung giờ đối chiếu dòng ${idx + 1}`}
-                            value={r.compareSchedule ?? ''}
-                            options={SCHEDULE_PRESETS}
-                            placeholder="Ví dụ: 08:00, 20:00"
-                            onChange={(val) => onPatchRow(idx, { compareSchedule: val })}
-                          />
-                        </div>
+                              <div className="flex flex-col gap-1">
+                                <span className="text-[11px] text-muted-foreground">
+                                  {isPrnFreq ? 'Điều kiện dùng (PRN)' : 'Khung giờ'}
+                                </span>
+                                <PresetOrCustomInput
+                                  label={`Khung giờ đối chiếu dòng ${idx + 1}`}
+                                  value={r.compareSchedule ?? ''}
+                                  options={isPrnFreq ? PRN_SCHEDULE_PRESETS : SCHEDULE_PRESETS}
+                                  placeholder={isPrnFreq ? 'Ví dụ: Cách ít nhất 4 giờ, tối đa 3 lần/24h' : 'Ví dụ: 08:00, 20:00'}
+                                  className={diff(r.compareSchedule, r.currentSchedule)}
+                                  onChange={(val) => onPatchRow(idx, { compareSchedule: val })}
+                                />
+                              </div>
+                            </>
+                          )
+                        })()}
 
                         {isHospitalReturn && (
                           <div className="flex flex-col gap-1 sm:col-span-2">
@@ -1054,8 +1206,12 @@ function NurseReconciliationLines({
                     aria-label={`Ghi chú điều dưỡng dòng ${idx + 1}`}
                     value={r.lineNote ?? ''}
                     onChange={(e) => onPatchRow(idx, { lineNote: e.target.value })}
-                    placeholder="Ghi chú riêng cho dòng này (nếu có)..."
-                    className="h-8 flex-1 text-xs"
+                    placeholder={
+                      r.nurseFinding === 'UNCLEAR_INDICATION'
+                        ? 'Ghi rõ nội dung chưa rõ cần hỏi lại bác sĩ / gia đình...'
+                        : 'Ghi chú riêng cho dòng này (nếu có)...'
+                    }
+                    className={`h-8 flex-1 text-xs ${r.nurseFinding === 'UNCLEAR_INDICATION' && !r.lineNote?.trim() ? 'border-amber-400 bg-amber-50/40' : ''}`.trim()}
                   />
                   {(isDoctor || r.source !== 'CURRENT_PRESCRIPTION') && (
                     <Button type="button" variant="ghost" size="sm" onClick={() => onRemoveRow(idx)} className="h-8 text-xs text-rose-600">
@@ -1106,12 +1262,28 @@ function NurseReconciliationLines({
                       </Field>
                     </div>
 
+                    {r.batchId && (
+                      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-1.5 text-xs text-sky-900 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-200">
+                        <span className="font-semibold">{`Đã tiếp nhận sẵn lô thuốc #${r.batchId}`}</span>
+                        {(r.receivedQuantity || r.expiryDate) && (
+                          <span className="text-[11px]">
+                            {[
+                              r.receivedQuantity && `${r.receivedQuantity} ${r.receivedUnit || ''}`.trim(),
+                              r.expiryDate && `Hạn ${r.expiryDate}`,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
                     {needsPrescription(r) && (
                       <Field data-invalid={!!rowErr.newPrescription || undefined} className="gap-2">
                         {r.newPrescription && (
                           <div className="flex flex-col gap-0.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100">
                             <span className="font-semibold">
-                              {`Đơn mới: ${r.newPrescriptionLabel ?? medications.find((m) => m.id === r.newPrescription.medicationId)?.name ?? `thuốc mã ${r.newPrescription.medicationId}`}, liều ${r.newPrescription.dosage}, ${r.newPrescription.route}`}
+                              {`Đơn mới: ${r.newPrescriptionLabel ?? r.newPrescription.customMedicationName ?? medications.find((m) => m.id === r.newPrescription.medicationId)?.name ?? `thuốc mã ${r.newPrescription.medicationId}`}, liều ${r.newPrescription.dosage}, ${r.newPrescription.route}`}
                             </span>
                             <span className="text-[11px] text-emerald-800 dark:text-emerald-300">
                               {[
@@ -1136,10 +1308,73 @@ function NurseReconciliationLines({
                             aria-label={`Lập đơn mới cho dòng ${n}`}
                             onClick={() => onCollect?.(idx)}
                           >
-                            Lập đơn mới
+                            {isDoctor && !r.batchId ? 'Lập đơn mới & lô thuốc' : 'Lập đơn mới'}
                           </Button>
                         </div>
                         {rowErr.newPrescription && <FieldError>{rowErr.newPrescription}</FieldError>}
+                        {isDoctor && !r.batchId && (
+                          <div className="mt-1 flex flex-col gap-2 rounded-lg border border-dashed border-sky-300 bg-white/80 p-2.5 dark:border-sky-800 dark:bg-slate-900/60">
+                            <span className="text-[11px] font-semibold text-sky-900 dark:text-sky-200">
+                              Lô thuốc gia đình mang đến kèm đơn (tự có ở Tiếp nhận thuốc khi Bác sĩ xác nhận):
+                            </span>
+                            <fieldset className="flex flex-col gap-1">
+                              <legend className="text-[11px] text-muted-foreground">
+                                Kiểm tra khi tiếp nhận (Đạt = chọn). Có mục Không đạt thì lô chỉ được giữ hộ.
+                              </legend>
+                              <div className="grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-2">
+                                {[...CHECKS, ...EXTRA_CHECKS].map(([field, label]) => (
+                                  <label key={field} className="flex cursor-pointer items-center gap-2 text-xs">
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`${label} đạt dòng ${n}`}
+                                      checked={(r.intake ?? INTAKE_ALL_PASS)[field]}
+                                      onChange={(e) =>
+                                        onPatchRow(idx, {
+                                          intake: { ...(r.intake ?? INTAKE_ALL_PASS), [field]: e.target.checked },
+                                        })
+                                      }
+                                    />
+                                    {label} đạt
+                                  </label>
+                                ))}
+                              </div>
+                            </fieldset>
+                            <div className="grid grid-cols-3 gap-2">
+                              <div className="flex flex-col gap-1">
+                                <span className="text-[11px] text-muted-foreground">Số lượng nhận</span>
+                                <Input
+                                  aria-label={`Số lượng nhận dòng ${n}`}
+                                  inputMode="decimal"
+                                  placeholder="VD: 30"
+                                  value={r.receivedQuantity ?? ''}
+                                  onChange={(e) => onPatchRow(idx, { receivedQuantity: e.target.value })}
+                                  className="h-8 text-xs"
+                                />
+                              </div>
+                              <div className="flex flex-col gap-1">
+                                <span className="text-[11px] text-muted-foreground">Đơn vị</span>
+                                <Input
+                                  aria-label={`Đơn vị nhận dòng ${n}`}
+                                  placeholder="viên"
+                                  value={r.receivedUnit ?? ''}
+                                  onChange={(e) => onPatchRow(idx, { receivedUnit: e.target.value })}
+                                  className="h-8 text-xs"
+                                />
+                              </div>
+                              <div className="flex flex-col gap-1">
+                                <span className="text-[11px] text-muted-foreground">Hạn dùng</span>
+                                <Input
+                                  aria-label={`Hạn dùng lô dòng ${n}`}
+                                  type="date"
+                                  value={r.expiryDate ?? ''}
+                                  onChange={(e) => onPatchRow(idx, { expiryDate: e.target.value })}
+                                  className="h-8 text-xs"
+                                />
+                              </div>
+                            </div>
+                            {rowErr.receivedQuantity && <FieldError>{rowErr.receivedQuantity}</FieldError>}
+                          </div>
+                        )}
                       </Field>
                     )}
                   </div>
@@ -1169,6 +1404,7 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
   const [problem, setProblem] = useState(null)
   const [stale, setStale] = useState(null)
   const [issues, setIssues] = useState([])
+  const [issueReasons, setIssueReasons] = useState({})
   const [saving, setSaving] = useState(false)
   const [action, setAction] = useState(null)
   const [collecting, setCollecting] = useState(null)
@@ -1274,11 +1510,12 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
     const found = itemErrors(items, { requireDecision: doctorMode })
     setErrors(found)
     if (found.some((e) => Object.keys(e).length > 0)) return
-    const body = itemsBody(items)
+    const body = itemsBody(items, { withIntake: isDoctor })
     setSaving(true)
     setProblem(null)
     setStale(null)
     setIssues([])
+    setIssueReasons({})
     try {
       const { etag: next } = await saveItems(id, etag, body, keyFor({ etag, body }))
       // Lỗi lưu ghi chú, kết luận phải hiện ra (trước đây bị nuốt, kết luận mất mà không báo; audit BF-07 2026-12-04)
@@ -1323,7 +1560,7 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
       setSaving(true)
       setProblem(null)
       try {
-        const body = itemsBody(items)
+        const body = itemsBody(items, { withIntake: isDoctor })
         await saveItems(id, etag, body, keyFor({ etag, body }))
         if (nurseNote.trim()) await updateReconciliationNotes(id, { nurseNote: nurseNote.trim() })
         setDirty(false)
@@ -1346,9 +1583,10 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
     setProblem(null)
     setStale(null)
     setIssues([])
+    setIssueReasons({})
     try {
       if (dirty) {
-        const body = itemsBody(items)
+        const body = itemsBody(items, { withIntake: isDoctor })
         await saveItems(id, etag, body, keyFor({ etag, body }))
         setDirty(false)
       }
@@ -1363,7 +1601,61 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
       setSaving(false)
       return
     }
-    await onChanged('Đã xác nhận phiếu đối chiếu thuốc; quyết định đã được áp dụng vào đơn thuốc.')
+    window.scrollTo?.({ top: 0, behavior: 'smooth' })
+    await onChanged('Đã xác nhận phiếu đối chiếu thuốc; đơn thuốc và lô thuốc đang dùng đã được áp dụng ngay.')
+  }
+
+  async function confirmIssuesAndApply() {
+    const missingReason = issues.some((i) => !issueReasons[i.issueCode]?.trim())
+    if (missingReason) {
+      setProblem((p) => ({
+        ...(p ?? { status: 409, title: 'Cần nhập đủ lý do xác nhận' }),
+        detail: 'Vui lòng nhập hoặc chọn lý do xác nhận cho tất cả cảnh báo bên dưới.',
+      }))
+      return
+    }
+    const nextItems = items.map((item, idx) => {
+      if (!needsPrescription(item) || !item.newPrescription) return item
+      const lineNo = item.itemOrder ?? idx + 1
+      const matchingIssues = issues.filter((iss) => !iss.lineNumber || iss.lineNumber === lineNo)
+      if (matchingIssues.length === 0) return item
+      const existing = item.newPrescription.issueConfirmations ?? []
+      const merged = new Map(existing.map((c) => [c.issueCode, c.reason]))
+      for (const iss of matchingIssues) {
+        merged.set(iss.issueCode, issueReasons[iss.issueCode].trim())
+      }
+      return {
+        ...item,
+        newPrescription: {
+          ...item.newPrescription,
+          issueConfirmations: [...merged.entries()].map(([issueCode, reason]) => ({ issueCode, reason })),
+        },
+      }
+    })
+    setItems(nextItems)
+    setSaving(true)
+    setProblem(null)
+    try {
+      const body = itemsBody(nextItems, { withIntake: isDoctor })
+      const { etag: nextEtag } = await saveItems(id, etag, body, keyFor({ etag, body, confirmIssues: true }))
+      setState((prev) => (prev?.ticket ? { ...prev, etag: nextEtag ?? prev.etag } : prev))
+      setDirty(false)
+      if (doctorConclusion.trim()) {
+        await updateReconciliationNotes(id, { doctorConclusion: doctorConclusion.trim() })
+      }
+      if (ticket.status === 'OPEN') await saveReconciliationDraft(id, keyFor({ draft: id }))
+      await confirmReconciliation(id, keyFor({ confirm: id, issueConfirmations: Date.now() }))
+      setIssues([])
+      setIssueReasons({})
+      window.scrollTo?.({ top: 0, behavior: 'smooth' })
+      await onChanged('Đã xác nhận lý do và áp dụng phiếu đối chiếu thuốc thành công.')
+    } catch (error) {
+      if (error?.problem?.errorCode === 'ISSUES_REQUIRE_CONFIRMATION') {
+        setIssues(error.problem.issues ?? [])
+      }
+      setProblem(problemOf(error))
+      setSaving(false)
+    }
   }
 
   const lineText = (item) =>
@@ -1455,13 +1747,45 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
       <div ref={alertRef}>
       <ProblemAlert problem={problem}>
         {issues.length > 0 && (
-          <ul className="ml-4 list-disc">
+          <div className="mt-2 flex flex-col gap-2.5">
             {issues.map((issue, i) => (
-              <li key={`${issue.issueCode}-${i}`}>
-                {`${issue.lineNumber ? `Dòng ${issue.lineNumber}: ` : ''}${issueText(issue)}. Lập lại đơn mới của dòng và ghi lý do xác nhận.`}
-              </li>
+              <div key={`${issue.issueCode}-${i}`} className="flex flex-col gap-1.5 rounded-lg border border-amber-300/80 bg-white/90 p-2.5 text-xs dark:border-amber-800 dark:bg-slate-900">
+                <span className="font-semibold text-amber-950 dark:text-amber-100">
+                  {`${issue.lineNumber ? `Dòng ${issue.lineNumber}: ` : ''}${issueText(issue)}`}
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {['Bác sĩ đã đánh giá tổng liều an toàn', 'Dùng phối hợp theo phác đồ'].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setIssueReasons((r) => ({ ...r, [issue.issueCode]: preset }))}
+                      className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-900 hover:bg-sky-100"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <Input
+                  aria-label={`Lý do xác nhận ${issue.issueCode}`}
+                  placeholder="Nhập lý do xác nhận của bác sĩ..."
+                  value={issueReasons[issue.issueCode] ?? ''}
+                  onChange={(e) => setIssueReasons((r) => ({ ...r, [issue.issueCode]: e.target.value }))}
+                  className="h-8 text-xs"
+                />
+              </div>
             ))}
-          </ul>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                size="sm"
+                disabled={saving}
+                onClick={confirmIssuesAndApply}
+                className="h-8.5 rounded-lg bg-[#24496f] px-3 text-xs font-bold text-white hover:bg-[#193552]"
+              >
+                Xác nhận lý do &amp; Áp dụng lại
+              </Button>
+            </div>
+          </div>
         )}
         {stale && (
           <div className="flex flex-col gap-1">
@@ -1537,6 +1861,11 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
                 </p>
               )}
             </div>
+          )}
+          {errors.some((e) => Object.keys(e).length > 0) && (
+            <p className="text-xs font-semibold text-destructive">
+              Chưa thể xác nhận: vui lòng kiểm tra các dòng thuốc còn thiếu thông tin ở trên.
+            </p>
           )}
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             {doctorMode && (
@@ -1700,20 +2029,61 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
           resident={sources.resident ?? { name: residentName, allergies: [] }}
           medications={sources.medications}
           isDoctor={isDoctor}
-          prefill={{
-            prescriberType: ticket.facilityName || ticket.prescriberName ? 'EXTERNAL' : undefined,
-            facilityName: ticket.facilityName ?? '',
-            prescriberName: ticket.prescriberName ?? '',
-            prescribedAt: ticket.prescribedAt ?? '',
-            medicationName:
-              items[collecting]?.compareName ||
-              items[collecting]?.currentName ||
-              lineText(items[collecting]) ||
-              '',
+          prefill={(() => {
+            const cur = items[collecting] ?? {}
+            const prev = cur.newPrescription
+            const dosageMatch = String(cur.compareDosage ?? '')
+              .trim()
+              .match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/)
+            const parsedDosage = prev?.dosage != null
+              ? String(prev.dosage)
+              : dosageMatch?.[1]?.replace(',', '.') || ''
+            const parsedUnit =
+              prev?.customUsageUnit ||
+              dosageMatch?.[2]?.trim() ||
+              cur.receivedUnit ||
+              'viên'
+            const rawSlots = Array.isArray(prev?.frequency?.timedSlots)
+              ? prev.frequency.timedSlots.join(', ')
+              : (String(cur.compareTimeSlots ?? '').match(/\b\d{1,2}:\d{2}\b/g) ?? [])
+                  .map((s) => (s.length === 4 ? `0${s}` : s))
+                  .join(', ')
+            return {
+              prescriberType: 'EXTERNAL',
+              facilityName: prev?.prescriber?.facilityName ?? ticket.facilityName ?? '',
+              prescriberName: prev?.prescriber?.prescriberName ?? ticket.prescriberName ?? '',
+              prescribedAt: prev?.prescriber?.prescribedAt ?? ticket.prescribedAt ?? '',
+              concentration: prev?.customConcentration || cur.compareConcentration || '',
+              usageUnit: parsedUnit,
+              dosage: parsedDosage,
+              route: prev?.route || cur.compareRoute || '',
+              timedSlots: rawSlots,
+              prescriptionType: prev?.prescriptionType,
+              medicationName:
+                prev?.customMedicationName ||
+                cur.compareName ||
+                cur.currentName ||
+                lineText(cur) ||
+                '',
+            }
+          })()}
+          onCollect={(body, medication) => {
+            const currentItem = items[collecting]
+            const resolvedName = medication?.name || body.customMedicationName || currentItem?.compareName
+            update(collecting, {
+              newPrescription: body,
+              newPrescriptionLabel: [resolvedName, body.customConcentration || medication?.concentration]
+                .filter(Boolean)
+                .join(' '),
+              ...(resolvedName && currentItem?.source !== 'CURRENT_PRESCRIPTION' && {
+                compareName: resolvedName,
+                medicationDescription: resolvedName,
+              }),
+              ...(!currentItem?.receivedUnit && (medication?.usageUnit || body.customUsageUnit) && {
+                receivedUnit: medication?.usageUnit || body.customUsageUnit,
+              }),
+            })
           }}
-          onCollect={(body, medication) =>
-            update(collecting, { newPrescription: body, newPrescriptionLabel: medication?.name })
-          }
         />
       )}
     </section>
@@ -1767,7 +2137,12 @@ function ItemList({ items, lineText }) {
                   {DECISIONS[item.decision] ?? 'Chưa có quyết định'}
                 </span>
                 {item.createdPrescriptionId && (
-                  <div className="mt-1 text-[11px] text-muted-foreground">{`Đã tạo đơn mã ${item.createdPrescriptionId}`}</div>
+                  <div className="mt-1 text-[11px] text-muted-foreground">
+                    {`Đã tạo đơn mã ${item.createdPrescriptionId}${item.createdBatchId ? ` · Lô #${item.createdBatchId} (Đang dùng)` : ''}`}
+                  </div>
+                )}
+                {!item.createdPrescriptionId && item.batchId && (
+                  <div className="mt-1 text-[11px] text-sky-700">{`Kèm lô #${item.batchId}`}</div>
                 )}
               </td>
               <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">

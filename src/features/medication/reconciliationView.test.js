@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeTicket, admissionTicket, itemErrors, itemsBody } from './reconciliationView'
+import { INTAKE_ALL_PASS, activeTicket, admissionTicket, itemErrors, itemsBody } from './reconciliationView'
 
 // 006 phiếu đối chiếu thuốc (FR-034 → FR-039, api-006 Reconciliation): phiếu đang làm, phiếu "tiếp nhận" cho Hồ sơ
 // tiếp nhận, kiểm dòng trước khi lưu (FR-035), thân PUT …/items chỉ gồm trường ghi được.
@@ -92,5 +92,29 @@ describe('reconciliationView', () => {
         newPrescription: { medicationId: 2 },
       },
     ])
+  })
+
+  it('Q503_bacSiGuiKetQuaKiemTiepNhan_8TieuChiGopThanh4Nhom', () => {
+    const line = {
+      source: 'DISCHARGE_PRESCRIPTION',
+      medicationDescription: 'Bacalona',
+      decision: 'ADD_NEW',
+      newPrescription: { medicationId: 2 },
+    }
+    expect(itemsBody([line])[0].intakeChecks).toBeUndefined()
+    expect(itemsBody([line], { withIntake: true })[0].intakeChecks).toEqual({
+      labelOk: true,
+      expiryOk: true,
+      packagingOk: true,
+      nameOk: true,
+    })
+    const failed = { ...line, intake: { ...INTAKE_ALL_PASS, storageOk: false } }
+    expect(itemsBody([failed])[0].intakeChecks).toEqual({
+      labelOk: true,
+      expiryOk: true,
+      packagingOk: false,
+      nameOk: true,
+    })
+    expect(itemsBody([{ ...line, batchId: 5 }], { withIntake: true })[0].intakeChecks).toBeUndefined()
   })
 })

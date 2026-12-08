@@ -67,6 +67,7 @@ beforeEach(() => {
   api = mockRoutes()
   api.on('GET', '/residents/9', json(200, { id: 9, personalInfo: { fullName: 'Trần Thị Mai' }, activeHealthItems: [] }))
   api.on('GET', '/residents/9/prescriptions', json(200, [PRESCRIPTION]))
+  api.on('POST', '/residents/9/prescriptions/check', json(200, { issues: [], reviewItems: [] }))
   api.on('GET', '/medications', json(200, MEDICATIONS))
   api.on('GET', '/residents/9/initial-health-record', json(200, { currentMedications: 'Amlodipine 5mg sáng' }))
 })
@@ -100,10 +101,14 @@ describe('ReconciliationPanel', () => {
     api.on('POST', '/medication-reconciliations/4/submit', json(200, {}))
     renderPanel(false)
     fireEvent.click(await screen.findByRole('button', { name: 'Lập phiếu đối chiếu' }))
+    expect(screen.getByRole('option', { name: 'Tiếp nhận (đã khóa)' }).disabled).toBe(true)
     expect(screen.queryByRole('button', { name: 'Lưu nháp' })).toBeNull()
     expect(screen.queryByLabelText(/Quyết định của bác sĩ/)).toBeNull()
-    fireEvent.change(screen.getByLabelText('Hàm lượng đối chiếu dòng 1'), { target: { value: '10 mg' } })
+    fireEvent.change(screen.getByLabelText('Cơ sở kê đơn *'), { target: { value: 'BV Bạch Mai' } })
+    fireEvent.change(screen.getByLabelText('Bác sĩ kê đơn *'), { target: { value: 'BS Trần Minh' } })
+    fireEvent.change(screen.getByLabelText('Ngày kê đơn *'), { target: { value: '2026-10-20' } })
     fireEvent.change(screen.getByLabelText('Kết quả đối chiếu dòng 1'), { target: { value: 'DOSE_CHANGED' } })
+    fireEvent.change(screen.getByLabelText('Hàm lượng đối chiếu dòng 1'), { target: { value: '10 mg' } })
     expect(screen.getByText('Bảng tổng hợp kết quả đối chiếu')).toBeTruthy()
     api.on('GET', '/residents/9/medication-reconciliations', json(200, [OPEN]))
     fireEvent.click(screen.getByRole('button', { name: 'Gửi bác sĩ đối chiếu' }))
@@ -414,5 +419,170 @@ describe('ReconciliationPanel', () => {
     expect(within(table).getByText('Amlodipin 5 mg')).toBeTruthy()
     expect(screen.getByText('Người lập phiếu')).toBeTruthy()
     expect(screen.getByText('Bác sĩ xác nhận')).toBeTruthy()
+  })
+
+  it('BF_07_bacSiXacNhanDoiChieu_backendTuDongApDungDonVaLoThuoc', async () => {
+    const ticketConfirmedWithBatch = {
+      ...CONFIRMED,
+      items: [
+        {
+          id: 11,
+          source: 'DISCHARGE_PRESCRIPTION',
+          medicationDescription: 'Vitamin C 500 mg',
+          decision: 'ADD_NEW',
+          createdPrescriptionId: 99,
+          createdBatchId: 705,
+        },
+      ],
+    }
+    setup(PENDING)
+    api.on('POST', '/medication-reconciliations/4/confirm', json(200, ticketConfirmedWithBatch))
+
+    const onChanged = vi.fn()
+    render(
+      <PermissionsProvider>
+        <ReconciliationPanel residentId={9} residentName="Trần Thị Mai" defaultReason="ADMISSION" isDoctor onChanged={onChanged} />
+      </PermissionsProvider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận và áp dụng' }))
+    await waitFor(() => expect(api.calls('POST', '/medication-reconciliations/4/confirm')).toHaveLength(1))
+    expect(api.calls('POST', '/family-medications/701/confirm-use')).toHaveLength(0)
+    expect(onChanged).toHaveBeenCalledWith('Đã xác nhận phiếu đối chiếu thuốc; đơn thuốc và lô thuốc đang dùng đã được áp dụng ngay.')
+  })
+
+  it('BF_07_huong2_bacSiThemDongKemSoLuongHanDung_guiDungThanPutItems', async () => {
+    setup(OPEN, ['CREATE', 'UPDATE', 'CONFIRM'])
+    api.on('PUT', '/medication-reconciliations/4/items', json(200, OPEN, { ETag: '"4"' }))
+    renderPanel(true)
+    await screen.findByText(/Phiếu đối chiếu #4/)
+    const line1 = await screen.findByRole('group', { name: /Thuốc 1/ })
+    fireEvent.change(within(line1).getByLabelText('Quyết định của bác sĩ *'), { target: { value: 'CONTINUE' } })
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm thuốc từ đơn mới' }))
+    const line2 = await screen.findByRole('group', { name: /Thuốc 2/ })
+    expect(within(line2).getByText(/Lô thuốc gia đình mang đến kèm đơn/)).toBeTruthy()
+    fireEvent.change(within(line2).getByLabelText('Số lượng nhận dòng 2'), { target: { value: '30' } })
+    fireEvent.change(within(line2).getByLabelText('Đơn vị nhận dòng 2'), { target: { value: 'viên' } })
+    fireEvent.change(within(line2).getByLabelText('Hạn dùng lô dòng 2'), { target: { value: '2030-06-01' } })
+
+    fireEvent.click(within(line2).getByRole('button', { name: 'Lập đơn mới cho dòng 2' }))
+    const sheet = await screen.findByRole('dialog')
+    fireEvent.change(within(sheet).getByLabelText('Tên thuốc *'), { target: { value: 'Vitamin C' } })
+    fireEvent.change(within(sheet).getByLabelText('Cơ sở khám *'), { target: { value: 'BV Lão khoa' } })
+    fireEvent.change(within(sheet).getByLabelText('Người kê đơn *'), { target: { value: 'BS. Tuấn' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Ghi đơn vào dòng' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+    await waitFor(() => expect(api.calls('PUT', '/medication-reconciliations/4/items')).toHaveLength(1))
+    const body = JSON.parse(api.calls('PUT', '/medication-reconciliations/4/items')[0][1].body)
+    expect(body[1]).toMatchObject({
+      decision: 'ADD_NEW',
+      receivedQuantity: 30,
+      receivedUnit: 'viên',
+      expiryDate: '2030-06-01',
+      newPrescription: { customMedicationName: 'Vitamin C' },
+    })
+  })
+
+  it('BR_M07_06_inlineIssueConfirmationUpdatesLineReasonsAndReconfirms', async () => {
+    const ticketWithAddNew = {
+      ...PENDING,
+      status: 'OPEN',
+      allowedCommands: ['CAP_NHAT_DONG', 'XAC_NHAN'],
+      items: [
+        {
+          id: 11,
+          itemOrder: 1,
+          source: 'DISCHARGE_PRESCRIPTION',
+          medicationDescription: 'Amlodipin 5mg',
+          decision: 'ADD_NEW',
+          receivedQuantity: 10,
+          receivedUnit: 'viên',
+          expiryDate: '2030-06-01',
+          newPrescription: {
+            customMedicationName: 'Amlodipin',
+            medicationId: 1,
+            dosage: 1,
+            unit: 'viên',
+            route: 'Uống',
+            prescriptionType: 'PERIODIC',
+            frequency: { type: 'TIMED_SLOTS', timedSlots: ['08:00'] },
+            startedAt: '2026-12-06T03:00:00Z',
+            medicationSource: 'FAMILY_SENT',
+          },
+        },
+      ],
+    }
+    setup(ticketWithAddNew)
+    api.on('POST', '/medication-reconciliations/4/draft', json(200, {}))
+    let confirmCalls = 0
+    api.on('POST', '/medication-reconciliations/4/confirm', () => {
+      confirmCalls += 1
+      if (confirmCalls === 1) {
+        return problem(409, 'ISSUES_REQUIRE_CONFIRMATION', {
+          detail: 'Còn vấn đề trùng hoạt chất hoặc xung đột dị ứng chưa có lý do xác nhận',
+          issues: [
+            {
+              issueCode: 'BR-M07-06',
+              issueType: 'DUPLICATE_ACTIVE_INGREDIENT',
+              activeIngredient: 'Amlodipin',
+              duplicatePrescriptionId: 7,
+              lineNumber: 1,
+            },
+          ],
+        })
+      }
+      return json(200, CONFIRMED)
+    })
+    api.on('PUT', '/medication-reconciliations/4/items', json(200, ticketWithAddNew, { ETag: '"4"' }))
+
+    renderPanel(true)
+    await screen.findByText(/Phiếu đối chiếu #4/)
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận và áp dụng' }))
+
+    await screen.findByText(/Trùng hoạt chất Amlodipin với đơn #7/)
+    fireEvent.click(screen.getByRole('button', { name: 'Bác sĩ đã đánh giá tổng liều an toàn' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận lý do & Áp dụng lại' }))
+
+    await waitFor(() => expect(api.calls('PUT', '/medication-reconciliations/4/items')).toHaveLength(1))
+    await waitFor(() => expect(confirmCalls).toBe(2))
+    const putBody = JSON.parse(api.calls('PUT', '/medication-reconciliations/4/items')[0][1].body)
+    expect(putBody[0].newPrescription.issueConfirmations).toEqual([
+      {
+        issueCode: 'BR-M07-06',
+        reason: 'Bác sĩ đã đánh giá tổng liều an toàn',
+      },
+    ])
+  })
+
+  it('prefillsTimeSlotsDosageAndRouteFromReconciliationLine', async () => {
+    const ticketWithDetails = {
+      ...OPEN,
+      facilityName: 'BV Bạch Mai',
+      prescriberName: 'BS. Tuấn',
+      prescribedAt: '2026-12-07',
+      items: [
+        {
+          id: 12,
+          itemOrder: 1,
+          source: 'DISCHARGE_PRESCRIPTION',
+          compareName: 'BACALONA',
+          compareConcentration: '5 mg',
+          compareDosage: '2 gói',
+          compareRoute: 'Pha uống',
+          compareTimeSlots: '08:00, 20:00',
+          decision: 'ADD_NEW',
+        },
+      ],
+    }
+    setup(ticketWithDetails)
+    renderPanel(true)
+    const line1 = await screen.findByRole('group', { name: /Thuốc 1/ })
+    fireEvent.click(within(line1).getByRole('button', { name: 'Lập đơn mới cho dòng 1' }))
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByLabelText('Các mốc giờ (cách nhau bằng dấu phẩy)').value).toBe('08:00, 20:00')
+    expect(within(sheet).getByLabelText(/Liều mỗi lần/).value).toBe('2')
+    expect(within(sheet).getByLabelText('Đường dùng').value).toBe('Pha uống')
   })
 })

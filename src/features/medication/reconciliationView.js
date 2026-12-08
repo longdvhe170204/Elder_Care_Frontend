@@ -18,7 +18,8 @@ export const STATUS = {
 
 export const SOURCES = {
   CURRENT_PRESCRIPTION: 'Đơn hiện có',
-  DISCHARGE_PRESCRIPTION: 'Đơn ra viện',
+  // Mọi toa của cơ sở bên ngoài (ra viện, khám ngoại trú, gia đình gửi kèm toa) đi qua dòng này (BR-M07-05)
+  DISCHARGE_PRESCRIPTION: 'Toa bên ngoài',
   ADMISSION_CURRENT_MEDICATION: 'Thuốc đang dùng khi tiếp nhận',
 }
 
@@ -128,6 +129,10 @@ export function buildAutoRows(prescriptions = [], medications = []) {
         decision: '',
         reason: '',
         newPrescription: null,
+        batchId: '',
+        receivedQuantity: '',
+        receivedUnit: '',
+        expiryDate: '',
       }
     })
 }
@@ -177,13 +182,38 @@ export const admissionTicket = (list) =>
 
 const blank = (text) => !text?.trim()
 
+// 8 tiêu chí kiểm tra tiếp nhận (BR-M07-30) ghi trên dòng tạo đơn khi Bác sĩ đối chiếu (Q-503); mặc định Đạt như form
+// tiếp nhận thuốc, Bác sĩ bỏ chọn mục Không đạt
+export const INTAKE_ALL_PASS = {
+  labelOk: true,
+  expiryOk: true,
+  packagingOk: true,
+  nameOk: true,
+  ingredientOk: true,
+  concentrationOk: true,
+  dosageFormOk: true,
+  storageOk: true,
+}
+
+// api-006 intakeChecks (4 nhóm) → 8 tiêu chí; nhóm bao bì Không đạt thì không biết mục con nào, đánh dấu ở Bao bì
+export const intakeFromChecks = (checks) =>
+  checks ? { ...INTAKE_ALL_PASS, ...checks } : undefined
+
+// 8 tiêu chí → 4 nhóm lưu ở backend: 4 tiêu chí chuyên môn, bảo quản gộp vào nhóm bao bì (như form tiếp nhận)
+export const intakeChecksBody = (i) => ({
+  labelOk: i.labelOk,
+  expiryOk: i.expiryOk,
+  packagingOk: i.packagingOk && i.ingredientOk && i.concentrationOk && i.dosageFormOk && i.storageOk,
+  nameOk: i.nameOk,
+})
+
 // Lỗi theo từng dòng, mỗi dòng một object { tên trường: lời báo }; object rỗng là dòng hợp lệ
 export function itemErrors(items, { requireDecision = true } = {}) {
   return items.map((item) => {
     const errors = {}
     if (item.source === 'CURRENT_PRESCRIPTION') {
       if (!item.prescriptionId) errors.prescriptionId = 'Chọn đơn thuốc của dòng'
-    } else if (blank(item.medicationDescription)) {
+    } else if (blank(item.compareName) && blank(item.medicationDescription)) {
       errors.medicationDescription = 'Nhập tên thuốc, hàm lượng, liều'
     }
     if (!requireDecision) {
@@ -194,15 +224,28 @@ export function itemErrors(items, { requireDecision = true } = {}) {
       else if (needsPrescription(item) && !item.newPrescription)
         errors.newPrescription = 'Lập đơn mới cho dòng này'
     }
+    if (
+      requireDecision &&
+      needsPrescription(item) &&
+      !item.batchId &&
+      item.receivedQuantity !== '' &&
+      item.receivedQuantity != null &&
+      !(Number(item.receivedQuantity) > 0)
+    ) {
+      errors.receivedQuantity = 'Số lượng nhận phải lớn hơn 0'
+    }
     return errors
   })
 }
 
-// Thân PUT …/items: chỉ trường ghi được của ReconciliationItem; bỏ đơn mới khi quyết định không tạo đơn
-export function itemsBody(items) {
+// Thân PUT …/items: chỉ trường ghi được của ReconciliationItem; bỏ đơn mới khi quyết định không tạo đơn.
+// withIntake (Bác sĩ): dòng tạo đơn chưa kèm lô gửi kết quả kiểm tra tiếp nhận để sinh lô khi xác nhận (Q-503)
+export function itemsBody(items, { withIntake = false } = {}) {
   return items.map((item) => {
     const summary = formatComparisonSummary(item)
     const medDesc = item.compareName?.trim() || item.medicationDescription?.trim() || ''
+    const qty = Number(item.receivedQuantity)
+    const intake = item.intake ?? (withIntake ? INTAKE_ALL_PASS : null)
     return {
       ...(item.id && { id: item.id }),
       source: item.source,
@@ -220,6 +263,15 @@ export function itemsBody(items) {
       ...(!blank(item.reason) && { reason: item.reason.trim() }),
       ...(needsPrescription(item) &&
         item.newPrescription && { newPrescription: item.newPrescription }),
+      ...(item.batchId && { batchId: Number(item.batchId) }),
+      ...(needsPrescription(item) &&
+        !item.batchId &&
+        qty > 0 && {
+          receivedQuantity: qty,
+          ...(!blank(item.receivedUnit) && { receivedUnit: item.receivedUnit.trim() }),
+          ...(!blank(item.expiryDate) && { expiryDate: item.expiryDate }),
+        }),
+      ...(needsPrescription(item) && !item.batchId && intake && { intakeChecks: intakeChecksBody(intake) }),
     }
   })
 }

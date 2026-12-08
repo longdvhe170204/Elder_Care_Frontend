@@ -7,11 +7,14 @@ import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { getResidentsByResidentIdFamilyContacts } from '@/api/api012'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { todayVN } from './doseRound'
+import { IssueConfirmations } from './IssueConfirmations'
+import { MEASUREMENTS } from './measurements'
 import { PrescriptionSheet } from './PrescriptionSheet'
 import { prescriptionView } from './prescriptionView'
 import {
@@ -40,6 +43,9 @@ const select = 'h-11 rounded-md border bg-background px-3 text-sm'
 
 const CONCENTRATION_PRESETS = ['5 mg', '10 mg', '20 mg', '40 mg', '100 mg', '250 mg', '500 mg', '1000 mg']
 const UNIT_PRESETS = ['viên', 'gói', 'ống', 'lọ', 'chai', 'tuýp', 'ml', 'giọt']
+const DOSAGE_FORM_PRESETS = ['Viên nén', 'Viên nang', 'Viên sủi', 'Gói bột', 'Siro', 'Dung dịch', 'Thuốc nhỏ', 'Kem bôi', 'Miếng dán']
+const ROUTE_PRESETS = ['Uống', 'Ngậm', 'Bôi ngoài', 'Nhỏ mắt', 'Nhỏ tai', 'Xịt / Hít', 'Đặt', 'Tiêm dưới da']
+const SLOT_PRESETS = { 1: '08:00', 2: '08:00, 20:00', 3: '08:00, 14:00, 20:00', 4: '06:00, 12:00, 18:00, 22:00' }
 const PACKAGING_PRESETS = ['Nguyên vẹn, rõ nhãn mác', 'Nguyên vẹn', 'Bao bì có vết rách nhẹ', 'Mất nhãn']
 const RELATIONSHIP_PRESETS = ['Con', 'Cháu', 'Vợ/Chồng', 'Anh/Chị/Em', 'Người giám hộ', 'Người quen']
 
@@ -59,15 +65,35 @@ const LABEL = {
   STOP: 'Ngừng sử dụng',
 }
 
-// Lô chọn từ danh mục không có tên tự nhập: lấy tên thuốc trong danh mục, thiếu thì hiện mã
+const VALID_SLOT = /^([01]\d|2[0-3]):[0-5]\d$/
+const splitSlots = (text) =>
+  String(text ?? '')
+    .split(/[,\s;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+
+// Lô chọn từ danh mục hoặc tự nhập: ưu tiên customName, dự phòng tra thuốc đã ghi nhận trước đó
 const nameOf = (b, medications = []) => b.customName ?? medications.find((m) => m.id === b.medicationId)?.name ?? `Thuốc #${b.medicationId}`
 const failed = (b) => b.intakeChecks && Object.values(b.intakeChecks).some((ok) => ok === false)
 
-function ReceiveForm({ residentId, resident, medications = [], onDone, onClose }) {
+function ReceiveForm({
+  residentId,
+  resident,
+  residentStatus,
+  medications = [],
+  allergens = [],
+  prescriptions = [],
+  onDone,
+  onClose,
+}) {
+  const canAdmission = residentStatus === 'ADMISSION_IN_PROGRESS'
   const [form, setForm] = useState({
     medicationId: '',
     customName: '',
+    customActiveIngredient: '',
     concentration: '',
+    dosageForm: 'Viên nén',
+    route: 'Uống',
     quantity: '',
     unit: 'viên',
     expiryDate: '',
@@ -83,14 +109,127 @@ function ReceiveForm({ residentId, resident, medications = [], onDone, onClose }
     concentrationOk: true,
     dosageFormOk: true,
     storageOk: true,
+    sendToReconcile: true,
+    reconReason: canAdmission ? 'ADMISSION' : 'PROFESSIONAL_REQUEST',
+    reconReasonDetail: 'Thuốc định kỳ gia đình gửi kèm toa',
+    facilityName: '',
+    prescriberName: '',
+    prescribedAt: todayVN(),
+    dosage: '1',
+    frequencyPerDay: '2',
+    timedSlots: '08:00, 20:00',
+    startedDate: todayVN(),
+    endedAt: '',
+    nurseNote: '',
+    // Q-504: thuốc dùng khi cần chưa có đơn thì ghi luôn hướng dẫn của gia đình, lưu một lần là dùng được
+    makePrnOrder: true,
+    prnIndication: '',
+    prnDosage: '1',
+    prnMinHours: '4',
+    prnMax24h: '3',
+    prnMeasure: '',
+    prnThreshold: '',
+    prnNeedsDoctor: false,
   })
+  // Trùng hoạt chất, dị ứng của đơn dùng khi cần (BR-M07-06): backend trả vấn đề, ghi lý do rồi lưu lại
+  const [prnCheck, setPrnCheck] = useState(null)
+  const [prnReasons, setPrnReasons] = useState({})
   const [submitted, setSubmitted] = useState(false)
+  const [familyContacts, setFamilyContacts] = useState([])
   const [problem, setProblem] = useState(null)
   const [saving, setSaving] = useState(false)
   const key = useRef(crypto.randomUUID())
+
+  useEffect(() => {
+    if (!residentId) return
+    let live = true
+    getResidentsByResidentIdFamilyContacts({ path: { residentId } })
+      .then(({ data }) => {
+        if (!live) return
+        const sorted = [...(data ?? [])].sort((a, b) => Number(Boolean(b.representative)) - Number(Boolean(a.representative)))
+        setFamilyContacts(sorted)
+      })
+      .catch(() => live && setFamilyContacts([]))
+    return () => {
+      live = false
+    }
+  }, [residentId])
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
+
+  const allChecksPass =
+    form.labelOk &&
+    form.expiryOk &&
+    form.packagingOk &&
+    form.nameOk &&
+    form.ingredientOk &&
+    form.concentrationOk &&
+    form.dosageFormOk &&
+    form.storageOk
+
+  // Gia đình gửi thêm thuốc của đơn đang dùng (cùng thuốc, cùng hàm lượng): lô tự gắn vào đơn đó (PRN; định kỳ theo
+  // Q-505), không cần đối chiếu lại
+  const norm = (v) => (v ?? '').trim().toLowerCase().replace(/\s+/g, '')
+  const matchingOrder = form.customName.trim()
+    ? prescriptions.find((p) => {
+        if (p.prescriptionType !== (form.hasPrescription ? 'PERIODIC' : 'PRN')) return false
+        if (p.status !== 'ACTIVE' && p.status !== 'PENDING_EFFECTIVE') return false
+        if (p.medicationSource && p.medicationSource !== 'FAMILY_SENT') return false
+        const med = medications.find((m) => m.id === p.medicationId)
+        return norm(med?.name) === norm(form.customName) && norm(med?.concentration) === norm(form.concentration)
+      })
+    : null
+  const willSendReconcile = form.hasPrescription && allChecksPass && form.sendToReconcile && !matchingOrder
+  const willCreatePrn = !form.hasPrescription && allChecksPass && !matchingOrder && form.makePrnOrder
+  const prnMissing =
+    willCreatePrn &&
+    (!form.prnIndication.trim() ||
+      !(Number(form.prnDosage) > 0) ||
+      !(Number(form.prnMinHours) > 0) ||
+      !(Number(form.prnMax24h) >= 1) ||
+      (form.prnThreshold.trim() !== '' && !Number.isFinite(Number(form.prnThreshold.replace(',', '.')))) ||
+      (prnCheck?.issues ?? []).some((i) => !prnReasons[i.issueCode]?.trim()))
+  const parsedSlots = splitSlots(form.timedSlots)
+  const reconMissing =
+    willSendReconcile &&
+    (!form.facilityName.trim() ||
+      !form.prescriberName.trim() ||
+      !form.prescribedAt ||
+      !(Number(form.dosage) > 0) ||
+      !(Number(form.frequencyPerDay) >= 1) ||
+      parsedSlots.length === 0 ||
+      parsedSlots.some((s) => !VALID_SLOT.test(s)) ||
+      !form.startedDate)
+
   const missing =
-    !form.customName.trim() || !form.concentration.trim() || !(Number(form.quantity) > 0) || !form.expiryDate || !form.packagingCondition.trim() || !form.deliverer.trim()
+    !form.customName.trim() ||
+    !form.concentration.trim() ||
+    !form.unit.trim() ||
+    !(Number(form.quantity) > 0) ||
+    !form.expiryDate ||
+    !form.packagingCondition.trim() ||
+    !form.deliverer.trim() ||
+    reconMissing ||
+    prnMissing
+
+  function handleNameChange(val) {
+    const trimmed = val.trim().toLowerCase()
+    const exactMed = trimmed
+      ? medications.find((m) => m.active !== false && m.name?.trim().toLowerCase() === trimmed)
+      : null
+    if (exactMed) {
+      set({
+        customName: val,
+        medicationId: String(exactMed.id),
+        concentration: form.concentration || exactMed.concentration || '',
+        unit: exactMed.usageUnit || form.unit,
+        dosageForm: exactMed.dosageForm || form.dosageForm,
+        route: exactMed.defaultRoute || form.route,
+        customActiveIngredient: form.customActiveIngredient || exactMed.activeIngredientText || '',
+      })
+    } else {
+      set({ customName: val, medicationId: '' })
+    }
+  }
 
   async function submit(event) {
     event.preventDefault()
@@ -99,37 +238,123 @@ function ReceiveForm({ residentId, resident, medications = [], onDone, onClose }
     setSaving(true)
     setProblem(null)
     try {
-      await receiveBatch(
-        residentId,
-        {
-          ...(form.medicationId && { medicationId: Number(form.medicationId) }),
-          customName: form.customName.trim(),
-          concentration: form.concentration.trim(),
-          quantity: Number(form.quantity),
-          unit: form.unit.trim(),
-          expiryDate: form.expiryDate,
-          packagingCondition: form.packagingCondition.trim(),
-          hasPrescription: form.hasPrescription,
-          deliverer: { type: 'FAMILY_MEMBER', fullName: form.deliverer.trim(), ...(form.relationship.trim() && { relationship: form.relationship.trim() }) },
-          receivedAt: new Date().toISOString(),
-          intakeChecks: {
-            labelOk: form.labelOk,
-            expiryOk: form.expiryOk,
-            packagingOk: form.packagingOk && form.ingredientOk && form.concentrationOk && form.dosageFormOk && form.storageOk,
-            nameOk: form.nameOk,
-          },
+      const unitTrimmed = form.unit.trim()
+      const routeTrimmed = form.route.trim() || 'Uống'
+      const matchedMed =
+        form.medicationId &&
+        medications.find(
+          (m) =>
+            String(m.id) === String(form.medicationId) &&
+            m.name?.trim().toLowerCase() === form.customName.trim().toLowerCase() &&
+            (!m.concentration || m.concentration.trim().toLowerCase() === form.concentration.trim().toLowerCase()),
+        )
+      const body = {
+        ...(matchedMed && { medicationId: Number(matchedMed.id) }),
+        customName: form.customName.trim(),
+        ...(form.customActiveIngredient.trim() && { customActiveIngredient: form.customActiveIngredient.trim() }),
+        concentration: form.concentration.trim(),
+        ...(form.dosageForm.trim() && { dosageForm: form.dosageForm.trim() }),
+        ...(routeTrimmed && { route: routeTrimmed }),
+        quantity: Number(form.quantity),
+        unit: unitTrimmed,
+        expiryDate: form.expiryDate,
+        packagingCondition: form.packagingCondition.trim(),
+        hasPrescription: form.hasPrescription,
+        deliverer: {
+          type: 'FAMILY_MEMBER',
+          fullName: form.deliverer.trim(),
+          ...(form.relationship.trim() && { relationship: form.relationship.trim() }),
         },
-        key.current,
-      )
-      await onDone(`Đã tiếp nhận thuốc ${form.customName.trim()} của ${resident}.`)
+        receivedAt: new Date().toISOString(),
+        ...(willCreatePrn && {
+          prnOrder: {
+            dosage: Number(form.prnDosage),
+            route: routeTrimmed,
+            prescriptionType: 'PRN',
+            minIntervalMinutes: Math.round(Number(form.prnMinHours) * 60),
+            maxDosesPer24h: Number(form.prnMax24h),
+            indication: form.prnIndication.trim(),
+            ...(form.prnMeasure && { requiredMeasurements: [form.prnMeasure] }),
+            ...(form.prnMeasure &&
+              form.prnThreshold.trim() && {
+                measurementConditions: [{ metric: form.prnMeasure, minValue: Number(form.prnThreshold.replace(',', '.')) }],
+              }),
+            ...(form.prnNeedsDoctor && { requiresDoctorAgreement: true }),
+            startedAt: new Date().toISOString(),
+            endedAt: form.expiryDate,
+            medicationSource: 'FAMILY_SENT',
+            prescriber: { type: 'FAMILY', prescriberName: form.deliverer.trim(), prescribedAt: todayVN() },
+            ...(prnCheck?.issues?.length > 0 && {
+              issueConfirmations: prnCheck.issues.map((i) => ({ issueCode: i.issueCode, reason: prnReasons[i.issueCode].trim() })),
+            }),
+          },
+        }),
+        intakeChecks: {
+          labelOk: form.labelOk,
+          expiryOk: form.expiryOk,
+          packagingOk: form.packagingOk && form.ingredientOk && form.concentrationOk && form.dosageFormOk && form.storageOk,
+          nameOk: form.nameOk,
+        },
+        ...(willSendReconcile && {
+          reconciliationOrder: {
+            reason: form.reconReason,
+            ...(form.reconReason === 'PROFESSIONAL_REQUEST' && {
+              reasonDetail: form.reconReasonDetail.trim() || 'Thuốc định kỳ gia đình gửi kèm toa',
+            }),
+            facilityName: form.facilityName.trim(),
+            prescriberName: form.prescriberName.trim(),
+            prescribedAt: form.prescribedAt,
+            comparisonSource: 'Thuốc kèm toa gia đình gửi',
+            ...(form.nurseNote.trim() && { nurseNote: form.nurseNote.trim() }),
+            newPrescription: {
+              ...(matchedMed && { medicationId: Number(matchedMed.id) }),
+              customMedicationName: form.customName.trim(),
+              customConcentration: form.concentration.trim(),
+              ...(form.dosageForm.trim() && { customDosageForm: form.dosageForm.trim() }),
+              customUsageUnit: unitTrimmed,
+              ...(form.customActiveIngredient.trim() && { customActiveIngredient: form.customActiveIngredient.trim() }),
+              dosage: Number(form.dosage),
+              route: routeTrimmed,
+              prescriptionType: 'PERIODIC',
+              frequency: { type: 'TIMED_SLOTS', timedSlots: parsedSlots },
+              startedAt: `${form.startedDate}T00:00:00+07:00`,
+              ...(form.endedAt && { endedAt: form.endedAt }),
+              medicationSource: 'FAMILY_SENT',
+              prescriber: {
+                type: 'EXTERNAL',
+                facilityName: form.facilityName.trim(),
+                prescriberName: form.prescriberName.trim(),
+                prescribedAt: form.prescribedAt,
+              },
+              ...(form.nurseNote.trim() && { instructionNote: form.nurseNote.trim() }),
+            },
+          },
+        }),
+      }
+      const created = await receiveBatch(residentId, body, key.current)
+      const doneMessage =
+        created?.status === 'IN_USE'
+          ? `Đã tiếp nhận ${form.customName.trim()} và gắn vào đơn ${form.hasPrescription ? 'định kỳ' : 'dùng khi cần'} đang dùng của ${resident}.`
+          : willCreatePrn
+            ? `Đã tiếp nhận ${form.customName.trim()} và lập đơn dùng khi cần cho ${resident}: dùng được ngay.`
+          : willSendReconcile
+            ? `Đã tiếp nhận ${form.customName.trim()} và gửi phiếu đối chiếu cho Bác sĩ.`
+            : !form.hasPrescription && allChecksPass
+              ? `Đã đưa ${form.customName.trim()} vào Tủ thuốc khi cần (Sẵn sàng) của ${resident}.`
+              : `Đã tiếp nhận thuốc ${form.customName.trim()} của ${resident}.`
+      await onDone(doneMessage)
     } catch (error) {
+      if (error?.problem?.errorCode === 'ISSUES_REQUIRE_CONFIRMATION' || error?.problem?.issues?.length) {
+        setPrnCheck({ issues: error.problem.issues ?? [], reviewItems: [] })
+        key.current = crypto.randomUUID()
+      }
       setProblem(problemOf(error))
       setSaving(false)
     }
   }
 
   const text = (id, label, field, extra = {}) => (
-    <Field data-invalid={(submitted && !String(form[field]).trim() && true) || undefined}>
+    <Field data-invalid={(submitted && !String(form[field] ?? '').trim() && true) || undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Input id={id} value={form[field]} onChange={(e) => set({ [field]: e.target.value })} className="h-11" {...extra} />
     </Field>
@@ -138,11 +363,25 @@ function ReceiveForm({ residentId, resident, medications = [], onDone, onClose }
   return (
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <SheetHeader>
-        <SheetTitle className="type-title">Tiếp nhận lô thuốc</SheetTitle>
-        <SheetDescription>Cho {resident}. Thuốc hết hạn dùng vẫn ghi nhận được.</SheetDescription>
+        <SheetTitle className="type-title">Tiếp nhận lô thuốc gia đình gửi</SheetTitle>
+        <SheetDescription>Cho {resident}. Hệ thống tự lưu thông tin thuốc mới và kiểm tra trùng hoạt chất, dị ứng.</SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-3 overflow-y-auto px-4">
         <ProblemAlert problem={problem} />
+        <datalist id="fm-med-list">
+          {medications
+            .filter((m) => m.active !== false)
+            .map((m) => (
+              <option key={m.id} value={m.name}>
+                {[m.concentration, m.activeIngredientText].filter(Boolean).join(' · ')}
+              </option>
+            ))}
+        </datalist>
+        <datalist id="fm-ingredient-list">
+          {allergens.map((a) => (
+            <option key={a.id ?? a.name} value={a.name} />
+          ))}
+        </datalist>
         <datalist id="fm-conc-list">
           {CONCENTRATION_PRESETS.map((c) => (
             <option key={c} value={c} />
@@ -151,6 +390,16 @@ function ReceiveForm({ residentId, resident, medications = [], onDone, onClose }
         <datalist id="fm-unit-list">
           {UNIT_PRESETS.map((u) => (
             <option key={u} value={u} />
+          ))}
+        </datalist>
+        <datalist id="fm-form-list">
+          {DOSAGE_FORM_PRESETS.map((f) => (
+            <option key={f} value={f} />
+          ))}
+        </datalist>
+        <datalist id="fm-route-list">
+          {ROUTE_PRESETS.map((r) => (
+            <option key={r} value={r} />
           ))}
         </datalist>
         <datalist id="fm-pack-list">
@@ -163,56 +412,124 @@ function ReceiveForm({ residentId, resident, medications = [], onDone, onClose }
             <option key={r} value={r} />
           ))}
         </datalist>
-        {medications.length > 0 && (
+        <datalist id="fm-deliverer-list">
+          {familyContacts.map((c) => (
+            <option key={c.familyMemberId ?? c.fullName} value={c.fullName}>
+              {c.representative ? `${c.fullName} (Người đại diện)` : c.fullName}
+            </option>
+          ))}
+        </datalist>
+
+        <Field data-invalid={(submitted && !form.customName.trim() && true) || undefined}>
+          <FieldLabel htmlFor="fm-name">Tên thuốc *</FieldLabel>
+          <Input
+            id="fm-name"
+            list="fm-med-list"
+            placeholder="Nhập tên thuốc (VD: Paracetamol, Efferalgan…)"
+            value={form.customName}
+            onChange={(e) => handleNameChange(e.target.value)}
+            className="h-11"
+          />
+          <FieldDescription>Có thể gõ thuốc bất kỳ hoặc chọn từ thuốc đã tiếp nhận trước đó.</FieldDescription>
+        </Field>
+
+        <div className="grid grid-cols-2 gap-3">
           <Field>
-            <FieldLabel htmlFor="fm-catalog-med">Chọn từ danh mục thuốc (nếu có)</FieldLabel>
-            <select
-              id="fm-catalog-med"
-              value={form.medicationId}
-              onChange={(e) => {
-                const val = e.target.value
-                const med = medications.find((m) => String(m.id) === val)
-                if (med) {
-                  set({
-                    medicationId: val,
-                    customName: med.name ?? '',
-                    concentration: med.concentration ?? '',
-                    unit: med.usageUnit ?? 'viên',
-                  })
-                } else {
-                  set({ medicationId: '' })
-                }
-              }}
-              className={select}
-            >
-              <option value="">Nhập tên thuốc tự do (ngoài danh mục)</option>
-              {medications
-                .filter((m) => m.active !== false)
-                .map((m) => (
-                  <option key={m.id} value={String(m.id)}>
-                    {m.name}
-                    {m.concentration ? ` (${m.concentration})` : ''}
-                  </option>
-                ))}
-            </select>
+            <FieldLabel htmlFor="fm-ingredient">Hoạt chất chính</FieldLabel>
+            <Input
+              id="fm-ingredient"
+              list="fm-ingredient-list"
+              placeholder="VD: Paracetamol, Amlodipin…"
+              value={form.customActiveIngredient}
+              onChange={(e) => set({ customActiveIngredient: e.target.value })}
+              className="h-11"
+            />
           </Field>
-        )}
-        {text('fm-name', 'Tên thuốc', 'customName')}
-        <div className="grid grid-cols-2 gap-3">
-          {text('fm-conc', 'Hàm lượng', 'concentration', { placeholder: '500 mg', list: 'fm-conc-list' })}
-          {text('fm-unit', 'Đơn vị', 'unit', { placeholder: 'viên', list: 'fm-unit-list' })}
-          {text('fm-qty', 'Số lượng lúc nhận', 'quantity', { inputMode: 'decimal' })}
-          {text('fm-exp', 'Hạn dùng', 'expiryDate', { type: 'date' })}
+          {text('fm-conc', 'Hàm lượng *', 'concentration', { placeholder: '500 mg', list: 'fm-conc-list' })}
+          <Field>
+            <FieldLabel htmlFor="fm-form">Dạng thuốc</FieldLabel>
+            <Input
+              id="fm-form"
+              list="fm-form-list"
+              placeholder="Viên nén"
+              value={form.dosageForm}
+              onChange={(e) => set({ dosageForm: e.target.value })}
+              className="h-11"
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="fm-route">Đường dùng</FieldLabel>
+            <Input
+              id="fm-route"
+              list="fm-route-list"
+              placeholder="Uống"
+              value={form.route}
+              onChange={(e) => set({ route: e.target.value })}
+              className="h-11"
+            />
+          </Field>
+          {text('fm-qty', 'Số lượng lúc nhận *', 'quantity', { inputMode: 'decimal' })}
+          {text('fm-unit', 'Đơn vị *', 'unit', { placeholder: 'viên', list: 'fm-unit-list' })}
+          {text('fm-exp', 'Hạn dùng *', 'expiryDate', { type: 'date' })}
+          {text('fm-pack', 'Tình trạng bao bì *', 'packagingCondition', { placeholder: 'Nguyên vẹn...', list: 'fm-pack-list' })}
         </div>
-        {text('fm-pack', 'Tình trạng bao bì', 'packagingCondition', { placeholder: 'Nguyên vẹn...', list: 'fm-pack-list' })}
         <div className="grid grid-cols-2 gap-3">
-          {text('fm-deliverer', 'Người giao', 'deliverer')}
-          {text('fm-rel', 'Quan hệ', 'relationship', { placeholder: 'Con...', list: 'fm-rel-list' })}
+          {text('fm-deliverer', 'Người giao *', 'deliverer', { placeholder: 'Tên người thân / người giao', list: 'fm-deliverer-list' })}
+          <Field>
+            <FieldLabel htmlFor="fm-rel">Quan hệ</FieldLabel>
+            <Input id="fm-rel" value={form.relationship} onChange={(e) => set({ relationship: e.target.value })} placeholder="Con..." list="fm-rel-list" className="h-11" />
+          </Field>
         </div>
-        <label className="flex cursor-pointer items-center gap-2 type-body-sm">
-          <input type="checkbox" checked={form.hasPrescription} onChange={(e) => set({ hasPrescription: e.target.checked })} />
-          Có toa hoặc đơn kèm theo
-        </label>
+
+        <fieldset className="flex flex-col gap-2 rounded-lg border p-3">
+          <legend className="px-1 type-label">Phân loại thuốc tiếp nhận</legend>
+          <label
+            className={cn(
+              'flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-xs transition-colors',
+              !form.hasPrescription ? 'border-[#24496f] bg-sky-50/70 dark:bg-sky-950/30' : 'border-slate-200 hover:bg-slate-50',
+            )}
+          >
+            <input
+              type="radio"
+              name="fm-has-prescription"
+              className="mt-0.5 shrink-0"
+              checked={!form.hasPrescription}
+              onChange={() => set({ hasPrescription: false })}
+            />
+            <span>
+              <strong className="block text-slate-900 dark:text-slate-100">1. Thuốc khi cần (PRN)</strong>
+              <span className="text-muted-foreground">
+                Thuốc không kê đơn gia đình gửi phòng khi có triệu chứng (hạ sốt, giảm đau…): ghi luôn hướng dẫn dùng của
+                gia đình, lưu xong là dùng được.
+              </span>
+            </span>
+          </label>
+          <label
+            className={cn(
+              'flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-xs transition-colors',
+              form.hasPrescription ? 'border-[#24496f] bg-sky-50/70 dark:bg-sky-950/30' : 'border-slate-200 hover:bg-slate-50',
+            )}
+          >
+            <input
+              type="radio"
+              name="fm-has-prescription"
+              className="mt-0.5 shrink-0"
+              checked={form.hasPrescription}
+              onChange={() => set({ hasPrescription: true })}
+            />
+            <span>
+              <strong className="block text-slate-900 dark:text-slate-100">2. Thuốc định kỳ / Theo toa</strong>
+              <span className="text-muted-foreground">Thuốc uống hằng ngày kèm toa bác sĩ → gửi kèm đối chiếu để Bác sĩ duyệt &amp; áp dụng ngay.</span>
+            </span>
+          </label>
+          {matchingOrder && allChecksPass && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-2 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+              Cụ đang có đơn {form.hasPrescription ? 'định kỳ' : 'dùng khi cần'} #{matchingOrder.id} cho thuốc này: lô sẽ gắn
+              vào đơn và <strong>Được sử dụng</strong> ngay, không cần gửi đối chiếu.
+            </div>
+          )}
+        </fieldset>
+
         <fieldset className="flex flex-col gap-1.5 rounded-lg border p-3">
           <legend className="px-1 type-label">Kiểm tra khi tiếp nhận (Đạt = chọn)</legend>
           {[...CHECKS, ...EXTRA_CHECKS].map(([field, label]) => (
@@ -223,14 +540,194 @@ function ReceiveForm({ residentId, resident, medications = [], onDone, onClose }
           ))}
           <FieldDescription>Nếu có mục Không đạt hoặc sai hàm lượng, thuốc chỉ được giữ hộ, hoàn trả hoặc hủy.</FieldDescription>
         </fieldset>
-        {submitted && missing && <FieldError>Nhập đủ: tên thuốc, hàm lượng, số lượng, hạn dùng, bao bì và người giao.</FieldError>}
+
+        {!form.hasPrescription && allChecksPass && !matchingOrder && (
+          <fieldset className="flex flex-col gap-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3 dark:border-emerald-900 dark:bg-emerald-950/20">
+            <legend className="px-1 type-label text-emerald-950 dark:text-emerald-100">Hướng dẫn dùng của gia đình</legend>
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
+              <input
+                type="checkbox"
+                checked={form.makePrnOrder}
+                onChange={(e) => set({ makePrnOrder: e.target.checked })}
+              />
+              Lập đơn dùng khi cần ngay (bỏ chọn nếu gia đình chưa hướng dẫn, lô chờ lập đơn sau)
+            </label>
+            {form.makePrnOrder && (
+              <>
+                <Field data-invalid={(submitted && !form.prnIndication.trim()) || undefined}>
+                  <FieldLabel htmlFor="fm-prn-indication">Dùng khi nào *</FieldLabel>
+                  <Input
+                    id="fm-prn-indication"
+                    value={form.prnIndication}
+                    onChange={(e) => set({ prnIndication: e.target.value })}
+                    placeholder="Ví dụ: sốt từ 38.5°C; đau đầu"
+                  />
+                  <FieldDescription>
+                    Ghi đúng lời gia đình. Mỗi ý cách nhau bằng dấu chấm phẩy; khi ghi lần dùng sẽ chọn nhanh từ các ý này.
+                  </FieldDescription>
+                  {submitted && !form.prnIndication.trim() && <FieldError>Nhập khi nào thì dùng thuốc</FieldError>}
+                </Field>
+                <div className="grid grid-cols-3 gap-3">
+                  <Field>
+                    <FieldLabel htmlFor="fm-prn-dosage">Liều mỗi lần ({form.unit || 'viên'})</FieldLabel>
+                    <Input id="fm-prn-dosage" inputMode="decimal" value={form.prnDosage} onChange={(e) => set({ prnDosage: e.target.value })} />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="fm-prn-min">Cách ít nhất (giờ)</FieldLabel>
+                    <Input id="fm-prn-min" inputMode="decimal" value={form.prnMinHours} onChange={(e) => set({ prnMinHours: e.target.value })} />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="fm-prn-max">Tối đa / 24 giờ</FieldLabel>
+                    <Input id="fm-prn-max" inputMode="numeric" value={form.prnMax24h} onChange={(e) => set({ prnMax24h: e.target.value })} />
+                  </Field>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field>
+                    <FieldLabel htmlFor="fm-prn-measure">Đo trước khi dùng</FieldLabel>
+                    <select
+                      id="fm-prn-measure"
+                      value={form.prnMeasure}
+                      onChange={(e) => set({ prnMeasure: e.target.value, ...(e.target.value ? {} : { prnThreshold: '' }) })}
+                      className="h-9 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value="">Không cần đo</option>
+                      {MEASUREMENTS.map((m) => (
+                        <option key={m.code} value={m.code}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  {form.prnMeasure && (
+                    <Field>
+                      <FieldLabel htmlFor="fm-prn-threshold">Dùng khi từ (không bắt buộc)</FieldLabel>
+                      <Input
+                        id="fm-prn-threshold"
+                        inputMode="decimal"
+                        value={form.prnThreshold}
+                        onChange={(e) => set({ prnThreshold: e.target.value })}
+                        placeholder="Ví dụ 38.5"
+                      />
+                    </Field>
+                  )}
+                </div>
+                <label className="flex cursor-pointer items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={form.prnNeedsDoctor}
+                    onChange={(e) => set({ prnNeedsDoctor: e.target.checked })}
+                  />
+                  Cần Bác sĩ đồng ý trước mỗi lần dùng
+                </label>
+                <FieldDescription>
+                  Dưới ngưỡng vẫn dùng được nếu Bác sĩ đồng ý (hệ thống chỉ cảnh báo). Người hướng dẫn: {form.deliverer.trim() || 'người giao thuốc'}, hôm nay. Dùng tới hạn dùng của lô. Chỉ
+                  thuốc không kê đơn trong danh mục.
+                </FieldDescription>
+                <IssueConfirmations
+                  check={prnCheck}
+                  reasons={prnReasons}
+                  onReason={(code, reason) => setPrnReasons((r) => ({ ...r, [code]: reason }))}
+                />
+              </>
+            )}
+          </fieldset>
+        )}
+
+        {form.hasPrescription && allChecksPass && !matchingOrder && (
+          <fieldset className="flex flex-col gap-3 rounded-lg border border-sky-200 bg-sky-50/40 p-3 dark:border-sky-900 dark:bg-sky-950/20">
+            <legend className="px-1 type-label text-sky-950 dark:text-sky-100">Đơn thuốc &amp; gửi Bác sĩ đối chiếu (Hướng 1)</legend>
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
+              <input
+                type="checkbox"
+                checked={form.sendToReconcile}
+                onChange={(e) => set({ sendToReconcile: e.target.checked })}
+              />
+              Gửi kèm toa tới Bác sĩ đối chiếu ngay sau khi tiếp nhận
+            </label>
+            {form.sendToReconcile && (
+              <div className="flex flex-col gap-2.5">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field>
+                    <FieldLabel htmlFor="fm-recon-reason">Loại đối chiếu</FieldLabel>
+                    <select
+                      id="fm-recon-reason"
+                      value={form.reconReason}
+                      onChange={(e) => set({ reconReason: e.target.value })}
+                      className={select}
+                    >
+                      {canAdmission && <option value="ADMISSION">Mới tiếp nhận vào viện</option>}
+                      <option value="HOSPITAL_RETURN">Trở về từ bệnh viện</option>
+                      <option value="PROFESSIONAL_REQUEST">Rà soát / Thuốc gia đình mới gửi</option>
+                    </select>
+                  </Field>
+                  {text('fm-prescribed-at', 'Ngày kê toa *', 'prescribedAt', { type: 'date' })}
+                  {text('fm-facility', 'Cơ sở kê đơn *', 'facilityName', { placeholder: 'BV Bạch Mai / PK…' })}
+                  {text('fm-prescriber', 'Bác sĩ kê *', 'prescriberName', { placeholder: 'BS. Nguyễn Văn A' })}
+                  {text('fm-dosage', `Liều mỗi lần (${form.unit || 'viên'}) *`, 'dosage', { inputMode: 'decimal', placeholder: '1' })}
+                  <Field>
+                    <FieldLabel htmlFor="fm-freq">Số lần / ngày</FieldLabel>
+                    <select
+                      id="fm-freq"
+                      value={form.frequencyPerDay}
+                      onChange={(e) => {
+                        const n = e.target.value
+                        set({ frequencyPerDay: n, timedSlots: SLOT_PRESETS[n] ?? form.timedSlots })
+                      }}
+                      className={select}
+                    >
+                      <option value="1">1 lần/ngày</option>
+                      <option value="2">2 lần/ngày</option>
+                      <option value="3">3 lần/ngày</option>
+                      <option value="4">4 lần/ngày</option>
+                    </select>
+                  </Field>
+                </div>
+                <Field data-invalid={(submitted && (parsedSlots.length === 0 || parsedSlots.some((s) => !VALID_SLOT.test(s))) && true) || undefined}>
+                  <FieldLabel htmlFor="fm-slots">Khung giờ uống * (cách nhau dấu phẩy)</FieldLabel>
+                  <Input
+                    id="fm-slots"
+                    value={form.timedSlots}
+                    onChange={(e) => set({ timedSlots: e.target.value })}
+                    placeholder="08:00, 20:00"
+                    className="h-10"
+                  />
+                </Field>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {text('fm-started', 'Áp dụng từ ngày *', 'startedDate', { type: 'date' })}
+                  <Field>
+                    <FieldLabel htmlFor="fm-ended">Đến ngày (không bắt buộc)</FieldLabel>
+                    <Input id="fm-ended" type="date" value={form.endedAt} onChange={(e) => set({ endedAt: e.target.value })} className="h-11" />
+                  </Field>
+                </div>
+                <Field>
+                  <FieldLabel htmlFor="fm-nurse-note">Ghi chú gửi Bác sĩ (nếu có)</FieldLabel>
+                  <Textarea
+                    id="fm-nurse-note"
+                    rows={2}
+                    value={form.nurseNote}
+                    onChange={(e) => set({ nurseNote: e.target.value })}
+                    placeholder="Ghi nhận tình trạng thuốc hoặc lưu ý từ gia đình…"
+                  />
+                </Field>
+              </div>
+            )}
+          </fieldset>
+        )}
+
+        {submitted && missing && (
+          <FieldError>
+            {reconMissing
+              ? 'Nhập đủ thông tin toa thuốc (cơ sở kê, bác sĩ kê, ngày kê, liều, khung giờ HH:mm hợp lệ, ngày bắt đầu).'
+              : 'Nhập đủ: tên thuốc, hàm lượng, đơn vị, số lượng, hạn dùng, bao bì và người giao.'}
+          </FieldError>
+        )}
       </div>
       <SheetFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Hủy
         </Button>
         <Button type="submit" className="h-11" disabled={saving}>
-          Lưu tiếp nhận
+          {willSendReconcile ? 'Tiếp nhận & Gửi bác sĩ đối chiếu' : 'Lưu tiếp nhận'}
         </Button>
       </SheetFooter>
     </form>
@@ -328,7 +825,7 @@ function ActionForm({ action, batch, prescriptions, medications, onDone, onClose
                   <legend className="type-label">Đơn nguồn gia đình gửi cùng thuốc</legend>
                   {list.length === 0 && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-                      {`Chưa có đơn ${nameOf(batch, medications)} hiệu lực. Vui lòng đối chiếu toa hoặc tạo đơn dùng khi cần trước.`}
+                      {`Chưa có đơn ${nameOf(batch, medications)} hiệu lực. Vui lòng đối chiếu toa hoặc nhờ Bác sĩ chỉ định dùng khi cần.`}
                     </div>
                   )}
                   {list.map((p) => {
@@ -438,7 +935,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
   const [problem, setProblem] = useState(null)
   const [sheet, setSheet] = useState(null)
   const [prescribing, setPrescribing] = useState(null)
-  const [extras, setExtras] = useState({ medications: [], resident: null })
+  const [extras, setExtras] = useState({ medications: [], allergens: [], resident: null })
 
   const load = useCallback(async (id) => {
     try {
@@ -457,6 +954,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
     load(resident.id)
     const pending = loadFamilyMedicationExtras(resident.id)
     pending.medications.then((medications) => !cancelled && setExtras((e) => ({ ...e, medications })))
+    pending.allergens.then((allergens) => !cancelled && setExtras((e) => ({ ...e, allergens })))
     pending.resident.then((profile) => !cancelled && setExtras((e) => ({ ...e, resident: profile })))
     return () => {
       cancelled = true
@@ -577,17 +1075,22 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
                     <span className="text-xs text-slate-500">
                       {b.concentration} • lúc nhận: <strong className="tabular-nums font-semibold text-slate-700 dark:text-slate-300">{b.quantity} {b.unit}</strong>
                     </span>
+                    {b.customActiveIngredient && (
+                      <span className="text-[11px] text-slate-500">
+                        Hoạt chất: <strong className="font-medium text-slate-700 dark:text-slate-300">{b.customActiveIngredient}</strong>
+                      </span>
+                    )}
                     <span className="text-[11px] text-slate-400 tabular-nums">
                       Hạn dùng: {b.expiryDate}
                     </span>
                     <span className="mt-0.5">
                       {b.hasPrescription ? (
                         <Badge variant="outline" className="rounded-full border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300">
-                          Có toa kèm theo
+                          Định kỳ / Theo toa
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="rounded-full border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                          Không toa (PRN)
+                        <Badge variant="outline" className="rounded-full border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-200">
+                          Thuốc khi cần (PRN)
                         </Badge>
                       )}
                     </span>
@@ -599,13 +1102,17 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
                       b.status === 'IN_USE'
                         ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
                         : b.status === 'PENDING_RECONCILIATION'
-                          ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                          ? b.hasPrescription === false && !hasFailed
+                            ? 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800'
+                            : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
                           : b.status === 'HOLD_ONLY'
                             ? 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800'
                             : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
                     )}
                   >
-                    {STATUS[b.status]}
+                    {b.status === 'PENDING_RECONCILIATION' && b.hasPrescription === false && !hasFailed
+                      ? 'Tủ thuốc khi cần (Sẵn sàng)'
+                      : STATUS[b.status]}
                     {b.status === 'DISPOSED' && b.disposeKind ? ` ${DISPOSE_KIND[b.disposeKind]}` : ''}
                   </Badge>
                 </CardHeader>
@@ -673,17 +1180,22 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
                       )
                     }
                     return (
-                      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                      <div
+                        className={cn(
+                          'flex flex-wrap items-center gap-1.5 rounded-xl border px-3 py-2 text-xs',
+                          b.hasPrescription
+                            ? 'border-amber-200 bg-amber-50/60 text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200'
+                            : 'border-sky-200 bg-sky-50/70 text-sky-950 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200',
+                        )}
+                      >
                         <span>
                           {b.hasPrescription ? (
-                            <>Thuốc có toa kèm theo: cần qua Đối chiếu thuốc để Bác sĩ duyệt đơn trước.</>
+                            <>Thuốc định kỳ / theo toa: đang chờ Bác sĩ xác nhận đối chiếu để áp dụng ngay.</>
                           ) : (
-                            <>
-                              Chưa gắn đơn thuốc: dùng khi cần (PRN) bấm <strong>Tạo đơn cho lô này</strong>.
-                            </>
+                            <>Chưa có đơn dùng khi cần: bấm Lập đơn dùng khi cần để ghi hướng dẫn của gia đình.</>
                           )}
                         </span>
-                        {onReconcile && (
+                        {onReconcile && b.hasPrescription !== false && (
                           <button
                             type="button"
                             onClick={() => onReconcile({ id: resident.id, name })}
@@ -696,27 +1208,37 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
                     )
                   })()}
 
-                  {/* Nút hành động: quyết định chuyên môn (USE, HOLD, STOP) mở cho cả Bác sĩ và Điều dưỡng (11.4); thao tác vật lý chỉ Điều dưỡng */}
+                  {/* Nút hành động: quyết định chuyên môn (USE, HOLD, STOP) mở cho cả Bác sĩ và Điều dưỡng (11.4); Điều dưỡng KHÔNG tự kê đơn PRN (Cách 1); Bác sĩ kê PRN ngay khi có triệu chứng */}
                   {(() => {
-                    const cardActions = (ACTIONS[b.status] ?? []).filter((a) =>
-                      CLINICAL_ACTIONS.has(a) ? canDecide : canRecord,
+                    const hasMatchingOrder = (data?.prescriptions ?? []).some(
+                      (p) => p.status === 'ACTIVE' && (!b.medicationId || p.medicationId === b.medicationId),
                     )
-                    const canPrescribeForBatch =
+                    const hidePrematureUse =
                       canRecord &&
+                      b.status === 'PENDING_RECONCILIATION' &&
+                      !hasFailed &&
+                      !hasMatchingOrder &&
+                      (b.hasPrescription === true || b.hasPrescription === false)
+                    const cardActions = (ACTIONS[b.status] ?? []).filter(
+                      (a) => (CLINICAL_ACTIONS.has(a) ? canDecide : canRecord) && !(a === 'USE' && hidePrematureUse),
+                    )
+                    // Q-504: đơn dùng khi cần lập theo hướng dẫn gia đình, Bác sĩ hoặc Điều dưỡng đều lập được
+                    const canDoctorPrescribePrn =
+                      canDecide &&
                       (b.status === 'PENDING_RECONCILIATION' || b.status === 'HOLD_ONLY') &&
                       !hasFailed &&
                       !b.hasPrescription
-                    if (cardActions.length === 0 && !canPrescribeForBatch) return null
+                    if (cardActions.length === 0 && !canDoctorPrescribePrn) return null
                     return (
                       <div className="mt-auto flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                        {canPrescribeForBatch && (
+                        {canDoctorPrescribePrn && (
                           <Button
-                            variant="outline"
+                            variant="default"
                             size="sm"
                             onClick={() => setPrescribing(b)}
-                            className="h-8.5 rounded-xl border-sky-300 bg-sky-50/70 px-3 text-xs font-bold text-sky-900 shadow-xs hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-200"
+                            className="h-8.5 rounded-xl bg-[#24496f] px-3 text-xs font-bold text-white shadow-xs hover:bg-[#193552]"
                           >
-                            Tạo đơn cho lô này
+                            Lập đơn dùng khi cần
                           </Button>
                         )}
                         {cardActions.map((a) => {
@@ -764,7 +1286,10 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
               <ReceiveForm
                 residentId={resident.id}
                 resident={name}
+                residentStatus={resident.status}
                 medications={extras.medications}
+                allergens={extras.allergens}
+                prescriptions={data?.prescriptions ?? []}
                 onDone={done}
                 onClose={() => setSheet(null)}
               />
@@ -795,7 +1320,15 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
                 ? {
                     medicationId: prescribing.medicationId,
                     medicationName: prescribing.customName,
+                    concentration: prescribing.concentration,
+                    dosageForm: prescribing.dosageForm,
+                    usageUnit: prescribing.unit,
+                    route: prescribing.route,
+                    activeIngredient: prescribing.customActiveIngredient,
                     prescriberType: 'FAMILY',
+                    prescriberName: prescribing.deliverer?.fullName ?? '',
+                    prescriptionType: 'PRN',
+                    lockMedication: true,
                   }
                 : undefined
             }
