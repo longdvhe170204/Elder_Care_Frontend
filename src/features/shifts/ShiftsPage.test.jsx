@@ -43,7 +43,17 @@ beforeEach(() => {
   api.on(
     'GET',
     '/shift-schedules',
-    json(200, [{ id: 7, month: '2026-11', scopeType: 'FACILITY', status: 'DRAFT', version: 2, shifts: [] }]),
+    json(200, [
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FACILITY',
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: ['edit', 'publish'],
+        shifts: [],
+      },
+    ]),
   )
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -78,7 +88,16 @@ it('FR_037_chiTietCaMoLichSuTyLe_tuApi', async () => {
     'GET',
     '/shift-schedules',
     json(200, [
-      { id: 7, month: '2026-11', scopeType: 'FLOOR', scopeId: 5, status: 'DRAFT', version: 2, shifts: [SHIFT] },
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FLOOR',
+        scopeId: 5,
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: ['edit', 'publish'],
+        shifts: [SHIFT],
+      },
     ]),
   )
   api.on('GET', '/shifts/20', json(200, SHIFT))
@@ -108,7 +127,16 @@ it('FR_025_moPhanCongCuaCa_vaGiaoTruongTangTuLich', async () => {
     'GET',
     '/shift-schedules',
     json(200, [
-      { id: 7, month: '2026-11', scopeType: 'FLOOR', scopeId: 5, status: 'DRAFT', version: 2, shifts: [SHIFT] },
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FLOOR',
+        scopeId: 5,
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: ['edit', 'publish'],
+        shifts: [SHIFT],
+      },
     ]),
   )
   api.on('GET', '/shifts/20', json(200, { ...SHIFT, allowedCommands: ['createAssignment'] }))
@@ -193,7 +221,17 @@ it('FR_017_phienBanCuBao412_vaChoTaiLaiThayViTuGhiDe', async () => {
   api.on(
     'GET',
     '/shift-schedules',
-    json(200, [{ id: 7, month: '2026-11', scopeType: 'FACILITY', status: 'DRAFT', version: 2, shifts: [SHIFT] }]),
+    json(200, [
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FACILITY',
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: ['edit', 'publish'],
+        shifts: [SHIFT],
+      },
+    ]),
   )
   api.on('GET', '/shifts/20', json(200, SHIFT, { ETag: '"0"' }))
   api.on('PUT', '/shifts/20', problem(412, 'VERSION_MISMATCH', { currentValue: { ...SHIFT, version: 1 } }))
@@ -265,4 +303,29 @@ it('D13_haiTangCungTenOHaiNhaGhiTenNhaDePhanBiet', async () => {
   expect(await screen.findByRole('option', { name: 'Tầng 1 (Nhà A), Đã công bố' })).toBeInTheDocument()
   expect(screen.getByRole('option', { name: 'Tầng 1 (Nhà B), Đã công bố' })).toBeInTheDocument()
   expect(screen.getByRole('option', { name: 'Tầng 2 (Khu B), Đã công bố' })).toBeInTheDocument()
+})
+
+// Quyết định 2026-12-08: lịch tầng do Trưởng tầng được giao lập, công bố; nút theo allowedCommands của lịch
+it('lichTangKhongChoSua_khongHienThemCaImportCongBo_duCoQuyenMaTran', async () => {
+  api.on(
+    'GET',
+    '/shift-schedules',
+    json(200, [
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FLOOR',
+        scopeId: 5,
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: [],
+        shifts: [],
+      },
+    ]),
+  )
+  render(<ShiftsPage initialMonth="2026-11" />)
+  expect(await screen.findByRole('option', { name: /Nháp/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Thêm ca' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Import Excel' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Xem trước công bố' })).not.toBeInTheDocument()
 })
