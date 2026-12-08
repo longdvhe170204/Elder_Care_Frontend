@@ -166,6 +166,14 @@ describe('ReconciliationPanel', () => {
     expect(await screen.findByText('Lập bởi tài khoản mã 21, gửi bởi tài khoản mã 21')).toBeTruthy()
   })
 
+  // Bác sĩ không tra được Điều dưỡng ngoài phạm vi qua /staff: dùng tên phiếu trả về
+  it('BF_07_tenNguoiLapGuiTuPhieu_khongPhuThuocDanhSachNhanVien', async () => {
+    setup({ ...PENDING, createdByName: 'Ngô Thị Hà', submittedByName: 'Ngô Thị Hà' })
+    api.on('GET', '/staff', json(200, []))
+    renderPanel()
+    expect(await screen.findByText('Lập bởi Ngô Thị Hà, gửi bởi Ngô Thị Hà')).toBeTruthy()
+  })
+
   it('FR_035_luu412_baoDuLieuDaDoi_taiLaiPhieu', async () => {
     setup(OPEN)
     api.on('PUT', '/medication-reconciliations/4/items', problem(412, 'PRECONDITION_FAILED'))

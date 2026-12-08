@@ -82,7 +82,8 @@ function useStaffName() {
       live = false
     }
   }, [])
-  return (accountId) => (accountId ? (names[String(accountId)] ?? `tài khoản mã ${accountId}`) : null)
+  // Ưu tiên tên phiếu trả về (createdByName…): người xem không tra được nhân viên ngoài phạm vi qua /staff
+  return (accountId, name) => (accountId ? (name || names[String(accountId)] || `tài khoản mã ${accountId}`) : null)
 }
 
 export function ReconciliationPanel({
@@ -1732,9 +1733,9 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
         )}
         <span className="type-caption text-muted-foreground">
           {[
-            staff(ticket.createdBy) && `Lập bởi ${staff(ticket.createdBy)}`,
-            staff(ticket.submittedBy) && `gửi bởi ${staff(ticket.submittedBy)}`,
-            staff(ticket.confirmedBy) && `xác nhận bởi ${staff(ticket.confirmedBy)}`,
+            staff(ticket.createdBy, ticket.createdByName) && `Lập bởi ${staff(ticket.createdBy, ticket.createdByName)}`,
+            staff(ticket.submittedBy, ticket.submittedByName) && `gửi bởi ${staff(ticket.submittedBy, ticket.submittedByName)}`,
+            staff(ticket.confirmedBy, ticket.confirmedByName) && `xác nhận bởi ${staff(ticket.confirmedBy, ticket.confirmedByName)}`,
           ]
             .filter(Boolean)
             .join(', ')}
@@ -1908,17 +1909,17 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
           <div className="grid gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 text-xs sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-900/30">
             <div className="flex flex-col gap-0.5">
               <span className="text-[11px] font-semibold text-muted-foreground uppercase">Người lập phiếu</span>
-              <strong className="text-slate-900 dark:text-slate-100">{staff(ticket.createdBy) ?? '—'}</strong>
+              <strong className="text-slate-900 dark:text-slate-100">{staff(ticket.createdBy, ticket.createdByName) ?? '—'}</strong>
               {ticket.createdAt && <span className="text-[11px] text-muted-foreground">{formatDateTime(ticket.createdAt)}</span>}
             </div>
             <div className="flex flex-col gap-0.5">
               <span className="text-[11px] font-semibold text-muted-foreground uppercase">Người gửi đối chiếu</span>
-              <strong className="text-slate-900 dark:text-slate-100">{staff(ticket.submittedBy) ?? '—'}</strong>
+              <strong className="text-slate-900 dark:text-slate-100">{staff(ticket.submittedBy, ticket.submittedByName) ?? '—'}</strong>
               {ticket.submittedAt && <span className="text-[11px] text-muted-foreground">{formatDateTime(ticket.submittedAt)}</span>}
             </div>
             <div className="flex flex-col gap-0.5">
               <span className="text-[11px] font-semibold text-muted-foreground uppercase">Bác sĩ xác nhận</span>
-              <strong className="text-slate-900 dark:text-slate-100">{staff(ticket.confirmedBy) ?? '—'}</strong>
+              <strong className="text-slate-900 dark:text-slate-100">{staff(ticket.confirmedBy, ticket.confirmedByName) ?? '—'}</strong>
               {ticket.confirmedAt && <span className="text-[11px] text-muted-foreground">{formatDateTime(ticket.confirmedAt)}</span>}
             </div>
           </div>
