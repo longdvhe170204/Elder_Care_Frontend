@@ -56,6 +56,17 @@ describe('shiftBoard (Q-478)', () => {
     expect(board.missing).toHaveLength(3)
   })
 
+  it('ca đã kết thúc: phân công hết giờ tự nhiên vẫn là người phụ trách, phân công kết thúc sớm thì không', () => {
+    const endsAt = '2026-12-01T07:00:00Z'
+    const assignments = [
+      assign(1, 7, 11, 'CAREGIVER', { status: 'ENDED', endsAt, actualEndAt: null }),
+      assign(2, 8, 11, 'NURSING_STAFF', { status: 'ENDED', endsAt, actualEndAt: '2026-12-01T03:00:00Z' }),
+    ]
+    const board = shiftBoard({ source, tasks: [], assignments, types, now: new Date('2026-12-01T08:00:00Z') })
+    expect(board.withCaregiver).toBe(1)
+    expect(board.withNurse).toBe(0)
+  })
+
   it('người phụ trách lấy phân công chính còn hiệu lực; tải nhân viên cộng phút việc và giờ trực', () => {
     const assignments = [
       assign(1, 7, 11, 'CAREGIVER'),

@@ -346,7 +346,93 @@ it('caDaKetThuc_khoaDoiPhanCong', async () => {
   expect(await screen.findByText(/Phân công chỉ để xem, không đổi được/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Chép phân công ca trước' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Việc phát sinh' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Ca đã kết thúc' })).toBeDisabled()
+  // Chủ dự án 2026-12-09: ca đã kết thúc vẫn làm mẫu để gửi các ngày sau trong tuần
+  expect(screen.getByRole('button', { name: 'Gửi các ngày sau trong tuần' })).toBeEnabled()
+})
+
+// Chủ dự án 2026-12-09: gửi một lần cho cả tuần: ca cùng giờ, cùng tầng các ngày sau được chép người phụ trách vào chỗ
+// trống rồi gửi việc
+it('guiCaTuan_chepNguoiPhuTrachVaGuiViecCaNgaySau', async () => {
+  const NEXT = { id: 7, startsAt: '2030-01-11T00:00:00Z', endsAt: '2030-01-11T08:00:00Z', floorAreaId: 3 }
+  api.on('GET', '/me/permissions', json(200, MANAGER))
+  api.on(
+    'GET',
+    '/shift-schedules',
+    json(200, [
+      {
+        status: 'PUBLISHED',
+        scopeType: 'FLOOR',
+        scopeId: 3,
+        shifts: [
+          { ...SHIFT, status: 'PUBLISHED' },
+          { ...NEXT, status: 'PUBLISHED' },
+        ],
+      },
+    ]),
+  )
+  api.on(
+    'GET',
+    '/shifts/7/source-data',
+    json(200, {
+      shift: NEXT,
+      members: [{ staffId: 22, role: 'CAREGIVER' }],
+      residents: [{ residentId: 77, attendance: 'IN_RESIDENCE', assignments: [], planItems: [], planOccurrences: [], otherSources: [] }],
+    }),
+  )
+  api.on('GET', '/shifts/7/assignments', json(200, []))
+  api.on('POST', '/shifts/7/assignments', json(201, { id: 701, warnings: [] }))
+  api.on('POST', '/shifts/5/care-tasks/plan-from-care-plans', json(200, { created: 2, skipped: 0 }))
+  api.on('POST', '/shifts/7/care-tasks/plan-from-care-plans', json(200, { created: 3, skipped: 0 }))
+  view()
+  await waitFor(() => expect(screen.getByLabelText('Người chăm sóc cho [Họ tên kiểm thử]')).toHaveValue('22'))
+  fireEvent.click(screen.getByRole('button', { name: 'Rà soát và gửi' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Gửi phân công cho nhân viên?' })
+  // Ca thứ Năm 10/01/2030: áp dụng từ thứ Sáu tới Chủ nhật của tuần đó
+  expect(
+    within(dialog).getByRole('checkbox', { name: /Áp dụng cho cả tuần \(11\/01\/2030 – Chủ nhật 13\/01\/2030\)/ }),
+  ).toBeChecked()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi cả tuần' }))
+  expect(
+    await screen.findByText('Đã gửi 2 việc cho nhân viên trong ca. Các ngày sau: 1 ca, phân thêm 1 vị trí, gửi 3 việc.'),
+  ).toBeInTheDocument()
+  expect(JSON.parse(api.calls('POST', '/shifts/7/assignments')[0][1].body)).toEqual({
+    staffId: 22,
+    targetType: 'RESIDENT',
+    targetId: 77,
+    role: 'CAREGIVER',
+    assignmentKind: 'PRIMARY',
+    assignedNurse: false,
+  })
+})
+
+// Tuần kết thúc Chủ nhật: ca Chủ nhật không còn ngày sau trong tuần, không có ô áp dụng cả tuần
+it('caChuNhat_khongCoApDungCaTuan', async () => {
+  const sunday = { ...SHIFT, startsAt: '2030-01-13T00:00:00Z', endsAt: '2030-01-13T08:00:00Z' }
+  api.on('GET', '/me/permissions', json(200, MANAGER))
+  api.on('GET', '/shift-schedules', json(200, []))
+  api.on(
+    'GET',
+    '/shifts/5/source-data',
+    json(200, {
+      shift: sunday,
+      members: [{ staffId: 22, role: 'CAREGIVER' }],
+      residents: [
+        {
+          residentId: 77,
+          attendance: 'IN_RESIDENCE',
+          assignments: [],
+          planItems: [{ id: 90, taskTypeId: 9, content: 'Mục kế hoạch kiểm thử', performerRole: 'CAREGIVER' }],
+          planOccurrences: [{ itemId: 90, plannedAt: '2030-01-13T01:00:00Z' }],
+          otherSources: [],
+        },
+      ],
+    }),
+  )
+  view()
+  fireEvent.click(await screen.findByRole('button', { name: 'Rà soát và gửi' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Gửi phân công cho nhân viên?' })
+  expect(within(dialog).queryByRole('checkbox')).toBeNull()
+  expect(within(dialog).getByRole('button', { name: 'Gửi cho 1 nhân viên' })).toBeEnabled()
 })
 
 // Chủ dự án 2026-12-08: chọn ngày trên lịch để nhảy thẳng tới ngày đó
