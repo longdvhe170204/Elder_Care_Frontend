@@ -275,18 +275,23 @@ describe('FamilyMedicationPanel', () => {
     await screen.findByText('Paracetamol')
   }
 
+  // Bảng lô: bấm tên thuốc mở khung chi tiết (Sheet khi hẹp), lệnh của lô nằm trong khung
+  async function openBatch(drug) {
+    fireEvent.click((await screen.findAllByRole('button', { name: drug }))[0])
+    return (await screen.findAllByRole('dialog')).at(-1)
+  }
+
   it('BR_M07_30_mucKhongDat_khongChonDuocDuocSuDung', async () => {
     await open()
-    expect(screen.getByText(/Đúng tên người cao tuổi không đạt/)).toBeTruthy()
-    const use = screen.getAllByRole('button', { name: 'Xác nhận sử dụng' })
-    expect(use[0].disabled).toBe(true)
-    expect(use[1].disabled).toBe(false)
+    const detail = await openBatch('Paracetamol')
+    expect(within(detail).getByText(/Đúng tên người cao tuổi không đạt/)).toBeTruthy()
+    expect(within(detail).getByRole('button', { name: 'Xác nhận sử dụng' }).disabled).toBe(true)
   })
 
   it('BR_M07_30_hoanTra_batBuocNguoiChungKien', async () => {
     api.on('POST', '/family-medications/32/return', json(200, {}))
     await open()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Hoàn trả' })[1])
+    fireEvent.click(within(await openBatch('Vitamin C')).getByRole('button', { name: 'Hoàn trả' }))
     fireEvent.change(await screen.findByLabelText('Số lượng đếm thực tế lúc trả'), { target: { value: '10' } })
     fireEvent.change(screen.getByLabelText('Người nhận'), { target: { value: 'Con gái' } })
     fireEvent.click(screen.getAllByRole('button', { name: 'Hoàn trả' }).at(-1))
@@ -319,8 +324,9 @@ describe('FamilyMedicationPanel', () => {
     expect(screen.queryByRole('button', { name: 'Hoàn trả' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Hủy' })).toBeNull()
 
-    expect(screen.getByRole('button', { name: 'Chỉ giữ hộ' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận sử dụng' }))
+    const detail = await openBatch('Vitamin C')
+    expect(within(detail).getByRole('button', { name: 'Chỉ giữ hộ' })).toBeTruthy()
+    fireEvent.click(within(detail).getByRole('button', { name: 'Xác nhận sử dụng' }))
     fireEvent.click(await screen.findByLabelText(/Đơn #70/))
     fireEvent.click(screen.getAllByRole('button', { name: 'Xác nhận sử dụng' }).at(-1))
 
@@ -356,15 +362,16 @@ describe('FamilyMedicationPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
     await screen.findByText('Vitamin C')
     expect(screen.getByText('Tủ thuốc khi cần (Sẵn sàng)')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Tạo đơn cho lô này/ })).toBeNull()
-    expect(screen.getByRole('button', { name: /Lập đơn dùng khi cần/ })).toBeTruthy()
+    const nurseDetail = await openBatch('Vitamin C')
+    expect(within(nurseDetail).queryByRole('button', { name: /Tạo đơn cho lô này/ })).toBeNull()
+    expect(within(nurseDetail).getByRole('button', { name: /Lập đơn dùng khi cần/ })).toBeTruthy()
     unmount()
 
     render(<FamilyMedicationPanel role="DOCTOR" canRecord={false} onSaved={() => { }} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
     await screen.findByText('Vitamin C')
-    fireEvent.click(screen.getByRole('button', { name: /Lập đơn dùng khi cần/ }))
-    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(await openBatch('Vitamin C')).getByRole('button', { name: /Lập đơn dùng khi cần/ }))
+    const dialog = (await screen.findAllByRole('dialog')).at(-1)
     // Viện không kê đơn (Q-461, Q-504): đơn ghi theo hướng dẫn của gia đình
     expect(dialog.textContent).toContain('Hướng dẫn của gia đình')
     expect(dialog.querySelector('#guideName')).not.toBeNull()
@@ -384,8 +391,8 @@ describe('FamilyMedicationPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
     await screen.findByText('Vitamin C')
 
-    fireEvent.click(screen.getByRole('button', { name: /Lập đơn dùng khi cần/ }))
-    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(await openBatch('Vitamin C')).getByRole('button', { name: /Lập đơn dùng khi cần/ }))
+    const dialog = (await screen.findAllByRole('dialog')).at(-1)
     fireEvent.change(within(dialog).getByLabelText('Người đại diện hướng dẫn *'), { target: { value: 'Con gái' } })
     const confirmCheckbox = within(dialog).getByLabelText('Xác nhận lô thuốc này Được sử dụng ngay sau khi lưu đơn')
     expect(confirmCheckbox.checked).toBe(true)
@@ -426,9 +433,12 @@ describe('FamilyMedicationPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
     await screen.findByText('Vitamin C')
 
-    expect(screen.getByText(/Đã có đơn thuốc phù hợp đang Hiệu lực/)).toBeTruthy()
-    expect(screen.getByText(/Thuốc định kỳ \/ theo toa: đang chờ Bác sĩ xác nhận đối chiếu/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Đi tới Đối chiếu thuốc' }))
+    expect(within(await openBatch('Vitamin C')).getByText(/Đã có đơn thuốc phù hợp đang Hiệu lực/)).toBeTruthy()
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryAllByRole('dialog')).toHaveLength(0))
+    const toa = await openBatch('Amlodipin')
+    expect(within(toa).getByText(/Thuốc định kỳ \/ theo toa: đang chờ Bác sĩ xác nhận đối chiếu/)).toBeTruthy()
+    fireEvent.click(within(toa).getByRole('button', { name: 'Đi tới Đối chiếu thuốc' }))
     expect(onReconcile).toHaveBeenCalledWith({ id: 5, name: 'Nguyễn Thị Lan' })
   })
 
@@ -449,9 +459,9 @@ describe('FamilyMedicationPanel', () => {
     render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
     await screen.findByText('Metformin')
-    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận sử dụng' }))
+    fireEvent.click(within(await openBatch('Metformin')).getByRole('button', { name: 'Xác nhận sử dụng' }))
 
-    const dialog = await screen.findByRole('dialog')
+    const dialog = (await screen.findAllByRole('dialog')).at(-1)
     expect(within(dialog).getByLabelText(/Metformin 500 mg.*Định kỳ.*08:00, 20:00.*Đơn #71/)).toBeTruthy()
     expect(within(dialog).queryByLabelText(/Đơn #70/)).toBeNull()
   })
@@ -470,8 +480,9 @@ describe('FamilyMedicationPanel', () => {
     await screen.findByText('Amlodipin')
 
     expect(screen.getByText('Định kỳ / Theo toa')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Tạo đơn cho lô này/ })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Đi tới Đối chiếu thuốc' }))
+    const detail = await openBatch('Amlodipin')
+    expect(within(detail).queryByRole('button', { name: /Tạo đơn cho lô này/ })).toBeNull()
+    fireEvent.click(within(detail).getByRole('button', { name: 'Đi tới Đối chiếu thuốc' }))
     expect(onReconcile).toHaveBeenCalledWith({ id: 5, name: 'Nguyễn Thị Lan' })
   })
 
@@ -542,6 +553,62 @@ describe('FamilyMedicationPanel', () => {
 
     expect(await within(dialog).findByText('Ghi lý do xác nhận cho cảnh báo ở trên để lưu.')).toBeTruthy()
     expect(within(dialog).queryByText(/Nhập đủ: tên thuốc/)).toBeNull()
+  })
+
+  // Gia đình mang nhiều thuốc một lượt: lưu từng thuốc, form giữ người giao và thông tin toa, xóa phần của thuốc
+  it('BF_07_tiepNhanNhieuThuoc_luuVaTiepNhanThuocKhac_giuNguoiGiao', async () => {
+    api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
+    api.on('GET', '/medications', json(200, []))
+    api.on('GET', '/residents/5/prescriptions', json(200, []))
+    api.on('POST', '/residents/5/family-medications', json(201, { id: 99, status: 'PENDING_RECONCILIATION' }))
+    const onSaved = vi.fn()
+
+    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={onSaved} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    await screen.findByText('Paracetamol')
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp nhận lô thuốc mới/ }))
+    const dialog = await screen.findByRole('dialog')
+    const fill = (name) => {
+      fireEvent.change(within(dialog).getByLabelText('Tên thuốc *'), { target: { value: name } })
+      fireEvent.change(within(dialog).getByLabelText('Hàm lượng *'), { target: { value: '500 mg' } })
+      fireEvent.change(within(dialog).getByLabelText('Số lượng lúc nhận *'), { target: { value: '30' } })
+      fireEvent.change(within(dialog).getByLabelText('Hạn dùng *'), { target: { value: '2030-01-01' } })
+      fireEvent.change(within(dialog).getByLabelText('Tình trạng bao bì *'), { target: { value: 'Nguyên vẹn' } })
+    }
+    fireEvent.change(within(dialog).getByLabelText('Người giao *'), { target: { value: 'Con trai' } })
+    fireEvent.click(within(dialog).getByLabelText(/Thuốc định kỳ \/ Theo toa/))
+    fireEvent.change(within(dialog).getByLabelText('Cơ sở kê đơn *'), { target: { value: 'BV Bạch Mai' } })
+    fireEvent.change(within(dialog).getByLabelText('Bác sĩ kê *'), { target: { value: 'BS. Minh' } })
+    fill('Metformin')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu và tiếp nhận thuốc khác' }))
+
+    await waitFor(() => expect(api.calls('POST', '/residents/5/family-medications')).toHaveLength(1))
+    expect(await within(dialog).findByText('Đã tiếp nhận trong lượt này: Metformin')).toBeTruthy()
+    expect(within(dialog).getByLabelText('Tên thuốc *').value).toBe('')
+    expect(within(dialog).getByLabelText('Người giao *').value).toBe('Con trai')
+    expect(within(dialog).getByLabelText('Cơ sở kê đơn *').value).toBe('BV Bạch Mai')
+
+    fill('Amlodipin')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tiếp nhận & Gửi bác sĩ đối chiếu' }))
+    await waitFor(() => expect(api.calls('POST', '/residents/5/family-medications')).toHaveLength(2))
+    const second = JSON.parse(api.calls('POST', '/residents/5/family-medications')[1][1].body)
+    expect(second).toMatchObject({
+      customName: 'Amlodipin',
+      deliverer: { fullName: 'Con trai' },
+      reconciliationOrder: { facilityName: 'BV Bạch Mai', prescriberName: 'BS. Minh' },
+    })
+    await waitFor(() => expect(onSaved).toHaveBeenLastCalledWith(expect.stringContaining('Metformin, Amlodipin')))
+  })
+
+  it('BF_07_bangLoThuoc_bamDongMoKhungChiTietCoLenh', async () => {
+    await open()
+    const table = screen.getByRole('table')
+    expect(within(table).getByText('Có mục không đạt')).toBeTruthy()
+    expect(within(table).getByText('Đạt')).toBeTruthy()
+    expect(within(table).getByText('20 viên')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Xác nhận sử dụng' })).toBeNull()
+    const detail = await openBatch('Vitamin C')
+    expect(within(detail).getByRole('button', { name: 'Xác nhận sử dụng' }).disabled).toBe(false)
   })
 
   it('BF_07_oTuDienTheoDanhMuc_bamVaoChonHet_goThayKhongNoiChu', async () => {

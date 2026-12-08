@@ -6,8 +6,10 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { getResidentsByResidentIdFamilyContacts } from '@/api/api012'
+import { DetailLayout } from '@/common/DetailLayout'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { problemOf } from '@/common/problem'
@@ -76,18 +78,107 @@ const splitSlots = (text) =>
 const nameOf = (b, medications = []) => b.customName ?? medications.find((m) => m.id === b.medicationId)?.name ?? `Thuốc #${b.medicationId}`
 const failed = (b) => b.intakeChecks && Object.values(b.intakeChecks).some((ok) => ok === false)
 
-function ReceiveForm({
-  residentId,
-  resident,
-  residentStatus,
-  medications = [],
-  allergens = [],
-  prescriptions = [],
-  onDone,
-  onClose,
-}) {
-  const canAdmission = residentStatus === 'ADMISSION_IN_PROGRESS'
-  const [form, setForm] = useState({
+// Nhãn trạng thái của lô, dùng chung cho bảng và thẻ chi tiết
+function BatchStatusBadge({ batch: b }) {
+  const hasFailed = failed(b)
+  const readyPrn = b.status === 'PENDING_RECONCILIATION' && b.hasPrescription === false && !hasFailed
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        'shrink-0 text-xs font-semibold px-2.5 py-0.5 rounded-full border',
+        b.status === 'IN_USE'
+          ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+          : b.status === 'PENDING_RECONCILIATION'
+            ? readyPrn
+              ? 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800'
+              : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+            : b.status === 'HOLD_ONLY'
+              ? 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800'
+              : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700',
+      )}
+    >
+      {readyPrn ? 'Tủ thuốc khi cần (Sẵn sàng)' : STATUS[b.status]}
+      {b.status === 'DISPOSED' && b.disposeKind ? ` ${DISPOSE_KIND[b.disposeKind]}` : ''}
+    </Badge>
+  )
+}
+
+// Bảng lô thuốc gia đình gửi (mẫu Danh sách và khung chi tiết): đủ thông tin của thẻ cũ, lệnh ở khung chi tiết
+function BatchTable({ rows, medications, selectedId, onOpen }) {
+  return (
+    <div className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Thuốc</TableHead>
+            <TableHead>Lúc nhận</TableHead>
+            <TableHead>Hạn dùng</TableHead>
+            <TableHead>Loại</TableHead>
+            <TableHead>Kiểm tra tiếp nhận</TableHead>
+            <TableHead>Đơn đang gắn</TableHead>
+            <TableHead>Trạng thái</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((b) => {
+            const drug = nameOf(b, medications)
+            return (
+              <TableRow
+                key={b.id}
+                aria-selected={selectedId === b.id}
+                className={cn('cursor-pointer align-top', selectedId === b.id && 'bg-sky-50/70 dark:bg-sky-950/30')}
+                onClick={() => onOpen(b)}
+              >
+                <TableCell className="min-w-40">
+                  <button
+                    type="button"
+                    className="text-left font-bold text-slate-900 underline-offset-2 hover:underline dark:text-slate-100"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onOpen(b)
+                    }}
+                  >
+                    {drug}
+                  </button>
+                  <span className="block text-[11px] text-slate-500">
+                    {[b.concentration, b.customActiveIngredient && `Hoạt chất ${b.customActiveIngredient}`].filter(Boolean).join(' · ')}
+                  </span>
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-xs tabular-nums">
+                  {b.quantity} {b.unit}
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-xs tabular-nums">{b.expiryDate}</TableCell>
+                <TableCell className="whitespace-nowrap text-xs">
+                  {b.hasPrescription ? 'Định kỳ / Theo toa' : 'Dùng khi cần'}
+                </TableCell>
+                <TableCell className="text-xs">
+                  {!b.intakeChecks ? (
+                    <span className="text-slate-500">Chưa kiểm tra</span>
+                  ) : failed(b) ? (
+                    <span className="font-semibold text-amber-800 dark:text-amber-300">Có mục không đạt</span>
+                  ) : (
+                    <span className="font-semibold text-emerald-800 dark:text-emerald-300">Đạt</span>
+                  )}
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-xs tabular-nums">
+                  {b.boundPrescriptionIds?.length > 0 ? b.boundPrescriptionIds.map((pid) => `#${pid}`).join(', ') : '—'}
+                </TableCell>
+                <TableCell>
+                  <BatchStatusBadge batch={b} />
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}
+
+// Phần riêng của một thuốc trong form tiếp nhận; "Lưu và tiếp nhận thuốc khác" đặt lại phần này, giữ người giao và toa
+function drugDefaults() {
+  return {
     medicationId: '',
     customName: '',
     customActiveIngredient: '',
@@ -98,9 +189,6 @@ function ReceiveForm({
     unit: 'viên',
     expiryDate: '',
     packagingCondition: '',
-    hasPrescription: false,
-    deliverer: '',
-    relationship: '',
     labelOk: true,
     expiryOk: true,
     packagingOk: true,
@@ -109,12 +197,6 @@ function ReceiveForm({
     concentrationOk: true,
     dosageFormOk: true,
     storageOk: true,
-    sendToReconcile: true,
-    reconReason: canAdmission ? 'ADMISSION' : 'PROFESSIONAL_REQUEST',
-    reconReasonDetail: 'Thuốc định kỳ gia đình gửi kèm toa',
-    facilityName: '',
-    prescriberName: '',
-    prescribedAt: todayVN(),
     dosage: '1',
     frequencyPerDay: '2',
     timedSlots: '08:00, 20:00',
@@ -130,7 +212,35 @@ function ReceiveForm({
     prnMeasure: '',
     prnThreshold: '',
     prnNeedsDoctor: false,
-  })
+  }
+}
+
+function ReceiveForm({
+  residentId,
+  resident,
+  residentStatus,
+  medications = [],
+  allergens = [],
+  prescriptions = [],
+  onDone,
+  onSavedOne,
+  onClose,
+}) {
+  const canAdmission = residentStatus === 'ADMISSION_IN_PROGRESS'
+  const [form, setForm] = useState(() => ({
+    ...drugDefaults(),
+    hasPrescription: false,
+    deliverer: '',
+    relationship: '',
+    sendToReconcile: true,
+    reconReason: canAdmission ? 'ADMISSION' : 'PROFESSIONAL_REQUEST',
+    reconReasonDetail: 'Thuốc định kỳ gia đình gửi kèm toa',
+    facilityName: '',
+    prescriberName: '',
+    prescribedAt: todayVN(),
+  }))
+  // Thuốc đã lưu trong lượt tiếp nhận này (gia đình mang nhiều thuốc một lần)
+  const [received, setReceived] = useState([])
   // Trùng hoạt chất, dị ứng của đơn dùng khi cần (BR-M07-06): backend trả vấn đề, ghi lý do rồi lưu lại
   const [prnCheck, setPrnCheck] = useState(null)
   const [prnReasons, setPrnReasons] = useState({})
@@ -232,7 +342,7 @@ function ReceiveForm({
     }
   }
 
-  async function submit(event) {
+  async function submit(event, another = false) {
     event.preventDefault()
     setSubmitted(true)
     if (missing) return
@@ -343,7 +453,20 @@ function ReceiveForm({
             : !form.hasPrescription && allChecksPass
               ? `Đã đưa ${form.customName.trim()} vào Tủ thuốc khi cần (Sẵn sàng) của ${resident}.`
               : `Đã tiếp nhận thuốc ${form.customName.trim()} của ${resident}.`
-      await onDone(doneMessage)
+      const names = [...received, form.customName.trim()]
+      if (another) {
+        // Giữ người giao, quan hệ, có toa, thông tin toa; xóa phần của thuốc vừa lưu
+        setReceived(names)
+        setForm((f) => ({ ...f, ...drugDefaults() }))
+        setSubmitted(false)
+        setPrnCheck(null)
+        setPrnReasons({})
+        key.current = crypto.randomUUID()
+        setSaving(false)
+        await onSavedOne?.(doneMessage)
+        return
+      }
+      await onDone(names.length > 1 ? `Đã tiếp nhận ${names.length} thuốc cho ${resident}: ${names.join(', ')}.` : doneMessage)
     } catch (error) {
       if (error?.problem?.errorCode === 'ISSUES_REQUIRE_CONFIRMATION' || error?.problem?.issues?.length) {
         setPrnCheck({ issues: error.problem.issues ?? [], reviewItems: [] })
@@ -370,6 +493,11 @@ function ReceiveForm({
         <SheetDescription>Cho {resident}. Hệ thống tự lưu thông tin thuốc mới và kiểm tra trùng hoạt chất, dị ứng.</SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-3 overflow-y-auto px-4">
+        {received.length > 0 && (
+          <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+            {`Đã tiếp nhận trong lượt này: ${received.join(', ')}`}
+          </p>
+        )}
         <ProblemAlert problem={problem} />
         <datalist id="fm-med-list">
           {medications
@@ -736,6 +864,9 @@ function ReceiveForm({
         <Button type="button" variant="outline" onClick={onClose}>
           Hủy
         </Button>
+        <Button type="button" variant="outline" className="h-11" disabled={saving} onClick={(e) => submit(e, true)}>
+          Lưu và tiếp nhận thuốc khác
+        </Button>
         <Button type="submit" className="h-11" disabled={saving}>
           {willSendReconcile ? 'Tiếp nhận & Gửi bác sĩ đối chiếu' : 'Lưu tiếp nhận'}
         </Button>
@@ -946,6 +1077,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
   const [sheet, setSheet] = useState(null)
   const [prescribing, setPrescribing] = useState(null)
   const [extras, setExtras] = useState({ medications: [], allergens: [], resident: null })
+  const [selectedBatchId, setSelectedBatchId] = useState(null)
 
   const load = useCallback(async (id) => {
     try {
@@ -972,11 +1104,213 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
   }, [resident, load])
 
   const name = resident?.personalInfo?.fullName ?? `người cao tuổi #${resident?.id}`
+  const selectedBatch = (data?.batches ?? []).find((b) => b.id === selectedBatchId) ?? null
 
   async function done(message) {
     setSheet(null)
     onSaved(message)
     await load(resident.id)
+  }
+
+  // Thẻ đầy đủ của một lô: hiện trong khung chi tiết khi bấm một dòng của bảng
+  const renderBatchCard = (b) => {
+    const hasFailed = failed(b)
+    return (
+      <Card
+        key={b.id}
+        className="flex flex-col gap-3.5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+      >
+        <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-slate-100 p-0 pb-3 dark:border-slate-800">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="truncate text-base font-bold text-slate-900 dark:text-slate-100">
+              {nameOf(b, extras.medications)}
+            </span>
+            <span className="text-xs text-slate-500">
+              {b.concentration} • lúc nhận: <strong className="tabular-nums font-semibold text-slate-700 dark:text-slate-300">{b.quantity} {b.unit}</strong>
+            </span>
+            {b.customActiveIngredient && (
+              <span className="text-[11px] text-slate-500">
+                Hoạt chất: <strong className="font-medium text-slate-700 dark:text-slate-300">{b.customActiveIngredient}</strong>
+              </span>
+            )}
+            <span className="text-[11px] text-slate-400 tabular-nums">
+              Hạn dùng: {b.expiryDate}
+            </span>
+            <span className="mt-0.5">
+              {b.hasPrescription ? (
+                <Badge variant="outline" className="rounded-full border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300">
+                  Định kỳ / Theo toa
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="rounded-full border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-200">
+                  Thuốc khi cần (PRN)
+                </Badge>
+              )}
+            </span>
+          </div>
+          <BatchStatusBadge batch={b} />
+        </CardHeader>
+
+        <CardContent className="flex flex-1 flex-col gap-3 p-0 pt-1">
+          {/* Hộp kiểm tra tiếp nhận 4 tiêu chí */}
+          <div
+            className={cn(
+              'rounded-xl border p-3 text-xs',
+              hasFailed
+                ? 'border-amber-200 bg-amber-50/90 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200'
+                : 'border-slate-100 bg-slate-50/70 text-slate-700 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300'
+            )}
+          >
+            {b.intakeChecks ? (
+              hasFailed ? (
+                <div className="flex flex-col gap-1">
+                  <span className="font-semibold text-amber-950 dark:text-amber-100">
+                    Kiểm tra tiếp nhận: {CHECKS.map(([f, l]) => `${l} ${b.intakeChecks[f] ? 'đạt' : 'không đạt'}`).join('; ')}
+                  </span>
+                  <span className="text-[11px] text-amber-800 dark:text-amber-300 font-medium">
+                    Có mục không đạt: không thể chọn "Xác nhận sử dụng"
+                  </span>
+                </div>
+              ) : (
+                <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+                  ✓ Đạt kiểm tra tiếp nhận
+                </span>
+              )
+            ) : (
+              <span className="text-slate-500">Lô cũ chưa kiểm tra khi tiếp nhận.</span>
+            )}
+          </div>
+
+          {b.boundPrescriptionIds?.length > 0 && (
+            <div className="text-xs text-slate-600 dark:text-slate-300">
+              Đang gắn đơn:{' '}
+              <strong className="tabular-nums">
+                {b.boundPrescriptionIds.map((pid) => `#${pid}`).join(', ')}
+              </strong>
+            </div>
+          )}
+
+          {b.witness && (
+            <div className="text-xs text-slate-500">
+              Người chứng kiến: <strong className="text-slate-700 dark:text-slate-300">{b.witness}</strong>
+            </div>
+          )}
+
+          {b.finalQuantity != null && (
+            <div className="text-xs text-slate-500">
+              Số đếm thực tế lúc trả, hủy: <strong className="tabular-nums text-slate-700 dark:text-slate-300">{b.finalQuantity}</strong>
+            </div>
+          )}
+
+          {b.status === 'PENDING_RECONCILIATION' && !hasFailed && (() => {
+            const matching = (data?.prescriptions ?? []).filter(
+              (p) => p.status === 'ACTIVE' && (!b.medicationId || p.medicationId === b.medicationId),
+            )
+            if (matching.length > 0) {
+              return (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+                  Đã có đơn thuốc phù hợp đang Hiệu lực — bấm <strong>Xác nhận sử dụng</strong> để gắn lô này vào đơn.
+                </div>
+              )
+            }
+            return (
+              <div
+                className={cn(
+                  'flex flex-wrap items-center gap-1.5 rounded-xl border px-3 py-2 text-xs',
+                  b.hasPrescription
+                    ? 'border-amber-200 bg-amber-50/60 text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200'
+                    : 'border-sky-200 bg-sky-50/70 text-sky-950 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200',
+                )}
+              >
+                <span>
+                  {b.hasPrescription ? (
+                    <>Thuốc định kỳ / theo toa: đang chờ Bác sĩ xác nhận đối chiếu để áp dụng ngay.</>
+                  ) : (
+                    <>Chưa có đơn dùng khi cần: bấm Lập đơn dùng khi cần để ghi hướng dẫn của gia đình.</>
+                  )}
+                </span>
+                {onReconcile && b.hasPrescription !== false && (
+                  <button
+                    type="button"
+                    onClick={() => onReconcile({ id: resident.id, name })}
+                    className="font-bold text-sky-700 underline underline-offset-2 hover:text-sky-900 dark:text-sky-300"
+                  >
+                    Đi tới Đối chiếu thuốc
+                  </button>
+                )}
+              </div>
+            )
+          })()}
+
+          {/* Nút hành động: quyết định chuyên môn (USE, HOLD, STOP) mở cho cả Bác sĩ và Điều dưỡng (11.4); Điều dưỡng KHÔNG tự kê đơn PRN (Cách 1); Bác sĩ kê PRN ngay khi có triệu chứng */}
+          {(() => {
+            const hasMatchingOrder = (data?.prescriptions ?? []).some(
+              (p) => p.status === 'ACTIVE' && (!b.medicationId || p.medicationId === b.medicationId),
+            )
+            const hidePrematureUse =
+              canRecord &&
+              b.status === 'PENDING_RECONCILIATION' &&
+              !hasFailed &&
+              !hasMatchingOrder &&
+              (b.hasPrescription === true || b.hasPrescription === false)
+            const cardActions = (ACTIONS[b.status] ?? []).filter(
+              (a) => (CLINICAL_ACTIONS.has(a) ? canDecide : canRecord) && !(a === 'USE' && hidePrematureUse),
+            )
+            // Q-504: đơn dùng khi cần lập theo hướng dẫn gia đình, Bác sĩ hoặc Điều dưỡng đều lập được
+            const canDoctorPrescribePrn =
+              canDecide &&
+              (b.status === 'PENDING_RECONCILIATION' || b.status === 'HOLD_ONLY') &&
+              !hasFailed &&
+              !b.hasPrescription
+            if (cardActions.length === 0 && !canDoctorPrescribePrn) return null
+            return (
+              <div className="mt-auto flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                {canDoctorPrescribePrn && (
+                  <Button
+                    variant="default"
+                    size="sm"
+                    onClick={() => setPrescribing(b)}
+                    className="h-8.5 rounded-xl bg-[#24496f] px-3 text-xs font-bold text-white shadow-xs hover:bg-[#193552]"
+                  >
+                    Lập đơn dùng khi cần
+                  </Button>
+                )}
+                {cardActions.map((a) => {
+                  const isUse = a === 'USE'
+                  const isDestructive = a === 'RETURN' || a === 'DISPOSE' || a === 'STOP'
+                  const isHold = a === 'HOLD'
+                  const isDisabled = isUse && hasFailed
+
+                  return (
+                    <Button
+                      key={a}
+                      variant={isUse ? 'default' : 'outline'}
+                      size="sm"
+                      disabled={isDisabled}
+                      onClick={() => setSheet({ type: a, batch: b })}
+                      className={cn(
+                        'h-8.5 rounded-xl px-3 text-xs font-bold shadow-xs transition-all',
+                        isUse && 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs',
+                        isHold &&
+                          'border-sky-300 text-sky-900 bg-sky-50/50 hover:bg-sky-100 dark:border-sky-800 dark:text-sky-200 dark:bg-sky-950/30',
+                        isDestructive &&
+                          'border-red-200 text-red-700 bg-red-50/50 hover:bg-red-100 dark:border-red-900 dark:text-red-300 dark:bg-red-950/30',
+                        !isUse &&
+                          !isHold &&
+                          !isDestructive &&
+                          'border-slate-200 text-slate-700 bg-white hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:bg-slate-800',
+                      )}
+                    >
+                      {LABEL[a]}
+                    </Button>
+                  )
+                })}
+              </div>
+            )
+          })()}
+        </CardContent>
+      </Card>
+    )
   }
 
   return (
@@ -1068,227 +1402,31 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
           </div>
         )}
 
-        {/* Lưới danh sách các lô thuốc gia đình gửi */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {(data?.batches ?? []).map((b) => {
-            const hasFailed = failed(b)
-            return (
-              <Card
-                key={b.id}
-                className="flex flex-col gap-3.5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
-              >
-                <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-slate-100 p-0 pb-3 dark:border-slate-800">
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="truncate text-base font-bold text-slate-900 dark:text-slate-100">
-                      {nameOf(b, extras.medications)}
-                    </span>
-                    <span className="text-xs text-slate-500">
-                      {b.concentration} • lúc nhận: <strong className="tabular-nums font-semibold text-slate-700 dark:text-slate-300">{b.quantity} {b.unit}</strong>
-                    </span>
-                    {b.customActiveIngredient && (
-                      <span className="text-[11px] text-slate-500">
-                        Hoạt chất: <strong className="font-medium text-slate-700 dark:text-slate-300">{b.customActiveIngredient}</strong>
-                      </span>
-                    )}
-                    <span className="text-[11px] text-slate-400 tabular-nums">
-                      Hạn dùng: {b.expiryDate}
-                    </span>
-                    <span className="mt-0.5">
-                      {b.hasPrescription ? (
-                        <Badge variant="outline" className="rounded-full border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300">
-                          Định kỳ / Theo toa
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="rounded-full border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-200">
-                          Thuốc khi cần (PRN)
-                        </Badge>
-                      )}
-                    </span>
-                  </div>
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      'shrink-0 text-xs font-semibold px-2.5 py-0.5 rounded-full border',
-                      b.status === 'IN_USE'
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
-                        : b.status === 'PENDING_RECONCILIATION'
-                          ? b.hasPrescription === false && !hasFailed
-                            ? 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800'
-                            : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
-                          : b.status === 'HOLD_ONLY'
-                            ? 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800'
-                            : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
-                    )}
-                  >
-                    {b.status === 'PENDING_RECONCILIATION' && b.hasPrescription === false && !hasFailed
-                      ? 'Tủ thuốc khi cần (Sẵn sàng)'
-                      : STATUS[b.status]}
-                    {b.status === 'DISPOSED' && b.disposeKind ? ` ${DISPOSE_KIND[b.disposeKind]}` : ''}
-                  </Badge>
-                </CardHeader>
-
-                <CardContent className="flex flex-1 flex-col gap-3 p-0 pt-1">
-                  {/* Hộp kiểm tra tiếp nhận 4 tiêu chí */}
-                  <div
-                    className={cn(
-                      'rounded-xl border p-3 text-xs',
-                      hasFailed
-                        ? 'border-amber-200 bg-amber-50/90 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200'
-                        : 'border-slate-100 bg-slate-50/70 text-slate-700 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300'
-                    )}
-                  >
-                    {b.intakeChecks ? (
-                      hasFailed ? (
-                        <div className="flex flex-col gap-1">
-                          <span className="font-semibold text-amber-950 dark:text-amber-100">
-                            Kiểm tra tiếp nhận: {CHECKS.map(([f, l]) => `${l} ${b.intakeChecks[f] ? 'đạt' : 'không đạt'}`).join('; ')}
-                          </span>
-                          <span className="text-[11px] text-amber-800 dark:text-amber-300 font-medium">
-                            Có mục không đạt: không thể chọn "Xác nhận sử dụng"
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="font-semibold text-emerald-800 dark:text-emerald-300">
-                          ✓ Đạt kiểm tra tiếp nhận
-                        </span>
-                      )
-                    ) : (
-                      <span className="text-slate-500">Lô cũ chưa kiểm tra khi tiếp nhận.</span>
-                    )}
-                  </div>
-
-                  {b.boundPrescriptionIds?.length > 0 && (
-                    <div className="text-xs text-slate-600 dark:text-slate-300">
-                      Đang gắn đơn:{' '}
-                      <strong className="tabular-nums">
-                        {b.boundPrescriptionIds.map((pid) => `#${pid}`).join(', ')}
-                      </strong>
-                    </div>
-                  )}
-
-                  {b.witness && (
-                    <div className="text-xs text-slate-500">
-                      Người chứng kiến: <strong className="text-slate-700 dark:text-slate-300">{b.witness}</strong>
-                    </div>
-                  )}
-
-                  {b.finalQuantity != null && (
-                    <div className="text-xs text-slate-500">
-                      Số đếm thực tế lúc trả, hủy: <strong className="tabular-nums text-slate-700 dark:text-slate-300">{b.finalQuantity}</strong>
-                    </div>
-                  )}
-
-                  {b.status === 'PENDING_RECONCILIATION' && !hasFailed && (() => {
-                    const matching = (data?.prescriptions ?? []).filter(
-                      (p) => p.status === 'ACTIVE' && (!b.medicationId || p.medicationId === b.medicationId),
-                    )
-                    if (matching.length > 0) {
-                      return (
-                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
-                          Đã có đơn thuốc phù hợp đang Hiệu lực — bấm <strong>Xác nhận sử dụng</strong> để gắn lô này vào đơn.
-                        </div>
-                      )
-                    }
-                    return (
-                      <div
-                        className={cn(
-                          'flex flex-wrap items-center gap-1.5 rounded-xl border px-3 py-2 text-xs',
-                          b.hasPrescription
-                            ? 'border-amber-200 bg-amber-50/60 text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200'
-                            : 'border-sky-200 bg-sky-50/70 text-sky-950 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200',
-                        )}
-                      >
-                        <span>
-                          {b.hasPrescription ? (
-                            <>Thuốc định kỳ / theo toa: đang chờ Bác sĩ xác nhận đối chiếu để áp dụng ngay.</>
-                          ) : (
-                            <>Chưa có đơn dùng khi cần: bấm Lập đơn dùng khi cần để ghi hướng dẫn của gia đình.</>
-                          )}
-                        </span>
-                        {onReconcile && b.hasPrescription !== false && (
-                          <button
-                            type="button"
-                            onClick={() => onReconcile({ id: resident.id, name })}
-                            className="font-bold text-sky-700 underline underline-offset-2 hover:text-sky-900 dark:text-sky-300"
-                          >
-                            Đi tới Đối chiếu thuốc
-                          </button>
-                        )}
-                      </div>
-                    )
-                  })()}
-
-                  {/* Nút hành động: quyết định chuyên môn (USE, HOLD, STOP) mở cho cả Bác sĩ và Điều dưỡng (11.4); Điều dưỡng KHÔNG tự kê đơn PRN (Cách 1); Bác sĩ kê PRN ngay khi có triệu chứng */}
-                  {(() => {
-                    const hasMatchingOrder = (data?.prescriptions ?? []).some(
-                      (p) => p.status === 'ACTIVE' && (!b.medicationId || p.medicationId === b.medicationId),
-                    )
-                    const hidePrematureUse =
-                      canRecord &&
-                      b.status === 'PENDING_RECONCILIATION' &&
-                      !hasFailed &&
-                      !hasMatchingOrder &&
-                      (b.hasPrescription === true || b.hasPrescription === false)
-                    const cardActions = (ACTIONS[b.status] ?? []).filter(
-                      (a) => (CLINICAL_ACTIONS.has(a) ? canDecide : canRecord) && !(a === 'USE' && hidePrematureUse),
-                    )
-                    // Q-504: đơn dùng khi cần lập theo hướng dẫn gia đình, Bác sĩ hoặc Điều dưỡng đều lập được
-                    const canDoctorPrescribePrn =
-                      canDecide &&
-                      (b.status === 'PENDING_RECONCILIATION' || b.status === 'HOLD_ONLY') &&
-                      !hasFailed &&
-                      !b.hasPrescription
-                    if (cardActions.length === 0 && !canDoctorPrescribePrn) return null
-                    return (
-                      <div className="mt-auto flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                        {canDoctorPrescribePrn && (
-                          <Button
-                            variant="default"
-                            size="sm"
-                            onClick={() => setPrescribing(b)}
-                            className="h-8.5 rounded-xl bg-[#24496f] px-3 text-xs font-bold text-white shadow-xs hover:bg-[#193552]"
-                          >
-                            Lập đơn dùng khi cần
-                          </Button>
-                        )}
-                        {cardActions.map((a) => {
-                          const isUse = a === 'USE'
-                          const isDestructive = a === 'RETURN' || a === 'DISPOSE' || a === 'STOP'
-                          const isHold = a === 'HOLD'
-                          const isDisabled = isUse && hasFailed
-
-                          return (
-                            <Button
-                              key={a}
-                              variant={isUse ? 'default' : 'outline'}
-                              size="sm"
-                              disabled={isDisabled}
-                              onClick={() => setSheet({ type: a, batch: b })}
-                              className={cn(
-                                'h-8.5 rounded-xl px-3 text-xs font-bold shadow-xs transition-all',
-                                isUse && 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs',
-                                isHold &&
-                                  'border-sky-300 text-sky-900 bg-sky-50/50 hover:bg-sky-100 dark:border-sky-800 dark:text-sky-200 dark:bg-sky-950/30',
-                                isDestructive &&
-                                  'border-red-200 text-red-700 bg-red-50/50 hover:bg-red-100 dark:border-red-900 dark:text-red-300 dark:bg-red-950/30',
-                                !isUse &&
-                                  !isHold &&
-                                  !isDestructive &&
-                                  'border-slate-200 text-slate-700 bg-white hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:bg-slate-800',
-                              )}
-                            >
-                              {LABEL[a]}
-                            </Button>
-                          )
-                        })}
-                      </div>
-                    )
-                  })()}
-                </CardContent>
-              </Card>
-            )
-          })}
-        </div>
+        {/* Bảng lô thuốc gia đình gửi; bấm dòng mở khung chi tiết (mẫu Danh sách và khung chi tiết) */}
+        {resident && (data?.batches?.length ?? 0) > 0 && (
+          <DetailLayout
+            open={Boolean(selectedBatch)}
+            detailKey={selectedBatch?.id}
+            onClose={() => setSelectedBatchId(null)}
+            label="Chi tiết lô thuốc"
+            renderDetail={({ Title, Description }) =>
+              selectedBatch && (
+                <div className="flex flex-col gap-3">
+                  <Title className="sr-only">{`Lô #${selectedBatch.id} · ${nameOf(selectedBatch, extras.medications)}`}</Title>
+                  <Description className="sr-only">Thuốc gia đình gửi</Description>
+                  {renderBatchCard(selectedBatch)}
+                </div>
+              )
+            }
+          >
+            <BatchTable
+              rows={data.batches}
+              medications={extras.medications}
+              selectedId={selectedBatch?.id}
+              onOpen={(b) => setSelectedBatchId(b.id)}
+            />
+          </DetailLayout>
+        )}
 
         <Sheet open={!!sheet} onOpenChange={(open) => !open && setSheet(null)}>
           <SheetContent side="center" className="sm:max-w-lg">
@@ -1301,6 +1439,10 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
                 allergens={extras.allergens}
                 prescriptions={data?.prescriptions ?? []}
                 onDone={done}
+                onSavedOne={async (message) => {
+                  onSaved(message)
+                  await load(resident.id)
+                }}
                 onClose={() => setSheet(null)}
               />
             )}
