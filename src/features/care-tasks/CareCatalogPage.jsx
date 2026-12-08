@@ -32,7 +32,7 @@ import { PermissionDeniedState } from '@/common/PageState'
 import { problemOf } from '@/common/problem'
 import { usePermissions } from '@/common/permissions/permissions'
 import { CareField, CareCheck } from './CareField'
-import { CARE_ROLES, IMPORTANCE, RESULT_TYPES, TASK_GROUPS } from './carePlanLabels'
+import { CARE_ROLES, IMPORTANCE, RESULT_TYPES } from './carePlanLabels'
 import { CARE_LEVEL_LABELS, CARE_LEVEL_ORDER, CARE_LEVEL_SHORT_LABELS } from '../assessments/assessmentLabels'
 
 const CATALOGS = {
@@ -106,9 +106,9 @@ function CatalogTable({ kind, items, canUpdate, onEdit }) {
           <TableHead scope="col">Tên</TableHead>
           {kind === 'tasks' && (
             <>
-              <TableHead scope="col">Nhóm và kết quả</TableHead>
+              <TableHead scope="col">Kết quả cần ghi</TableHead>
               <TableHead scope="col">Vai trò và mức quan trọng</TableHead>
-              <TableHead scope="col">Thời lượng và chi phí</TableHead>
+              <TableHead scope="col">Thời lượng dự kiến</TableHead>
             </>
           )}
           {kind === 'routines' && <TableHead scope="col">Phạm vi áp dụng</TableHead>}
@@ -128,16 +128,14 @@ function CatalogTable({ kind, items, canUpdate, onEdit }) {
             {kind === 'tasks' && (
               <>
                 <TableCell className="max-w-56 whitespace-normal align-top">
-                  <p>{labelOf(TASK_GROUPS, row.group)}</p>
-                  <p className="type-body-sm text-muted-foreground">{labelOf(RESULT_TYPES, row.resultType)}</p>
+                  {labelOf(RESULT_TYPES, row.resultType)}
                 </TableCell>
                 <TableCell className="max-w-56 whitespace-normal align-top">
                   <p>{labelOf(CARE_ROLES, row.defaultRole)}</p>
                   <p className="type-body-sm text-muted-foreground">{labelOf(IMPORTANCE, row.defaultImportance)}</p>
                 </TableCell>
                 <TableCell className="align-top">
-                  <p>{row.estimatedMinutes == null ? '—' : `${row.estimatedMinutes} phút`}</p>
-                  <p className="type-body-sm text-muted-foreground">{row.billable ? 'Có tính phí' : 'Không tính phí'}</p>
+                  {row.estimatedMinutes == null ? '—' : `${row.estimatedMinutes} phút`}
                 </TableCell>
               </>
             )}
@@ -258,7 +256,8 @@ function CatalogForm({ kind, row, level, deactivate, reactivate, onSaved, onRelo
           ? { type: values.type, code: values.code, name: values.name, ruleGroup: values.ruleGroup || null }
           : {
               name: values.name,
-              group: values.group,
+              // Form không còn chọn nhóm: loại mới thuộc nhóm Khác, loại cũ giữ nhóm đang có
+              group: values.group || 'OTHER',
               professional: values.professional,
               resultType: values.resultType,
               defaultRole: values.defaultRole,
@@ -337,25 +336,13 @@ function CatalogForm({ kind, row, level, deactivate, reactivate, onSaved, onRelo
             maxLength={200}
           />
           {kind === 'tasks' && (
+            // Chỉ giữ các trường người quản lý cần; trường khác giữ giá trị đang có khi sửa
             <div className="grid gap-4 sm:grid-cols-2">
-              {field('group', 'Nhóm công việc', TASK_GROUPS, 'text', true)}
               {field('resultType', 'Kết quả cần ghi', RESULT_TYPES, 'text', true)}
               {field('defaultRole', 'Vai trò mặc định', CARE_ROLES, 'text', true)}
               {field('defaultImportance', 'Mức quan trọng mặc định', IMPORTANCE, 'text', true)}
-              <CareCheck
-                label="Công việc chuyên môn"
-                checked={values.professional}
-                onChange={(value) => set('professional', value)}
-              />
-              <CareCheck label="Có tính phí" checked={values.billable} onChange={(value) => set('billable', value)} />
-              {field('windowBeforeMinutes', 'Khung trước (phút)', null, 'number')}
-              {field('windowAfterMinutes', 'Khung sau (phút)', null, 'number')}
               {/* Q-478: cộng ở màn Phân công chăm sóc trong ca để so tải nhân viên */}
               {field('estimatedMinutes', 'Thời lượng dự kiến (phút)', null, 'number')}
-              {field('serviceId', 'Mã dịch vụ', null, 'number')}
-              {field('upperLimit', 'Giới hạn trên', null, 'number')}
-              {field('vitalSignType', 'Loại chỉ số')}
-              {field('certificates', 'Mã chứng chỉ, cách nhau bằng dấu phẩy')}
             </div>
           )}
           {kind === 'routines' && (

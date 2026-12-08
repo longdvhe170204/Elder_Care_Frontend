@@ -32,7 +32,6 @@ it('Q_499_bangDanhMuc_hienThuocTinhCongViecVaPhanBietMocLichChung', async () => 
   render(<PermissionsProvider><CareCatalogPage /></PermissionsProvider>)
   expect(await screen.findByText('Nhân viên chăm sóc')).toBeInTheDocument()
   expect(screen.getByText('Quan trọng')).toBeInTheDocument()
-  expect(screen.getByText('Có tính phí')).toBeInTheDocument()
   expect(screen.getByText('15 phút')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Mốc sinh hoạt cố định' }))
   fireEvent.click(screen.getByRole('button', { name: 'Tất cả mốc' }))
@@ -345,5 +344,37 @@ it('Q_499_themMocKhiDangXemMuc_tichSanMucDo', async () => {
     time: '16:00',
     taskTypeId: 3,
     careLevels: ['SPECIAL'],
+  })
+})
+
+// Form loại công việc chỉ còn tên, kết quả, vai trò, mức quan trọng, thời lượng; loại mới thuộc nhóm Khác
+it('loaiCongViecMoi_chiCacTruongCanThiet_nhomKhac', async () => {
+  api.on('POST', '/task-types', json(201, null, { ETag: '"0"' }))
+  render(
+    <PermissionsProvider>
+      <CareCatalogPage />
+    </PermissionsProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Thêm danh mục' }))
+  const dialog = await screen.findByRole('dialog')
+  for (const gone of ['Nhóm công việc', 'Có tính phí', 'Công việc chuyên môn', 'Khung trước (phút)', 'Mã dịch vụ', 'Loại chỉ số']) {
+    expect(within(dialog).queryByLabelText(gone)).not.toBeInTheDocument()
+  }
+  fireEvent.change(within(dialog).getByLabelText('Tên'), { target: { value: 'Đọc báo' } })
+  fireEvent.change(within(dialog).getByLabelText('Kết quả cần ghi'), { target: { value: 'PERFORMED' } })
+  fireEvent.change(within(dialog).getByLabelText('Vai trò mặc định'), { target: { value: 'CAREGIVER' } })
+  fireEvent.change(within(dialog).getByLabelText('Mức quan trọng mặc định'), { target: { value: 'NORMAL' } })
+  fireEvent.change(within(dialog).getByLabelText('Thời lượng dự kiến (phút)'), { target: { value: '20' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu danh mục' }))
+  await waitFor(() => expect(api.calls('POST', '/task-types')).toHaveLength(1))
+  expect(JSON.parse(api.calls('POST', '/task-types')[0][1].body)).toMatchObject({
+    name: 'Đọc báo',
+    group: 'OTHER',
+    resultType: 'PERFORMED',
+    defaultRole: 'CAREGIVER',
+    defaultImportance: 'NORMAL',
+    estimatedMinutes: 20,
+    professional: false,
+    billable: false,
   })
 })
