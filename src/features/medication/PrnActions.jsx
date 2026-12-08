@@ -11,13 +11,13 @@ import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { hhmm } from './doseRoundView'
-import { isNumber, measurementLabel, measurementUnit } from './measurements'
+import { measurementLabel, measurementUnit } from './measurements'
 import { getPrnDoctors } from '@/api/api006'
 import { doctorAgreementNeed } from './prnView'
 
 const AGREEMENT_TEXT = {
   ORDER_REQUIRES: 'Đơn yêu cầu Bác sĩ đồng ý trước mỗi lần dùng.',
-  CONDITION_NOT_MET: 'Chỉ số không đạt điều kiện dùng gia đình đã ghi. Vẫn dùng được nếu Bác sĩ đồng ý.',
+  CONDITION_NOT_MET: 'Chỉ số không đạt điều kiện dùng gia đình đã ghi. Nên hỏi Bác sĩ trước khi dùng.',
   BOTH: 'Đơn yêu cầu Bác sĩ đồng ý, và chỉ số không đạt điều kiện dùng gia đình đã ghi.',
 }
 
@@ -31,10 +31,9 @@ export function PrnForm({ order, now, onSave }) {
   const [time, setTime] = useState(now)
   const [reason, setReason] = useState('')
   const [reaction, setReaction] = useState('')
-  // Q-504: chỉ số đơn yêu cầu đo trước khi dùng (BR-M07-26)
+  // Chỉ số đơn ghi cần đo trước khi dùng: nhập nếu có, không bắt buộc (Q-506)
   const [measure, setMeasure] = useState({})
-  const missingMeasure = (order.measurements ?? []).filter((code) => !isNumber(measure[code]))
-  // Q-504: Bác sĩ đồng ý (có mặt hoặc qua điện thoại); hệ thống báo Bác sĩ xác nhận lại sau
+  // Bác sĩ đồng ý (có mặt hoặc qua điện thoại) nếu có; không chọn thì hệ thống báo Bác sĩ trực xem lại (Q-506)
   const need = doctorAgreementNeed(order, measure)
   const [doctorId, setDoctorId] = useState('')
   const [doctors, setDoctors] = useState([])
@@ -59,7 +58,7 @@ export function PrnForm({ order, now, onSave }) {
   async function submit(event) {
     event.preventDefault()
     setSubmitted(true)
-    if (timeInvalid || !reason.trim() || missingMeasure.length > 0 || (need && !doctorId)) return
+    if (timeInvalid || !reason.trim()) return
     setSaving(true)
     setProblem(null)
     setEarliest(null)
@@ -134,8 +133,8 @@ export function PrnForm({ order, now, onSave }) {
           {submitted && !reason.trim() && <FieldError>Nhập lý do dùng thuốc khi cần</FieldError>}
         </Field>
         {(order.measurements ?? []).length > 0 && (
-          <Field data-invalid={(submitted && missingMeasure.length > 0) || undefined}>
-            <FieldLabel className="text-xs font-semibold">Chỉ số đo trước khi dùng</FieldLabel>
+          <Field>
+            <FieldLabel className="text-xs font-semibold">Chỉ số đo trước khi dùng (nếu có)</FieldLabel>
             <div className="flex flex-col gap-2">
               {order.measurements.map((code) => (
                 <div key={code} className="flex flex-wrap items-center gap-2">
@@ -153,17 +152,14 @@ export function PrnForm({ order, now, onSave }) {
                 </div>
               ))}
             </div>
-            {submitted && missingMeasure.length > 0 && (
-              <FieldError>Nhập {missingMeasure.map(measurementLabel).join(', ')} trước khi dùng</FieldError>
-            )}
           </Field>
         )}
         {need && (
-          <Field data-invalid={(submitted && !doctorId) || undefined}>
+          <Field>
             <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
               {AGREEMENT_TEXT[need]}
             </div>
-            <FieldLabel htmlFor="prn-doctor" className="text-xs font-semibold">Bác sĩ đồng ý cho dùng</FieldLabel>
+            <FieldLabel htmlFor="prn-doctor" className="text-xs font-semibold">Bác sĩ đồng ý cho dùng (nếu có)</FieldLabel>
             <select
               id="prn-doctor"
               value={doctorId}
@@ -178,9 +174,9 @@ export function PrnForm({ order, now, onSave }) {
               ))}
             </select>
             <FieldDescription className="text-[11px]">
-              Bác sĩ có mặt hoặc đồng ý qua điện thoại. Hệ thống báo Bác sĩ xác nhận lại; Bác sĩ không kê đơn.
+              Không chọn thì vẫn lưu được, hệ thống báo Bác sĩ trực xem lại. Chọn Bác sĩ thì Bác sĩ đó xác nhận lại; Bác sĩ
+              không kê đơn.
             </FieldDescription>
-            {submitted && !doctorId && <FieldError>Chọn Bác sĩ đã đồng ý cho dùng</FieldError>}
           </Field>
         )}
         <Field>

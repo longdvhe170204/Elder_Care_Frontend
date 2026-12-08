@@ -31,3 +31,10 @@ export function prnOverviewRow(order, { medication, resident } = {}) {
     tone,
   }
 }
+
+const TONE_ORDER = { urgent: 0, attention: 1, muted: 2, ok: 3 }
+
+// Việc cần làm lên đầu: hết thuốc, chờ ghi hiệu quả, chưa đủ giờ, dùng được; cùng mức giữ thứ tự cũ.
+export function sortPrnOverview(items, rowOf = (x) => x) {
+  return [...items].sort((a, b) => TONE_ORDER[rowOf(a).tone] - TONE_ORDER[rowOf(b).tone])
+}

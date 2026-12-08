@@ -55,17 +55,21 @@ describe('DoseSheet BF-07', () => {
     expect(onSave.mock.calls[0][0][0]).toMatchObject({ result: 'Hoãn có chủ đích', reason: 'Đang ăn chưa xong' })
   })
 
-  it('BR_M07_26_chiSo_batBuocKhiDaDung', () => {
+  // Q-506: chỉ số đo trước khi dùng không bắt buộc; có nhập thì gửi kèm
+  it('Q506_chiSo_khongBatBuoc_coNhapThiGuiKem', () => {
     const onSave = vi.fn()
-    render(<DoseSheet group={group()} now="08:10" onOpenChange={() => { }} onSave={onSave} />)
+    const { unmount } = render(<DoseSheet group={group()} now="08:10" onOpenChange={() => { }} onSave={onSave} />)
     fireEvent.click(screen.getByRole('button', { name: 'Đã dùng' }))
     fireEvent.click(screen.getByRole('button', { name: 'Lưu xác nhận' }))
-    expect(screen.getByText(/Nhập chỉ số đo trước khi dùng: Đường huyết/)).toBeTruthy()
-    expect(onSave).not.toHaveBeenCalled()
+    expect(onSave).toHaveBeenCalledTimes(1)
+    unmount()
 
+    const withValue = vi.fn()
+    render(<DoseSheet group={group()} now="08:10" onOpenChange={() => { }} onSave={withValue} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Đã dùng' }))
     fireEvent.change(screen.getByLabelText('Đường huyết'), { target: { value: '6,4' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu xác nhận' }))
-    expect(onSave.mock.calls[0][0][0].measure).toEqual({ BLOOD_GLUCOSE: '6,4' })
+    expect(withValue.mock.calls[0][0][0].measure).toEqual({ BLOOD_GLUCOSE: '6,4' })
   })
 
   // Q-463: Nhận thuốc bắt buộc trước khi cho uống
@@ -500,6 +504,51 @@ describe('FamilyMedicationPanel', () => {
         },
       },
     })
+  })
+
+  it('Q504_tiepNhanTrungHoatChat_baoGhiLyDoXacNhan_khongBaoThieuThongTinLo', async () => {
+    api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
+    api.on('GET', '/medications', json(200, []))
+    api.on('GET', '/residents/5/prescriptions', json(200, []))
+    api.on('POST', '/residents/5/family-medications', json(409, {
+      errorCode: 'ISSUES_REQUIRE_CONFIRMATION',
+      issues: [{ issueCode: 'DUPLICATE_ACTIVE_INGREDIENT', message: 'Trùng hoạt chất Paracetamol với đơn #2' }],
+    }))
+
+    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    await screen.findByText('Paracetamol')
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp nhận lô thuốc mới/ }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Tên thuốc *'), { target: { value: 'Hapacol' } })
+    fireEvent.change(within(dialog).getByLabelText('Hàm lượng *'), { target: { value: '500 mg' } })
+    fireEvent.change(within(dialog).getByLabelText('Số lượng lúc nhận *'), { target: { value: '10' } })
+    fireEvent.change(within(dialog).getByLabelText('Hạn dùng *'), { target: { value: '2030-01-01' } })
+    fireEvent.change(within(dialog).getByLabelText('Tình trạng bao bì *'), { target: { value: 'Nguyên vẹn' } })
+    fireEvent.change(within(dialog).getByLabelText('Người giao *'), { target: { value: 'Con trai' } })
+    fireEvent.change(within(dialog).getByLabelText(/Dùng khi nào/), { target: { value: 'Sốt' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu tiếp nhận' }))
+
+    expect(await within(dialog).findByText('Ghi lý do xác nhận cho cảnh báo ở trên để lưu.')).toBeTruthy()
+    expect(within(dialog).queryByText(/Nhập đủ: tên thuốc/)).toBeNull()
+  })
+
+  it('BF_07_oTuDienTheoDanhMuc_bamVaoChonHet_goThayKhongNoiChu', async () => {
+    api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
+    api.on('GET', '/medications', json(200, []))
+    api.on('GET', '/residents/5/prescriptions', json(200, []))
+
+    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    await screen.findByText('Paracetamol')
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp nhận lô thuốc mới/ }))
+    const dialog = await screen.findByRole('dialog')
+    for (const label of ['Hàm lượng *', 'Dạng thuốc', 'Đường dùng', 'Đơn vị *']) {
+      const input = within(dialog).getByLabelText(label)
+      fireEvent.change(input, { target: { value: '500 mg' } })
+      fireEvent.focus(input)
+      expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length])
+    }
   })
 })
 

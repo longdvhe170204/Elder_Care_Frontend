@@ -186,8 +186,8 @@ function ReceiveForm({
       !(Number(form.prnDosage) > 0) ||
       !(Number(form.prnMinHours) > 0) ||
       !(Number(form.prnMax24h) >= 1) ||
-      (form.prnThreshold.trim() !== '' && !Number.isFinite(Number(form.prnThreshold.replace(',', '.')))) ||
-      (prnCheck?.issues ?? []).some((i) => !prnReasons[i.issueCode]?.trim()))
+      (form.prnThreshold.trim() !== '' && !Number.isFinite(Number(form.prnThreshold.replace(',', '.')))))
+  const prnReasonMissing = willCreatePrn && (prnCheck?.issues ?? []).some((i) => !prnReasons[i.issueCode]?.trim())
   const parsedSlots = splitSlots(form.timedSlots)
   const reconMissing =
     willSendReconcile &&
@@ -209,7 +209,8 @@ function ReceiveForm({
     !form.packagingCondition.trim() ||
     !form.deliverer.trim() ||
     reconMissing ||
-    prnMissing
+    prnMissing ||
+    prnReasonMissing
 
   function handleNameChange(val) {
     const trimmed = val.trim().toLowerCase()
@@ -353,6 +354,8 @@ function ReceiveForm({
     }
   }
 
+  // Ô tự điền theo danh mục khi chọn tên thuốc: bấm vào là chọn hết để gõ thay, không gõ nối vào giá trị có sẵn
+  const selectAll = (e) => e.target.select()
   const text = (id, label, field, extra = {}) => (
     <Field data-invalid={(submitted && !String(form[field] ?? '').trim() && true) || undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
@@ -442,10 +445,11 @@ function ReceiveForm({
               placeholder="VD: Paracetamol, Amlodipin…"
               value={form.customActiveIngredient}
               onChange={(e) => set({ customActiveIngredient: e.target.value })}
+              onFocus={selectAll}
               className="h-11"
             />
           </Field>
-          {text('fm-conc', 'Hàm lượng *', 'concentration', { placeholder: '500 mg', list: 'fm-conc-list' })}
+          {text('fm-conc', 'Hàm lượng *', 'concentration', { placeholder: '500 mg', list: 'fm-conc-list', onFocus: selectAll })}
           <Field>
             <FieldLabel htmlFor="fm-form">Dạng thuốc</FieldLabel>
             <Input
@@ -454,6 +458,7 @@ function ReceiveForm({
               placeholder="Viên nén"
               value={form.dosageForm}
               onChange={(e) => set({ dosageForm: e.target.value })}
+              onFocus={selectAll}
               className="h-11"
             />
           </Field>
@@ -465,11 +470,12 @@ function ReceiveForm({
               placeholder="Uống"
               value={form.route}
               onChange={(e) => set({ route: e.target.value })}
+              onFocus={selectAll}
               className="h-11"
             />
           </Field>
           {text('fm-qty', 'Số lượng lúc nhận *', 'quantity', { inputMode: 'decimal' })}
-          {text('fm-unit', 'Đơn vị *', 'unit', { placeholder: 'viên', list: 'fm-unit-list' })}
+          {text('fm-unit', 'Đơn vị *', 'unit', { placeholder: 'viên', list: 'fm-unit-list', onFocus: selectAll })}
           {text('fm-exp', 'Hạn dùng *', 'expiryDate', { type: 'date' })}
           {text('fm-pack', 'Tình trạng bao bì *', 'packagingCondition', { placeholder: 'Nguyên vẹn...', list: 'fm-pack-list' })}
         </div>
@@ -718,7 +724,11 @@ function ReceiveForm({
           <FieldError>
             {reconMissing
               ? 'Nhập đủ thông tin toa thuốc (cơ sở kê, bác sĩ kê, ngày kê, liều, khung giờ HH:mm hợp lệ, ngày bắt đầu).'
-              : 'Nhập đủ: tên thuốc, hàm lượng, đơn vị, số lượng, hạn dùng, bao bì và người giao.'}
+              : prnMissing
+                ? 'Nhập đủ hướng dẫn dùng: dùng khi nào, liều mỗi lần, số giờ cách nhau, số lần tối đa trong 24 giờ.'
+                : prnReasonMissing
+                  ? 'Ghi lý do xác nhận cho cảnh báo ở trên để lưu.'
+                  : 'Nhập đủ: tên thuốc, hàm lượng, đơn vị, số lượng, hạn dùng, bao bì và người giao.'}
           </FieldError>
         )}
       </div>

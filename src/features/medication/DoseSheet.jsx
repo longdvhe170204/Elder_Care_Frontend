@@ -99,9 +99,6 @@ function errorsOf(dose, entry, now) {
   if (NEEDS_RECEIPT.includes(entry.result) && !dose.receivedByMe) e.receipt = 'Nhận thuốc trước khi ghi kết quả này'
   if (entry.result === 'Đã dùng') {
     if (!HHMM.test(entry.time) || entry.time > now) e.time = `Nhập giờ dạng HH:mm, không sau ${now}`
-    // BR-M07-26: đơn yêu cầu đo chỉ số trước khi dùng thì phải nhập đủ mới ghi được Đã dùng
-    const missing = (dose.measurements ?? []).filter((code) => !isNumber(entry.measure?.[code]))
-    if (missing.length > 0) e.measure = `Nhập chỉ số đo trước khi dùng: ${missing.map(measurementLabel).join(', ')}`
   } else if (!entry.reason.trim()) {
     e.reason =
       entry.result === 'Từ chối'
@@ -340,7 +337,7 @@ function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn, onHandof
           </Field>
           {(dose.measurements ?? []).length > 0 && (
             <Field data-invalid={(errors.measure && true) || undefined}>
-              <FieldLabel>Chỉ số đo trước khi dùng</FieldLabel>
+              <FieldLabel>Chỉ số đo trước khi dùng (nếu có)</FieldLabel>
               <div className="flex flex-col gap-2">
                 {dose.measurements.map((code) => (
                   <div key={code} className="flex flex-wrap items-center gap-2">

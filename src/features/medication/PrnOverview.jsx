@@ -3,7 +3,7 @@ import { getResidentsById } from '@/api/api001'
 import { getMedications, getPrnOrders } from '@/api/api006'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
-import { prnOverviewRow } from './prnOverviewView'
+import { prnOverviewRow, sortPrnOverview } from './prnOverviewView'
 
 // Q-504: thuốc dùng khi cần đang hiệu lực của cả viện trong một bảng (mẫu "Danh sách và khung chi tiết", DESIGN.md mục 0):
 // Điều dưỡng thấy một lượt ai hết thuốc, ai chờ ghi hiệu quả, ai đã dùng gần giới hạn; bấm dòng mở đơn của người đó.
@@ -21,10 +21,11 @@ async function loadOverview() {
   const ids = [...new Set(list.map((o) => o.residentId))]
   const profiles = await Promise.allSettled(ids.map((id) => getResidentsById({ path: { id } })))
   const residents = Object.fromEntries(ids.map((id, i) => [id, profiles[i].status === 'fulfilled' ? profiles[i].value.data : null]))
-  return list.map((o) => ({
+  const items = list.map((o) => ({
     row: prnOverviewRow(o, { medication: (catalog.data ?? []).find((m) => m.id === o.medicationId), resident: residents[o.residentId] }),
     resident: residents[o.residentId] ?? { id: o.residentId },
   }))
+  return sortPrnOverview(items, (x) => x.row)
 }
 
 export function PrnOverview({ onPick }) {

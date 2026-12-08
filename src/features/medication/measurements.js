@@ -10,4 +10,12 @@ export const MEASUREMENTS = [
 
 export const measurementLabel = (code) => MEASUREMENTS.find((m) => m.code === code)?.label ?? code
 export const measurementUnit = (code) => MEASUREMENTS.find((m) => m.code === code)?.unit ?? ''
+// Q-504: tên chỉ số kèm điều kiện dùng của đơn (measurementConditions), ví dụ "Nhiệt độ từ 38,5 °C"
+export function measurementWithCondition(code, conditions = []) {
+  const c = conditions.find((x) => x.metric === code)
+  const fmt = (v) => `${String(v).replace('.', ',')} ${measurementUnit(code)}`.trim()
+  if (!c || (c.minValue == null && c.maxValue == null)) return measurementLabel(code)
+  if (c.minValue != null && c.maxValue != null) return `${measurementLabel(code)} ${fmt(c.minValue)} – ${fmt(c.maxValue)}`
+  return c.minValue != null ? `${measurementLabel(code)} từ ${fmt(c.minValue)}` : `${measurementLabel(code)} đến ${fmt(c.maxValue)}`
+}
 export const isNumber = (value) => value !== undefined && value !== '' && Number.isFinite(Number(String(value).replace(',', '.')))

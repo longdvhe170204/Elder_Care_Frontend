@@ -75,6 +75,7 @@ export function prescriptionView({ prescription: p, medication }) {
     // BF-07: mức quan trọng, chỉ số cần đo, chỉ định PRN, Tiếp tục tạm theo giấy ra viện
     critical: p.timeCriticality === 'CRITICAL',
     measurements: p.requiredMeasurements ?? [],
+    measurementConditions: p.measurementConditions ?? [],
     indication: p.indication ?? null,
     tempResumed: Boolean(p.tempResumedAt),
     raw: p,
