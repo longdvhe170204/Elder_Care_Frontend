@@ -28,7 +28,7 @@ export function HandoverCorrections({ handover, canCorrect, onChanged }) {
  }
  async function save(e) {
   e.preventDefault()
-  if (!navigator.onLine) { setFailure({ title: 'Cần kết nối mạng', detail: 'Kết nối mạng rồi lưu đính chính.' }); return }
+  if (!navigator.onLine) { setFailure({ title: 'Cần kết nối mạng', detail: 'Kết nối mạng rồi lưu đính chính.', unmetConditions: [] }); return }
   setBusy(true); setFailure(null)
   try {
    const result = await postCorrectionsByRecordTypeByOriginalRecordId({ path, headers: { 'Idempotency-Key': crypto.randomUUID() }, body: { type: 'AMEND_CONTENT', correctedContent: content, reason: reason.trim() } })
@@ -38,10 +38,12 @@ export function HandoverCorrections({ handover, canCorrect, onChanged }) {
  }
  const field = (label, value, change, id) => <Field key={id}><FieldLabel htmlFor={id}>{label}</FieldLabel><Textarea id={id} value={value ?? ''} onChange={(e) => change(e.target.value)} /></Field>
  const updateRow = (key, index, patch) => setContent((old) => ({ ...old, [key]: old[key].map((r, i) => i === index ? { ...r, ...patch } : r) }))
- return <section className="flex flex-col gap-3 border-t pt-4"><Button variant="outline" className="h-11 self-start" onClick={() => open ? setOpen(false) : show()}>{open ? 'Đóng đính chính' : 'Xem và đính chính'}</Button>{open && <>
+ return <section className="flex min-w-0 flex-col gap-3 border-t pt-4"><Button variant="outline" className="h-11 self-start" aria-expanded={open} onClick={() => open ? setOpen(false) : show()}>{open ? 'Đóng đính chính' : 'Xem và đính chính'}</Button>{open && <>
   <ProblemAlert problem={failure} />{notice && <p role="status">{notice}</p>}
-  {chain && <><details><summary className="cursor-pointer type-label">Xem nội dung gốc</summary><Content value={chain.originalContent} /></details>{chain.corrections.map((c) => <details key={c.id}><summary className="cursor-pointer type-label">Đính chính lần {c.sequenceNo}, {formatDateTime(c.recordedAt)}</summary><Content value={c.correctedContent} /><p>Lý do: {c.reason}</p><p>Người ghi: {c.actor?.fullName ?? 'Chưa có tên'}</p></details>)}</>}
-  {chain && canCorrect && !chain.voided && <form className="flex flex-col gap-3" onSubmit={save}>
+  {busy && <p role="status" className="type-body-sm text-muted-foreground">Đang xử lý đính chính…</p>}
+  {chain && <div className="space-y-2"><h3 className="type-label">Lịch sử đính chính</h3><details className="rounded-lg border p-3"><summary className="min-h-11 cursor-pointer content-center type-label focus-visible:outline-2 focus-visible:outline-ring">Xem nội dung gốc</summary><Content value={chain.originalContent} /></details>{chain.corrections.map((c) => <details key={c.id} className="rounded-lg border p-3"><summary className="min-h-11 cursor-pointer content-center type-label focus-visible:outline-2 focus-visible:outline-ring">Đính chính lần {c.sequenceNo}, {formatDateTime(c.recordedAt)}</summary><Content value={c.correctedContent} /><p>Lý do: {c.reason}</p><p>Người ghi: {c.actor?.fullName ?? 'Chưa có tên'}</p></details>)}</div>}
+  {chain && canCorrect && !chain.voided && <form className="flex flex-col gap-3 rounded-lg border bg-card p-4" onSubmit={save}>
+   <div><h3 className="type-label">Nội dung đính chính</h3><p className="type-body-sm text-muted-foreground">Nhập nội dung đúng và lý do đính chính.</p></div>
    {field('Nhận định chung đúng', content.generalAssessment, (value) => setContent({ ...content, generalAssessment: value }), 'correct-general')}
    {content.items.map((item, index) => <div key={item.id} className="flex flex-col gap-3 rounded-xl border p-3">{field(`Nội dung mục ${item.id}`, item.description, (description) => updateRow('items', index, { description }), `correct-description-${item.id}`)}{field(`Ghi chú mục ${item.id}`, item.note, (note) => updateRow('items', index, { note }), `correct-note-${item.id}`)}</div>)}
    {content.residentAssessments.map((a, index) => field(`Nhận định riêng ${index + 1}`, a.content, (value) => updateRow('residentAssessments', index, { content: value }), `correct-resident-${a.residentId}`))}
