@@ -265,6 +265,7 @@ it('FR_043_FR_035a_giaHanVaChuyenTruongDoanCanLyDo', async () => {
   await open()
   fireEvent.click(screen.getByRole('button', { name: 'Gia hạn giờ về' }))
   let sheet = await screen.findByRole('dialog', { name: 'Gia hạn giờ về' })
+  expect(sheet).toHaveAttribute('data-side', 'center')
   fireEvent.change(within(sheet).getByLabelText(/^Giờ về mới/), { target: { value: '2026-11-05T13:30' } })
   expect(within(sheet).getByRole('button', { name: 'Lưu gia hạn' })).toBeDisabled()
   fireEvent.change(within(sheet).getByLabelText(/^Lý do gia hạn/), { target: { value: 'Kẹt xe' } })

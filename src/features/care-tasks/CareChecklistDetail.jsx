@@ -56,6 +56,7 @@ export function CareChecklistDetail({ task, reasons, Title, Description, onSaved
       <div className="flex flex-col gap-3">
         <StatusBadge status={task.status} />
         <Title className="type-title">{task.title}</Title>
+        {task.taskType && <p className="type-body-sm text-muted-foreground">Loại công việc: {task.taskType}</p>}
         <Description className="type-body-sm text-muted-foreground">
           {timeText(task)}, {sourceText(task)}
         </Description>

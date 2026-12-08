@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import {
   getResidentsByIdAssessments,
   getResidentsByResidentIdCareLevelChangeDecisions,
@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { formatDate } from '@/common/dateTime'
 import { usePermissions } from '@/common/permissions/permissions'
+import { PopupSide } from '@/common/popupSide'
 import { problemOf } from '@/common/problem'
 import { CARE_LEVEL_LABELS } from '../assessments/assessmentLabels'
 
@@ -111,6 +112,7 @@ export function CareLevelDecision({ residentId, currentCareLevel, residentStatus
 }
 
 function DecisionSheet({ residentId, assessmentId, agreements, onClose, onDone }) {
+  const side = useContext(PopupSide)
   const [decision, setDecision] = useState(agreements.length ? 'KEEP_CURRENT_LEVEL' : 'LEAVE_FACILITY')
   const [agreementId, setAgreementId] = useState('')
   const [reviewDate, setReviewDate] = useState('')
@@ -153,7 +155,7 @@ function DecisionSheet({ residentId, assessmentId, agreements, onClose, onDone }
 
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-lg">
+      <SheetContent side={side} className="overflow-y-auto p-6 sm:max-w-lg">
         <SheetTitle>Gia đình không đồng ý đổi mức</SheetTitle>
         <SheetDescription>
           Viện vẫn chăm sóc theo tình trạng thực. Có quyết định thì hệ thống dừng nhắc lập yêu cầu đổi mức.

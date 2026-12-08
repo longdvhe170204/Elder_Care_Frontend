@@ -94,6 +94,7 @@ export function TaskBlock({ task, selected, onSelect, hideStatus = false, follow
             <span className="ml-1.5 type-caption text-muted-foreground">{task.importance}</span>
           )}
         </span>
+        {task.taskType && <span className="type-caption text-muted-foreground">{task.taskType}</span>}
         {task.content && <span className="text-muted-foreground">{task.content}</span>}
       </span>
       {task.nctId ? (

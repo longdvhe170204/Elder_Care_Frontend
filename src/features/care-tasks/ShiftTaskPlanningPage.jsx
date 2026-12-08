@@ -19,6 +19,14 @@ import {
   postShiftsByIdAssignments,
 } from '@/api'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { PageHeader } from '@/common/PageHeader'
 import { PermissionDeniedState } from '@/common/PageState'
@@ -123,7 +131,10 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   const [failure, setFailure] = useState(null)
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
+  const [gaps, setGaps] = useState({})
+  const [, setTick] = useState(0)
   const opened = useRef(false)
+  const picker = useRef(null)
   const residentPage = useRef(null)
   const sameStart = useRef(null)
   const view = can('SHIFT_TASK_PLANNING', 'VIEW')
@@ -208,6 +219,36 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     }
   }, [status, view, shiftId, revision])
 
+  // Số vị trí còn thiếu của các ca khác trong ngày (kiểm thử 2026-12-07: phân xong ca sáng thì sang ngày sau mà không biết
+  // ca tối còn thiếu người). Chỉ ca chưa kết thúc; cùng cách tính của bảng phân công
+  useEffect(() => {
+    if (status !== 'ready' || !view || !types.length) return
+    let current = true
+    const others = shifts.filter((s) => s.id !== shiftId && new Date(s.endsAt) > new Date())
+    Promise.allSettled(
+      others.map((s) =>
+        Promise.all([
+          getShiftsByShiftIdSourceData({ path: { shiftId: s.id } }),
+          getShiftsByShiftIdCareTasks({ path: { shiftId: s.id } }),
+          getShiftsByIdAssignments({ path: { id: s.id } }).catch(() => ({ data: [] })),
+        ]).then(
+          ([source, tasks, assignments]) =>
+            shiftBoard({ source: source.data, tasks: tasks.data, assignments: assignments.data, types }).missing.length,
+        ),
+      ),
+    ).then((results) => {
+      if (!current) return
+      const next = {}
+      results.forEach((r, i) => {
+        if (r.status === 'fulfilled') next[others[i].id] = r.value
+      })
+      setGaps(next)
+    })
+    return () => {
+      current = false
+    }
+  }, [status, view, shifts, shiftId, types, revision])
+
   // Tên tầng, phòng của tầng (nơi trực chung)
   const floorId = data?.source.shift.floorAreaId
   useEffect(() => {
@@ -267,6 +308,16 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     }
   }, [memberIds, staffNames])
 
+  // Ca hết giờ khi màn đang mở: render lại đúng lúc kết thúc để khóa phân công
+  const endsAt = data?.source.shift.endsAt
+  useEffect(() => {
+    if (!endsAt) return
+    const wait = new Date(endsAt) - Date.now()
+    if (wait <= 0 || wait > 2 ** 31 - 1) return
+    const timer = setTimeout(() => setTick((n) => n + 1), wait + 500)
+    return () => clearTimeout(timer)
+  }, [endsAt])
+
   const board = useMemo(
     () => (data ? shiftBoard({ source: data.source, tasks: data.tasks, assignments: data.assignments, types }) : null),
     [data, types],
@@ -290,6 +341,9 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   const shiftName = (s) => `${shiftLabel(s)}${s.floorId && floorNames[s.floorId] ? ` · ${floorNames[s.floorId]}` : ''}`
   const context = shift ? [shiftLabel(shift), floorName, formatDate(dateOf(shift.startsAt))].filter(Boolean).join(' · ') : ''
   const ready = board && String(shift.id) === String(shiftId) && !loading
+  // Chủ dự án 2026-12-08: ca đã hết giờ (kể cả ca của ngày đã qua) thì chỉ xem, không đổi phân công, không gửi việc
+  const ended = !!shift && new Date(shift.endsAt) <= new Date()
+  const editable = manager && !ended
   const places = [
     ...(floorId ? [{ key: `FLOOR:${floorId}`, targetType: 'FLOOR', targetId: floorId, name: floorName || 'Cả tầng' }] : []),
     ...rooms.map((r) => ({ key: `ROOM:${r.id}`, targetType: 'ROOM', targetId: r.id, name: r.name || `Phòng ${r.code}` })),
@@ -344,7 +398,8 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     )
   }
 
-  // Chép người phụ trách từ ca cùng giờ, cùng tầng của ngày hôm trước cho người cao tuổi chưa có người (008 phân công)
+  // Chép người phụ trách từ ca cùng giờ, cùng tầng của ngày hôm trước (008 phân công). Kiểm thử 2026-12-07: chỗ đã có người
+  // khác ca trước thì hỏi trước rồi mới thay (applyCopy); ca đã giống ca trước thì báo rõ
   async function copyPrevious() {
     setBusy(true)
     setFailure(null)
@@ -358,44 +413,99 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
         return
       }
       const { data: old } = await getShiftsByIdAssignments({ path: { id: before.id } })
-      let copied = 0
-      let skipped = 0
+      const plan = { add: [], replace: [], same: 0, invalid: 0 }
       for (const a of old) {
         if (a.targetType !== 'RESIDENT' || a.assignmentKind !== 'PRIMARY' || a.status === 'CANCELLED') continue
         if (![CAREGIVER, NURSE].includes(a.role)) continue
         const row = board.rows.find((r) => r.resident.residentId === a.targetId && r.present)
-        if (!row || residentAssignment(data.assignments, a.targetId, a.role)) continue
-        if (!members.some((m) => m.staffId === a.staffId && (m.role === a.role || a.role === CAREGIVER))) {
-          skipped++
-          continue
-        }
-        try {
-          await postShiftsByIdAssignments({
-            path: { id: shift.id },
-            headers: { 'Idempotency-Key': crypto.randomUUID() },
-            body: bodyOf({
-              staffId: a.staffId,
-              targetType: 'RESIDENT',
-              targetId: a.targetId,
-              role: a.role,
-              assignmentKind: 'PRIMARY',
-              assignedNurse: false,
-            }),
-          })
-          copied++
-        } catch {
-          skipped++
-        }
+        if (!row) continue
+        const current = residentAssignment(data.assignments, a.targetId, a.role)
+        if (current?.staffId === a.staffId) plan.same++
+        else if (!members.some((m) => m.staffId === a.staffId && (m.role === a.role || a.role === CAREGIVER)))
+          plan.invalid++
+        else (current ? plan.replace : plan.add).push({ from: a, current })
       }
-      setNotice(
-        `Đã chép ${copied} người phụ trách từ ca hôm trước.${skipped ? ` ${skipped} phân công không chép vì người đó không có ca này hoặc không còn hợp lệ.` : ''}`,
-      )
+      if (!plan.add.length && !plan.replace.length) {
+        setNotice(
+          plan.same
+            ? 'Phân công ca này đã giống ca hôm trước, không có gì để chép.'
+            : `Không chép được: ${plan.invalid ? 'người phụ trách ca hôm trước không có trong ca này.' : 'ca hôm trước chưa có phân công.'}`,
+        )
+        return
+      }
+      if (plan.replace.length) {
+        setDialog({ copy: plan })
+        return
+      }
+      await applyCopy(plan, false)
     } catch (error) {
       setFailure(problemOf(error))
     } finally {
       setBusy(false)
       setRevision((n) => n + 1)
     }
+  }
+
+  async function applyCopy(plan, replaceChosen) {
+    setDialog(null)
+    setBusy(true)
+    setFailure(null)
+    let copied = 0
+    let replaced = 0
+    let skipped = plan.invalid
+    for (const { from: a, current } of [...plan.add, ...(replaceChosen ? plan.replace : [])]) {
+      try {
+        if (current) await retire(current)
+        await postShiftsByIdAssignments({
+          path: { id: shift.id },
+          headers: { 'Idempotency-Key': crypto.randomUUID() },
+          body: bodyOf({
+            staffId: a.staffId,
+            targetType: 'RESIDENT',
+            targetId: a.targetId,
+            role: a.role,
+            assignmentKind: 'PRIMARY',
+            assignedNurse: false,
+          }),
+        })
+        copied++
+        if (current) replaced++
+      } catch {
+        skipped++
+      }
+    }
+    setNotice(
+      copied
+        ? `Đã chép ${copied} người phụ trách từ ca hôm trước${replaced ? `, thay ${replaced} người đã chọn` : ''}.${skipped ? ` ${skipped} phân công không chép vì người đó không có ca này hoặc không còn hợp lệ.` : ''}`
+        : 'Không chép thêm: các vị trí còn trống đã khớp ca hôm trước.',
+    )
+    setBusy(false)
+    setRevision((n) => n + 1)
+  }
+
+  const gapOf = (s) => (s.id === shift?.id ? (board?.missing.length ?? 0) : (gaps[s.id] ?? 0))
+  const lacking = shifts.filter((s) => new Date(s.endsAt) > new Date() && gapOf(s) > 0)
+  const lackingOthers = lacking.filter((s) => s.id !== shiftId)
+
+  function openShift(id) {
+    setDialog(null)
+    setDetailId(null)
+    setNotice('')
+    setShiftId(id)
+  }
+
+  // Ngày còn ca chưa phân đủ thì hỏi trước khi sang ngày sau
+  function goNextDay() {
+    if (lacking.length) setDialog({ nextDay: lacking })
+    else changeDate(nextDate(date))
+  }
+
+  function openPicker() {
+    const input = picker.current
+    if (!input) return
+    input.value = date
+    if (typeof input.showPicker === 'function') input.showPicker()
+    else input.click()
   }
 
   function changeDate(next) {
@@ -412,17 +522,19 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   const missing = board?.missing.length ?? 0
   const state = !board
     ? null
-    : missing
-      ? ['Chưa phân đủ', 'text-destructive']
-      : board.pending && board.sent
-        ? ['Có thay đổi chưa gửi', 'text-warning-foreground']
-        : board.pending
-          ? ['Bản nháp · Chưa gửi', 'text-foreground']
-          : board.sent
-            ? ['Đã gửi', 'text-success-foreground']
-            : ['Chưa có việc trong ca', 'text-muted-foreground']
-  const sendLabel = missing
-    ? `Còn ${missing} vị trí chưa phân`
+    : ended
+      ? ['Ca đã kết thúc', 'text-muted-foreground']
+      : missing
+        ? ['Chưa phân đủ', 'text-destructive']
+        : board.pending && board.sent
+          ? ['Có thay đổi chưa gửi', 'text-warning-foreground']
+          : board.pending
+            ? ['Bản nháp · Chưa gửi', 'text-foreground']
+            : board.sent
+              ? ['Đã gửi', 'text-success-foreground']
+              : ['Chưa có việc trong ca', 'text-muted-foreground']
+  const sendLabel = ended
+    ? 'Ca đã kết thúc'
     : !board?.pending
       ? board?.sent
         ? 'Đã gửi'
@@ -449,15 +561,38 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
         aria-label="Ca đang phân công"
         className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-4 py-3"
       >
-        <div className="flex items-center gap-1">
-          <CalendarIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+        <div className="relative flex items-center gap-1">
           <Button variant="ghost" size="icon" aria-label="Ngày trước" disabled={!date} onClick={() => changeDate(previousDate(date))}>
             <ChevronLeftIcon aria-hidden="true" />
           </Button>
-          <span className="type-label tabular-nums">{date ? `${weekday(date)}, ${formatDate(date)}` : '…'}</span>
-          <Button variant="ghost" size="icon" aria-label="Ngày sau" disabled={!date} onClick={() => changeDate(nextDate(date))}>
+          {/* Chủ dự án 2026-12-08: bấm ngày để chọn ngày trên lịch, nhảy thẳng tới ngày đó */}
+          <Button
+            variant="ghost"
+            className="h-11 gap-2 px-2 type-label tabular-nums"
+            aria-label={date ? `Chọn ngày, đang xem ${weekday(date)}, ${formatDate(date)}` : 'Chọn ngày'}
+            aria-haspopup="dialog"
+            disabled={!date}
+            onClick={openPicker}
+          >
+            <CalendarIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+            {date ? `${weekday(date)}, ${formatDate(date)}` : '…'}
+          </Button>
+          <input
+            ref={picker}
+            type="date"
+            tabIndex={-1}
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-12 size-px opacity-0"
+            onChange={(e) => e.target.value && e.target.value !== date && changeDate(e.target.value)}
+          />
+          <Button variant="ghost" size="icon" aria-label="Ngày sau" disabled={!date} onClick={goNextDay}>
             <ChevronRightIcon aria-hidden="true" />
           </Button>
+          {date && date !== dateOf(new Date()) && (
+            <Button variant="outline" className="h-11" onClick={() => changeDate(dateOf(new Date()))}>
+              Hôm nay
+            </Button>
+          )}
         </div>
         <label className="flex min-w-56 items-center gap-2">
           <ClockIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
@@ -476,6 +611,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
             {shifts.map((s) => (
               <option key={s.id} value={s.id}>
                 {shiftName(s)}
+                {gapOf(s) > 0 ? ` · còn ${gapOf(s)} vị trí chưa có người` : ''}
               </option>
             ))}
           </select>
@@ -491,7 +627,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
           <Button
             variant="outline"
             className="ml-auto h-11"
-            disabled={!ready}
+            disabled={!ready || ended}
             onClick={() => {
               setRows([])
               setActiveKey(null)
@@ -519,6 +655,28 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
             {missing ? `${missing} vị trí chưa có người` : 'Không có lưu ý'}
           </SummaryItem>
         </ul>
+      )}
+
+      {lackingOthers.length > 0 && (
+        <section
+          aria-label="Ca khác trong ngày còn thiếu người"
+          className="flex flex-col gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3"
+        >
+          {lackingOthers.map((s) => (
+            <div key={s.id} className="flex flex-wrap items-center justify-between gap-3">
+              <p className="type-label text-destructive">{`${shiftName(s)} còn ${gapOf(s)} vị trí chưa có người.`}</p>
+              <Button variant="outline" className="h-11" aria-label={`Mở ${shiftName(s)}`} onClick={() => openShift(s.id)}>
+                Mở ca đó
+              </Button>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {ended && (
+        <p role="note" className="rounded-xl border bg-muted px-4 py-3 type-label text-muted-foreground">
+          Ca đã kết thúc lúc {timeOf(shift.endsAt)} {formatDate(dateOf(shift.endsAt))}. Phân công chỉ để xem, không đổi được.
+        </p>
       )}
 
       <ProblemAlert problem={failure} />
@@ -557,7 +715,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
                     />
                   </InputGroup>
                   {manager && (
-                    <Button variant="outline" className="h-11" disabled={busy || !ready} onClick={copyPrevious}>
+                    <Button variant="outline" className="h-11" disabled={busy || !ready || ended} onClick={copyPrevious}>
                       Chép phân công ca trước
                     </Button>
                   )}
@@ -612,7 +770,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
                               aria-label={`Người chăm sóc cho ${name}`}
                               aria-invalid={!row.caregiver || undefined}
                               value={row.caregiver ? String(row.caregiver.staffId) : ''}
-                              disabled={!manager || busy}
+                              disabled={!editable || busy}
                               onChange={(e) => choose(row, CAREGIVER, Number(e.target.value) || null)}
                               className={control}
                             >
@@ -634,7 +792,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
                               aria-label={`Điều dưỡng cho ${name}`}
                               aria-invalid={!row.nurse || undefined}
                               value={row.nurse ? String(row.nurse.staffId) : ''}
-                              disabled={!manager || busy}
+                              disabled={!editable || busy}
                               onChange={(e) => choose(row, NURSE, Number(e.target.value) || null)}
                               className={control}
                             >
@@ -672,7 +830,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
               places={places}
               members={members}
               staffName={staffName}
-              canEdit={manager}
+              canEdit={editable}
               busy={busy}
               onChange={(d, staffId) => {
                 const member = members.find((m) => m.staffId === staffId)
@@ -776,13 +934,17 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
                   : 'Chưa có việc theo kế hoạch trong ca'}
             </p>
             <p className="type-caption text-muted-foreground">
-              Đổi người phụ trách được lưu ngay. Nhân viên chỉ thấy công việc sau khi anh/chị gửi.
+              {ended
+                ? 'Ca đã kết thúc, không đổi người phụ trách được.'
+                : missing
+                  ? `Còn ${missing} vị trí chưa có người: vẫn gửi được, việc của vị trí đó thành việc chung của ca.`
+                  : 'Đổi người phụ trách được lưu ngay. Nhân viên chỉ thấy công việc sau khi anh/chị gửi.'}
             </p>
           </div>
           {create && (
             <Button
               className="h-11 min-w-52"
-              disabled={!ready || busy || missing > 0 || !board.pending}
+              disabled={!ready || busy || ended || !board.pending}
               onClick={() => setDialog('send')}
             >
               {sendLabel}
@@ -799,10 +961,68 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
           members={members}
           staffName={staffName}
           residentName={residentName}
-          canReassign={create}
+          canReassign={create && !ended}
           onClose={() => setDetailId(null)}
           onChanged={() => setRevision((n) => n + 1)}
         />
+      )}
+      {dialog?.nextDay && (
+        <Dialog open onOpenChange={(next) => !next && setDialog(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Ngày này còn ca chưa phân đủ</DialogTitle>
+              <DialogDescription>Phân đủ người cho các ca này trước khi sang ngày sau.</DialogDescription>
+            </DialogHeader>
+            <ul className="flex flex-col gap-1 type-body-sm">
+              {dialog.nextDay.map((s) => (
+                <li key={s.id}>{`${shiftName(s)}: còn ${gapOf(s)} vị trí chưa có người`}</li>
+              ))}
+            </ul>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                className="h-11"
+                onClick={() => {
+                  setDialog(null)
+                  changeDate(nextDate(date))
+                }}
+              >
+                Vẫn sang ngày sau
+              </Button>
+              <Button className="h-11" onClick={() => openShift(dialog.nextDay[0].id)}>
+                Mở ca còn thiếu
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+      {dialog?.copy && (
+        <Dialog open onOpenChange={(next) => !next && setDialog(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Thay người đã chọn theo ca trước?</DialogTitle>
+              <DialogDescription>
+                {`${dialog.copy.replace.length} vị trí đã có người khác với ca hôm trước.`}
+                {dialog.copy.add.length ? ` ${dialog.copy.add.length} vị trí còn trống vẫn được chép.` : ''}
+              </DialogDescription>
+            </DialogHeader>
+            <ul className="flex flex-col gap-1 type-body-sm">
+              {dialog.copy.replace.map(({ from, current }) => (
+                <li key={`${from.targetId}:${from.role}`}>
+                  {`${residentName(from.targetId)}: ${from.role === NURSE ? 'điều dưỡng' : 'người chăm sóc'} ${staffName(current.staffId)} → ${staffName(from.staffId)}`}
+                </li>
+              ))}
+            </ul>
+            <DialogFooter>
+              <Button variant="outline" className="h-11" onClick={() => applyCopy(dialog.copy, false)}>
+                Giữ người đã chọn
+              </Button>
+              <Button className="h-11" onClick={() => applyCopy(dialog.copy, true)}>
+                Thay theo ca trước
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
       {create && board && dialog === 'send' && (
         <ShiftSendDialog

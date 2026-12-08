@@ -8,6 +8,8 @@ import { ShiftTaskPlanningPage } from './ShiftTaskPlanningPage'
 const SHIFT = { id: 5, startsAt: '2026-11-01T00:00:00Z', endsAt: '2026-11-01T08:00:00Z', floorAreaId: 3 }
 let api
 beforeEach(() => {
+  // Ca chưa hết giờ (chủ dự án 2026-12-08: ca đã kết thúc thì không đổi phân công, không lập việc)
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-01T07:30:00Z') })
   api = mockRoutes()
   api.on(
     'GET',
@@ -67,7 +69,10 @@ beforeEach(() => {
     json(200, { id: 5, staff: [{ staffId: 22 }, { staffId: 33 }, { staffId: 44, absent: true }] }),
   )
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 const view = (props = { shiftId: 5 }) =>
   render(
     <PermissionsProvider>

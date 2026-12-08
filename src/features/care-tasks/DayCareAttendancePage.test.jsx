@@ -121,6 +121,7 @@ it('FR_015_dinhChinhGioDenDungBanGhiCuaDong', async () => {
   // Điền sẵn giờ đã ghi theo giờ Việt Nam (ô ngày giờ dùng chung DateTimeField: ô ngày DD/MM/YYYY và ô Giờ)
   expect(await screen.findByLabelText('Thời điểm đúng')).toHaveValue('01/11/2026')
   expect(within(screen.getByRole('dialog')).getByLabelText('Giờ')).toHaveValue('08:00')
+  expect(screen.getByRole('dialog')).toHaveAttribute('data-side', 'center')
   fireEvent.change(screen.getByLabelText('Thời điểm đúng'), { target: { value: '2026-11-01T07:45' } })
   fireEvent.change(screen.getByLabelText('Lý do đính chính'), { target: { value: 'Ghi nhầm giờ' } })
   fireEvent.click(screen.getByRole('button', { name: 'Gửi đính chính giờ đến' }))

@@ -137,13 +137,18 @@ it('Q478_doiNguoiChamSoc_huyPhanCongCuRoiLapPhanCongMoi', async () => {
   expect(await screen.findByText('Đã phân [Nhân viên thứ hai] chăm sóc cho [Họ tên kiểm thử].')).toBeInTheDocument()
 })
 
-it('Q478_thieuNguoiPhuTrach_khoaGuiVaBaoViTri', async () => {
+it('Q478_thieuNguoiPhuTrach_vanGuiDuocVaCanhBao', async () => {
   api.on('GET', '/shifts/5/assignments', json(200, []))
   view()
-  expect(await screen.findByRole('button', { name: 'Còn 1 vị trí chưa phân' })).toBeDisabled()
+  const send = await screen.findByRole('button', { name: 'Rà soát và gửi' })
+  expect(send).toBeEnabled()
+  expect(screen.getByText(/Còn 1 vị trí chưa có người: vẫn gửi được/)).toBeInTheDocument()
   expect(screen.getByText('0/1 có người chăm sóc')).toBeInTheDocument()
   expect(await screen.findByLabelText('Người chăm sóc cho [Họ tên kiểm thử]')).toHaveAttribute('aria-invalid', 'true')
   expect(screen.getByText('Chưa phân đủ')).toBeInTheDocument()
+  fireEvent.click(send)
+  const dialog = await screen.findByRole('dialog', { name: 'Gửi phân công cho nhân viên?' })
+  expect(within(dialog).getByRole('alert')).toHaveTextContent('Còn 1 vị trí chưa có người phụ trách')
 })
 
 it('Q478_raSoatVaGui_lapViecCuaCaTuKeHoach', async () => {
@@ -180,6 +185,7 @@ it('Q478_chiTietCu_viecDaGuiDoiDuocNguoiLam', async () => {
   expect(await screen.findByText('Có thay đổi chưa gửi')).toBeInTheDocument()
   fireEvent.click(await screen.findByRole('button', { name: /\[Họ tên kiểm thử\]/ }))
   const sheet = await screen.findByRole('dialog', { name: '[Họ tên kiểm thử]' })
+  expect(sheet).toHaveAttribute('data-side', 'center')
   const list = within(sheet).getByRole('list', { name: 'Công việc của [Họ tên kiểm thử]' })
   expect(within(list).getAllByRole('listitem')).toHaveLength(2)
   expect(within(list).getByText(/Sẽ giao: \[Nhân viên kiểm thử\]/)).toBeInTheDocument()
@@ -203,4 +209,153 @@ it('Q478_khongCoQuyenLap_khongHienGuiVaViecPhatSinh', async () => {
 it('FR_020_moTuThongBao_moSanChiTietNguoiCaoTuoi', async () => {
   view({ shiftId: 5, residentId: 77 })
   expect(await screen.findByRole('dialog', { name: '[Họ tên kiểm thử]' })).toBeInTheDocument()
+})
+
+// Kiểm thử 2026-12-07: ca đã chọn người rồi bấm Chép phân công ca trước thì không chép được gì. Nay chỗ đã có người khác
+// ca trước thì hỏi trước rồi thay theo ca trước; ca đã giống ca trước thì báo rõ, không im lặng "Đã chép 0".
+const PREVIOUS = { id: 4, startsAt: '2030-01-09T00:00:00Z', endsAt: '2030-01-09T08:00:00Z', status: 'PUBLISHED' }
+function copySetup(previousStaff) {
+  api.on('GET', '/me/permissions', json(200, MANAGER))
+  api.on(
+    'GET',
+    '/shift-schedules',
+    json(200, [
+      {
+        status: 'PUBLISHED',
+        scopeType: 'FLOOR',
+        scopeId: 3,
+        shifts: [PREVIOUS, { ...SHIFT, status: 'PUBLISHED' }],
+      },
+    ]),
+  )
+  api.on(
+    'GET',
+    '/shifts/4/assignments',
+    json(200, [{ ...CAREGIVER_22, id: 401, staffId: previousStaff, startsAt: PREVIOUS.startsAt, endsAt: PREVIOUS.endsAt }]),
+  )
+  api.on('POST', '/assignments/501/cancel', json(200, {}))
+  api.on('POST', '/shifts/5/assignments', json(201, { id: 502, warnings: [] }))
+}
+
+it('chepCaTruoc_daCoNguoiKhac_hoiRoiThayTheoCaTruoc', async () => {
+  copySetup(33)
+  view()
+  await waitFor(() => expect(screen.getByLabelText('Người chăm sóc cho [Họ tên kiểm thử]')).toHaveValue('22'))
+  fireEvent.click(screen.getByRole('button', { name: 'Chép phân công ca trước' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Thay người đã chọn theo ca trước?' })
+  expect(within(dialog).getByText('[Họ tên kiểm thử]: người chăm sóc [Nhân viên kiểm thử] → [Nhân viên thứ hai]')).toBeInTheDocument()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Thay theo ca trước' }))
+  await waitFor(() => expect(api.calls('POST', '/shifts/5/assignments')).toHaveLength(1))
+  expect(api.calls('POST', '/assignments/501/cancel')).toHaveLength(1)
+  expect(JSON.parse(api.calls('POST', '/shifts/5/assignments')[0][1].body)).toMatchObject({
+    staffId: 33,
+    targetId: 77,
+    role: 'CAREGIVER',
+  })
+  expect(await screen.findByText('Đã chép 1 người phụ trách từ ca hôm trước, thay 1 người đã chọn.')).toBeInTheDocument()
+})
+
+it('chepCaTruoc_chiChepChoConTrong_khongDoiNguoiDaChon', async () => {
+  copySetup(33)
+  view()
+  await waitFor(() => expect(screen.getByLabelText('Người chăm sóc cho [Họ tên kiểm thử]')).toHaveValue('22'))
+  fireEvent.click(screen.getByRole('button', { name: 'Chép phân công ca trước' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Thay người đã chọn theo ca trước?' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Giữ người đã chọn' }))
+  expect(await screen.findByText('Không chép thêm: các vị trí còn trống đã khớp ca hôm trước.')).toBeInTheDocument()
+  expect(api.calls('POST', '/shifts/5/assignments')).toHaveLength(0)
+  expect(api.calls('POST', '/assignments/501/cancel')).toHaveLength(0)
+})
+
+it('chepCaTruoc_giongCaTruoc_baoRo', async () => {
+  copySetup(22)
+  view()
+  await waitFor(() => expect(screen.getByLabelText('Người chăm sóc cho [Họ tên kiểm thử]')).toHaveValue('22'))
+  fireEvent.click(screen.getByRole('button', { name: 'Chép phân công ca trước' }))
+  expect(await screen.findByText('Phân công ca này đã giống ca hôm trước, không có gì để chép.')).toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+// Kiểm thử 2026-12-07: phân xong ca sáng, Trưởng tầng sang ngày sau mà không biết ca tối cùng ngày còn thiếu người. Ô chọn
+// ca và dòng nhắc cho thấy ca khác trong ngày còn thiếu; bấm Ngày sau khi ngày còn ca thiếu thì hỏi trước.
+const EVENING = { id: 6, startsAt: '2030-01-10T08:00:00Z', endsAt: '2030-01-10T16:00:00Z', floorAreaId: 3 }
+function daySetup() {
+  api.on('GET', '/me/permissions', json(200, MANAGER))
+  api.on(
+    'GET',
+    '/shift-schedules',
+    json(200, [
+      {
+        status: 'PUBLISHED',
+        scopeType: 'FLOOR',
+        scopeId: 3,
+        shifts: [
+          { ...SHIFT, status: 'PUBLISHED' },
+          { ...EVENING, status: 'PUBLISHED' },
+        ],
+      },
+    ]),
+  )
+  api.on(
+    'GET',
+    '/shifts/6/source-data',
+    json(200, {
+      shift: EVENING,
+      members: [{ staffId: 22, role: 'CAREGIVER' }],
+      residents: [{ residentId: 77, attendance: 'IN_RESIDENCE', assignments: [], planItems: [], planOccurrences: [], otherSources: [] }],
+    }),
+  )
+  api.on('GET', '/shifts/6/care-tasks', json(200, []))
+  api.on('GET', '/shifts/6/assignments', json(200, []))
+}
+
+it('caKhacTrongNgayConThieu_oChonCaVaDongNhac_moCaDo', async () => {
+  daySetup()
+  view()
+  await waitFor(() => expect(screen.getByLabelText('Người chăm sóc cho [Họ tên kiểm thử]')).toHaveValue('22'))
+  expect(await screen.findByRole('option', { name: 'Ca 15:00–23:00 · còn 1 vị trí chưa có người' })).toBeInTheDocument()
+  const reminder = await screen.findByRole('region', { name: 'Ca khác trong ngày còn thiếu người' })
+  expect(within(reminder).getByText('Ca 15:00–23:00 còn 1 vị trí chưa có người.')).toBeInTheDocument()
+  fireEvent.click(within(reminder).getByRole('button', { name: 'Mở Ca 15:00–23:00' }))
+  await waitFor(() => expect(screen.getByLabelText('Người chăm sóc cho [Họ tên kiểm thử]')).toHaveValue(''))
+})
+
+it('ngaySau_ngayConCaThieu_hoiTruoc', async () => {
+  daySetup()
+  view()
+  await screen.findByRole('option', { name: 'Ca 15:00–23:00 · còn 1 vị trí chưa có người' })
+  fireEvent.click(screen.getByRole('button', { name: 'Ngày sau' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Ngày này còn ca chưa phân đủ' })
+  expect(within(dialog).getByText('Ca 15:00–23:00: còn 1 vị trí chưa có người')).toBeInTheDocument()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Mở ca còn thiếu' }))
+  await waitFor(() => expect(screen.getByLabelText('Người chăm sóc cho [Họ tên kiểm thử]')).toHaveValue(''))
+  expect(screen.getByText('Thứ Năm, 10/01/2030')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Ngày sau' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Vẫn sang ngày sau' }))
+  expect(await screen.findByText('Thứ Sáu, 11/01/2030')).toBeInTheDocument()
+})
+
+// Chủ dự án 2026-12-08: ca đã hết giờ (kể cả ca của ngày đã qua) thì chỉ xem, không đổi phân công, không gửi, không lập việc
+it('caDaKetThuc_khoaDoiPhanCong', async () => {
+  const ended = { ...SHIFT, startsAt: '2020-01-10T00:00:00Z', endsAt: '2020-01-10T08:00:00Z' }
+  api.on('GET', '/me/permissions', json(200, MANAGER))
+  api.on('GET', '/shift-schedules', json(200, []))
+  api.on('GET', '/shifts/5/source-data', json(200, { shift: ended, members: [{ staffId: 22, role: 'CAREGIVER' }], residents: [] }))
+  view()
+  expect(await screen.findByText(/Phân công chỉ để xem, không đổi được/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Chép phân công ca trước' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Việc phát sinh' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Ca đã kết thúc' })).toBeDisabled()
+})
+
+// Chủ dự án 2026-12-08: chọn ngày trên lịch để nhảy thẳng tới ngày đó
+it('chonNgayTrenLich_nhayToiNgayDo', async () => {
+  api.on('GET', '/me/permissions', json(200, MANAGER))
+  api.on('GET', '/shift-schedules', json(200, []))
+  const { container } = view()
+  expect(await screen.findByRole('button', { name: /Chọn ngày, đang xem Thứ Năm, 10\/01\/2030/ })).toBeEnabled()
+  fireEvent.change(container.querySelector('input[type="date"]'), { target: { value: '2030-02-15' } })
+  expect(await screen.findByRole('button', { name: /Chọn ngày, đang xem Thứ Sáu, 15\/02\/2030/ })).toBeInTheDocument()
+  await waitFor(() => expect(api.calls('GET', '/shift-schedules').some(([url]) => String(url).includes('2030-02'))).toBe(true))
 })
