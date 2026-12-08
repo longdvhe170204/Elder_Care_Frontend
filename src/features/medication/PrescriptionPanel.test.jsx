@@ -96,6 +96,18 @@ describe('PrescriptionPanel', () => {
     expect(screen.queryByRole('button', { name: /Đổi liều/ })).toBeNull()
   })
 
+  // Màn rộng: khung chi tiết 420px chiếm chỗ, bảng gọn chỉ còn Thuốc (dòng phụ liều, giờ), Trạng thái
+  it('BangDonThuoc_moKhungChiTietManRong_bangGonBoCotPhu', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    await open()
+    const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent)
+    expect(headers()).toContain('Loại')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Amlodipin 5mg' })[0])
+    await screen.findByRole('complementary', { name: 'Chi tiết đơn thuốc' })
+    expect(headers()).toEqual(['Thuốc', 'Trạng thái'])
+    expect(within(screen.getByRole('table')).getAllByText(/08:00/).length).toBeGreaterThan(0)
+  })
+
   it('BangDonThuoc_10DonMoiTrang_bamSauSangTrang2', async () => {
     api.on('GET', '/residents/9/prescriptions', json(200, Array.from({ length: 12 }, (_, i) => ({ ...ACTIVE, id: 100 + i }))))
     await open()

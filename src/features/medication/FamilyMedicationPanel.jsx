@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { getResidentsByResidentIdFamilyContacts } from '@/api/api012'
 import { DetailLayout } from '@/common/DetailLayout'
+import { useWide } from '@/common/useWide'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { problemOf } from '@/common/problem'
@@ -105,18 +106,23 @@ function BatchStatusBadge({ batch: b }) {
 }
 
 // Bảng lô thuốc gia đình gửi (mẫu Danh sách và khung chi tiết): đủ thông tin của thẻ cũ, lệnh ở khung chi tiết
-function BatchTable({ rows, medications, selectedId, onOpen }) {
+// compact: khung chi tiết đang mở ở màn rộng, chỉ giữ Thuốc (dòng phụ số lượng, hạn, loại) và Trạng thái
+function BatchTable({ rows, medications, selectedId, onOpen, compact = false }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead>Thuốc</TableHead>
-            <TableHead>Lúc nhận</TableHead>
-            <TableHead>Hạn dùng</TableHead>
-            <TableHead>Loại</TableHead>
-            <TableHead>Kiểm tra tiếp nhận</TableHead>
-            <TableHead>Đơn đang gắn</TableHead>
+            {!compact && (
+              <>
+                <TableHead>Lúc nhận</TableHead>
+                <TableHead>Hạn dùng</TableHead>
+                <TableHead>Loại</TableHead>
+                <TableHead>Kiểm tra tiếp nhận</TableHead>
+                <TableHead>Đơn đang gắn</TableHead>
+              </>
+            )}
             <TableHead>Trạng thái</TableHead>
           </TableRow>
         </TableHeader>
@@ -144,7 +150,14 @@ function BatchTable({ rows, medications, selectedId, onOpen }) {
                   <span className="block text-[11px] text-slate-500">
                     {[b.concentration, b.customActiveIngredient && `Hoạt chất ${b.customActiveIngredient}`].filter(Boolean).join(' · ')}
                   </span>
+                  {compact && (
+                    <span className="block text-[11px] tabular-nums text-slate-600 dark:text-slate-400">
+                      {`${b.quantity} ${b.unit} · hạn ${b.expiryDate} · ${b.hasPrescription ? 'Định kỳ / Theo toa' : 'Dùng khi cần'}`}
+                    </span>
+                  )}
                 </TableCell>
+                {!compact && (
+                  <>
                 <TableCell className="whitespace-nowrap text-xs tabular-nums">
                   {b.quantity} {b.unit}
                 </TableCell>
@@ -164,6 +177,8 @@ function BatchTable({ rows, medications, selectedId, onOpen }) {
                 <TableCell className="whitespace-nowrap text-xs tabular-nums">
                   {b.boundPrescriptionIds?.length > 0 ? b.boundPrescriptionIds.map((pid) => `#${pid}`).join(', ') : '—'}
                 </TableCell>
+                  </>
+                )}
                 <TableCell>
                   <BatchStatusBadge batch={b} />
                 </TableCell>
@@ -1078,6 +1093,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
   const [prescribing, setPrescribing] = useState(null)
   const [extras, setExtras] = useState({ medications: [], allergens: [], resident: null })
   const [selectedBatchId, setSelectedBatchId] = useState(null)
+  const wide = useWide()
 
   const load = useCallback(async (id) => {
     try {
@@ -1424,6 +1440,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
               medications={extras.medications}
               selectedId={selectedBatch?.id}
               onOpen={(b) => setSelectedBatchId(b.id)}
+              compact={wide && Boolean(selectedBatch)}
             />
           </DetailLayout>
         )}

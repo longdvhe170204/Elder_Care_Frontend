@@ -600,6 +600,18 @@ describe('FamilyMedicationPanel', () => {
     await waitFor(() => expect(onSaved).toHaveBeenLastCalledWith(expect.stringContaining('Metformin, Amlodipin')))
   })
 
+  // Màn rộng: mở khung chi tiết thì bảng lô gọn (Thuốc kèm dòng phụ số lượng, hạn; Trạng thái), không phải kéo ngang
+  it('BF_07_bangLoThuoc_moKhungManRong_bangGon', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    await open()
+    const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent)
+    expect(headers()).toContain('Hạn dùng')
+    fireEvent.click(screen.getByRole('button', { name: 'Vitamin C' }))
+    await screen.findByRole('complementary', { name: 'Chi tiết lô thuốc' })
+    expect(headers()).toEqual(['Thuốc', 'Trạng thái'])
+    expect(within(screen.getByRole('table')).getByText(/10 viên · hạn 2030-01-01/)).toBeTruthy()
+  })
+
   it('BF_07_bangLoThuoc_bamDongMoKhungChiTietCoLenh', async () => {
     await open()
     const table = screen.getByRole('table')
