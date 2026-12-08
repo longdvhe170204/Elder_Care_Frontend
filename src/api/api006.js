@@ -162,15 +162,6 @@ export const postMedicationReconciliationsByIdCancel = (params) => request('POST
 /** Xác nhận phiếu và áp quyết định từng dòng trong một lệnh (FR-036, FR-038, FR-034a, BR-M07-09) */
 export const postMedicationReconciliationsByIdConfirm = (params) => request('POST', '/medication-reconciliations/{id}/confirm', params)
 
-/** Lập đề nghị đính chính phiếu Đã xác nhận (người thực hiện hoặc người xác nhận của phiếu) (FR-039, BR-M07-17) */
-export const postMedicationReconciliationsByIdProposeCorrection = (params) => request('POST', '/medication-reconciliations/{id}/propose-correction', params)
-
-/** Xác nhận đề nghị đính chính phiếu (tạo bản đính chính của 000 trong cùng lệnh) (FR-039) */
-export const postReconciliationCorrectionsByIdConfirm = (params) => request('POST', '/reconciliation-corrections/{id}/confirm', params)
-
-/** Trả lại đề nghị đính chính phiếu (FR-039) */
-export const postReconciliationCorrectionsByIdReturn = (params) => request('POST', '/reconciliation-corrections/{id}/return', params)
-
 /** Danh sách lô thuốc gia đình gửi (FR-040, FR-049) */
 export const getResidentsByResidentIdFamilyMedications = (params) => request('GET', '/residents/{residentId}/family-medications', params)
 
