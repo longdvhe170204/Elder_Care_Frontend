@@ -72,6 +72,17 @@ describe('DoseSheet BF-07', () => {
     expect(withValue.mock.calls[0][0][0].measure).toEqual({ BLOOD_GLUCOSE: '6,4' })
   })
 
+  // Q-504: ngưỡng chỉ số của đơn hiện cạnh ô nhập để Điều dưỡng biết khi nào tạm giữ
+  it('Q504_nguongChiSo_hienCanhONhap', () => {
+    const dose = {
+      ...DOSE,
+      measurementConditions: [{ metric: 'BLOOD_GLUCOSE', minValue: 4, maxValue: null, holdInstruction: 'Tạm giữ, báo Bác sĩ' }],
+    }
+    render(<DoseSheet group={group(dose)} now="08:10" onOpenChange={() => { }} onSave={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Đã dùng' }))
+    expect(screen.getByText('Ngưỡng của đơn: Đường huyết từ 4 mmol/L. Ngoài ngưỡng: Tạm giữ, báo Bác sĩ')).toBeTruthy()
+  })
+
   // Q-463: Nhận thuốc bắt buộc trước khi cho uống
   const NOT_RECEIVED = { ...DOSE, received: false, receivedByMe: false, receiverLabel: null, measurements: [] }
 

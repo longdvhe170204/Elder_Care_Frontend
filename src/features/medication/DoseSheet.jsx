@@ -10,7 +10,7 @@ import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { cn } from '@/lib/utils'
 import { POSTPONE } from './doseRoundView'
 import { DoseTags } from './DoseTags'
-import { isNumber, measurementLabel, measurementUnit } from './measurements'
+import { isNumber, measurementLabel, measurementUnit, measurementWithCondition } from './measurements'
 import { minutes, windowOf } from './medicationTime'
 
 // Khung xác nhận liều (DESIGN.md 7.2 detail-panel, form ghi nhận; spec 006 FR-021, FR-026, FR-029 → FR-032, FR-044).
@@ -53,6 +53,14 @@ const REASON_PRESETS = {
     'Người cao tuổi đã xuất viện',
     'Người cao tuổi chuyển viện cấp cứu',
   ],
+}
+
+// Q-504: ngưỡng của đơn hiện cạnh ô nhập chỉ số; không có ngưỡng thì không hiện
+function thresholdNote(code, conditions = []) {
+  const c = conditions.find((x) => x.metric === code)
+  if (!c || (c.minValue == null && c.maxValue == null)) return null
+  const hold = c.holdInstruction ? `. Ngoài ngưỡng: ${c.holdInstruction}` : ''
+  return `Ngưỡng của đơn: ${measurementWithCondition(code, conditions)}${hold}`
 }
 
 function checkMeasurementWarnings(dose, measure = {}) {
@@ -353,6 +361,11 @@ function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn, onHandof
                       className="h-11 w-28 shrink-0 tabular-nums"
                     />
                     <span className="type-caption text-muted-foreground">{measurementUnit(code)}</span>
+                    {thresholdNote(code, dose.measurementConditions) && (
+                      <span className="basis-full type-caption text-muted-foreground">
+                        {thresholdNote(code, dose.measurementConditions)}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
