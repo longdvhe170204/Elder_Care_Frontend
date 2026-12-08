@@ -67,6 +67,14 @@ async function open(role = 'DOCTOR') {
   await screen.findAllByText('Amlodipin 5mg')
 }
 
+// Bảng đơn thuốc: bấm tên thuốc trên dòng để mở khung chi tiết có lệnh của đơn
+async function openRow(drug = 'Amlodipin 5mg') {
+  fireEvent.click((await screen.findAllByRole('button', { name: drug }))[0])
+  return (await screen.findAllByRole('dialog')).at(-1)
+}
+
+const lastDialog = async () => (await screen.findAllByRole('dialog')).at(-1)
+
 describe('PrescriptionPanel', () => {
   it('Q504_chuaChonNguoi_hienBangThuocKhiCanCaVien_bamDongMoDonCuaNguoiDo', async () => {
     api.on('GET', '/prn-orders', json(200, [{ prescriptionId: 7, residentId: 9, medicationId: 1, usesIn24h: 3, maxDosesPer24h: 3, canAdministerNow: false, medicationAvailable: true, awaitingEffectiveness: 1, indication: 'Sốt' }]))
@@ -88,6 +96,15 @@ describe('PrescriptionPanel', () => {
     expect(screen.queryByRole('button', { name: /Đổi liều/ })).toBeNull()
   })
 
+  it('BangDonThuoc_10DonMoiTrang_bamSauSangTrang2', async () => {
+    api.on('GET', '/residents/9/prescriptions', json(200, Array.from({ length: 12 }, (_, i) => ({ ...ACTIVE, id: 100 + i }))))
+    await open()
+    expect(screen.getAllByRole('button', { name: 'Amlodipin 5mg' })).toHaveLength(10)
+    expect(screen.getByText(/(12 đơn)/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Sau' }))
+    expect(screen.getAllByRole('button', { name: 'Amlodipin 5mg' })).toHaveLength(2)
+  })
+
   it('BR_M07_05_dieuDuongKhongCoNutDoiLieuNgung_chiNhapDonBenNgoai', async () => {
     await open('NURSING_STAFF')
     expect(screen.queryByRole('button', { name: /Đổi liều/ })).toBeNull()
@@ -98,7 +115,7 @@ describe('PrescriptionPanel', () => {
   it('FR_011_ngungDon_guiLyDoVaIdempotencyKey', async () => {
     api.on('POST', '/prescriptions/7/discontinue', json(200, {}))
     await open()
-    fireEvent.click(screen.getByRole('button', { name: /Ngừng/ }))
+    fireEvent.click(within(await openRow()).getByRole('button', { name: /Ngừng/ }))
     fireEvent.change(await screen.findByLabelText('Lý do'), { target: { value: 'Hết đợt điều trị' } })
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận ngừng đơn' }))
     await waitFor(() => expect(api.calls('POST', '/prescriptions/7/discontinue')).toHaveLength(1))
@@ -110,7 +127,7 @@ describe('PrescriptionPanel', () => {
   it('FR_011_ngungDon_409_hienLoiTrongKhung', async () => {
     api.on('POST', '/prescriptions/7/discontinue', problem(409, 'INVALID_TRANSITION', { detail: 'Đơn không ở trạng thái ngừng được' }))
     await open()
-    fireEvent.click(screen.getByRole('button', { name: /Ngừng/ }))
+    fireEvent.click(within(await openRow()).getByRole('button', { name: /Ngừng/ }))
     fireEvent.change(await screen.findByLabelText('Lý do'), { target: { value: 'Hết đợt' } })
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận ngừng đơn' }))
     expect(await screen.findByText('Đơn không ở trạng thái ngừng được')).toBeTruthy()
@@ -201,8 +218,8 @@ describe('PrescriptionPanel', () => {
   it('FR_016_doiLieu_guiDonThayTheVaLyDo', async () => {
     api.on('POST', '/prescriptions/7/change-dosage', json(201, { ...ACTIVE, id: 9 }))
     await open()
-    fireEvent.click(screen.getByRole('button', { name: /Đổi liều/ }))
-    const sheet = await screen.findByRole('dialog')
+    fireEvent.click(within(await openRow()).getByRole('button', { name: /Đổi liều/ }))
+    const sheet = await lastDialog()
     fireEvent.change(within(sheet).getByLabelText('Liều mới'), { target: { value: '2' } })
     fireEvent.change(within(sheet).getByLabelText(/Lý do đổi liều/), { target: { value: 'Huyết áp chưa đạt' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Xác nhận đổi liều' }))
@@ -217,7 +234,7 @@ describe('PrescriptionPanel', () => {
   it('FR_017_giaHan_guiNgayKetThucMoiVaLyDo', async () => {
     api.on('POST', '/prescriptions/7/extend', json(200, {}))
     await open()
-    fireEvent.click(screen.getByRole('button', { name: /Gia hạn/ }))
+    fireEvent.click(within(await openRow()).getByRole('button', { name: /Gia hạn/ }))
     fireEvent.change(await screen.findByLabelText('Ngày kết thúc mới'), { target: { value: '2026-12-31' } })
     fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Còn cần điều trị' } })
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận gia hạn đơn' }))
@@ -230,7 +247,7 @@ describe('PrescriptionPanel', () => {
   it('FR_017_giaHan_boNgayKetThuc_guiNull', async () => {
     api.on('POST', '/prescriptions/7/extend', json(200, {}))
     await open()
-    fireEvent.click(screen.getByRole('button', { name: /Gia hạn/ }))
+    fireEvent.click(within(await openRow()).getByRole('button', { name: /Gia hạn/ }))
     fireEvent.click(await screen.findByLabelText('Bỏ ngày kết thúc'))
     fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Dùng lâu dài' } })
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận gia hạn đơn' }))
@@ -273,8 +290,9 @@ describe('PrescriptionPanel', () => {
     )
     render(<PrescriptionPanel role="DOCTOR" onSaved={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
-    expect(await screen.findByText(/Toa thuốc #0cef6102/)).toBeTruthy()
-    expect(screen.getAllByRole('button', { name: 'Ngừng' })).toHaveLength(2)
+    // Bảng liệt kê từng thuốc của toa, ghi mã toa dưới tên thuốc
+    expect(await screen.findAllByText(/Toa #0cef6102/)).toHaveLength(2)
+    expect(within(await openRow('Amoxicillin 500mg')).getAllByRole('button', { name: 'Ngừng' })).toHaveLength(1)
   })
 
   it('BR_M07_04_theDonPrn_dieuDuongGhiLanDungVaHienChanSomNhat', async () => {
@@ -290,7 +308,8 @@ describe('PrescriptionPanel', () => {
     render(<PrescriptionPanel role="NURSING_STAFF" canRecord now="10:00" onSaved={onSaved} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
 
-    expect(await screen.findByText('Đã dùng 0/3 lần trong 24 giờ')).toBeTruthy()
+    // Nút Ghi lần dùng ngay trên dòng bảng, không phải mở chi tiết
+    expect(await screen.findByText('0/3')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Ghi lần dùng' }))
     const sheet = await screen.findByRole('dialog')
     fireEvent.change(within(sheet).getByLabelText('Lý do dùng'), { target: { value: 'Sốt 38,6' } })
@@ -330,15 +349,15 @@ describe('PrescriptionPanel', () => {
 
     const { unmount } = render(<PrescriptionPanel role="DOCTOR" canRecord={false} now="10:00" onSaved={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
-    expect(await screen.findByText(/sớm nhất được dùng lúc/)).toBeTruthy()
+    expect(await screen.findByText(/Chưa đủ giờ, sớm nhất/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Ghi lần dùng' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Ghi hiệu quả' })).toBeNull()
     unmount()
 
     render(<PrescriptionPanel role="NURSING_STAFF" canRecord now="10:00" onSaved={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi hiệu quả' }))
-    const sheet = await screen.findByRole('dialog')
+    fireEvent.click(within(await openRow('Amoxicillin 500mg')).getByRole('button', { name: 'Ghi hiệu quả' }))
+    const sheet = await lastDialog()
     fireEvent.change(within(sheet).getByLabelText('Hiệu quả'), { target: { value: 'Hạ sốt sau 30 phút' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu hiệu quả' }))
 
@@ -361,7 +380,10 @@ describe('PrescriptionPanel', () => {
     )
     api.on('GET', '/residents/9/family-medications', json(200, []))
     await open('DOCTOR')
-    expect((await screen.findAllByText(/Hoạt chất: Amlodipine besilat/)).length).toBeGreaterThan(0)
+    const detail = await openRow()
+    expect((await within(detail).findAllByText(/Hoạt chất: Amlodipine besilat/)).length).toBeGreaterThan(0)
+    fireEvent.keyDown(detail, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryAllByRole('dialog')).toHaveLength(0))
     fireEvent.click(screen.getByRole('button', { name: /Lập đơn dùng khi cần/ }))
     const sheet = await screen.findByRole('dialog')
     fireEvent.change(within(sheet).getByLabelText('Người đại diện hướng dẫn *'), { target: { value: 'Con gái' } })
