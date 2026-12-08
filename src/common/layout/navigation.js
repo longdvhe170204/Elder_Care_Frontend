@@ -6,6 +6,8 @@
 // backend vẫn kiểm mọi lệnh.
 // Mục có `byRole` thì khi có phiên thật còn phải đúng vai trò chính ở `roles`: chức năng của Phụ lục 27 rộng hơn
 // nhóm người dùng màn đó (spec của feature), nên chỉ lọc theo chức năng sẽ hiện thừa.
+// Mục có `hiddenFor` thì ẩn với các vai trò chính đó dù có quyền (chủ dự án 2026-12-08: Quản lý viện không thấy
+// Checklist ca, Công việc quá hạn, Phân công ca, Kế hoạch chăm sóc, Điểm danh bán trú; màn vẫn mở được, backend không đổi).
 // Nhóm theo vùng nghiệp vụ (`id` tiếng Anh, `label` hiển thị); khối đầu `general` không tên, luôn hiện; các nhóm khác
 // đóng mở được ở AppShell. Nhóm không còn mục sau khi lọc thì ẩn.
 
@@ -69,7 +71,8 @@ export const NAV_GROUPS = [
         label: 'Checklist ca',
         icon: 'ListChecks',
         functions: ['TASK_CHECKLIST'],
-        roles: [QL, TT, BS, DD, CS],
+        roles: [TT, BS, DD, CS],
+        hiddenFor: [QL],
       },
       // Dòng "Xử lý việc quá hạn", Phụ lục 27 (005 T046).
       {
@@ -77,7 +80,8 @@ export const NAV_GROUPS = [
         label: 'Công việc quá hạn',
         icon: 'ListChecks',
         functions: ['OVERDUE_TASK_HANDLING'],
-        roles: [QL, TT],
+        roles: [TT],
+        hiddenFor: [QL],
       },
       // FR-048 (005 T058): Trưởng tầng, Điều dưỡng xem thời khóa biểu theo ngày; `byRole` vì "Kế hoạch chăm sóc" còn
       // cấp cho Quản lý viện, Bác sĩ, Nhân viên chăm sóc.
@@ -96,7 +100,7 @@ export const NAV_GROUPS = [
         icon: 'ClipboardCheck',
         functions: ['SHIFT_TASK_PLANNING'],
         // Q-420: chỉ Trưởng tầng lập công việc của ca; Điều dưỡng chỉ còn quyền xem (P⁴¹) nên không hiện menu.
-        roles: [QL, TT],
+        roles: [TT],
         byRole: true,
       },
       // Điều dưỡng theo dõi công việc trên Checklist ca và Thời khóa biểu.
@@ -105,7 +109,7 @@ export const NAV_GROUPS = [
         label: 'Kế hoạch chăm sóc',
         icon: 'ClipboardCheck',
         functions: ['CARE_PLAN'],
-        roles: [QL, TT, BS, CS],
+        roles: [TT, BS, CS],
         byRole: true,
       },
       // Dòng "Danh mục loại công việc chăm sóc" (005 T017, Phụ lục 27).
@@ -121,7 +125,8 @@ export const NAV_GROUPS = [
         label: 'Điểm danh bán trú',
         icon: 'ClipboardCheck',
         functions: ['DAY_CARE_ATTENDANCE'],
-        roles: [QL, TT, DD, CS, HC],
+        roles: [TT, DD, CS, HC],
+        hiddenFor: [QL],
       },
       // Dòng "Hoạt động, ngoài viện", Phụ lục 27 (014 T009).
       {
@@ -475,6 +480,7 @@ export const ACCOUNT_PAGE = 'my-account'
 export function canSee(item, role, hasFunction = null, built = null) {
   if (built && !built.has(item.key)) return false
   if (!hasFunction) return item.roles.includes(role)
+  if (item.hiddenFor?.includes(role)) return false
   if (item.byRole && !item.roles.includes(role)) return false
   return item.functions ? item.functions.some(hasFunction) : role !== 'FAMILY_MEMBER'
 }
