@@ -23,14 +23,11 @@ import { idempotencyKeys } from './prescriptions'
 import { issueText } from './prescriptionView'
 import {
   cancelReconciliation,
-  confirmCorrection,
   confirmReconciliation,
   createReconciliation,
   getReconciliation,
   listReconciliations,
   loadReconciliationSources,
-  proposeCorrection,
-  returnCorrection,
   returnReconciliation,
   saveItems,
   saveReconciliationDraft,
@@ -59,8 +56,8 @@ import { DateTimeField } from '@/common/DateTimeField'
 // Phiếu đối chiếu thuốc của một người cao tuổi (spec 006 User Story 4; FR-034 → FR-039; 006 T072). Bác sĩ hoặc Điều
 // dưỡng lập phiếu, tự thêm từng dòng và quyết định; hệ thống không tạo sẵn dòng, không có nút chép từ hồ sơ (Q-306,
 // Q-307): "thuốc đang dùng khi tiếp nhận" chỉ hiện để đọc. Nút lệnh theo allowedCommands của phiếu (DESIGN.md 7.4);
-// đủ dòng, quy tắc hai người, quyền kê đơn do backend kiểm và trả lỗi trong khung. Xác nhận, trả lại đề nghị đính chính
-// để sau (chủ dự án 2026-11-18: hợp đồng chưa trả id của đề nghị).
+// đủ dòng, quy tắc hai người, quyền kê đơn do backend kiểm và trả lỗi trong khung. Không có đề nghị đính chính phiếu
+// (Q-506): phiếu sai thì lập phiếu mới.
 
 const WORKING = ['OPEN', 'PENDING_CONFIRMATION']
 
@@ -105,7 +102,7 @@ export function ReconciliationPanel({
   const [ticketFilter, setTicketFilter] = useState('ALL')
   const [createOpen, setCreateOpen] = useState(false)
   const [announcement, setAnnouncement] = useState('')
-  // Tăng sau mỗi lệnh thành công để khung chi tiết đọc lại phiếu (trạng thái, đề nghị đính chính mới)
+  // Tăng sau mỗi lệnh thành công để khung chi tiết đọc lại phiếu (trạng thái, dòng mới)
   const [revision, setRevision] = useState(0)
 
   const load = useCallback(async () => {
@@ -1851,8 +1848,8 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
           {doctorMode && (
             <div className="flex flex-col gap-1 text-xs text-muted-foreground">
               <p>
-                Xác nhận là áp dụng ngay quyết định từng dòng vào đơn thuốc, không cần gửi ai duyệt; phiếu đã xác nhận chỉ
-                sửa được bằng đính chính.
+                Xác nhận là áp dụng ngay quyết định từng dòng vào đơn thuốc, không cần gửi ai duyệt; phiếu đã xác nhận không
+                sửa được, cần thì lập phiếu đối chiếu mới.
               </p>
               {ticket.reason === 'ADMISSION' && (
                 <p>
@@ -1972,50 +1969,6 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
               (key) => cancelReconciliation(id, reason, key),
               'Đã hủy phiếu đối chiếu.',
               keyFor({ cancel: id, reason }),
-            )
-          }
-        />
-      )}
-
-      {allowed('DE_NGHI_DINH_CHINH') &&
-        (action === 'correct' ? (
-          <CorrectionForm
-            id={id}
-            saving={saving}
-            onCancel={() => setAction(null)}
-            onSubmit={(body) =>
-              run(
-                (key) => proposeCorrection(id, body, key),
-                'Đã gửi đề nghị đính chính phiếu, chờ một Bác sĩ hoặc Điều dưỡng khác xác nhận.',
-                keyFor(body),
-              )
-            }
-          />
-        ) : (
-          <div>
-            <Button variant="outline" className="h-11" onClick={() => setAction('correct')}>
-              Đề nghị đính chính
-            </Button>
-          </div>
-        ))}
-
-      {(ticket.corrections ?? []).length > 0 && (
-        <CorrectionList
-          corrections={ticket.corrections}
-          staff={staff}
-          saving={saving}
-          onConfirm={(c) =>
-            run(
-              (key) => confirmCorrection(c.id, key),
-              `Đã xác nhận đề nghị đính chính #${c.id}.`,
-              keyFor({ confirmCorrection: c.id }),
-            )
-          }
-          onReturn={(c, reason) =>
-            run(
-              (key) => returnCorrection(c.id, reason, key),
-              `Đã trả lại đề nghị đính chính #${c.id}.`,
-              keyFor({ returnCorrection: c.id, reason }),
             )
           }
         />
@@ -2162,90 +2115,6 @@ function ItemList({ items, lineText }) {
   )
 }
 
-const CORRECTION_STATUS = {
-  PENDING_CONFIRMATION: 'Chờ xác nhận',
-  CONFIRMED: 'Đã xác nhận',
-  REJECTED: 'Đã trả lại',
-}
-
-const contentText = (content) =>
-  content?.description ?? (content && Object.keys(content).length > 0 ? JSON.stringify(content) : 'Không ghi nội dung')
-
-// Đề nghị đính chính của phiếu (FR-039; 006 T077): người xác nhận là Bác sĩ hoặc Điều dưỡng khác người lập; nút theo
-// allowedCommands của từng đề nghị, backend kiểm quy tắc hai người
-function CorrectionList({ corrections, staff, saving, onConfirm, onReturn }) {
-  const [returning, setReturning] = useState(null)
-  return (
-    <section aria-labelledby="reconciliation-corrections" className="flex flex-col gap-2 border-t pt-3">
-      <h4 id="reconciliation-corrections" className="type-label">
-        Đề nghị đính chính
-      </h4>
-      <ul aria-label="Đề nghị đính chính" className="flex flex-col gap-3">
-        {corrections.map((c) => {
-          const commands = c.allowedCommands ?? []
-          return (
-            <li key={c.id} className="flex flex-col gap-1 rounded-lg border p-3">
-              <span className="type-body-sm">{`Đề nghị #${c.id}`}</span>
-              <span className={c.status === 'CONFIRMED' ? 'type-label text-success-foreground' : 'type-label'}>
-                {CORRECTION_STATUS[c.status] ?? c.status}
-              </span>
-              <span className="type-caption text-muted-foreground">Nội dung đúng</span>
-              <span className="type-body-sm whitespace-pre-line">{contentText(c.correctedContent)}</span>
-              <span className="type-body-sm">{`Lý do: ${c.reason}`}</span>
-              <span className="type-caption text-muted-foreground">
-                {[
-                  c.createdBy && `Lập bởi ${staff(c.createdBy)}`,
-                  c.createdAt && formatDateTime(c.createdAt),
-                  c.confirmedBy && `xử lý bởi ${staff(c.confirmedBy)}`,
-                ]
-                  .filter(Boolean)
-                  .join(', ')}
-              </span>
-              {c.returnReason && <span className="type-body-sm">{`Lý do trả lại: ${c.returnReason}`}</span>}
-              {returning === c.id ? (
-                <ReasonForm
-                  id={`correction-return-${c.id}`}
-                  label="Lý do trả lại đề nghị"
-                  missing="Nhập lý do trả lại đề nghị"
-                  submitLabel="Xác nhận trả lại đề nghị"
-                  saving={saving}
-                  onCancel={() => setReturning(null)}
-                  onSubmit={(reason) => onReturn(c, reason)}
-                />
-              ) : (
-                (commands.includes('CONFIRM') || commands.includes('RETURN')) && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {commands.includes('CONFIRM') && (
-                      <Button
-                        className="h-11"
-                        disabled={saving}
-                        aria-label={`Xác nhận đính chính #${c.id}`}
-                        onClick={() => onConfirm(c)}
-                      >
-                        Xác nhận đính chính
-                      </Button>
-                    )}
-                    {commands.includes('RETURN') && (
-                      <Button
-                        variant="outline"
-                        className="h-11"
-                        aria-label={`Trả lại đề nghị #${c.id}`}
-                        onClick={() => setReturning(c.id)}
-                      >
-                        Trả lại
-                      </Button>
-                    )}
-                  </div>
-                )
-              )}
-            </li>
-          )
-        })}
-      </ul>
-    </section>
-  )
-}
-
 function ReasonForm({ id, label, missing, submitLabel, saving, onCancel, onSubmit }) {
   const [reason, setReason] = useState('')
   const [submitted, setSubmitted] = useState(false)
@@ -2274,61 +2143,6 @@ function ReasonForm({ id, label, missing, submitLabel, saving, onCancel, onSubmi
       <div className="flex flex-wrap gap-2">
         <Button type="submit" className="h-11" disabled={saving}>
           {submitLabel}
-        </Button>
-        <Button type="button" variant="outline" className="h-11" onClick={onCancel}>
-          Hủy
-        </Button>
-      </div>
-    </form>
-  )
-}
-
-// Đề nghị đính chính (FR-039): chỉ sửa nội dung ghi trên phiếu, không đổi đơn thuốc; có hiệu lực khi người khác xác nhận
-function CorrectionForm({ id, saving, onCancel, onSubmit }) {
-  const [content, setContent] = useState('')
-  const [reason, setReason] = useState('')
-  const [submitted, setSubmitted] = useState(false)
-  const noContent = !content.trim()
-  const noReason = !reason.trim()
-  return (
-    <form
-      noValidate
-      className="flex flex-col gap-3 border-t pt-3"
-      onSubmit={(event) => {
-        event.preventDefault()
-        setSubmitted(true)
-        if (!noContent && !noReason)
-          onSubmit({ correctedContent: { description: content.trim() }, reason: reason.trim() })
-      }}
-    >
-      <p className="type-body-sm text-muted-foreground">
-        Đính chính chỉ sửa nội dung ghi trên phiếu, không đổi đơn thuốc; thay đổi thuốc thực tế làm bằng lệnh đơn thuốc.
-      </p>
-      <Field data-invalid={(submitted && noContent) || undefined}>
-        <FieldLabel htmlFor={`correction-content-${id}`}>Nội dung đúng</FieldLabel>
-        <Textarea
-          id={`correction-content-${id}`}
-          rows={3}
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          aria-invalid={(submitted && noContent) || undefined}
-        />
-        {submitted && noContent && <FieldError>Nhập nội dung đúng</FieldError>}
-      </Field>
-      <Field data-invalid={(submitted && noReason) || undefined}>
-        <FieldLabel htmlFor={`correction-reason-${id}`}>Lý do đính chính</FieldLabel>
-        <Textarea
-          id={`correction-reason-${id}`}
-          rows={2}
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          aria-invalid={(submitted && noReason) || undefined}
-        />
-        {submitted && noReason && <FieldError>Nhập lý do đính chính</FieldError>}
-      </Field>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" className="h-11" disabled={saving}>
-          Gửi đề nghị đính chính
         </Button>
         <Button type="button" variant="outline" className="h-11" onClick={onCancel}>
           Hủy

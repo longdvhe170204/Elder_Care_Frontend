@@ -6,7 +6,7 @@ import { ReconciliationPanel } from './ReconciliationPanel'
 
 // 006 phiếu đối chiếu thuốc (User Story 4; FR-034 → FR-039) theo api-006 reconciliation, prescriptions, medications và
 // api-001 (hồ sơ, hồ sơ sức khỏe ban đầu): lập phiếu, sửa dòng kèm If-Match, gửi xác nhận, trả lại, xác nhận (quy tắc hai
-// người do backend kiểm), đề nghị đính chính; nút lệnh theo allowedCommands; không có gợi ý hay nút chép sẵn (Q-307).
+// người do backend kiểm); không có đề nghị đính chính (Q-506); nút lệnh theo allowedCommands; không có gợi ý hay nút chép sẵn (Q-307).
 
 let api
 
@@ -40,7 +40,7 @@ const PENDING = {
   items: [{ id: 11, source: 'CURRENT_PRESCRIPTION', prescriptionId: 7, decision: 'CONTINUE' }],
   allowedCommands: ['TRA_LAI', 'XAC_NHAN'],
 }
-const CONFIRMED = { ...PENDING, status: 'CONFIRMED', confirmedBy: '30', allowedCommands: ['DE_NGHI_DINH_CHINH'] }
+const CONFIRMED = { ...PENDING, status: 'CONFIRMED', confirmedBy: '30', allowedCommands: [] }
 
 function setup(ticket, permissions = ['CREATE', 'UPDATE', 'CONFIRM']) {
   api.on(
@@ -238,22 +238,12 @@ describe('ReconciliationPanel', () => {
     })
   })
 
-  it('FR_039_daXacNhan_khongSua_deNghiDinhChinhBatBuocLyDo', async () => {
+  it('Q506_daXacNhan_chiXem_khongCoDeNghiDinhChinh', async () => {
     setup(CONFIRMED)
-    api.on('POST', '/medication-reconciliations/4/propose-correction', json(201, {}))
     renderPanel()
-    fireEvent.click(await screen.findByRole('button', { name: 'Đề nghị đính chính' }))
+    expect((await screen.findAllByText('Đã xác nhận')).length).toBeGreaterThan(0)
     expect(screen.queryByRole('button', { name: 'Thêm dòng' })).toBeNull()
-    fireEvent.change(screen.getByLabelText('Nội dung đúng'), { target: { value: 'Dòng 1 ghi nhầm liều' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi đề nghị đính chính' }))
-    expect(await screen.findByText('Nhập lý do đính chính')).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Lý do đính chính'), { target: { value: 'Ghi nhầm khi đối chiếu' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi đề nghị đính chính' }))
-    await waitFor(() => expect(api.calls('POST', '/medication-reconciliations/4/propose-correction')).toHaveLength(1))
-    expect(JSON.parse(api.calls('POST', '/medication-reconciliations/4/propose-correction')[0][1].body)).toEqual({
-      correctedContent: { description: 'Dòng 1 ghi nhầm liều' },
-      reason: 'Ghi nhầm khi đối chiếu',
-    })
+    expect(screen.queryByRole('button', { name: /đính chính/i })).toBeNull()
   })
 
   it('DESIGN_7_4_khongCoLenhDuocPhep_khongCoNutLenh', async () => {
@@ -262,48 +252,6 @@ describe('ReconciliationPanel', () => {
     expect(await screen.findByText('Tiếp tục')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Xác nhận phiếu' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Trả lại phiếu' })).toBeNull()
-  })
-
-  it('T077_FR_039_deNghiDinhChinh_hienTrenPhieu_xacNhanVaTraLaiTheoLenhDuocPhep', async () => {
-    const correction = {
-      id: 101,
-      reconciliationId: 4,
-      correctedContent: { description: 'Dòng 1 ghi nhầm liều' },
-      reason: 'Ghi nhầm khi đối chiếu',
-      status: 'PENDING_CONFIRMATION',
-      createdBy: '21',
-      allowedCommands: ['CONFIRM', 'RETURN'],
-    }
-    const rejected = {
-      ...correction,
-      id: 100,
-      correctedContent: {},
-      status: 'REJECTED',
-      returnReason: 'Thiếu nội dung đúng',
-      allowedCommands: [],
-    }
-    setup({ ...CONFIRMED, corrections: [correction, rejected] })
-    api.on('POST', '/reconciliation-corrections/101/confirm', json(200, {}))
-    api.on('POST', '/reconciliation-corrections/101/return', json(200, {}))
-    renderPanel()
-    const list = await screen.findByRole('list', { name: 'Đề nghị đính chính' })
-    expect(within(list).getByText('Dòng 1 ghi nhầm liều')).toBeTruthy()
-    expect(within(list).getByText('Thiếu nội dung đúng', { exact: false })).toBeTruthy()
-    expect(within(list).getAllByRole('button', { name: /Xác nhận đính chính/ })).toHaveLength(1)
-
-    fireEvent.click(within(list).getByRole('button', { name: 'Trả lại đề nghị #101' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận trả lại đề nghị' }))
-    expect(await screen.findByText('Nhập lý do trả lại đề nghị')).toBeTruthy()
-    expect(api.calls('POST', '/reconciliation-corrections/101/return')).toHaveLength(0)
-    fireEvent.change(screen.getByLabelText('Lý do trả lại đề nghị'), { target: { value: 'Nội dung chưa rõ' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận trả lại đề nghị' }))
-    await waitFor(() => expect(api.calls('POST', '/reconciliation-corrections/101/return')).toHaveLength(1))
-    const [, init] = api.calls('POST', '/reconciliation-corrections/101/return')[0]
-    expect(JSON.parse(init.body)).toEqual({ reason: 'Nội dung chưa rõ' })
-    expect(init.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận đính chính #101' }))
-    await waitFor(() => expect(api.calls('POST', '/reconciliation-corrections/101/confirm')).toHaveLength(1))
   })
 
   it('T077_lenhThanhCong_taiLaiChiTietPhieu', async () => {
