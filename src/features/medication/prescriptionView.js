@@ -68,7 +68,6 @@ export function prescriptionView({ prescription: p, medication }) {
     instructionNote: p.instructionNote,
     replacesId: p.replacesId,
     replacedById: p.replacedById,
-    noMedicationAvailable: p.noMedicationAvailable,
     // Tạm dừng do tiếp nhận hoặc trở về từ bệnh viện, chờ phiếu đối chiếu (FR-034; api-006 suspensionReason)
     awaitingReconciliation: p.status === 'SUSPENDED' && p.suspensionReason === 'RECONCILIATION_PENDING',
     confirmedIssues: (p.confirmedIssues ?? []).map((i) => ({ issueCode: i.issueCode, text: issueText(i) })),
@@ -115,8 +114,14 @@ export function newPrescriptionBody(form, now = new Date()) {
   const startTime = form.startedDate && form.startedDate !== todayVN(now) ? '00:00' : hhmm(now)
   const periodic = form.prescriptionType === 'PERIODIC'
   const confirmations = confirmationsOf(form.confirmations)
+  const customName = form.customMedicationName?.trim()
   return {
-    medicationId: Number(form.medicationId),
+    ...(form.medicationId && { medicationId: Number(form.medicationId) }),
+    ...(customName && { customMedicationName: customName }),
+    ...(form.customConcentration?.trim() && { customConcentration: form.customConcentration.trim() }),
+    ...(form.customDosageForm?.trim() && { customDosageForm: form.customDosageForm.trim() }),
+    ...(form.customUsageUnit?.trim() && { customUsageUnit: form.customUsageUnit.trim() }),
+    ...(form.customActiveIngredient?.trim() && { customActiveIngredient: form.customActiveIngredient.trim() }),
     dosage: Number(form.dosage),
     route: form.route,
     prescriptionType: form.prescriptionType,
@@ -126,14 +131,17 @@ export function newPrescriptionBody(form, now = new Date()) {
     ...(form.endedAt && { endedAt: form.endedAt }),
     medicationSource: form.medicationSource,
     prescriber:
-      form.prescriberType === 'FAMILY'
-        ? { type: 'FAMILY', prescriberName: form.prescriberName.trim(), prescribedAt: form.prescribedAt }
-        : { type: 'EXTERNAL', facilityName: form.facilityName.trim(), prescriberName: form.prescriberName.trim(), prescribedAt: form.prescribedAt },
+      form.prescriberType === 'INTERNAL'
+        ? { type: 'INTERNAL', ...(form.prescribedAt && { prescribedAt: form.prescribedAt }) }
+        : form.prescriberType === 'FAMILY'
+          ? { type: 'FAMILY', prescriberName: form.prescriberName.trim(), prescribedAt: form.prescribedAt }
+          : { type: 'EXTERNAL', facilityName: form.facilityName.trim(), prescriberName: form.prescriberName.trim(), prescribedAt: form.prescribedAt },
     ...(form.instructionNote?.trim() && { instructionNote: form.instructionNote.trim() }),
     ...(form.timeCriticality === 'CRITICAL' && { timeCriticality: 'CRITICAL' }),
     ...(form.requiredMeasurements?.length > 0 && { requiredMeasurements: form.requiredMeasurements }),
     ...(form.measurementConditions?.length > 0 && { measurementConditions: form.measurementConditions }),
     ...(form.chronicDisease && { chronicDisease: true }),
+    ...(form.prescriptionType === 'PRN' && form.requiresDoctorAgreement && { requiresDoctorAgreement: true }),
     ...(form.indication?.trim() && { indication: form.indication.trim() }),
     ...(confirmations.length > 0 && { issueConfirmations: confirmations }),
   }
