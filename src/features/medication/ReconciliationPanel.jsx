@@ -1998,7 +1998,7 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
               'viên'
             const rawSlots = Array.isArray(prev?.frequency?.timedSlots)
               ? prev.frequency.timedSlots.join(', ')
-              : (String(cur.compareTimeSlots ?? '').match(/\b\d{1,2}:\d{2}\b/g) ?? [])
+              : (String(cur.compareSchedule ?? '').match(/\b\d{1,2}:\d{2}\b/g) ?? [])
                   .map((s) => (s.length === 4 ? `0${s}` : s))
                   .join(', ')
             return {

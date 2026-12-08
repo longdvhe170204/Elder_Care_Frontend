@@ -519,7 +519,7 @@ describe('ReconciliationPanel', () => {
           compareConcentration: '5 mg',
           compareDosage: '2 gói',
           compareRoute: 'Pha uống',
-          compareTimeSlots: '08:00, 20:00',
+          compareSchedule: '07:00, 22:15',
           decision: 'ADD_NEW',
         },
       ],
@@ -529,7 +529,7 @@ describe('ReconciliationPanel', () => {
     const line1 = await screen.findByRole('group', { name: /Thuốc 1/ })
     fireEvent.click(within(line1).getByRole('button', { name: 'Lập đơn mới cho dòng 1' }))
     const sheet = await screen.findByRole('dialog')
-    expect(within(sheet).getByLabelText('Các mốc giờ (cách nhau bằng dấu phẩy)').value).toBe('08:00, 20:00')
+    expect(within(sheet).getByLabelText('Các mốc giờ (cách nhau bằng dấu phẩy)').value).toBe('07:00, 22:15')
     expect(within(sheet).getByLabelText(/Liều mỗi lần/).value).toBe('2')
     expect(within(sheet).getByLabelText('Đường dùng').value).toBe('Pha uống')
   })
