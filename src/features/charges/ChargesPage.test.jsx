@@ -354,6 +354,39 @@ it('moTuKetThucLuuTru_vaoThangGomChiPhi_khoangNgayTuTinh', async () => {
 
 // Demo 2026-11-25 (E, chờ chủ dự án duyệt): bảng kỳ cuối do Hành chính chốt luôn khi gửi; Quản lý viện chỉ được báo
 // Q-467: Hành chính không chốt bảng kỳ cuối, chỉ gửi Quản lý viện chốt
+// Gom phí tháng trước tạo kỳ mới: về bảng chi phí phải chọn được kỳ đó ngay, không phải tải lại trang
+it('gomChiPhiTaoKyMoi_oKyChiPhiCoNgayKyDo', async () => {
+  api.on(
+    'GET',
+    '/me/permissions',
+    json(200, [
+      { function: 'COST_ADJUSTMENT', operation: 'VIEW' },
+      { function: 'COST_ADJUSTMENT', operation: 'CREATE' },
+    ]),
+  )
+  const october = { id: 10, month: '2026-10', fromDate: '2026-10-01', throughDate: '2026-10-31', status: 'OPEN' }
+  const september = { id: 9, month: '2026-09', fromDate: '2026-09-01', throughDate: '2026-09-30', status: 'OPEN' }
+  let created = false
+  api.on('GET', '/costs/periods', () => json(200, created ? [october, september] : [october]))
+  api.on('GET', '/contracts', json(200, [{ id: 4, status: 'ACTIVE', startDate: '2026-09-20' }]))
+  api.on('GET', '/costs/billing-sources', json(200, [{ sourceId: '5:2026-09-20', billingUnit: 'DAY' }]))
+  api.on('POST', '/costs/items/from-events', () => {
+    created = true
+    return json(200, { succeededIds: [101], skipped: [] })
+  })
+  render(
+    <PermissionsProvider>
+      <ChargesPage residentId={5} workspace="sources" until="2026-10-10" />
+    </PermissionsProvider>,
+  )
+  await screen.findByText(/Khoảng ngày: 20.09.2026/)
+  fireEvent.click(screen.getByRole('button', { name: 'Gom toàn bộ chi phí chưa lập' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Đóng' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Về bảng chi phí' }))
+  expect(await screen.findByRole('option', { name: /09.2026/, hidden: true })).toBeInTheDocument()
+  expect(screen.getByRole('option', { name: /10.2026/, hidden: true }).selected).toBe(true)
+})
+
 it('bangKyCuoi_hanhChinhGuiQuanLyChot_khongChotLuon', async () => {
   statement = { ...statement, finalPeriod: true, items: [{ ...event, status: 'CHECKED' }, manual] }
   api.on('POST', '/costs/statements/31/submit-for-finalization', json(200, {}))
