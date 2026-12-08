@@ -370,6 +370,7 @@ function ReconciliationMode({ resident, setResident, isDoctor, onSaved }) {
               key={resident.id}
               residentId={resident.id}
               residentName={name}
+              residentStatus={resident.status}
               defaultReason={resident.status === 'ADMISSION_IN_PROGRESS' ? 'ADMISSION' : undefined}
               isDoctor={isDoctor}
               onChanged={(message) => {
@@ -418,11 +419,11 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   const [reconciling, setReconciling] = useState(() => (residentId ? { id: Number(residentId) } : null))
 
   const roundRange = useCallback(() => {
-    const start = new Date(`${todayVN()}T00:00:00+07:00`)
-    // Ban ngày: 00:00 -> 24:00 hôm nay; khi vào ca đêm (>= 18:00): mở rộng tới 07:00 sáng mai để đủ hết ca đêm
+    const todayStart = new Date(`${todayVN()}T00:00:00+07:00`)
     const hourVN = Number(hhmm(new Date()).slice(0, 2))
-    const hours = hourVN >= 18 ? 31 : 24
-    const end = new Date(start.getTime() + hours * 3600 * 1000)
+    // Ca đêm (18:00 -> 07:00): từ 00:00..06:59 lùi mốc bắt đầu về 18:00 hôm qua để giữ đủ liều đã phát tối qua
+    const start = hourVN < 7 ? new Date(todayStart.getTime() - 6 * 3600 * 1000) : todayStart
+    const end = new Date(todayStart.getTime() + (hourVN >= 18 ? 31 : 24) * 3600 * 1000)
     return { from: start.toISOString(), to: end.toISOString() }
   }, [])
 

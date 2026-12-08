@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { AppShell } from '@/common/layout/AppShell'
 
 describe('Điều hướng nhân sự sau đăng nhập', () => {
-  it('FR_049_managerCanRenderStaffNavigationWithMedicationCatalog', () => {
+  it('FR_049_managerCanRenderStaffNavigationWithMedicationGroup', () => {
     render(
       <AppShell
         role="NURSING_HOME_MANAGER"
@@ -20,9 +20,10 @@ describe('Điều hướng nhân sự sau đăng nhập', () => {
     expect(screen.getByRole('heading', { name: 'Hồ sơ nhân viên' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Nhân sự' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: 'Lịch ca' })).toBeInTheDocument()
-    // Danh mục thuốc ở nhóm "Thuốc và sức khỏe", đóng khi trang đang mở thuộc nhóm khác
+    // Phát thuốc ở nhóm "Thuốc và sức khỏe", đóng khi trang đang mở thuộc nhóm khác
     fireEvent.click(screen.getByRole('button', { name: 'Thuốc và sức khỏe' }))
-    expect(screen.getByRole('button', { name: 'Danh mục thuốc' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Phát thuốc' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Danh mục thuốc' })).toBeNull()
   })
 
   it('FR_049_liveMenuHidesStaffWhenStaffProfilePermissionIsMissing', () => {

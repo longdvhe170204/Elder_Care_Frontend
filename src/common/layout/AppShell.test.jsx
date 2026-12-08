@@ -133,15 +133,17 @@ describe('AppShell', () => {
     const group = within(sidebar).getByRole('button', { name: 'Thuốc và sức khỏe' })
 
     expect(group).toHaveAttribute('aria-expanded', 'false')
-    expect(within(sidebar).queryByRole('button', { name: 'Danh mục thuốc' })).toBeNull()
+    expect(within(sidebar).queryByRole('button', { name: 'Lịch đo và ngưỡng' })).toBeNull()
 
     fireEvent.click(group)
     expect(group).toHaveAttribute('aria-expanded', 'true')
-    expect(await within(sidebar).findByRole('button', { name: 'Danh mục thuốc' })).toBeTruthy()
+    expect(await within(sidebar).findByRole('button', { name: 'Lịch đo và ngưỡng' })).toBeTruthy()
+    expect(within(sidebar).queryByRole('button', { name: 'Danh mục sức khỏe' })).toBeNull()
+    expect(within(sidebar).queryByRole('button', { name: 'Danh mục thuốc' })).toBeNull()
 
     fireEvent.click(group)
     expect(group).toHaveAttribute('aria-expanded', 'false')
-    await waitFor(() => expect(within(sidebar).queryByRole('button', { name: 'Danh mục thuốc' })).toBeNull())
+    await waitFor(() => expect(within(sidebar).queryByRole('button', { name: 'Lịch đo và ngưỡng' })).toBeNull())
   })
 
   // Chủ dự án 2026-11-29: khối đầu cố định Tổng quan, Báo cáo, Thông báo; bỏ nhóm ghim "Việc chính", mục ở đúng nhóm
@@ -162,11 +164,11 @@ describe('AppShell', () => {
   })
 
   it('nhóm chứa trang đang mở thì mở sẵn', () => {
-    shell({ page: 'medication-catalog' })
+    shell({ page: 'measurement-schedules' })
     const sidebar = screen.getByRole('navigation', { name: 'Menu chính' })
 
     expect(within(sidebar).getByRole('button', { name: 'Thuốc và sức khỏe' })).toHaveAttribute('aria-expanded', 'true')
-    expect(within(sidebar).getByRole('button', { name: 'Danh mục thuốc' })).toHaveAttribute('aria-current', 'page')
+    expect(within(sidebar).getByRole('button', { name: 'Lịch đo và ngưỡng' })).toHaveAttribute('aria-current', 'page')
     expect(within(sidebar).getByRole('button', { name: 'Chăm sóc hằng ngày' })).toHaveAttribute(
       'aria-expanded',
       'false',

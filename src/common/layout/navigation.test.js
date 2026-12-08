@@ -18,8 +18,8 @@ describe('navForRole', () => {
   })
 
   it('có quyền thật: tài khoản nhiều vai trò thấy mục mà vai trò chính không có', () => {
-    // Vai trò chính Nhân viên chăm sóc nhưng tài khoản có thêm quyền Danh mục thuốc
-    expect(keys(navForRole('CAREGIVER', (fn) => fn === 'MEDICATION_CATALOG'))).toContain('medication-catalog')
+    // Vai trò chính Nhân viên chăm sóc nhưng tài khoản có thêm quyền Ngưỡng cảnh báo
+    expect(keys(navForRole('CAREGIVER', (fn) => fn === 'ALERT_THRESHOLD'))).toContain('measurement-schedules')
   })
 
   // Quyền nạp từ Phụ lục 27 (V002_04) của từng vai trò ở các chức năng mà bốn mục dưới đây dùng
@@ -36,8 +36,8 @@ describe('navForRole', () => {
   const rolesSeeing = (key) =>
     Object.keys(GRANTED).filter((role) => keys(navForRole(role, (fn) => GRANTED[role].includes(fn))).includes(key))
 
-  it('có quyền thật: Danh mục sức khỏe chỉ hiện cho Quản lý viện, Bác sĩ, Điều dưỡng', () => {
-    expect(rolesSeeing('health-catalog')).toEqual(['NURSING_HOME_MANAGER', 'DOCTOR', 'NURSING_STAFF'])
+  it('có quyền thật: Danh mục sức khỏe chỉ hiện cho Quản lý viện, Bác sĩ', () => {
+    expect(rolesSeeing('health-catalog')).toEqual(['NURSING_HOME_MANAGER', 'DOCTOR'])
   })
 
   it('có quyền thật: Giấy phép và khám không hiện cho Hành chính', () => {
