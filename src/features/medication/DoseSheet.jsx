@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { AllergyNote } from '@/common/CareNotes'
+import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { cn } from '@/lib/utils'
 import { POSTPONE } from './doseRoundView'
@@ -409,7 +410,7 @@ function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn }) {
   )
 }
 
-function SheetBody({ group, now, onSave, onReceive, onReturn }) {
+function SheetBody({ group, now, problem, onSave, onReceive, onReturn }) {
   const open = group.doses.filter((d) => OPEN.includes(d.status))
   const [entries, setEntries] = useState(() =>
     Object.fromEntries(
@@ -450,6 +451,7 @@ function SheetBody({ group, now, onSave, onReceive, onReturn }) {
           <div className="flex flex-col gap-0.5">
             <SheetTitle className="type-title">{r.name}</SheetTitle>
             <SheetDescription className="tabular-nums">
+              {r.profileCode && `Mã hồ sơ ${r.profileCode}, `}
               {r.room === '—' ? 'Chưa có phòng' : /^phòng\b/i.test(r.room) ? r.room : `Phòng ${r.room}`}, giờ {group.time}, cửa sổ {group.doses[0].from ?? windowOf(group.time).from} →{' '}
               {group.doses[0].to ?? windowOf(group.time).to}
             </SheetDescription>
@@ -474,21 +476,28 @@ function SheetBody({ group, now, onSave, onReceive, onReturn }) {
             onReturn={onReturn}
           />
         ))}
-        {submitted && noneDecided && <FieldError>Chọn kết quả cho ít nhất một liều</FieldError>}
+        {submitted && noneDecided && open.length > 0 && <FieldError>Chọn kết quả cho ít nhất một liều</FieldError>}
+        {open.length === 0 && (
+          <p className="type-body-sm">Không còn liều nào chờ ghi trong giờ này. Đóng khung và xem trạng thái trên thẻ.</p>
+        )}
       </div>
       <SheetFooter>
-        <Button type="submit" className="h-11">
-          {decided.length > 1 ? `Lưu xác nhận ${decided.length} liều` : 'Lưu xác nhận'}
-        </Button>
+        {/* Lỗi lệnh nằm cạnh nút để thấy được dù đang cuộn ở đâu (DESIGN.md 7.4, PER-09) */}
+        <ProblemAlert problem={problem} />
+        {open.length > 0 && (
+          <Button type="submit" className="h-11">
+            {decided.length > 1 ? `Lưu xác nhận ${decided.length} liều` : 'Lưu xác nhận'}
+          </Button>
+        )}
       </SheetFooter>
     </form>
   )
 }
 
-export function DoseSheet({ group, now, onOpenChange, onSave, onReceive, onReturn }) {
+export function DoseSheet({ group, now, problem, onOpenChange, onSave, onReceive, onReturn }) {
   return (
     <Sheet open={!!group} onOpenChange={onOpenChange}>
-      <SheetContent>{group && <SheetBody key={group.key} group={group} now={now} onSave={onSave} onReceive={onReceive} onReturn={onReturn} />}</SheetContent>
+      <SheetContent>{group && <SheetBody key={group.key} group={group} now={now} problem={problem} onSave={onSave} onReceive={onReceive} onReturn={onReturn} />}</SheetContent>
     </Sheet>
   )
 }
