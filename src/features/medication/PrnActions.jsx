@@ -79,6 +79,7 @@ export function PrnForm({ order, now, onSave }) {
           <div className="flex flex-col gap-0.5">
             <SheetTitle className="text-base font-bold text-slate-900 dark:text-slate-100">{r.name}</SheetTitle>
             <SheetDescription className="text-xs text-slate-500">
+              {r.profileCode && `Mã hồ sơ ${r.profileCode}, `}
               {order.drug}, {order.dose}, {order.route}
             </SheetDescription>
           </div>

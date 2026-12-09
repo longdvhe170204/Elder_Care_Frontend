@@ -33,6 +33,8 @@ import { uploadProblem } from '../wishes/wishUtils'
 import { OpinionBlock } from '../admissions/ApplicationParts'
 import { OPEN_STATUSES, vietnamIso } from '../admissions/admissionLabels'
 import { AbsenceFields } from './AbsenceFields'
+import { DeathFields } from './DeathFields'
+import { EMPTY_DEATH, deathDetails, deathErrors } from './deathDetails'
 import { EMPTY_ABSENCE, absenceDetails, absenceErrors } from './absenceDetails'
 import {
   BASIS_KINDS,
@@ -133,6 +135,8 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
   // Cho tạm vắng: details của 004 (test BF-12 2026-11-24; trước đây chỉ gửi lý do nên lệnh luôn bị chặn)
   const [absence, setAbsence] = useState(EMPTY_ABSENCE)
   const grantsAbsence = command === 'GRANT_TEMPORARY_ABSENCE'
+  // Ghi nhận qua đời: details bắt buộc của 004 FR-069 (test luồng qua đời 2026-12-03; trước đây chỉ gửi tệp bằng chứng)
+  const [death, setDeath] = useState(EMPTY_DEATH)
   const [errors, setErrors] = useState({})
   const [failure, setFailure] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -184,7 +188,9 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
       const value = basisText.trim()
       return { basis: { [basisKind]: kind.numeric ? Number(value) : value } }
     }
-    if (evidenceFileId !== undefined) return { evidenceFileId }
+    if (command === 'RECORD_DEATH') {
+      return { ...deathDetails(death, vietnamIso), ...(evidenceFileId !== undefined && { evidenceFileId }) }
+    }
     return {}
   }
 
@@ -194,6 +200,7 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
     if (!reason.trim()) next.reason = reasonField(command, status).error
     if (command === 'END_RESIDENCY' && !endAt) next.endAt = 'Nhập thời điểm kết thúc'
     if (grantsAbsence) Object.assign(next, absenceErrors(absence))
+    if (command === 'RECORD_DEATH') Object.assign(next, deathErrors(death))
     if (command === 'TRANSFER_OUT') {
       const kind = BASIS_KINDS.find((k) => k.value === basisKind)
       const value = basisText.trim()
@@ -232,7 +239,7 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
           setErrors({ reason: problem.detail || reasonField(command, status).error })
         else if (problem.errorCode === 'BASIS_REQUIRED') setErrors({ basis: 'Chọn và nhập căn cứ chuyển viện' })
         else if (problem.errorCode === 'EVIDENCE_REQUIRED') {
-          setErrors({ evidence: 'Phải kèm giấy tờ bằng chứng khi Hành chính ghi nhận qua đời ngoài viện' })
+          setErrors({ evidence: 'Phải kèm giấy tờ bằng chứng khi Hành chính ghi nhận qua đời' })
         } else setFailure(problem)
       } else {
         setFailure(problem)
@@ -349,13 +356,15 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
         </Field>
       )}
 
+      {command === 'RECORD_DEATH' && <DeathFields value={death} onChange={setDeath} errors={errors} />}
+
       {command === 'RECORD_DEATH' && (
         <FileField
           id="status-evidence"
           label="Giấy tờ bằng chứng"
           error={errors.evidence}
           onPick={setEvidence}
-          hint="Bác sĩ không cần khi xác nhận tại viện. Hành chính ghi nhận ngoài viện phải kèm giấy báo tử hoặc giấy chứng tử. PDF, JPEG hoặc PNG, tối đa 10 MB."
+          hint="Bác sĩ không bắt buộc. Hành chính ghi nhận phải kèm giấy báo tử hoặc giấy chứng tử. PDF, JPEG hoặc PNG, tối đa 10 MB."
         />
       )}
 

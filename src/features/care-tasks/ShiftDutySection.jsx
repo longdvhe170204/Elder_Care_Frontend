@@ -42,7 +42,7 @@ export function ShiftDutySection({ shift, duties, places, members, staffName, ca
               <select
                 aria-label={`Người trực ${timeOf(d.startsAt)}–${timeOf(d.endsAt)}`}
                 value={String(d.staffId)}
-                disabled={!canEdit || busy}
+                disabled={!canEdit || busy || d.status === 'ENDED'}
                 onChange={(e) => onChange(d, Number(e.target.value))}
                 className={control}
               >
@@ -52,7 +52,7 @@ export function ShiftDutySection({ shift, duties, places, members, staffName, ca
                   </option>
                 ))}
               </select>
-              {canEdit && (
+              {canEdit && d.status !== 'ENDED' && (
                 <Button
                   variant="ghost"
                   size="icon"

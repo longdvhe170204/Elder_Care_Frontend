@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { ShiftsPage } from './ShiftsPage'
 
@@ -43,7 +43,17 @@ beforeEach(() => {
   api.on(
     'GET',
     '/shift-schedules',
-    json(200, [{ id: 7, month: '2026-11', scopeType: 'FACILITY', status: 'DRAFT', version: 2, shifts: [] }]),
+    json(200, [
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FACILITY',
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: ['edit', 'publish'],
+        shifts: [],
+      },
+    ]),
   )
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -78,7 +88,16 @@ it('FR_037_chiTietCaMoLichSuTyLe_tuApi', async () => {
     'GET',
     '/shift-schedules',
     json(200, [
-      { id: 7, month: '2026-11', scopeType: 'FLOOR', scopeId: 5, status: 'DRAFT', version: 2, shifts: [SHIFT] },
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FLOOR',
+        scopeId: 5,
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: ['edit', 'publish'],
+        shifts: [SHIFT],
+      },
     ]),
   )
   api.on('GET', '/shifts/20', json(200, SHIFT))
@@ -108,7 +127,16 @@ it('FR_025_moPhanCongCuaCa_vaGiaoTruongTangTuLich', async () => {
     'GET',
     '/shift-schedules',
     json(200, [
-      { id: 7, month: '2026-11', scopeType: 'FLOOR', scopeId: 5, status: 'DRAFT', version: 2, shifts: [SHIFT] },
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FLOOR',
+        scopeId: 5,
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: ['edit', 'publish'],
+        shifts: [SHIFT],
+      },
     ]),
   )
   api.on('GET', '/shifts/20', json(200, { ...SHIFT, allowedCommands: ['createAssignment'] }))
@@ -154,11 +182,14 @@ it('FR_014_themCa_guiPhienBan_vaChiXacNhanCanhBaoKhiCoLyDo', async () => {
   )
   render(<ShiftsPage initialMonth="2026-11" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Thêm ca' }))
+  expect(await screen.findByRole('dialog')).toHaveAttribute('data-side', 'center')
   fireEvent.change(screen.getByLabelText('Ngày'), { target: { value: '2026-11-01' } })
   fireEvent.change(screen.getByLabelText('Mẫu ca'), { target: { value: '3' } })
   fireEvent.click(screen.getByLabelText('[Nhân viên kiểm thử]'))
   fireEvent.click(screen.getByRole('button', { name: 'Lưu ca' }))
   expect(await screen.findByText('Chuỗi ca liên tục vượt ngưỡng cấu hình')).toBeVisible()
+  // Góp ý demo 2026-12-06: lỗi lệnh hiện bằng hộp thoại; đóng hộp rồi mới thao tác tiếp
+  fireEvent.click(await screen.findByRole('button', { name: 'Đóng' }))
   expect(api.calls('POST', '/shift-schedules/7/shifts')).toHaveLength(1)
   fireEvent.click(screen.getByLabelText('Tôi đã xem các cảnh báo'))
   fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Đã rà soát việc xếp ca' } })
@@ -192,7 +223,17 @@ it('FR_017_phienBanCuBao412_vaChoTaiLaiThayViTuGhiDe', async () => {
   api.on(
     'GET',
     '/shift-schedules',
-    json(200, [{ id: 7, month: '2026-11', scopeType: 'FACILITY', status: 'DRAFT', version: 2, shifts: [SHIFT] }]),
+    json(200, [
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FACILITY',
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: ['edit', 'publish'],
+        shifts: [SHIFT],
+      },
+    ]),
   )
   api.on('GET', '/shifts/20', json(200, SHIFT, { ETag: '"0"' }))
   api.on('PUT', '/shifts/20', problem(412, 'VERSION_MISMATCH', { currentValue: { ...SHIFT, version: 1 } }))
@@ -200,8 +241,10 @@ it('FR_017_phienBanCuBao412_vaChoTaiLaiThayViTuGhiDe', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Sửa ca' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Lưu ca' }))
   expect(await screen.findByText('Dữ liệu đã thay đổi')).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Tải lại ca' })).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Lưu ca' })).toBeDisabled()
+  // Góp ý demo 2026-12-06: lỗi lệnh hiện bằng hộp thoại, nút Tải lại ca nằm trong hộp; form phía sau bị che
+  const errorDialog = screen.getByRole('dialog', { name: 'Dữ liệu đã thay đổi' })
+  expect(within(errorDialog).getByRole('button', { name: 'Tải lại ca' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Lưu ca', hidden: true })).toBeDisabled()
   expect(api.calls('PUT', '/shifts/20')).toHaveLength(1)
 })
 
@@ -264,4 +307,29 @@ it('D13_haiTangCungTenOHaiNhaGhiTenNhaDePhanBiet', async () => {
   expect(await screen.findByRole('option', { name: 'Tầng 1 (Nhà A), Đã công bố' })).toBeInTheDocument()
   expect(screen.getByRole('option', { name: 'Tầng 1 (Nhà B), Đã công bố' })).toBeInTheDocument()
   expect(screen.getByRole('option', { name: 'Tầng 2 (Khu B), Đã công bố' })).toBeInTheDocument()
+})
+
+// Quyết định 2026-12-08: lịch tầng do Trưởng tầng được giao lập, công bố; nút theo allowedCommands của lịch
+it('lichTangKhongChoSua_khongHienThemCaImportCongBo_duCoQuyenMaTran', async () => {
+  api.on(
+    'GET',
+    '/shift-schedules',
+    json(200, [
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FLOOR',
+        scopeId: 5,
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: [],
+        shifts: [],
+      },
+    ]),
+  )
+  render(<ShiftsPage initialMonth="2026-11" />)
+  expect(await screen.findByRole('option', { name: /Nháp/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Thêm ca' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Import Excel' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Xem trước công bố' })).not.toBeInTheDocument()
 })

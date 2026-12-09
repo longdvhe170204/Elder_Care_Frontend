@@ -40,6 +40,8 @@ export function residentView(id, profile, location) {
   return {
     id,
     code: String(id),
+    // Mã hồ sơ để đối chiếu đúng người ở khung xác nhận (USA-09); `code` chỉ là khóa ghép liều
+    profileCode: profile?.profileCode,
     name: name ?? 'Người cao tuổi chưa tải được',
     initials: name ? initialsOf(name) : '?',
     room: location?.location?.room ?? '—',

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel, FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { localInput, versionHeader } from './shiftLabels'
 import { DateTimeField } from '@/common/DateTimeField'
@@ -120,7 +120,7 @@ export function ShiftForm({ schedule, shift, etag, templates, staff, onDone }) {
   }
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <ProblemAlert problem={failure}>
+      <ProblemDialog problem={failure}>
         {stale && (
           <>
             <p>Phiên bản hiện tại: {failure.currentValue?.version ?? 'đã thay đổi'}. Tải lại để xem trước khi sửa.</p>
@@ -129,7 +129,7 @@ export function ShiftForm({ schedule, shift, etag, templates, staff, onDone }) {
             </Button>
           </>
         )}
-      </ProblemAlert>
+      </ProblemDialog>
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor="shift-date">Ngày</FieldLabel>

@@ -132,8 +132,8 @@ describe('IntakeForm (013 T011, US1)', () => {
     const api = mockRoutes()
     api.on(
       'GET',
-      '/residents/7/relationships',
-      json(200, [{ id: 1, familyMember: { id: 33, fullName: 'Trần Văn Bình' }, representative: true, rights: {} }]),
+      '/residents/7/belongings/family-contacts',
+      json(200, [{ familyMemberId: 33, fullName: 'Trần Văn Bình', representative: true, pickupAllowed: false }]),
     )
     api.on('POST', '/residents/7/belongings', json(201, { id: 1 }))
     const onDone = renderForm()

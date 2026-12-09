@@ -41,7 +41,9 @@ export function careChecklistView(data) {
     careNote: t.residentCard?.careNotes,
     location: t.location,
     floorTask: t.shared,
-    title: t.taskType,
+    // Tên mốc sinh hoạt (vd. "Luyện tập xoa bóp buổi sáng") làm tên chính; tên loại công việc thành dòng phụ
+    title: t.title || t.taskType,
+    taskType: t.title && t.title !== t.taskType ? t.taskType : null,
     content: t.content,
     source: SOURCE[t.basis?.type],
     carry: CARRY[t.carryover],

@@ -93,6 +93,15 @@ export const putShiftsById = (params) => request('PUT', '/shifts/{id}', params)
 /** Xóa ca (chỉ lịch Nháp; phân công Nháp xóa cùng) (FR-012, FR-025) */
 export const deleteShiftsById = (params) => request('DELETE', '/shifts/{id}', params)
 
+/** Tải file mẫu import lịch ca (.xlsx) của một lịch Nháp; nhân viên đủ điều kiện xếp ca, ô điền sẵn ca đang có (bổ sung 2026-12-08) (FR-012) */
+export const getShiftSchedulesByIdImportTemplate = (params) => request('GET', '/shift-schedules/{id}/import/template', params)
+
+/** Tải file lịch ca lên, kiểm tra từng ô như lệnh thêm, sửa ca của lịch Nháp; trả xem trước, không ghi dữ liệu (FR-012, FR-013, FR-014, FR-015) */
+export const postShiftSchedulesByIdImportPreview = (params) => request('POST', '/shift-schedules/{id}/import/preview', params)
+
+/** Gửi lại cùng file để thêm mọi ca trong một lần; còn lỗi, hoặc có cảnh báo mà chưa xác nhận kèm lý do, thì không lưu gì (FR-012, FR-013, FR-014, FR-015) */
+export const postShiftSchedulesByIdImportConfirm = (params) => request('POST', '/shift-schedules/{id}/import/confirm', params)
+
 /** Điều kiện chặn và cảnh báo không chặn trước khi công bố (FR-014, FR-034, FR-010; nghỉ theo ngày của 015) (FR-016) */
 export const getShiftSchedulesByIdPublicationPreview = (params) => request('GET', '/shift-schedules/{id}/publication-preview', params)
 

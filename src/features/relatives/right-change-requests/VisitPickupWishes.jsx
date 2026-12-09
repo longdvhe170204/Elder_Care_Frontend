@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { PopupSide } from '@/common/popupSide'
 import { postResidentsByResidentIdVisitPickupWishes } from '@/api'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { PopupContent } from '@/common/PopupContent'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { SourceTag } from '@/common/SourceTag'
 import { formatDate } from '@/common/dateTime'
@@ -51,6 +53,8 @@ function WishLine({ wish, relationships }) {
 
 // Dùng lại ở màn Phản hồi khi gắn mong muốn vào phản hồi Mong muốn (012 T072): nguồn đặt sẵn "Người cao tuổi nói"
 export function RecordWishSheet({ residentId, residentName, relationships, defaultSource = '', onClose, onDone }) {
+  // Màn Người thân mở các form bằng popup giữa màn (chủ dự án yêu cầu 2026-12-07); màn khác giữ khung phải
+  const side = useContext(PopupSide)
   const active = relationships.filter((r) => r.status === 'ACTIVE')
   const [key] = useState(() => crypto.randomUUID())
   const [person, setPerson] = useState('')
@@ -103,14 +107,18 @@ export function RecordWishSheet({ residentId, residentName, relationships, defau
 
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-2xl">
+      <PopupContent size="md" side={side}>
         <SheetTitle className="type-title">Ghi mong muốn mới</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Mong muốn của {residentName} về người đến thăm, người đón. Mong muốn trước đó về cùng người, cùng việc chuyển
           sang lịch sử. Quyền của người thân không tự đổi theo mong muốn.
         </SheetDescription>
-        <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
-          <Field data-invalid={show('person') || undefined}>
+        <form
+          onSubmit={submit}
+          noValidate
+          className="mt-4 grid items-start gap-4 sm:grid-cols-2 [&>[role=alert]]:col-span-full"
+        >
+          <Field data-invalid={show('person') || undefined} className="sm:col-span-full">
             <FieldLabel htmlFor="wish-person">Người được nói tới</FieldLabel>
             <select
               id="wish-person"
@@ -178,7 +186,7 @@ export function RecordWishSheet({ residentId, residentName, relationships, defau
             </div>
             {show('wanted') && <p className="type-body-sm text-destructive">Chọn muốn hoặc không muốn</p>}
           </fieldset>
-          <fieldset className="flex flex-col gap-1">
+          <fieldset className="flex flex-col gap-1 sm:col-span-full">
             <legend className="type-label">Ai nói</legend>
             <div className="flex flex-wrap gap-x-6">
               <Choice name="wish-source" value="RESIDENT" current={source} onChange={setSource}>
@@ -209,11 +217,11 @@ export function RecordWishSheet({ residentId, residentName, relationships, defau
             {show('source') && <p className="type-body-sm text-destructive">Chọn ai nói</p>}
           </fieldset>
           <ProblemAlert problem={failure} />
-          <Button type="submit" className="h-11 self-start" disabled={busy}>
+          <Button type="submit" className="h-11 justify-self-start sm:col-span-full" disabled={busy}>
             Lưu mong muốn
           </Button>
         </form>
-      </SheetContent>
+      </PopupContent>
     </Sheet>
   )
 }

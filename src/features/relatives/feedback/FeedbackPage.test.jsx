@@ -7,6 +7,7 @@ import { FeedbackPage } from './FeedbackPage'
 // 012 T030 (US6; FR-058 → FR-066, BR-M10-05): màn "Phản hồi" của nhân viên. Bảng phản hồi trong phạm vi, lọc theo
 // trạng thái và "Quá hạn"; khung chi tiết có nội dung, các mục, lệnh theo trạng thái (Nhận xử lý, Trả lời có hướng xử lý
 // và nội dung, Đổi mức, Giao lại chọn người trong phạm vi kèm lý do; nút theo allowedCommands); người gửi không có quyền xem sức khỏe thì cảnh báo lúc soạn trả lời.
+// Test luồng BF-12 (2026-12-05): mặc định "Cần xử lý", nút lọc có số đếm; Hành chính ghi phản hồi thay người thân (FR-058).
 
 let api
 
@@ -81,10 +82,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderPage() {
+function renderPage(props = {}) {
   render(
     <PermissionsProvider>
-      <FeedbackPage />
+      <FeedbackPage {...props} />
     </PermissionsProvider>,
   )
   return screen.findByRole('table', { name: 'Phản hồi' })
@@ -106,7 +107,7 @@ describe('Phản hồi của người thân', () => {
     expect(await within(row).findByText('Nguyễn Thị Lan')).toBeInTheDocument()
 
     fireEvent.click(
-      within(screen.getByRole('group', { name: 'Lọc phản hồi' })).getByRole('button', { name: 'Quá hạn' }),
+      within(screen.getByRole('group', { name: 'Lọc phản hồi' })).getByRole('button', { name: 'Quá hạn (1)' }),
     )
     await waitFor(() => {
       const calls = api.calls('GET', '/feedback')
@@ -245,6 +246,91 @@ describe('Phản hồi của người thân', () => {
       assigneeId: 41,
       reason: 'Nhờ Điều dưỡng hỗ trợ',
     })
+  })
+
+  it('FR_066_macDinhCanXuLy_nutLocCoSoDem', async () => {
+    const REPLIED = { ...QUESTION, id: 95, content: 'Đã trả lời giờ thăm', status: 'REPLIED' }
+    api.on('GET', '/feedback', json(200, [COMPLAINT, QUESTION, REPLIED]))
+    const table = await renderPage()
+
+    const filters = screen.getByRole('group', { name: 'Lọc phản hồi' })
+    expect(within(filters).getByRole('button', { name: 'Cần xử lý (2)' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(filters).getByRole('button', { name: 'Tất cả (3)' })).toBeInTheDocument()
+    expect(within(filters).getByRole('button', { name: 'Đã phản hồi (1)' })).toBeInTheDocument()
+    expect(within(table).queryByRole('button', { name: /Đã trả lời giờ thăm/ })).not.toBeInTheDocument()
+    expect(within(table).getByRole('button', { name: /Phòng P201/ })).toBeInTheDocument()
+  })
+
+  // Test luồng BF-12 (2026-12-05): người phụ trách mặc định thấy việc giao cho mình, hoặc cho nhóm vai trò mình khi chưa ai nhận
+  it('BF12_macDinhCanToiXuLy_theoTaiKhoanHoacNhomVaiTro', async () => {
+    const mine = { ...COMPLAINT, assigneeRole: 'FLOOR_MANAGER', assigneeId: 7 }
+    const group = { ...QUESTION, id: 96, content: 'Nhóm Trưởng tầng chưa ai nhận', assigneeRole: 'FLOOR_MANAGER', assigneeId: null }
+    const other = { ...QUESTION, id: 97, content: 'Việc của Hành chính', assigneeRole: 'OFFICE_STAFF', assigneeId: null }
+    const otherPerson = { ...QUESTION, id: 98, content: 'Trưởng tầng khác nhận', assigneeRole: 'FLOOR_MANAGER', assigneeId: 8 }
+    api.on('GET', '/feedback', json(200, [mine, group, other, otherPerson]))
+    const table = await renderPage({ role: 'FLOOR_MANAGER', accountId: 7 })
+
+    const filters = screen.getByRole('group', { name: 'Lọc phản hồi' })
+    expect(await within(filters).findByRole('button', { name: 'Cần tôi xử lý (2)' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(filters).getByRole('button', { name: 'Cần xử lý (4)' })).toBeInTheDocument()
+    expect(within(table).getByRole('button', { name: /Phòng P201/ })).toBeInTheDocument()
+    expect(within(table).getByRole('button', { name: /Nhóm Trưởng tầng chưa ai nhận/ })).toBeInTheDocument()
+    expect(within(table).queryByRole('button', { name: /Việc của Hành chính/ })).not.toBeInTheDocument()
+    expect(within(table).queryByRole('button', { name: /Trưởng tầng khác nhận/ })).not.toBeInTheDocument()
+  })
+
+  it('FR_058_hanhChinhGhiThayNguoiThan_chonSanKhiMotNguoi', async () => {
+    api.on(
+      'GET',
+      '/me/permissions',
+      json(200, [
+        { function: 'FEEDBACK', operation: 'VIEW' },
+        { function: 'FEEDBACK', operation: 'CREATE' },
+      ]),
+    )
+    api.on(
+      'GET',
+      '/residents',
+      json(200, {
+        items: [{ id: 5, profileCode: 'NCT-0005', personalInfo: { fullName: 'Nguyễn Thị Lan' }, status: 'IN_RESIDENCE' }],
+        nextCursor: null,
+      }),
+    )
+    api.on(
+      'GET',
+      '/residents/5/relationships',
+      json(200, [{ id: 11, familyMember: { id: 31, fullName: 'Trần Văn Minh' }, relationship: 'CHILD', status: 'ACTIVE' }]),
+    )
+    api.on('POST', '/feedback', json(201, { ...COMPLAINT, id: 96 }))
+    await renderPage({ role: 'OFFICE_STAFF' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi phản hồi của người thân' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Ghi phản hồi của người thân' })
+    expect(within(sheet).queryByRole('button', { name: 'Mong muốn' })).not.toBeInTheDocument()
+    fireEvent.change(within(sheet).getByLabelText('Người cao tuổi'), { target: { value: 'Lan' } })
+    fireEvent.mouseDown(await within(sheet).findByRole('option', { name: /Nguyễn Thị Lan/ }))
+    await waitFor(() => expect(within(sheet).getByLabelText('Người thân gửi')).toHaveValue('31'))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Hỏi đáp' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Chi phí, hợp đồng' }))
+    fireEvent.change(within(sheet).getByLabelText('Nội dung người thân gửi'), {
+      target: { value: 'Cho hỏi khoản giặt là tính thế nào' },
+    })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu phản hồi' }))
+
+    await waitFor(() => expect(api.calls('POST', '/feedback')).toHaveLength(1))
+    expect(bodyOf(api.calls('POST', '/feedback')[0])).toEqual({
+      residentId: 5,
+      senderType: 'FAMILY_MEMBER',
+      familyMemberId: 31,
+      type: 'QUESTION',
+      group: 'COSTS_CONTRACT',
+      content: 'Cho hỏi khoản giặt là tính thế nào',
+    })
+  })
+
+  it('FR_058_khongPhaiHanhChinh_khongCoNutGhiThayNguoiThan', async () => {
+    await renderPage({ role: 'NURSING_STAFF' })
+    expect(screen.queryByRole('button', { name: 'Ghi phản hồi của người thân' })).not.toBeInTheDocument()
   })
 
   it('FR_067_khongPhaiNguoiPhuTrach_hienLoi', async () => {

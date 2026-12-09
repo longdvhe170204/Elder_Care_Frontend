@@ -19,11 +19,12 @@ import { formatDateTime } from '@/common/dateTime'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import { ResidentPicker } from '../FamilyMembersPage'
+import { PendingQueue } from '../PendingQueue'
 import { RELATIONSHIP_LABELS } from '../relationshipLabels'
 import { describeWish, wishSource } from '../right-change-requests/requestLabels'
 import { PickupExceptionDetail, PickupExceptionSheet, PickupExceptionTable } from './PickupExceptions'
 import { RecordPickupSheet } from './RecordPickupSheet'
-import { PICKUP_BASIS_LABELS, PICKUP_STATUS_LABELS, PICKUP_TYPE_LABELS } from './pickupLabels'
+import { PICKUP_BASIS_LABELS, PICKUP_STATUS_LABELS, PICKUP_TYPE_LABELS, pickupTypesFor } from './pickupLabels'
 
 // Quy trình đón (012 T021; US2, FR-021 → FR-028, BR-M10-03; Phụ lục 27 dòng "Quy trình đón, ngoại lệ đón": Trưởng tầng,
 // Điều dưỡng, Nhân viên chăm sóc, Hành chính theo quyền lệnh nguồn; Quản lý viện duyệt ngoại lệ). Chọn người cao tuổi,
@@ -31,8 +32,11 @@ import { PICKUP_BASIS_LABELS, PICKUP_STATUS_LABELS, PICKUP_TYPE_LABELS } from '.
 // /me/permissions; quyền lệnh nguồn theo loại đón do backend kiểm.
 
 const FUNCTION = 'PICKUP'
+const pendingExceptions = () =>
+  getPickupExceptions({ query: { status: 'PENDING_CONFIRMATION' } }).then(({ data }) => data)
 
-function PickupListCard({ pickupList, wishes }) {
+// Test luồng BF-12 2026-12-05: danh sách trống thì có lối lập ngoại lệ ngay và lối sang màn Người thân và quyền
+function PickupListCard({ pickupList, wishes, onException }) {
   const pickupWishes = (wishes?.effective ?? []).filter((w) => w.type === 'PICKUP')
   return (
     <Card>
@@ -42,9 +46,20 @@ function PickupListCard({ pickupList, wishes }) {
             Người được phép đón
           </h2>
           {pickupList.length === 0 ? (
-            <p className="type-body-sm text-muted-foreground">
-              Chưa có người thân nào được phép đón. Bật quyền Được phép đón ở màn Người thân và quyền.
-            </p>
+            <div className="flex flex-col gap-2">
+              <p className="type-body-sm text-muted-foreground">
+                Chưa có người thân nào được phép đón. Bật quyền Được phép đón ở{' '}
+                <a href="#family-members" className="underline underline-offset-4">
+                  màn Người thân và quyền
+                </a>
+                , hoặc lập yêu cầu ngoại lệ cho người đến đón hôm nay.
+              </p>
+              {onException && (
+                <Button variant="outline" className="h-11 self-start" onClick={onException}>
+                  Lập yêu cầu ngoại lệ
+                </Button>
+              )}
+            </div>
           ) : (
             <ul aria-label="Người được phép đón" className="flex flex-col">
               {pickupList.map((p) => (
@@ -196,6 +211,7 @@ export function PickupPage() {
 
   return (
     <DetailLayout
+      popup="md"
       open={!!selectedException}
       detailKey={selectedException && `exception:${selectedException.id}`}
       onClose={() => setSelectedExceptionId(null)}
@@ -203,6 +219,7 @@ export function PickupPage() {
       renderDetail={({ Title, Description }) =>
         selectedException && (
           <PickupExceptionDetail
+            key={selectedException.id}
             exception={selectedException}
             can={(operation) => can(FUNCTION, operation)}
             onChanged={changed}
@@ -221,7 +238,16 @@ export function PickupPage() {
         }
       />
       {!resident ? (
-        <ResidentPicker onPick={pick} />
+        <>
+          <PendingQueue
+            id="pending-pickup-exceptions"
+            title="Ngoại lệ đón đang chờ xác nhận"
+            load={pendingExceptions}
+            describe={(e) => `${e.fullName}, giấy tờ ${e.idDocumentNumber}`}
+            onOpen={pick}
+          />
+          <ResidentPicker onPick={pick} />
+        </>
       ) : (
         <>
           <div className="flex flex-wrap gap-3">
@@ -246,7 +272,11 @@ export function PickupPage() {
           {pickupList === null ? (
             <Skeleton className="h-24 w-full" />
           ) : (
-            <PickupListCard pickupList={pickupList} wishes={wishes} />
+            <PickupListCard
+              pickupList={pickupList}
+              wishes={wishes}
+              onException={can(FUNCTION, 'CREATE') ? () => setSheet('exception') : undefined}
+            />
           )}
 
           <section aria-labelledby="pickup-records-title" className="flex flex-col gap-3">
@@ -289,6 +319,7 @@ export function PickupPage() {
               residentName={resident.name}
               pickupList={pickupList ?? []}
               exceptions={(exceptions ?? []).filter((e) => e.status === 'EFFECTIVE')}
+              types={pickupTypesFor(resident.residenceType)}
               onClose={() => setSheet(null)}
               onDone={changed}
             />

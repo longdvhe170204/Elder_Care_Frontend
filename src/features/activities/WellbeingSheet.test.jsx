@@ -60,6 +60,7 @@ it('FR_053_hienThamGiaTheoTuanVaNguonSoThichVaNguonCanhBaoChuaCo', async () => {
   )
   render(<WellbeingSheet residentId={701} residentName="Nguyễn Thị Lan" onClose={() => {}} />)
   expect(await screen.findByText('Đọc truyện')).toBeInTheDocument()
+  expect(screen.getByRole('dialog')).toHaveAttribute('data-side', 'center')
   expect(screen.getByText('Theo lời người cao tuổi')).toBeInTheDocument()
   expect(screen.getByText('Bỏ giữa chừng')).toBeInTheDocument()
   expect(screen.getByText('Chủ động')).toBeInTheDocument()

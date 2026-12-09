@@ -77,7 +77,7 @@ function CommandForm({ request, command, signers, onDone, onCancel }) {
     <form onSubmit={submit} noValidate className="flex flex-col gap-4 rounded-lg border p-4">
       <h3 className="type-card-title">{spec.label}</h3>
       {command === 'confirm' && (
-        <>
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field data-invalid={(submitted && signerMissing) || undefined}>
             <FieldLabel htmlFor="request-signer">Người đại diện ký</FieldLabel>
             <select
@@ -106,36 +106,38 @@ function CommandForm({ request, command, signers, onDone, onCancel }) {
             />
             {submitted && scanMissing && <FieldError>Chọn bản scan bản ký</FieldError>}
           </Field>
-        </>
+        </div>
       )}
-      {spec.reason && (
-        <Field data-invalid={(submitted && reasonMissing) || undefined}>
-          <FieldLabel htmlFor="request-reason">Lý do</FieldLabel>
-          <Textarea
-            id="request-reason"
-            rows={3}
-            maxLength={2000}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            aria-invalid={(submitted && reasonMissing) || undefined}
-          />
-          {submitted && reasonMissing && <FieldError>Nhập lý do</FieldError>}
-        </Field>
-      )}
-      {command === 'approve' && conflict && (
-        <Field data-invalid={(submitted && discussedMissing) || undefined}>
-          <FieldLabel htmlFor="request-discussed">Nội dung đã trao đổi với người cao tuổi</FieldLabel>
-          <Textarea
-            id="request-discussed"
-            rows={3}
-            maxLength={2000}
-            value={discussed}
-            onChange={(e) => setDiscussed(e.target.value)}
-            aria-invalid={(submitted && discussedMissing) || undefined}
-          />
-          {submitted && discussedMissing && <FieldError>Ghi nội dung đã trao đổi với người cao tuổi</FieldError>}
-        </Field>
-      )}
+      <div className={command === 'approve' && conflict ? 'grid gap-4 sm:grid-cols-2' : 'flex flex-col gap-4'}>
+        {spec.reason && (
+          <Field data-invalid={(submitted && reasonMissing) || undefined}>
+            <FieldLabel htmlFor="request-reason">Lý do</FieldLabel>
+            <Textarea
+              id="request-reason"
+              rows={3}
+              maxLength={2000}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              aria-invalid={(submitted && reasonMissing) || undefined}
+            />
+            {submitted && reasonMissing && <FieldError>Nhập lý do</FieldError>}
+          </Field>
+        )}
+        {command === 'approve' && conflict && (
+          <Field data-invalid={(submitted && discussedMissing) || undefined}>
+            <FieldLabel htmlFor="request-discussed">Nội dung đã trao đổi với người cao tuổi</FieldLabel>
+            <Textarea
+              id="request-discussed"
+              rows={3}
+              maxLength={2000}
+              value={discussed}
+              onChange={(e) => setDiscussed(e.target.value)}
+              aria-invalid={(submitted && discussedMissing) || undefined}
+            />
+            {submitted && discussedMissing && <FieldError>Ghi nội dung đã trao đổi với người cao tuổi</FieldError>}
+          </Field>
+        )}
+      </div>
       <ProblemAlert problem={failure}>
         {failure && REQUEST_HINTS[failure.errorCode] && <p>{REQUEST_HINTS[failure.errorCode]}</p>}
       </ProblemAlert>

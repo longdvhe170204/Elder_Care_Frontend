@@ -144,6 +144,37 @@ describe('AdmissionWorkspacePage', () => {
     expect(within(deposit).queryByRole('button')).toBeNull()
   })
 
+  // Chủ dự án 2026-12-07: hồ sơ ở bước tiếp nhận mở popup giữa màn; Cập nhật thông tin, các phần mở ngay trong popup đó,
+  // không chồng thêm khung thứ hai
+  it('hoSo_moPopupGiuaMan_capNhatThongTinTrongCungPopup', async () => {
+    api.on(
+      'GET',
+      '/residents/5',
+      json(
+        200,
+        {
+          ...RESIDENT,
+          personalInfo: { fullName: 'Lê Thị Cúc', gender: 'FEMALE', dateOfBirth: '1940-01-01' },
+          allowedCommands: ['UPDATE_PERSONAL_INFO'],
+        },
+        { ETag: '"1"' },
+      ),
+    )
+    api.on('GET', '/residents/5/linked-profiles', json(200, []))
+    renderPage()
+    const steps = await showSteps()
+    fireEvent.click(within(step(steps, 'Hồ sơ người cao tuổi và lượt đăng ký')).getByRole('button', { name: 'Hồ sơ người cao tuổi và lượt đăng ký' }))
+    const popup = await screen.findByRole('dialog')
+    expect(popup).toHaveAttribute('data-side', 'center')
+    fireEvent.click(await within(popup).findByRole('button', { name: 'Cập nhật thông tin' }))
+    expect(await within(popup).findByLabelText('Họ tên')).toHaveValue('Lê Thị Cúc')
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    // Hủy thì về lại hồ sơ trong cùng popup
+    fireEvent.click(within(popup).getByRole('button', { name: 'Hủy' }))
+    expect(await within(popup).findByRole('button', { name: 'Cập nhật thông tin' })).toBeInTheDocument()
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  })
+
   // Q-478: chưa có đánh giá đầu vào (chưa có mức hiện hành) thì backend chặn lập hợp đồng; web khóa nút, ghi rõ lý do
   it('muc1_chuaCoDanhGiaDauVao_khoaLapHopDong', async () => {
     api.on('GET', '/residents/5', json(200, { ...RESIDENT, currentCareLevel: null }))

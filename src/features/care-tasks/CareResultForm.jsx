@@ -231,7 +231,7 @@ export function CareResultForm({ type, busy, failure, importance, windowFrom, se
         />
       )}
       {missing && <FieldError>Nhập đầy đủ kết quả trước khi lưu.</FieldError>}
-      <Button type="submit" disabled={busy || Boolean(catalogError)}>
+      <Button type="submit" size="lg" disabled={busy || Boolean(catalogError)}>
         {simple ? 'Xác nhận hoàn thành' : 'Lưu kết quả'}
       </Button>
     </form>

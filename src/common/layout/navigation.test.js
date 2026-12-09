@@ -52,6 +52,16 @@ describe('navForRole', () => {
     expect(rolesSeeing('measurement-schedules')).toEqual(['NURSING_HOME_MANAGER', 'FLOOR_MANAGER', 'DOCTOR', 'NURSING_STAFF'])
   })
 
+  // Chủ dự án 2026-12-08: Quản lý viện có quyền nhưng không thấy 5 mục này ở Chăm sóc hằng ngày
+  it('Quản lý viện không thấy Checklist ca, Công việc quá hạn, Phân công ca, Kế hoạch chăm sóc, Điểm danh bán trú', () => {
+    const hidden = ['care-tasks', 'overdue-care-tasks', 'care-task-planning', 'care-plans', 'day-care-attendance']
+    const manager = keys(navForRole('NURSING_HOME_MANAGER', () => true))
+    expect(manager.filter((k) => hidden.includes(k))).toEqual([])
+    expect(manager).toEqual(expect.arrayContaining(['care-catalogs', 'activity-sessions']))
+    expect(keys(navForRole('NURSING_HOME_MANAGER')).filter((k) => hidden.includes(k))).toEqual([])
+    expect(keys(navForRole('FLOOR_MANAGER', () => true))).toEqual(expect.arrayContaining(hidden))
+  })
+
   it('bản mẫu không có backend: lọc theo vai trò', () => {
     const expected = NAV_GROUPS.flatMap((g) => g.items)
       .filter((i) => i.roles.includes('KITCHEN_STAFF'))

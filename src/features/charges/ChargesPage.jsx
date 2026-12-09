@@ -13,7 +13,8 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { PageHeader } from '@/common/PageHeader'
 import { EmptyState } from '@/common/PageState'
 import { PermissionDeniedState } from '@/common/PageState'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
+import { ResultDialog } from '@/common/ResultDialog'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { StatusBadge } from '@/common/StatusBadge'
 import { usePermissions } from '@/common/permissions/permissions'
@@ -375,14 +376,15 @@ export function ChargesPage({
           </div>
         </section>
       )}
-      <div role="status" className="flex flex-wrap items-center gap-2 empty:hidden type-body-sm">
-        {announcement && <span>{announcement}</span>}
-        {announcement && filter === 'MINE' && /gửi/i.test(announcement) && (
+      <ResultDialog open={!!announcement} title="Thông báo" onClose={() => setAnnouncement('')}>
+        {announcement}
+        {filter === 'MINE' && /gửi/i.test(announcement) && (
           <Button
             variant="link"
             size="sm"
             className="h-auto p-0"
             onClick={() => {
+              setAnnouncement('')
               setFilter('AWAITING_FINALIZATION')
               setPage(1)
             }}
@@ -390,8 +392,8 @@ export function ChargesPage({
             Xem Chờ chốt
           </Button>
         )}
-      </div>
-      <ProblemAlert problem={failure} />
+      </ResultDialog>
+      <ProblemDialog problem={failure} />
       {failure && (
         <Button
           variant="outline"

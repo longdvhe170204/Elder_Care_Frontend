@@ -224,6 +224,34 @@ describe('MyWork', () => {
     expect(onNavigate).toHaveBeenCalledWith('medication', { mode: 'reconciliation', residentId: 9107 })
   })
 
+  // BF-02 bước 1 (kiểm thử 2026-12-07): ca sắp tới còn người cao tuổi chưa có người chăm sóc là việc của Trưởng tầng;
+  // Mở thì sang màn Phân công ca, chọn sẵn ca đó và người cao tuổi đó
+  it('BF02_caConNguoiChuaPhan_moManPhanCongCaDungCa', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 1,
+        items: [
+          {
+            flow: 'SHIFT_ASSIGNMENT',
+            subject: { type: 'SHIFT', id: 28 },
+            residentId: 9114,
+            title: 'Ca 18:00–07:00 ngày 07/12: 1 người cao tuổi chưa có người chăm sóc',
+            steps: ['ASSIGN_CARE'],
+            since: '2026-12-07T09:00:00Z',
+          },
+        ],
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+    const group = await screen.findByRole('group', { name: 'Phân công ca (1)' })
+    expect(within(group).getByText('Phân người chăm sóc · chờ từ 07/12/2026')).toBeInTheDocument()
+    fireEvent.click(within(group).getByRole('button', { name: /^Mở Ca 18:00–07:00/ }))
+    expect(onNavigate).toHaveBeenLastCalledWith('care-task-planning', { shiftId: 28, residentId: 9114 })
+  })
+
   it('khongCoViec_khongCoThongBao_motDong', async () => {
     api.on('GET', '/me/work-items', json(200, { total: 0, items: [] }))
     render(<MyWork inbox={{ unreadCount: 0, items: [] }} onNavigate={vi.fn()} />)

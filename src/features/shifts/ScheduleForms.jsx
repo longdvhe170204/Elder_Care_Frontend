@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { Choice, WarningConfirmation } from './ShiftForm'
 import { PlaceField } from './PlaceField'
@@ -35,7 +35,7 @@ export function ScheduleForm({ month, places = {}, onDone }) {
   }
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       <Choice
         id="schedule-scope"
         label="Phạm vi lịch"
@@ -98,13 +98,13 @@ export function TemplateForm({ template, onDone, onStale }) {
   }
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
-      <ProblemAlert problem={failure}>
+      <ProblemDialog problem={failure}>
         {failure?.status === 412 && (
           <Button type="button" onClick={onStale} variant="outline">
             Tải lại danh sách mẫu
           </Button>
         )}
-      </ProblemAlert>
+      </ProblemDialog>
       <Field>
         <FieldLabel htmlFor="template-name">Tên mẫu ca</FieldLabel>
         <Input id="template-name" value={name} required onChange={(e) => setName(e.target.value)} />
@@ -178,7 +178,7 @@ export function PublicationForm({ schedule, preview, onDone }) {
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
       <p>Công bố lịch sẽ thông báo cho nhân viên trong ca và lưu bản công bố.</p>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {!!preview.unmetConditions?.length && (
         <div className="rounded-xl border p-4">
           <p className="font-medium">Cần hoàn tất trước khi công bố</p>

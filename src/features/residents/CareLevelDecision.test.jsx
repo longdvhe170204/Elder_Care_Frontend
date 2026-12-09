@@ -4,6 +4,7 @@ import { json, mockRoutes } from '@/test/fetchRoutes'
 import { PermissionsProvider } from '@/common/permissions/permissions'
 import { NotificationDetail } from '@/common/notifications/NotificationDetail'
 import { CareLevelDecision } from './CareLevelDecision'
+import { PopupSide } from '@/common/popupSide'
 
 // 001 FR-036b (Q-424; plan-bf08 W7, W14): gia đình không đồng ý đổi mức thì Hành chính ghi giữ mức cũ (kèm thỏa thuận lựa
 // chọn có rủi ro đang hiệu lực, ngày xem lại) hoặc rời viện. W12: thông báo nguồn hồ sơ người cao tuổi, yêu cầu thay đổi
@@ -31,6 +32,19 @@ function renderDecision() {
 }
 
 describe('CareLevelDecision', () => {
+  // Chủ dự án 2026-12-07: trong popup của bước tiếp nhận, khung quyết định cũng mở giữa màn
+  it('trongPopupTiepNhan_khungQuyetDinhMoGiuaMan', async () => {
+    render(
+      <PermissionsProvider>
+        <PopupSide.Provider value="center">
+          <CareLevelDecision residentId={5} currentCareLevel="REGULAR" residentStatus="IN_RESIDENCE" />
+        </PopupSide.Provider>
+      </PermissionsProvider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi quyết định khi gia đình không đồng ý' }))
+    expect(await screen.findByRole('dialog')).toHaveAttribute('data-side', 'center')
+  })
+
   it('W7_giuMucCu_canThoaThuanVaNgayXemLai_guiQuyetDinh', async () => {
     api.on(
       'GET',
@@ -41,6 +55,7 @@ describe('CareLevelDecision', () => {
     renderDecision()
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi quyết định khi gia đình không đồng ý' }))
     const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveAttribute('data-side', 'right')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu quyết định' }))
     expect(await within(dialog).findByText('Chọn thỏa thuận lựa chọn có rủi ro')).toBeInTheDocument()
 

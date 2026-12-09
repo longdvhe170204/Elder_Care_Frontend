@@ -150,27 +150,6 @@ export const DEMO_INCIDENT = {
   ],
 }
 
-// Người thân, mong muốn về khách thăm và người đón (14.1, Q-351, Q-364), màn C.
-export const DEMO_RELATIVES = [
-  { name: '[Người thân 1]', relation: 'Con gái', representative: true, primaryContact: true, canPickUp: true },
-  { name: '[Người thân 2]', relation: 'Con trai', canPickUp: true },
-  { name: '[Người thân 3]', relation: 'Cháu', canPickUp: false },
-]
-
-export const DEMO_VISIT_WISHES = [
-  { about: '[Người thân 3]', text: 'Không muốn [Người thân 3] đón', source: 'resident', recordedBy: '[Trưởng tầng 1]', recordedAt: '03/10/2026' },
-  { about: '[Người thân 2]', text: 'Muốn [Người thân 2] đến thăm', source: 'resident', recordedBy: '[Điều dưỡng 1]', recordedAt: '03/10/2026' },
-]
-
-// Yêu cầu BR-M10-07 (vòng đời Q-118: Chờ xác nhận → Hiệu lực / Từ chối / Hủy).
-export const DEMO_RELATIVE_REQUEST = {
-  change: 'Thêm [Người thân 3] vào người được phép đón',
-  about: '[Người thân 3]',
-  requestedBy: '[Người thân 1], người đại diện',
-  requestedAt: '14/10/2026',
-  status: 'Chờ xác nhận',
-}
-
 // ---------------------------------------------------------------------------------------------
 // Cổng người thân (DESIGN.md mục 2.2, docs/thiet-ke/man-hinh-theo-actor.md M37, P1 → P11).
 // Người xem của bản mẫu: người đại diện, người liên hệ chính, có tên trong bản đồng ý và đủ quyền, để thấy mọi phần

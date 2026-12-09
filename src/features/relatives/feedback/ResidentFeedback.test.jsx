@@ -152,8 +152,10 @@ function renderPage() {
   return screen.findByRole('table', { name: 'Phản hồi' })
 }
 
+// Mặc định lọc "Cần xử lý" (test luồng BF-12 2026-12-05): chuyển sang "Tất cả" để thấy cả phản hồi Đã phản hồi
 async function open(table, content) {
-  fireEvent.click(within(table).getByRole('button', { name: new RegExp(content) }))
+  fireEvent.click(within(screen.getByRole('group', { name: 'Lọc phản hồi' })).getByRole('button', { name: /^Tất cả/ }))
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(content) }))
 }
 
 function bodyOf(call) {

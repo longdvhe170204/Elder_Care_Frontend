@@ -56,7 +56,7 @@ export function CheckoutSheet({ row, residentName, busy, problem, onClose, onSub
 
   return (
     <Sheet open onOpenChange={(next) => !next && !busy && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-xl">
+      <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-xl">
         <SheetTitle className="type-title">Điểm danh về cho {residentName}</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Chọn bản ghi đón đã ghi ở quy trình đón. Chưa có thì ghi đón mới; "Viện đưa về" ghi điểm danh về cùng lệnh.
@@ -130,7 +130,7 @@ export function CorrectionSheet({ residentName, direction, current, busy, proble
 
   return (
     <Sheet open onOpenChange={(next) => !next && !busy && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-xl">
+      <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-xl">
         <SheetTitle className="type-title">
           Đính chính {label} của {residentName}
         </SheetTitle>

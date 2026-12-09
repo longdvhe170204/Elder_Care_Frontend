@@ -39,7 +39,11 @@ export const WISH_TYPE_LABELS = { VISIT: 'đến thăm', PICKUP: 'đón' }
 
 function personOf(request, relationships) {
   if (request.newPicker?.fullName) return request.newPicker.fullName
-  return relationships.find((r) => r.id === request.relationshipId)?.familyMember.fullName ?? 'người thân'
+  return (
+    relationships.find((r) => r.id === request.relationshipId)?.familyMember.fullName ??
+    request.familyMemberName ??
+    'người thân'
+  )
 }
 
 // Nội dung yêu cầu viết thành câu ngắn ("Tắt quyền Được phép đón cho Trần Thu Hà")

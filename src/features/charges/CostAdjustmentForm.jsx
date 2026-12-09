@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { postCostsItemsByIdAdjust } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { controlClass } from './chargeLabels'
 import { MoneyInput } from '@/common/MoneyInput'
@@ -96,7 +96,7 @@ export function CostAdjustmentForm({ itemId, sourceChangeId, onCreated = () => {
           }}
         />
       </label>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       <Button type="submit" disabled={pending || !reason.trim() || amount === ''}>
         Lập khoản điều chỉnh
       </Button>

@@ -90,6 +90,9 @@ export const putTaskTypesById = (params) => request('PUT', '/task-types/{id}', p
 /** Ngừng hiệu lực loại công việc (FR-038) */
 export const postTaskTypesByIdDeactivate = (params) => request('POST', '/task-types/{id}/deactivate', params)
 
+/** Bật lại loại công việc đã ngừng; 409 DUPLICATE_NAME khi trùng tên mục đang hiệu lực (FR-038) */
+export const postTaskTypesByIdReactivate = (params) => request('POST', '/task-types/{id}/reactivate', params)
+
 /** Mốc sinh hoạt cố định (giá trị mới nhất kèm ngày bắt đầu áp dụng) (FR-056) */
 export const getDailyRoutines = (params) => request('GET', '/daily-routines', params)
 
@@ -101,6 +104,9 @@ export const putDailyRoutinesById = (params) => request('PUT', '/daily-routines/
 
 /** Ngừng mốc sinh hoạt; từ ngày hôm sau không còn hiện (FR-056) */
 export const postDailyRoutinesByIdDeactivate = (params) => request('POST', '/daily-routines/{id}/deactivate', params)
+
+/** Bật lại mốc sinh hoạt đã ngừng; áp dụng từ ngày hôm sau (FR-056) */
+export const postDailyRoutinesByIdReactivate = (params) => request('POST', '/daily-routines/{id}/reactivate', params)
 
 /** Danh mục loại lý do Không thực hiện (bổ sung 2026-10-18) (FR-028a) */
 export const getNonPerformanceReasonTypes = (params) => request('GET', '/non-performance-reason-types', params)
@@ -114,6 +120,9 @@ export const putNonPerformanceReasonTypesById = (params) => request('PUT', '/non
 /** Ngừng hiệu lực loại lý do; loại cố định 409 REASON_TYPE_FIXED (FR-028a) */
 export const postNonPerformanceReasonTypesByIdDeactivate = (params) => request('POST', '/non-performance-reason-types/{id}/deactivate', params)
 
+/** Bật lại loại lý do đã ngừng; 409 DUPLICATE_NAME khi trùng tên mục đang hiệu lực (FR-028a) */
+export const postNonPerformanceReasonTypesByIdReactivate = (params) => request('POST', '/non-performance-reason-types/{id}/reactivate', params)
+
 /** Giá trị kết quả (chất lượng ngủ, tâm trạng, hành vi) kèm nhóm quy tắc (FR-034, FR-042) */
 export const getResultValues = (params) => request('GET', '/result-values', params)
 
@@ -125,6 +134,9 @@ export const putResultValuesById = (params) => request('PUT', '/result-values/{i
 
 /** Ngừng hiệu lực giá trị kết quả (FR-034, FR-038) */
 export const postResultValuesByIdDeactivate = (params) => request('POST', '/result-values/{id}/deactivate', params)
+
+/** Bật lại giá trị kết quả đã ngừng; 409 DUPLICATE_NAME khi trùng tên mục đang hiệu lực (FR-034, FR-038) */
+export const postResultValuesByIdReactivate = (params) => request('POST', '/result-values/{id}/reactivate', params)
 
 /** Thời khóa biểu theo ngày (Trưởng tầng, Điều dưỡng; chỉ xem) (FR-048) */
 export const getResidentsByResidentIdTimetable = (params) => request('GET', '/residents/{residentId}/timetable', params)

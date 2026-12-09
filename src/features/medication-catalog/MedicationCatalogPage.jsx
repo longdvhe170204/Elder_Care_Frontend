@@ -291,7 +291,7 @@ export function MedicationCatalogPage({ role, embedded = false }) {
         }
         aside={
           !canManage ? (
-            <div className="text-xs text-slate-500 bg-slate-100 rounded-xl px-3.5 py-2 border border-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300">
+            <div className="text-xs text-slate-600 bg-slate-100 rounded-xl px-3.5 py-2 border border-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300">
               Vai trò: <strong className="text-slate-800 dark:text-slate-100">{role === 'NURSING_STAFF' ? 'Điều dưỡng' : role}</strong> (Chỉ xem)
             </div>
           ) : null
@@ -353,7 +353,7 @@ export function MedicationCatalogPage({ role, embedded = false }) {
 
       {/* Thanh công cụ tìm kiếm và lọc */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="relative flex-1 min-w-[280px]">
+        <div className="relative flex-1 min-w-[min(280px,100%)]">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
           <Input
             placeholder="Tìm theo tên thuốc, hàm lượng, dạng bào chế..."
@@ -362,7 +362,7 @@ export function MedicationCatalogPage({ role, embedded = false }) {
               setSearch(e.target.value)
               setCurrentPage(1)
             }}
-            className="h-10 pl-10 pr-9 rounded-xl border-slate-200 bg-white text-xs shadow-xs placeholder:text-slate-400 focus:border-sky-500 dark:border-slate-800 dark:bg-slate-900"
+            className="h-10 pl-10 pr-9 rounded-xl bg-white text-xs shadow-xs placeholder:text-muted-foreground focus:border-sky-500 dark:bg-slate-900"
           />
           {search && (
             <button
@@ -379,7 +379,7 @@ export function MedicationCatalogPage({ role, embedded = false }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center rounded-xl border border-slate-200/80 bg-slate-100/70 p-1 dark:border-slate-800 dark:bg-slate-800/60">
+          <div className="flex max-w-full flex-wrap items-center rounded-xl border border-slate-200/80 bg-slate-100/70 p-1 dark:border-slate-800 dark:bg-slate-800/60">
             {[
               { key: 'ALL', label: 'Tất cả', count: items.length },
               { key: 'ACTIVE', label: 'Hiệu lực', count: activeCount },
@@ -397,11 +397,11 @@ export function MedicationCatalogPage({ role, embedded = false }) {
                   'inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all',
                   filterStatus === opt.key
                     ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    : 'text-slate-600 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
                 )}
               >
                 <span>{opt.label}</span>
-                <span className={cn('text-[11px] tabular-nums', filterStatus === opt.key ? 'text-sky-700 dark:text-sky-300' : 'text-slate-400')}>
+                <span className={cn('text-[11px] tabular-nums', filterStatus === opt.key ? 'text-sky-700 dark:text-sky-300' : 'text-slate-600 dark:text-slate-400')}>
                   ({opt.count})
                 </span>
               </button>
@@ -452,7 +452,7 @@ export function MedicationCatalogPage({ role, embedded = false }) {
                     <div className="flex flex-col items-center justify-center gap-1.5">
                       <Pill className="size-8 text-slate-300 dark:text-slate-600" />
                       <span className="font-semibold text-slate-700 dark:text-slate-300">Không tìm thấy thuốc nào phù hợp điều kiện tìm kiếm.</span>
-                      <span className="text-[11px] text-slate-400">Thử thay đổi từ khóa hoặc bộ lọc trạng thái.</span>
+                      <span className="text-[11px] text-muted-foreground">Thử thay đổi từ khóa hoặc bộ lọc trạng thái.</span>
                     </div>
                   </td>
                 </tr>
@@ -487,7 +487,7 @@ export function MedicationCatalogPage({ role, embedded = false }) {
                           ))}
                         </div>
                       ) : (
-                        <span className="text-slate-400">Chưa có tên hoạt chất</span>
+                        <span className="text-muted-foreground">Chưa có tên hoạt chất</span>
                       )}
                     </td>
                     <td className="px-4 py-3.5 text-slate-700 dark:text-slate-300 font-medium">
@@ -495,7 +495,7 @@ export function MedicationCatalogPage({ role, embedded = false }) {
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="font-medium text-slate-900 dark:text-slate-100">{item.defaultRoute}</div>
-                      <div className="text-[11px] text-slate-400 font-mono">Đơn vị: {item.usageUnit}</div>
+                      <div className="text-[11px] text-muted-foreground font-mono">Đơn vị: {item.usageUnit}</div>
                     </td>
                     <td className="px-4 py-3.5 font-mono text-xs">
                       {item.beforeWindowMinutes != null || item.afterWindowMinutes != null ? (
@@ -503,7 +503,7 @@ export function MedicationCatalogPage({ role, embedded = false }) {
                           -{item.beforeWindowMinutes ?? 'CFG'}m / +{item.afterWindowMinutes ?? 'CFG'}m
                         </span>
                       ) : (
-                        <span className="text-slate-400">Theo mặc định (CFG-M07-01)</span>
+                        <span className="text-muted-foreground">Theo mặc định (CFG-M07-01)</span>
                       )}
                     </td>
                     <td className="px-4 py-3.5">
@@ -742,7 +742,7 @@ export function MedicationCatalogPage({ role, embedded = false }) {
                           <span className="font-medium text-slate-800 dark:text-slate-200">{a.name}</span>
                         </span>
                         {a.group && a.group !== 'ACTIVE_INGREDIENT' && (
-                          <span className="text-[11px] text-slate-400">
+                          <span className="text-[11px] text-muted-foreground">
                             {a.group === 'FOOD' ? 'Thực phẩm' : 'Khác'}
                           </span>
                         )}
@@ -750,7 +750,7 @@ export function MedicationCatalogPage({ role, embedded = false }) {
                     )
                   })}
                 {allergens.length === 0 && (
-                  <span className="px-3 py-2 text-[11px] text-slate-400">Chưa tải được danh sách hoạt chất.</span>
+                  <span className="px-3 py-2 text-[11px] text-muted-foreground">Chưa tải được danh sách hoạt chất.</span>
                 )}
               </div>
               {canManage && (

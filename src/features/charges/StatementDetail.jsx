@@ -5,7 +5,8 @@ import { FilterIcon } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
+import { ResultDialog } from '@/common/ResultDialog'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { StatusBadge } from '@/common/StatusBadge'
 import { usePermissions } from '@/common/permissions/permissions'
@@ -142,7 +143,18 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
     } catch (error) {
       if (error.status === 403) onDenied()
       else {
-        setProblem(problemOf(error))
+        // Góp ý demo BF-10 (2026-12-01): backend chỉ trả mã khoản bị chặn; nêu tên khoản lấy từ bảng
+        const found = problemOf(error)
+        found.unmetConditions = found.unmetConditions.map((c) =>
+          c.description || c.itemId == null
+            ? c
+            : {
+                ...c,
+                code: `${c.code}-${c.itemId}`,
+                description: statement.items?.find((item) => item.id === c.itemId)?.description ?? `Khoản #${c.itemId}`,
+              },
+        )
+        setProblem(found)
         if (error.status === 412) setStale(true)
       }
     } finally {
@@ -156,7 +168,7 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
       <>
         <Title>Bảng chi phí</Title>
         <Description>Đang tải bảng chi phí.</Description>
-        <ProblemAlert problem={problem} />
+        <ProblemDialog problem={problem} />
         {problem ? (
           <Button onClick={() => setRevision((n) => n + 1)}>Thử lại</Button>
         ) : (
@@ -262,19 +274,19 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
           )}
         </span>
       </p>
-      <ProblemAlert problem={!intent ? problem : null} />
+      <ProblemDialog problem={!intent ? problem : null} />
       {result && (
-        <div role="status" className="rounded-md border p-3 type-body-sm">
+        <ResultDialog open onClose={() => setResult(null)}>
           <p>Đã xử lý {result.succeededIds.length} khoản.</p>
           {result.skipped?.map((skip) => (
             <p key={skip.itemId}>
               Khoản #{skip.itemId}: {skip.reason}
             </p>
           ))}
-        </div>
+        </ResultDialog>
       )}
       {warning && (
-        <div role="status" className="rounded-md border p-3 type-body-sm">
+        <ResultDialog open title="Chi phí tăng so với kỳ trước" onClose={() => setWarning(null)}>
           <p>
             Chi phí tăng so với kỳ trước
             {warning.increaseRatio == null ? ' từ tổng bằng 0 đồng' : `: ${Number(warning.increaseRatio)}%`}.
@@ -282,7 +294,7 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
           {warning.topThreeIncreases?.map((type) => (
             <p key={type}>{COST_TYPE[type]}</p>
           ))}
-        </div>
+        </ResultDialog>
       )}
       <Collapsible className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
@@ -365,6 +377,12 @@ export function StatementDetail({ id, residents, Title, Description, onChanged, 
               </Button>
               <p className="type-body-sm tabular-nums text-muted-foreground">
                 {item.quantity} {item.unit} × {item.unitPrice == null ? 'Chưa có đơn giá' : money(item.unitPrice)}
+                {/* Góp ý demo BF-10 (2026-12-01): phí lưu trú tháng cuối chia theo số ngày (15.7) */}
+                {item.costType === 'RESIDENCY_FEE' &&
+                  item.unitPrice != null &&
+                  item.amount != null &&
+                  item.amount !== Math.round(item.quantity * item.unitPrice * ((item.factor ?? 100) / 100)) &&
+                  ', tính theo số ngày ở'}
               </p>
               <StatusBadge status={ITEM_STATUS[item.status]} />
               {item.flags?.map((flag) => (

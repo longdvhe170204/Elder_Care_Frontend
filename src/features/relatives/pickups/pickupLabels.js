@@ -18,6 +18,18 @@ export const PICKUP_BASIS_LABELS = {
 
 export const PICKUP_STATUS_LABELS = { UNUSED: 'Chưa dùng', USED: 'Đã dùng', NOT_USED: 'Không dùng' }
 
+// Loại đón theo loại lưu trú (test luồng BF-12 2026-12-05; lệnh nguồn theo PickupType của backend): bán trú dùng
+// Điểm danh về (Bán trú về, Tự về, Viện đưa về); nội trú dùng Cho tạm vắng (Tạm vắng, Đi chơi với gia đình). Kết thúc
+// lưu trú cho cả hai. Không rõ loại lưu trú thì hiện đủ.
+export function pickupTypesFor(residenceType) {
+  if (residenceType === 'DAY_CARE') return ['DAY_CARE_DEPARTURE', 'SELF_RETURN', 'INSTITUTE_RETURN', 'RESIDENCY_END']
+  if (residenceType) return ['TEMPORARY_ABSENCE', 'FAMILY_OUTING', 'RESIDENCY_END']
+  return undefined
+}
+
+// Loại giấy tờ xuất trình khi đón (test luồng BF-12 2026-12-05): chọn thay gõ; số giấy tờ vẫn nhập để đối chiếu (FR-021)
+export const ID_DOCUMENT_TYPES = ['CCCD', 'Hộ chiếu', 'Giấy phép lái xe', 'Giấy tờ khác']
+
 // Lý do chặn (blockReason của 409 PICKUP_BLOCKED, PICKUP_EXCEPTION_EXPIRED)
 export const BLOCK_REASON_LABELS = {
   NOT_ON_LIST: 'Người đón không thuộc danh sách được phép đón và không có ngoại lệ Hiệu lực.',

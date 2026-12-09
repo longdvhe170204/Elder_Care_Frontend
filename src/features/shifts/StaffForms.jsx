@@ -12,7 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { TemporaryPasswordNotice } from '@/features/accounts/TemporaryPasswordNotice'
 import { Choice } from './ShiftForm'
@@ -26,7 +26,7 @@ import {
   useSmsChannel,
   usesSystem,
 } from './staffPositions'
-export function StaffProfileForm({ person, etag, departments, onDone }) {
+export function StaffProfileForm({ person, etag, departments, onCreated, onDone }) {
   const [value, setValue] = useState(person ?? { fullName: '', position: '' }),
     [match, setMatch] = useState(etag),
     [failure, setFailure] = useState(null),
@@ -75,8 +75,11 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
       if (!person) body.sendSms = smsRequested
       const headers = { 'Idempotency-Key': crypto.randomUUID(), ...(person && { 'If-Match': match }) }
       const { data } = await (person ? putStaffById : postStaff)({ path: { id: person?.id }, headers, body })
-      if (data?.account) setAccount({ ...data.account, smsRequested })
-      else onDone()
+      if (data?.account) {
+        setAccount({ ...data.account, smsRequested })
+        // Khung còn mở để xem mật khẩu tạm và có thể đóng bằng nút X: báo màn đọc lại danh sách ngay
+        onCreated?.()
+      } else onDone()
     } catch (error) {
       setFailure(problemOf(error))
     } finally {
@@ -87,10 +90,14 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
     return (
       <div className="flex flex-col gap-4">
         <p role="status">
-          Đã tạo hồ sơ {value.fullName} và tài khoản. Tên đăng nhập: {account.username}.
+          {/* Q-462: trùng số với tài khoản người thân thì hồ sơ gắn vào tài khoản đó, không có mật khẩu tạm */}
+          {account.temporaryPassword
+            ? `Đã tạo hồ sơ ${value.fullName} và tài khoản. Tên đăng nhập: ${account.username}.`
+            : `Đã tạo hồ sơ ${value.fullName} và gắn vào tài khoản ${account.username} có sẵn của người này; người dùng đăng nhập bằng mật khẩu đang dùng.`}
         </p>
-        <TemporaryPasswordNotice password={account.temporaryPassword} />
-        {account.smsRequested &&
+        {account.temporaryPassword && <TemporaryPasswordNotice password={account.temporaryPassword} />}
+        {account.temporaryPassword &&
+          account.smsRequested &&
           (account.smsSent ? (
             <p role="status">Đã gửi tên đăng nhập và mật khẩu tạm qua tin nhắn tới {value.phoneNumber}.</p>
           ) : (
@@ -117,7 +124,7 @@ export function StaffProfileForm({ person, etag, departments, onDone }) {
   return (
     <form onSubmit={save} className="flex flex-col gap-4">
       {person && <h3 className="type-title">Sửa hồ sơ</h3>}
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {failure?.status === 412 && (
         <Button type="button" onClick={reload} disabled={busy}>
           Tải lại hồ sơ
@@ -233,7 +240,7 @@ export function StaffCommandForm({ kind, person, staff, departments, onDone }) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <h3 className="type-title">{titles[kind]}</h3>
-      <ProblemAlert problem={failure} />
+      <ProblemDialog problem={failure} />
       {kind === 'terminate' && (
         <>
           <p className="text-muted-foreground">

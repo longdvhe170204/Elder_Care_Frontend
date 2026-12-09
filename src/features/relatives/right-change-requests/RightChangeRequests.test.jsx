@@ -127,8 +127,10 @@ describe('Yêu cầu thay đổi quyền', () => {
     const row = within(table).getByRole('row', { name: /Tắt quyền Được phép đón cho Trần Thu Hà/ })
     expect(within(row).getByText('Chờ xác nhận')).toBeInTheDocument()
     expect(within(row).getByText('Đã áp dụng khi lập')).toBeInTheDocument()
-    const query = new URL(api.calls('GET', '/right-change-requests')[0][0], 'http://x').searchParams
-    expect(query.get('residentId')).toBe('5')
+    // Lần gọi đầu là danh sách Chờ xác nhận của cả viện ở đầu màn (test luồng BF-12 2026-12-05)
+    const queries = api.calls('GET', '/right-change-requests').map(([url]) => new URL(url, 'http://x').searchParams)
+    expect(queries[0].get('status')).toBe('PENDING_CONFIRMATION')
+    expect(queries.at(-1).get('residentId')).toBe('5')
     expect(screen.queryByRole('button', { name: 'Lập yêu cầu' })).not.toBeInTheDocument()
   })
 
@@ -247,6 +249,8 @@ describe('Mong muốn của người cao tuổi', () => {
     api.on('POST', '/residents/5/visit-pickup-wishes', json(201, WISHES.effective[0]))
 
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi mong muốn mới' }))
+    // Chủ dự án 2026-12-07: ở màn Người thân, form mong muốn mở popup giữa màn
+    expect(await screen.findByRole('dialog', { name: 'Ghi mong muốn mới' })).toHaveAttribute('data-side', 'center')
     fireEvent.change(await screen.findByLabelText('Người được nói tới'), { target: { value: 'outsider' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu mong muốn' }))
     expect(await screen.findByText('Nhập họ tên và số giấy tờ')).toBeInTheDocument()

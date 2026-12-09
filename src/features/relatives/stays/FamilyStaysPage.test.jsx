@@ -174,6 +174,45 @@ describe('Người thân ở lại', () => {
     expect(within(detail).getByText('Võ Thị Hòa: Đồng ý. Không phiền')).toBeInTheDocument()
   })
 
+  // Test luồng BF-12 (2026-12-05): ghi phòng (vị trí 003) và số giường đang dùng của phòng để biết có phải hỏi ý kiến
+  // người cùng phòng (bảng giường chưa trả người nằm nên đếm giường Đang dùng, như backend kiểm)
+  function bedBoard(occupied = 2) {
+    const loc = { area: 'Khu A', floor: 'Tầng 2', room: 'P201', bed: 'G1', label: 'Khu A – Tầng 2 – P201 – G1', roomId: 9 }
+    api.on('GET', '/residents/5/location', json(200, { location: loc }))
+    api.on('GET', '/beds', (u) =>
+      json(200, {
+        beds: u.searchParams.get('roomId') === '9'
+          ? ['G1', 'G2', 'G3'].map((code, i) => ({ id: i + 1, code, state: i < occupied ? 'OCCUPIED' : 'EMPTY' }))
+          : [],
+        residentsWithoutBed: [],
+      }),
+    )
+  }
+
+  it('BF12_truongTangXacNhan_thayPhongVaSoGiuongDangDung', async () => {
+    permissions([
+      ['FAMILY_STAY', 'VIEW'],
+      ['FAMILY_STAY', 'UPDATE'],
+    ])
+    bedBoard()
+    const table = await renderPage('FLOOR_MANAGER')
+    fireEvent.click(await within(table).findByRole('button', { name: /Trần Văn Minh/ }))
+    const detail = await screen.findByRole('dialog', { name: 'Trần Văn Minh ở lại với Nguyễn Thị Lan' })
+    expect(await within(detail).findByText('Phòng của người cao tuổi: Khu A – Tầng 2 – P201')).toBeInTheDocument()
+    expect(within(detail).getByText(/Phòng có 2 giường đang dùng: hỏi ý kiến người cùng phòng/)).toBeInTheDocument()
+  })
+
+  it('BF12_hanhChinhDangKy_thayPhong_phongMotNguoi', async () => {
+    permissions(OFFICE)
+    bedBoard(1)
+    await renderPage('OFFICE_STAFF')
+    fireEvent.click(await screen.findByRole('button', { name: 'Đăng ký ở lại' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Đăng ký người thân ở lại' })
+    await pickResident('Nguyễn Thị Lan', { container: sheet })
+    expect(await within(sheet).findByText('Phòng của người cao tuổi: Khu A – Tầng 2 – P201')).toBeInTheDocument()
+    expect(within(sheet).getByText('Phòng không có người cùng phòng, không cần hỏi ý kiến.')).toBeInTheDocument()
+  })
+
   it('FR_045_tuChoi_batBuocLyDo', async () => {
     permissions([['FAMILY_STAY', 'VIEW']])
     const table = await renderPage('NURSING_HOME_MANAGER')

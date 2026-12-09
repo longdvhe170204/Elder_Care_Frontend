@@ -20,7 +20,6 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
-import { CARE_INCLUDES } from '@/common/careIncludes'
 import { formatDate } from '@/common/dateTime'
 import { uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
@@ -658,7 +657,7 @@ const DAYS = [
 // đi theo luồng riêng nên không có trong form. Tóm tắt hiện "Ứng trước tháng đầu" (một tháng phí cố định giá tháng) và "Chi
 // phí ban đầu" = cọc + ứng trước; chỉ là số hiển thị, không chặn tiếp nhận (chủ dự án chọn 2026-11-29).
 // Mục 13, 15, 16 việc để sau BF-01 (chủ dự án chốt 2026-11-30): mức chăm sóc chỉ đọc, là mức hiện hành của người cao tuổi
-// (đánh giá đầu vào đã xác nhận, Q-478), kèm danh sách việc của mức (includedTasks, Q-477); bỏ phần Đặt cọc: mọi hợp đồng
+// (đánh giá đầu vào đã xác nhận, Q-478), không hiện danh sách việc của mức (bỏ 2026-12-08); bỏ phần Đặt cọc: mọi hợp đồng
 // đều đặt cọc, khoản cọc do hệ thống tính khi lưu (Q-479), Tóm tắt hiện contract.depositAmount, chưa lưu hoặc đã đổi thì
 // web tính tạm theo cùng công thức (depositEstimate); tách hai khối "Phụ phí chăm sóc" (mở sẵn khi đánh giá có nhu cầu
 // chăm sóc, không tự chọn) và "Dịch vụ đi kèm" (gập, thêm sau được qua điều chỉnh lưu trú).
@@ -1016,10 +1015,6 @@ export function ContractSheet({
 
   const pickedOf = (list) => list.filter((s) => picked.has(s.id)).length
   const showSupplements = supplementsOpen ?? (person?.needs?.length > 0 || pickedOf(supplementServices) > 0)
-  const levelTasks = (careService?.includedTasks ?? '')
-    .split(/\r?\n/)
-    .map((t) => t.trim())
-    .filter(Boolean)
 
   // Một khối dịch vụ chọn được (phụ phí chăm sóc, dịch vụ đi kèm): nút gập kèm số đã chọn, mỗi dòng nút Chọn
   function serviceBlock({ id, title, list, open, onToggle, note }) {
@@ -1251,19 +1246,6 @@ export function ContractSheet({
                           </li>
                         ))}
                       </ul>
-                    )}
-                    {careService && levelTasks.length > 0 && (
-                      <section aria-label="Việc của mức chăm sóc" className="flex flex-col gap-1">
-                        <span className="type-caption text-muted-foreground">Phí chăm sóc gồm các việc:</span>
-                        <ul className="flex list-disc flex-col pl-5 type-caption text-muted-foreground">
-                          {levelTasks.map((task) => (
-                            <li key={task}>{task}</li>
-                          ))}
-                        </ul>
-                      </section>
-                    )}
-                    {careService && levelTasks.length === 0 && (
-                      <p className="type-caption text-muted-foreground">{`Phí chăm sóc đã gồm: ${CARE_INCLUDES.join('; ').toLowerCase()}.`}</p>
                     )}
                     {serviceBlock({
                       id: 'contract-supplements',

@@ -11,7 +11,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { PopupContent } from '@/common/PopupContent'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -60,6 +61,7 @@ export function ResidentBalance({ residentId, fullName, profileCode, residentSta
   const { can } = usePermissions()
   const [state, setState] = useState({ status: 'loading' })
   const [sheet, setSheet] = useState(null)
+  const [settlementRevision, setSettlementRevision] = useState(0)
   const [notice, setNotice] = useState('')
   const [receiptFailure, setReceiptFailure] = useState(null)
   const [tab, setTab] = useState(() => (focused || FINAL_STATUSES.includes(residentStatus) ? 'settlement' : 'transactions'))
@@ -116,6 +118,8 @@ export function ResidentBalance({ residentId, fullName, profileCode, residentSta
     setSheet(null)
     setNotice(message)
     load()
+    // Góp ý demo BF-10 (2026-12-01): giao dịch mới đổi điều kiện quyết toán, khung Quyết toán tải lại
+    setSettlementRevision((n) => n + 1)
   }
 
   const canCreate = can('BALANCE_LEDGER', 'CREATE')
@@ -402,7 +406,11 @@ export function ResidentBalance({ residentId, fullName, profileCode, residentSta
               <ClipboardCheckIcon aria-hidden="true" className="size-5 text-muted-foreground" />
               Quyết toán ra viện
             </h3>
-            <SettlementPanel residentId={residentId} />
+            <SettlementPanel
+              residentId={residentId}
+              revision={settlementRevision}
+              deceased={residentStatus === 'DECEASED'}
+            />
           </CardContent>
         </Card>
       )}
@@ -429,7 +437,7 @@ export function ResidentBalance({ residentId, fullName, profileCode, residentSta
         />
       )}
       <Sheet open={sheet === 'transaction' || sheet === 'offset'} onOpenChange={(next) => !next && setSheet(null)}>
-        <SheetContent className="overflow-y-auto p-6 sm:max-w-lg [&_[data-slot=sheet-title]]:pr-8">
+        <PopupContent size={sheet === 'offset' ? 'sm' : 'lg'}>
           <SheetHeader className="p-0">
             <SheetTitle className="type-title">
               {sheet === 'offset' ? 'Cấn trừ tiền cọc' : 'Lập hoàn tiền, điều chỉnh'}
@@ -447,7 +455,7 @@ export function ResidentBalance({ residentId, fullName, profileCode, residentSta
             />
           )}
           {sheet === 'offset' && <OffsetForm residentId={residentId} onDone={done} />}
-        </SheetContent>
+        </PopupContent>
       </Sheet>
     </div>
   )

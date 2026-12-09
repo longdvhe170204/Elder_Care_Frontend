@@ -3,7 +3,7 @@ import { getCostsItemsById } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate, formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
@@ -38,7 +38,7 @@ export function CostItemSheet({ id, onClose, onAction, canUpdate, canApprove, st
       <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-lg">
         <SheetTitle className="pr-8">Khoản #{id}</SheetTitle>
         <SheetDescription>Giá trị và lịch sử của khoản chi phí.</SheetDescription>
-        <ProblemAlert problem={failure} />
+        <ProblemDialog problem={failure} />
         {!item ? (
           !failure && <Skeleton className="h-32 w-full" />
         ) : (

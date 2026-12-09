@@ -17,7 +17,7 @@ import { EmptyState } from '@/common/PageState'
 import { FilterBar } from '@/common/FilterBar'
 import { SectionTabs } from '@/common/SectionTabs'
 import { PermissionDeniedState } from '@/common/PageState'
-import { ProblemAlert } from '@/common/ProblemAlert'
+import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { formatDate } from '@/common/dateTime'
 import { PermissionsProvider, usePermissions } from '@/common/permissions/permissions'
@@ -134,8 +134,9 @@ function StaffWorkspace() {
           ]}
         />
       </PageHeader>
-      <ProblemAlert problem={failure} />
-      {loading || status === 'loading' ? (
+      <ProblemDialog problem={failure} />
+      {/* Khung import giữ mật khẩu tạm chỉ trả một lần (Q-473): đọc lại danh sách không được gỡ khung */}
+      {status === 'loading' || (loading && tab !== 'import') ? (
         <p role="status">Đang tải nhân sự…</p>
       ) : tab === 'import' ? (
         <StaffImportPanel onDone={refresh} />
@@ -217,7 +218,7 @@ function StaffWorkspace() {
           }
         }}
       >
-        <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+        <SheetContent side="center" className="overflow-y-auto sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>{selected?.fullName ?? 'Thêm nhân viên'}</SheetTitle>
             <SheetDescription>
@@ -233,6 +234,7 @@ function StaffWorkspace() {
                 person={selected}
                 etag={etag}
                 departments={departments}
+                onCreated={refresh}
                 onDone={done}
               />
             ) : (
