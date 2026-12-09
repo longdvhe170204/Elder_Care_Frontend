@@ -51,7 +51,8 @@ import { cn } from 'cn'
 import { useBedChangeNames } from './useBedChangeNames'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
 import { useInitialCollected } from './useInitialPayment'
-import { advanceOf, priceOn, usePriceVersions } from './contractPrices'
+import { advanceOf, monthlyOf, priceOn, usePriceVersions } from './contractPrices'
+import { arrivalScheduleLabel } from './arrivalSchedule'
 import { saveBlob } from '@/features/balance/download'
 import { TimeField } from '@/common/TimeField'
 
@@ -284,8 +285,7 @@ export function ContractDetail({
   const residential = ['LONG_TERM_RESIDENTIAL', 'SHORT_TERM_RESIDENTIAL'].includes(contract.residenceType)
   // FR-020a: Hành chính tải bản PDF của hợp đồng Nháp (không chờ duyệt điều khoản) hoặc đã ký
   const printable =
-    canUpdate &&
-    (draft ? !contract.awaitingTermsApproval : ['ACTIVE', 'ENDED', 'TERMINATED'].includes(contract.status))
+    canUpdate && (draft ? !contract.awaitingTermsApproval : ['ACTIVE', 'ENDED', 'TERMINATED'].includes(contract.status))
   // BR-M02-09: hợp đồng hiệu lực tại một ngày = bản gốc + phụ lục đã áp dụng tới ngày đó
   const shown = { ...contract, ...(current?.content ?? {}) }
   const services = shown.services ?? []
@@ -299,7 +299,9 @@ export function ContractDetail({
   const totals = feeTotals(lines)
   // Chi phí ban đầu = khoản cần đặt cọc + ứng trước tháng đầu (chủ dự án chọn 2026-11-29, như form lập; chỉ là số hiển thị)
   // Q-484: ứng trước tháng đầu do 004 tính (GET /contracts/{id}/deposit advanceAmount); chưa đọc được thì tính tạm ở web
-  const advance = deposit?.advanceAmount ?? advanceOf(lines)
+  const advance =
+    deposit?.advanceAmount ??
+    advanceOf(lines, { startDate: shown.startDate, endDate: shown.endDate, schedule: shown.arrivalSchedule })
   const depositRequired = !deposit
     ? null
     : deposit.notRequired || deposit.status === 'NOT_REQUIRED'
@@ -453,6 +455,12 @@ export function ContractDetail({
         <Info label="Thời gian">
           {`Từ ${formatDate(shown.startDate)}${shown.endDate ? ` đến ${formatDate(shown.endDate)}` : ''}`}
         </Info>
+        {/* Kiểm thử bán trú 2026-12-09: lịch đến đã lưu ở hợp đồng nhưng màn xem không hiện, Hành chính không xem lại được */}
+        {shown.residenceType === 'DAY_CARE' && (
+          <Info label="Lịch đến">
+            {shown.arrivalSchedule?.length ? arrivalScheduleLabel(shown.arrivalSchedule) : 'Chưa có lịch đến'}
+          </Info>
+        )}
         <Info label="Mức chăm sóc">{labelOf(CARE_LEVELS, shown.careLevel)}</Info>
         <Info label="Kỳ tính phí lưu trú">{labelOf(BILLING_PERIODS, shown.residencyFeeBillingPeriod)}</Info>
         {contract.roomTypeId && (
@@ -527,7 +535,9 @@ export function ContractDetail({
                 ? ['Thu sau khi hoàn tất hợp đồng']
                 : [
                     collected != null && `đã thu ${money(collected)}`,
-                    collected != null && initialCost != null && (collected >= initialCost ? 'Đã thu đủ' : 'Chưa thu đủ'),
+                    collected != null &&
+                      initialCost != null &&
+                      (collected >= initialCost ? 'Đã thu đủ' : 'Chưa thu đủ'),
                   ]),
             ]
               .filter(Boolean)
@@ -654,7 +664,7 @@ const DAYS = [
 // theo loại phòng, buổi bán trú theo loại lưu trú là tác động kèm lựa chọn (Q-300), không tick tay; chỉ phục hồi, hoạt động,
 // đưa đi khám, tiêm là dịch vụ đi kèm chọn được (gập lại, không bắt buộc), luôn ngoài gói, tính theo lần (chủ dự án bỏ nút
 // "Thuộc gói" 2026-11-27; lưu lại thì mọi dòng gửi inPackage false); suất ăn, người thân ở lại, thuốc, vật phẩm, vật tư
-// đi theo luồng riêng nên không có trong form. Tóm tắt hiện "Ứng trước tháng đầu" (một tháng phí cố định giá tháng) và "Chi
+// đi theo luồng riêng nên không có trong form. Tóm tắt hiện "Ứng trước tháng đầu" (một tháng phí cố định, advanceOf) và "Chi
 // phí ban đầu" = cọc + ứng trước; chỉ là số hiển thị, không chặn tiếp nhận (chủ dự án chọn 2026-11-29).
 // Mục 13, 15, 16 việc để sau BF-01 (chủ dự án chốt 2026-11-30): mức chăm sóc chỉ đọc, là mức hiện hành của người cao tuổi
 // (đánh giá đầu vào đã xác nhận, Q-478), không hiện danh sách việc của mức (bỏ 2026-12-08); bỏ phần Đặt cọc: mọi hợp đồng
@@ -674,16 +684,12 @@ const DEFAULT_DEPOSIT_MONTHS = 1
 
 // Khoản cọc tạm tính, cùng công thức với backend (Q-479, DepositAmount): số tháng × phí cố định một tháng (phí lưu trú hoặc
 // buổi bán trú, phí chăm sóc theo mức, phụ phí chăm sóc); giá tháng lấy đơn giá, giá ngày × 30 (hợp đồng có ngày kết thúc
-// dưới 30 ngày thì × số ngày), giá buổi × số buổi một tuần theo lịch đến × 4. null khi một dòng chưa xem được đơn giá.
+// dưới 30 ngày thì × số ngày), giá buổi × số buổi một tuần theo lịch đến × 4 (monthlyOf). null khi một dòng chưa xem được
+// đơn giá.
 const DEPOSIT_TYPES = ['CARE', 'RESIDENCY_FEE', 'DAY_CARE_SESSION', 'CARE_SUPPLEMENT']
 function depositEstimate({ lines, months, startDate, endDate, schedule }) {
-  const fixed = lines.filter((l) => DEPOSIT_TYPES.includes(l.type))
-  if (fixed.length === 0 || fixed.some((l) => l.price === undefined)) return null
-  const days =
-    startDate && endDate ? Math.min(30, Math.round((new Date(endDate) - new Date(startDate)) / 86_400_000) + 1) : 30
-  const sessions = schedule.filter((r) => r.dayOfWeek != null).length * 4
-  const units = { MONTH: 1, DAY: days, SESSION: sessions }
-  return months * fixed.reduce((sum, l) => sum + l.price * (units[l.billingPeriod] ?? 0), 0)
+  const monthly = monthlyOf(lines, DEPOSIT_TYPES, { startDate, endDate, schedule })
+  return monthly == null ? null : months * monthly
 }
 
 const priceText = (price, period) =>
@@ -936,12 +942,9 @@ export function ContractSheet({
     billingPeriod: s.billingPeriod,
     price: priceOf(s),
   }))
-  const monthlyFixed = fixedServices.filter((s) => s.billingPeriod === 'MONTH')
-  // Một tháng phí cố định giá tháng (chăm sóc theo mức, phí lưu trú hoặc buổi bán trú); phụ phí chăm sóc không gồm
-  const monthlyFixedTotal =
-    monthlyFixed.length > 0 && monthlyFixed.every((s) => priceOf(s) !== undefined)
-      ? monthlyFixed.reduce((sum, s) => sum + priceOf(s), 0)
-      : null
+  // Ứng trước tháng đầu: một tháng phí chăm sóc theo mức và phí lưu trú hoặc buổi bán trú, quy đổi giá ngày, giá buổi như
+  // backend (advanceOf); phụ phí chăm sóc không gồm
+  const monthlyFixedTotal = advanceOf(summaryLines, { startDate, endDate, schedule })
   const snapshot = JSON.stringify([residentId, type, startText, endText, period, [...picked], schedule, roomTypeId])
   const [initialSnapshot] = useState(snapshot)
   const dirty = snapshot !== initialSnapshot
@@ -1155,9 +1158,7 @@ export function ContractSheet({
                               className="w-32"
                               value={row.arrivalTime ?? ''}
                               onChange={(v) =>
-                                setSchedule((s) =>
-                                  s.map((r, j) => (j === i ? { ...r, arrivalTime: v } : r)),
-                                )
+                                setSchedule((s) => s.map((r, j) => (j === i ? { ...r, arrivalTime: v } : r)))
                               }
                             />
                             <TimeField
@@ -1165,9 +1166,7 @@ export function ContractSheet({
                               className="w-32"
                               value={row.departureTime ?? ''}
                               onChange={(v) =>
-                                setSchedule((s) =>
-                                  s.map((r, j) => (j === i ? { ...r, departureTime: v } : r)),
-                                )
+                                setSchedule((s) => s.map((r, j) => (j === i ? { ...r, departureTime: v } : r)))
                               }
                             />
                             <Button

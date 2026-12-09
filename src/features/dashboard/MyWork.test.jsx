@@ -62,6 +62,22 @@ describe('MyWork', () => {
     await vi.waitFor(() => expect(api.calls('GET', '/residents/9111').length).toBeGreaterThan(0))
   })
 
+  // Kiểm thử bán trú 2026-12-09: Bác sĩ nhận việc kiểu lượt đăng ký nhưng không vào được màn Hồ sơ tiếp nhận
+  it('viecChiDanhGiaDauVao_kieuLuotDangKy_moKhungViecTiepNhanTaiCho', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, { total: 1, items: [{ ...ITEMS.items[1], subject: { type: 'ADMISSION_APPLICATION', id: 7 } }] }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Mở Trần Văn Thử Nghiệm · NCT-2026-009111' }))
+
+    await vi.waitFor(() => expect(api.calls('GET', '/residents/9111').length).toBeGreaterThan(0))
+    expect(onNavigate).not.toHaveBeenCalledWith('admission-workspace', expect.anything())
+  })
+
   // Trưởng tầng, người không xem được lượt đăng ký: Mở theo bước của việc (giường mở khung phân bổ giường tại chỗ,
   // người thân mở màn Người thân và quyền), không mở khung Việc tiếp nhận của Bác sĩ
   it('doiTuongNguoiCaoTuoi_moTheoBuoc_giuongVaNguoiThan', async () => {

@@ -118,7 +118,10 @@ export function MyWork({ onNavigate, reloadKey }) {
     if (item.flow === 'ADMISSION' && item.steps.length === 1 && item.steps[0] === 'DEPOSIT') {
       const [fullName, profileCode] = item.title.split(' · ')
       setPaymentFor({ id: item.residentId, fullName, profileCode })
-    } else if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
+      // Kiểm thử bán trú 2026-12-09: Bác sĩ xem được lượt đăng ký nên backend trả ADMISSION_APPLICATION, nhưng màn Hồ sơ
+      // tiếp nhận không có trong menu Bác sĩ (bị đẩy về Tổng quan); việc chỉ có Đánh giá đầu vào mở khung Việc tiếp nhận
+    } else if (item.flow === 'ADMISSION' && item.steps.every((s) => s === 'ASSESSMENT')) setTasksFor(item.residentId)
+    else if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
     else if (item.subject.type === 'APPROVAL_REQUEST') onNavigate?.('approval-requests', { requestId: item.subject.id })
     // BF-02 bước 1 (kiểm thử 2026-12-07): ca còn người chưa có người chăm sóc mở màn Phân công ca đúng ca, chọn sẵn người
     // cao tuổi khi chỉ thiếu một người
