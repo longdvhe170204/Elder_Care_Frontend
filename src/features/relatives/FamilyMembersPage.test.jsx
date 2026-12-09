@@ -134,12 +134,21 @@ describe('FamilyMembersPage', () => {
   it('FR_008_phieuDangKy_coNhanThongBaoKhan_truNguoiLienHeChinh', async () => {
     await openResident()
     fireEvent.click(screen.getByRole('button', { name: 'Ghi phiếu đăng ký' }))
+    // Chủ dự án 2026-12-07: phiếu đăng ký mở popup giữa màn, không phải khung phải
+    expect(await screen.findByRole('dialog', { name: 'Ghi phiếu đăng ký người thân' })).toHaveAttribute('data-side', 'center')
 
     const ha = await screen.findByRole('group', { name: 'Trần Thu Hà' })
     expect(within(ha).queryAllByLabelText('Nhận thông báo khẩn')).not.toHaveLength(0)
     const minh = screen.getByRole('group', { name: 'Trần Văn Minh' })
     expect(within(minh).queryAllByLabelText('Nhận thông báo khẩn')).toHaveLength(0)
     expect(within(minh).queryAllByLabelText('Được yêu cầu thay đổi dịch vụ')).toHaveLength(0)
+  })
+
+  // Chủ dự án 2026-12-07: lập yêu cầu thay đổi quyền cũng mở popup giữa màn
+  it('lapYeuCauThayDoiQuyen_moPopupGiuaMan', async () => {
+    await openResident()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập yêu cầu' }))
+    expect(await screen.findByRole('dialog')).toHaveAttribute('data-side', 'center')
   })
 
   // Q-498 (2026-12-03, FR-010a): người đại diện tự có quyền xem chi phí nên phiếu không ghi quyền này cho họ

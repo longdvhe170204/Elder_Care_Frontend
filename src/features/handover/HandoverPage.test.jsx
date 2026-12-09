@@ -16,6 +16,15 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
+it('Q476_danhSach_hienBuocTiepTheoVaTrangThaiTungMuc', async () => {
+  bundles = [bundle(['approve'])]
+  render(<HandoverPage />)
+  expect(await screen.findByText('Cần duyệt và chỉ định')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Mở đơn của [Người giao]' }))
+  expect(await screen.findByText('Hỗ trợ ăn')).toBeVisible()
+  expect(screen.getByText('Đến hạn')).toBeVisible()
+})
+
 it('Q476_giao_guiDonChoTruongTang_khongGoiBanGiaoCuoiCa', async () => {
   api.on('POST', '/shifts/30/personal-handover', () => { bundles = [{ ...bundle(['cancel']), mine: true }]; return json(201, bundles[0]) })
   render(<HandoverPage />)

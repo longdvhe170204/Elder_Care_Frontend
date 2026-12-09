@@ -109,7 +109,6 @@ describe('ContractSheet', () => {
     const dialog = await openNew()
 
     pick(dialog, 'Nội trú dài hạn')
-    expect(within(dialog).getByText(/Phí chăm sóc đã gồm: hỗ trợ vệ sinh cá nhân/)).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Phụ phí chăm sóc' }))
     expect(within(dialog).getByRole('button', { name: 'Chọn Nuôi ăn qua sonde' })).toBeInTheDocument()
     expect(within(dialog).queryByRole('button', { name: 'Chọn Tiêm theo y lệnh' })).toBeNull()
@@ -570,8 +569,8 @@ describe('ContractSheet', () => {
     expect(api.calls('POST', '/contracts')).toHaveLength(0)
   })
 
-  // Q-477: dịch vụ chăm sóc theo mức hiện danh sách việc của mức (danh mục dịch vụ, includedTasks)
-  it('Q_477_hienDanhSachViecCuaMuc', async () => {
+  // Màn lập hợp đồng không hiện mô tả phí chăm sóc (danh sách việc của mức), chủ dự án bỏ 2026-12-08
+  it('khongHienMoTaPhiChamSoc', async () => {
     api.on(
       'GET',
       '/services',
@@ -590,10 +589,9 @@ describe('ContractSheet', () => {
     const dialog = await openNew()
 
     pick(dialog, 'Nội trú dài hạn')
-    const tasks = await within(dialog).findByRole('region', { name: 'Việc của mức chăm sóc' })
-    expect(within(tasks).getByText('Hỗ trợ tắm rửa')).toBeInTheDocument()
-    expect(within(tasks).getByText('Theo dõi chỉ số hằng ngày')).toBeInTheDocument()
-    expect(within(dialog).queryByText(/Phí chăm sóc đã gồm/)).toBeNull()
+    expect(await within(dialog).findByRole('list', { name: 'Theo mức chăm sóc, loại phòng' })).toBeInTheDocument()
+    expect(within(dialog).queryByText('Hỗ trợ tắm rửa')).toBeNull()
+    expect(within(dialog).queryByText(/Phí chăm sóc (đã )?gồm/)).toBeNull()
   })
 
   // Mục 15: đánh giá có nhu cầu chăm sóc thì khối Phụ phí chăm sóc mở sẵn, không chọn sẵn dòng nào (Q-307)

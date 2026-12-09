@@ -94,6 +94,29 @@ describe('AppShell', () => {
     expect(demo.calls('GET', '/me/work-items')).toHaveLength(0)
   })
 
+  // Kiểm thử 2026-12-08: số đã 99+ thì không thấy thông báo mới; lần tải đầu không hiện, lần sau có thông báo mới thì hiện
+  it('thongBaoMoi_hienHopNoi_bamXemMoManThongBao', async () => {
+    const api = mockRoutes()
+    const note = (id, title) => ({ id, title, level: 'MEDIUM', status: 'SENT' })
+    api.on('GET', '/me/notifications', json(200, { unreadCount: 120, unacknowledgedUrgentCount: 0, items: [note(10, 'Cũ')] }))
+    const { onPageChange } = shell({ role: 'FLOOR_MANAGER', session: { accountId: 19, fullName: 'Phan Văn Hùng' } })
+    await waitFor(() => expect(api.calls('GET', '/me/notifications')).toHaveLength(1))
+    expect(screen.queryByRole('status', { name: 'Thông báo mới' })).not.toBeInTheDocument()
+
+    const title = 'Ngô Thị Hà bàn giao 2 việc còn lại, chờ Trưởng tầng duyệt'
+    api.on(
+      'GET',
+      '/me/notifications',
+      json(200, { unreadCount: 121, unacknowledgedUrgentCount: 0, items: [note(11, title), note(10, 'Cũ')] }),
+    )
+    fireEvent.focus(window)
+    const toast = await screen.findByRole('status', { name: 'Thông báo mới' })
+    expect(toast).toHaveTextContent(title)
+    fireEvent.click(within(toast).getByRole('button', { name: 'Xem thông báo' }))
+    expect(onPageChange).toHaveBeenCalledWith('notifications')
+    expect(screen.queryByRole('status', { name: 'Thông báo mới' })).not.toBeInTheDocument()
+  })
+
   it('đăng nhập thật thì mục Thông báo có số chưa xem; bản mẫu không gọi API', async () => {
     const api = mockRoutes()
     api.on('GET', '/me/notifications', json(200, { unreadCount: 3, unacknowledgedUrgentCount: 0, items: [] }))

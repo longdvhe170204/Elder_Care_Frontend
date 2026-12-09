@@ -88,7 +88,7 @@ const KPI_CARD_CONFIG = {
     border: 'border-amber-200/90 hover:border-amber-300',
     title: 'text-amber-800',
     count: 'text-slate-900 dark:text-slate-100',
-    hintColor: 'text-amber-600',
+    hintColor: 'text-amber-700 dark:text-amber-400',
     iconBox: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50',
     icon: Hourglass,
     activeRing: 'border-2 border-amber-500',
@@ -100,7 +100,7 @@ const KPI_CARD_CONFIG = {
     border: 'border-sky-200/90 hover:border-sky-300',
     title: 'text-sky-800',
     count: 'text-slate-900 dark:text-slate-100',
-    hintColor: 'text-sky-600',
+    hintColor: 'text-sky-700 dark:text-sky-400',
     iconBox: 'bg-sky-50 text-sky-600 dark:bg-sky-950/50',
     icon: Clock,
     activeRing: 'border-2 border-sky-500',
@@ -112,7 +112,7 @@ const KPI_CARD_CONFIG = {
     border: 'border-emerald-200/90 hover:border-emerald-300',
     title: 'text-emerald-800',
     count: 'text-slate-900 dark:text-slate-100',
-    hintColor: 'text-emerald-600',
+    hintColor: 'text-emerald-700 dark:text-emerald-400',
     iconBox: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50',
     icon: CheckCircle2,
     activeRing: 'border-2 border-emerald-500',
@@ -124,11 +124,11 @@ const KPI_CARD_CONFIG = {
 const DOSE_TONE = {
   'Trễ': 'bg-destructive text-white',
   'Bỏ lỡ': 'bg-destructive text-white',
-  'Đến giờ': 'bg-amber-500 text-white',
-  'Chưa đến giờ': 'bg-sky-500 text-white',
-  'Đã dùng': 'bg-emerald-600 text-white',
-  'Đã xong': 'bg-emerald-600 text-white',
-  'Tạm dừng': 'bg-slate-400 text-white',
+  'Đến giờ': 'bg-amber-400 text-amber-950',
+  'Chưa đến giờ': 'bg-sky-700 text-white',
+  'Đã dùng': 'bg-emerald-700 text-white',
+  'Đã xong': 'bg-emerald-700 text-white',
+  'Tạm dừng': 'bg-slate-600 text-white',
 }
 
 function DoseStatus({ status }) {
@@ -219,7 +219,7 @@ function DoseCard({ group, canRecord, onOpen, onLate }) {
             <Button
               variant={late ? 'destructive' : 'default'}
               className={cn(
-                'px-6 py-2 text-xs font-bold shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md rounded-xl flex items-center gap-1.5',
+                'h-11 px-6 py-2 text-xs font-bold shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md rounded-xl flex items-center gap-1.5',
                 late
                   ? 'bg-red-600 hover:bg-red-700 text-white'
                   : 'bg-[#24496f] hover:bg-[#1b3754] text-white dark:bg-sky-600 dark:hover:bg-sky-700',
@@ -400,7 +400,8 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   // kết có chế độ đối chiếu thì về vòng phát thuốc (test luồng BF-01 2026-11-29)
   const { can } = usePermissions()
   const canReconcile = can('MEDICATION_RECONCILIATION', 'VIEW')
-  const mode = chosenMode === 'reconciliation' && !canReconcile ? 'scheduled' : chosenMode
+  // Thuốc gia đình gửi cùng dòng quyền (006 FR-049)
+  const mode = ['reconciliation', 'family'].includes(chosenMode) && !canReconcile ? 'scheduled' : chosenMode
   const [filter, setFilter] = useState('Tất cả')
   const [search, setSearch] = useState('')
   const [round, setRound] = useState(null)
@@ -408,6 +409,8 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   const [clock, setClock] = useState(() => hhmm(new Date()))
   const [opening, setOpening] = useState(null)
   const [lating, setLating] = useState(null)
+  // Lỗi lệnh trong khung liều: để riêng vì tải lại vòng thuốc xóa lỗi của trang
+  const [sheetProblem, setSheetProblem] = useState(null)
   const [announcement, setAnnouncement] = useState('')
   // Người đang chọn ở chế độ Đối chiếu thuốc; tab Đơn thuốc chuyển sang đúng người khi có đơn chờ đối chiếu (006 T074)
   const [reconciling, setReconciling] = useState(() => (residentId ? { id: Number(residentId) } : null))
@@ -462,9 +465,9 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
     try {
       await receiveDoses(doses)
       setAnnouncement(`Đã nhận thuốc ${doses.length} liều của ${opening.resident.name}.`)
-      setProblem(null)
+      setSheetProblem(null)
     } catch (error) {
-      setProblem(problemOf(error))
+      setSheetProblem(problemOf(error))
     }
     await reload()
   }
@@ -473,9 +476,9 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
     try {
       await returnDose(dose, reason)
       setAnnouncement(`Đã trả lại thuốc ${dose.drug} của ${opening.resident.name}.`)
-      setProblem(null)
+      setSheetProblem(null)
     } catch (error) {
-      setProblem(problemOf(error))
+      setSheetProblem(problemOf(error))
     }
     await reload()
   }
@@ -485,9 +488,9 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
       await recordDoses(results)
       setAnnouncement(`Đã lưu ${results.length} liều của ${opening.resident.name}.`)
       setOpening(null)
-      setProblem(null)
+      setSheetProblem(null)
     } catch (error) {
-      setProblem(problemOf(error))
+      setSheetProblem(problemOf(error))
     }
     await reload()
   }
@@ -514,8 +517,8 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
               {shift.start ? (
                 <>
                   <span>Ca trực: {`${shift.start} - ${shift.end}`}</span>
-                  <span className="text-sky-300 dark:text-sky-700">|</span>
-                  <span className="flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400">
+                  <span aria-hidden className="text-sky-300 dark:text-sky-700">|</span>
+                  <span className="flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-400">
                     <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
                     Đang trực
                   </span>
@@ -584,17 +587,19 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                 Đối chiếu thuốc
               </ToggleGroupItem>
             )}
-            <ToggleGroupItem
-              value="family"
-              className={cn(
-                'rounded-full px-4 py-2.5 text-sm font-extrabold transition-all duration-200',
-                mode === 'family'
-                  ? '!bg-white !text-[#24496F] shadow-md border-2 border-[#24496F] -translate-y-0.5'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
-              )}
-            >
-              Thuốc gia đình gửi
-            </ToggleGroupItem>
+            {canReconcile && (
+              <ToggleGroupItem
+                value="family"
+                className={cn(
+                  'rounded-full px-4 py-2.5 text-sm font-extrabold transition-all duration-200',
+                  mode === 'family'
+                    ? '!bg-white !text-[#24496F] shadow-md border-2 border-[#24496F] -translate-y-0.5'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
+                )}
+              >
+                Thuốc gia đình gửi
+              </ToggleGroupItem>
+            )}
             <ToggleGroupItem
               value="history"
               className={cn(
@@ -724,7 +729,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
               })}
             </ToggleGroup>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <div className="relative">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
                 <input
@@ -732,7 +737,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                   placeholder="Tìm người cao tuổi, số phòng..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="h-9.5 w-56 sm:w-64 rounded-xl border-2 border-slate-400 bg-slate-50/80 pl-9 pr-3 text-xs font-bold text-slate-800 shadow-sm placeholder:text-slate-400 focus:bg-white focus:border-[#24496F] focus:outline-none focus:ring-2 focus:ring-[#24496F]/20 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+                  className="h-9.5 w-56 sm:w-64 rounded-xl border-2 border-input bg-slate-50/80 pl-9 pr-3 text-xs font-bold text-slate-800 shadow-sm placeholder:text-muted-foreground focus:bg-white focus:border-[#24496F] focus:outline-none focus:ring-2 focus:ring-[#24496F]/20 dark:bg-slate-800 dark:text-slate-100"
                 />
               </div>
 
@@ -890,6 +895,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
 
       <LateDoseSheet
         dose={lating}
+        resident={round?.residents.find((r) => r.code === lating?.residentCode)}
         now={shift.now}
         onClose={() => setLating(null)}
         onSaved={async (message) => {
@@ -901,7 +907,12 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
       <DoseSheet
         group={opening && (groups.find((g) => g.key === opening.key) ?? opening)}
         now={shift.now}
-        onOpenChange={(open) => !open && setOpening(null)}
+        problem={sheetProblem}
+        onOpenChange={(open) => {
+          if (open) return
+          setOpening(null)
+          setSheetProblem(null)
+        }}
         onSave={save}
         onReceive={receive}
         onReturn={giveBack}

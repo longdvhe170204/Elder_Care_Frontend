@@ -56,6 +56,17 @@ describe('shiftBoard (Q-478)', () => {
     expect(board.missing).toHaveLength(3)
   })
 
+  it('ca đã kết thúc: phân công hết giờ tự nhiên vẫn là người phụ trách, phân công kết thúc sớm thì không', () => {
+    const endsAt = '2026-12-01T07:00:00Z'
+    const assignments = [
+      assign(1, 7, 11, 'CAREGIVER', { status: 'ENDED', endsAt, actualEndAt: null }),
+      assign(2, 8, 11, 'NURSING_STAFF', { status: 'ENDED', endsAt, actualEndAt: '2026-12-01T03:00:00Z' }),
+    ]
+    const board = shiftBoard({ source, tasks: [], assignments, types, now: new Date('2026-12-01T08:00:00Z') })
+    expect(board.withCaregiver).toBe(1)
+    expect(board.withNurse).toBe(0)
+  })
+
   it('người phụ trách lấy phân công chính còn hiệu lực; tải nhân viên cộng phút việc và giờ trực', () => {
     const assignments = [
       assign(1, 7, 11, 'CAREGIVER'),
@@ -108,5 +119,21 @@ describe('shiftBoard (Q-478)', () => {
     ])
     expect(work.pending).toBe(1)
     expect(board.sent).toBe(1)
+  })
+
+  it('Q-475: người chưa có kế hoạch thì mốc sinh hoạt có loại công việc là việc chờ gửi, vai trò theo loại', () => {
+    const hung = {
+      ...tam,
+      otherSources: [
+        { type: 'DAILY_ROUTINE', id: 50, at: '2026-12-01T01:30:00Z', description: 'Đo huyết áp buổi sáng', taskTypeId: 2 },
+      ],
+    }
+    const withPlan = { ...lan, otherSources: [{ type: 'DAILY_ROUTINE', id: 51, at: '2026-12-01T02:30:00Z', description: 'Tắm', taskTypeId: 1 }] }
+    const board = shiftBoard({ source: { ...source, residents: [hung, withPlan] }, tasks: [], assignments: [], types, now })
+    expect(board.rows[0].work.pending).toBe(1)
+    expect(board.rows[0].work.items[0]).toMatchObject({ label: 'Đo huyết áp buổi sáng', role: 'NURSING_STAFF', minutes: 10 })
+    expect(board.rows[0].work.needsNurse).toBe(true)
+    // Đã có kế hoạch thì theo kế hoạch, mốc sinh hoạt không thêm việc
+    expect(board.rows[1].work.items.map((i) => i.label)).not.toContain('Tắm')
   })
 })

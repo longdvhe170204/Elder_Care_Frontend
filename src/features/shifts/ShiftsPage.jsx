@@ -30,6 +30,7 @@ import { AssignmentPanel } from './AssignmentPanel'
 import { FloorManagerPanel } from './FloorManagerPanel'
 import { StaffingRatioPanel } from './StaffingRatioPanel'
 import { PostPublicationPanel } from './PostPublicationPanel'
+import { ShiftImportPanel } from './ShiftImportPanel'
 import { currentMonth, nextMonth, scopeLabel, STATUSES } from './shiftLabels'
 
 export function ShiftsPage(props) {
@@ -163,6 +164,7 @@ function ShiftWorkspace({ initialMonth }) {
     publish: 'Xem trước công bố',
     assignments: 'Phân công trong ca',
     floorManagers: 'Giao Trưởng tầng',
+    import: 'Import lịch ca từ Excel',
   }
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-4">
@@ -226,12 +228,17 @@ function ShiftWorkspace({ initialMonth }) {
               </Choice>
             </div>
             {schedule && <StatusBadge status={STATUSES[schedule.status]} />}
-            {schedule?.status === 'DRAFT' && can('SHIFT_SCHEDULE', 'UPDATE') && (
+            {schedule?.allowedCommands?.includes('edit') && (
               <Button variant="outline" disabled={actionBusy} onClick={() => setPanel({ kind: 'add' })}>
                 Thêm ca
               </Button>
             )}
-            {schedule?.status === 'DRAFT' && can('SHIFT_SCHEDULE', 'APPROVE') && (
+            {schedule?.allowedCommands?.includes('edit') && (
+              <Button variant="outline" disabled={actionBusy} onClick={() => setPanel({ kind: 'import' })}>
+                Import Excel
+              </Button>
+            )}
+            {schedule?.allowedCommands?.includes('publish') && (
               <Button disabled={actionBusy} onClick={preview}>
                 Xem trước công bố
               </Button>
@@ -325,7 +332,7 @@ function ShiftWorkspace({ initialMonth }) {
         )}
       </section>
       <Sheet open={!!panel} onOpenChange={(open) => !open && setPanel(null)}>
-        <SheetContent className="overflow-x-hidden overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+        <SheetContent side="center" className="overflow-x-hidden overflow-y-auto sm:max-w-2xl">
           <SheetHeader>
             <SheetTitle>{titles[panel?.kind]}</SheetTitle>
             <SheetDescription>
@@ -342,6 +349,17 @@ function ShiftWorkspace({ initialMonth }) {
                 templates={templates}
                 staff={staff}
                 onDone={done}
+              />
+            )}
+            {panel?.kind === 'import' && schedule && (
+              <ShiftImportPanel
+                key={schedule.id}
+                schedule={schedule}
+                staff={staff}
+                onDone={() => {
+                  setLoading(true)
+                  setRevision((n) => n + 1)
+                }}
               />
             )}
             {panel?.kind === 'schedule' && <ScheduleForm month={month} places={places} onDone={done} />}

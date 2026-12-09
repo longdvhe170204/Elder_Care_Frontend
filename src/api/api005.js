@@ -6,10 +6,10 @@ import { request } from './client.js'
 /** Lịch sử phiên bản kế hoạch của một người cao tuổi (FR-007, FR-008, FR-009) */
 export const getResidentsByResidentIdCarePlans = (params) => request('GET', '/residents/{residentId}/care-plans', params)
 
-/** Lưu kế hoạch chăm sóc (Bác sĩ; Q-477, không còn bản Nháp) (FR-002, FR-003, FR-004, BR-M04-19) */
+/** Lưu kế hoạch chăm sóc (Bác sĩ; Q-495, không còn bản Nháp) (FR-002, FR-003, FR-004, BR-M04-19) */
 export const putResidentsByResidentIdCarePlan = (params) => request('PUT', '/residents/{residentId}/care-plan', params)
 
-/** Mẫu mặc định cho kế hoạch đầu tiên, không lưu gì (Q-475 điểm 4, Q-477) (FR-002, FR-056) */
+/** Mẫu mặc định cho kế hoạch đầu tiên, không lưu gì (Q-497 điểm 4, Q-495) (FR-002, FR-056) */
 export const getResidentsByResidentIdCarePlanTemplate = (params) => request('GET', '/residents/{residentId}/care-plan-template', params)
 
 /** Xem phiên bản kèm mục (FR-001, FR-002, FR-007) */
@@ -30,7 +30,7 @@ export const getResidentsByResidentIdCarePlanReviews = (params) => request('GET'
 /** Không cần thay đổi kế hoạch, đóng mọi yêu cầu xem xét Đang mở (người có quyền Lập hoặc Duyệt; Q-457) (FR-058) */
 export const postResidentsByResidentIdCarePlanReviewsDismiss = (params) => request('POST', '/residents/{residentId}/care-plan-reviews/dismiss', params)
 
-/** Thuốc và bữa của người cao tuổi trong ngày, chỉ xem cạnh danh sách việc (Q-475) (FR-002) */
+/** Thuốc và bữa của người cao tuổi trong ngày, chỉ xem cạnh danh sách việc (Q-497) (FR-002) */
 export const getResidentsByResidentIdCarePlanLinkedSchedule = (params) => request('GET', '/residents/{residentId}/care-plan-linked-schedule', params)
 
 /** Thay đổi của bản sửa so với kế hoạch Hiệu lực (mục thêm, bớt, đổi; Q-456) (FR-008) */
@@ -90,6 +90,9 @@ export const putTaskTypesById = (params) => request('PUT', '/task-types/{id}', p
 /** Ngừng hiệu lực loại công việc (FR-038) */
 export const postTaskTypesByIdDeactivate = (params) => request('POST', '/task-types/{id}/deactivate', params)
 
+/** Bật lại loại công việc đã ngừng; 409 DUPLICATE_NAME khi trùng tên mục đang hiệu lực (FR-038) */
+export const postTaskTypesByIdReactivate = (params) => request('POST', '/task-types/{id}/reactivate', params)
+
 /** Mốc sinh hoạt cố định (giá trị mới nhất kèm ngày bắt đầu áp dụng) (FR-056) */
 export const getDailyRoutines = (params) => request('GET', '/daily-routines', params)
 
@@ -101,6 +104,9 @@ export const putDailyRoutinesById = (params) => request('PUT', '/daily-routines/
 
 /** Ngừng mốc sinh hoạt; từ ngày hôm sau không còn hiện (FR-056) */
 export const postDailyRoutinesByIdDeactivate = (params) => request('POST', '/daily-routines/{id}/deactivate', params)
+
+/** Bật lại mốc sinh hoạt đã ngừng; áp dụng từ ngày hôm sau (FR-056) */
+export const postDailyRoutinesByIdReactivate = (params) => request('POST', '/daily-routines/{id}/reactivate', params)
 
 /** Danh mục loại lý do Không thực hiện (bổ sung 2026-10-18) (FR-028a) */
 export const getNonPerformanceReasonTypes = (params) => request('GET', '/non-performance-reason-types', params)
@@ -114,6 +120,9 @@ export const putNonPerformanceReasonTypesById = (params) => request('PUT', '/non
 /** Ngừng hiệu lực loại lý do; loại cố định 409 REASON_TYPE_FIXED (FR-028a) */
 export const postNonPerformanceReasonTypesByIdDeactivate = (params) => request('POST', '/non-performance-reason-types/{id}/deactivate', params)
 
+/** Bật lại loại lý do đã ngừng; 409 DUPLICATE_NAME khi trùng tên mục đang hiệu lực (FR-028a) */
+export const postNonPerformanceReasonTypesByIdReactivate = (params) => request('POST', '/non-performance-reason-types/{id}/reactivate', params)
+
 /** Giá trị kết quả (chất lượng ngủ, tâm trạng, hành vi) kèm nhóm quy tắc (FR-034, FR-042) */
 export const getResultValues = (params) => request('GET', '/result-values', params)
 
@@ -126,6 +135,9 @@ export const putResultValuesById = (params) => request('PUT', '/result-values/{i
 /** Ngừng hiệu lực giá trị kết quả (FR-034, FR-038) */
 export const postResultValuesByIdDeactivate = (params) => request('POST', '/result-values/{id}/deactivate', params)
 
+/** Bật lại giá trị kết quả đã ngừng; 409 DUPLICATE_NAME khi trùng tên mục đang hiệu lực (FR-034, FR-038) */
+export const postResultValuesByIdReactivate = (params) => request('POST', '/result-values/{id}/reactivate', params)
+
 /** Thời khóa biểu theo ngày (Trưởng tầng, Điều dưỡng; chỉ xem) (FR-048) */
 export const getResidentsByResidentIdTimetable = (params) => request('GET', '/residents/{residentId}/timetable', params)
 
@@ -135,13 +147,13 @@ export const getShiftsByShiftIdSourceData = (params) => request('GET', '/shifts/
 /** Công việc đã lập của ca (Người phụ trách ca, Trưởng tầng, Quản lý viện) (FR-017, FR-045) */
 export const getShiftsByShiftIdCareTasks = (params) => request('GET', '/shifts/{shiftId}/care-tasks', params)
 
-/** Chép từ kế hoạch cho một tuần của tầng, tạo công việc Nháp (Trưởng tầng; Q-475, FR-054) */
+/** Chép từ kế hoạch cho một tuần của tầng, tạo công việc Nháp (Trưởng tầng; Q-497, FR-054) */
 export const postCareTasksWeekDrafts = (params) => request('POST', '/care-tasks/week-drafts', params)
 
-/** Công việc Nháp của tầng trong tuần (Q-475) */
+/** Công việc Nháp của tầng trong tuần (Q-497) */
 export const getCareTasksWeekDrafts = (params) => request('GET', '/care-tasks/week-drafts', params)
 
-/** Công bố công việc tuần, Nháp sang Chưa đến hạn (Trưởng tầng; Q-475) */
+/** Công bố công việc tuần, Nháp sang Chưa đến hạn (Trưởng tầng; Q-497) */
 export const postCareTasksWeekDraftsPublish = (params) => request('POST', '/care-tasks/week-drafts/publish', params)
 
 /** Bỏ một công việc Nháp (Trưởng tầng; Q-453) */
@@ -150,7 +162,7 @@ export const postCareTasksWeekDraftsByIdDiscard = (params) => request('POST', '/
 /** Lập một mục kế hoạch cho cả tuần chứa ca (Trưởng tầng; chủ dự án 2026-11-30) */
 export const postShiftsByShiftIdCareTasksPlanWeek = (params) => request('POST', '/shifts/{shiftId}/care-tasks/plan-week', params)
 
-/** Gửi phân công, lập việc của ca từ kế hoạch (Trưởng tầng; Q-478) */
+/** Gửi phân công, lập việc của ca từ kế hoạch (Trưởng tầng; Q-496) */
 export const postShiftsByShiftIdCareTasksPlanFromCarePlans = (params) => request('POST', '/shifts/{shiftId}/care-tasks/plan-from-care-plans', params)
 
 /** Lập công việc của ca theo lô (FR-002, FR-006, FR-017, FR-018, FR-021, FR-023, FR-024, FR-029, BR-M04-01, BR-M04-02, BR-M04-24, BR-M04-26, BR-M04-28, BR-M09-01) */

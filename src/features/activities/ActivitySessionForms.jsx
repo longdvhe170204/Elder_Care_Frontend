@@ -20,7 +20,7 @@ export function CommandSheet({ open, onOpenChange, title, description, submitLab
         onOpenChange(next)
       }}
     >
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-lg [&_[data-slot=sheet-title]]:pr-8">
+      <SheetContent side="center" className="overflow-y-auto p-6 sm:max-w-lg [&_[data-slot=sheet-title]]:pr-8">
         <SheetTitle className="type-title">{title}</SheetTitle>
         <SheetDescription className="type-body-sm">{description}</SheetDescription>
         <form

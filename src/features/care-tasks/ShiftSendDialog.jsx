@@ -7,21 +7,27 @@ import { problemOf } from '@/common/problem'
 
 // Rà soát trước khi gửi (Q-478): số người cao tuổi đã có người phụ trách, giờ trực; Gửi thì lập việc của ca từ
 // kế hoạch, giao theo người phụ trách đã phân.
-export function ShiftSendDialog({ open, onOpenChange, shiftId, context, board, onSent }) {
+// Chủ dự án 2026-12-09: gửi được cả tuần một lần (weekLabel, onWeek): sau khi gửi ca này, chép người phụ trách sang ca
+// cùng giờ, cùng tầng của các ngày sau trong tuần rồi gửi việc của từng ca đó.
+export function ShiftSendDialog({ open, onOpenChange, shiftId, context, board, onSent, weekLabel, onWeek }) {
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
   const [key] = useState(() => crypto.randomUUID())
+  const [week, setWeek] = useState(!!onWeek)
   const staff = board.staffInvolved
 
   async function send() {
     setBusy(true)
     setFailure(null)
     try {
-      const { data } = await postShiftsByShiftIdCareTasksPlanFromCarePlans({
-        path: { shiftId },
-        headers: { 'Idempotency-Key': `${key}-${board.pending}` },
-      })
-      onSent(data)
+      const { data } = board.pending
+        ? await postShiftsByShiftIdCareTasksPlanFromCarePlans({
+            path: { shiftId },
+            headers: { 'Idempotency-Key': `${key}-${board.pending}` },
+          })
+        : { data: { created: 0, skipped: 0 } }
+      const weekResult = week && onWeek ? await onWeek() : null
+      onSent(data, weekResult)
     } catch (error) {
       setFailure(problemOf(error))
     } finally {
@@ -52,6 +58,29 @@ export function ShiftSendDialog({ open, onOpenChange, shiftId, context, board, o
             </div>
           ))}
         </dl>
+        {board.missing.length > 0 && (
+          <p role="alert" className="rounded-xl border border-warning-foreground/40 bg-warning/15 p-3 type-body-sm">
+            {`Còn ${board.missing.length} vị trí chưa có người phụ trách. Vẫn gửi được: việc của vị trí đó thành việc chung của ca.`}
+          </p>
+        )}
+        {onWeek && (
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border p-3">
+            <input
+              type="checkbox"
+              className="mt-1 size-5 accent-primary"
+              checked={week}
+              disabled={busy}
+              onChange={(e) => setWeek(e.target.checked)}
+            />
+            <span className="flex flex-col">
+              <span className="type-label">Áp dụng cho cả tuần {weekLabel}</span>
+              <span className="type-body-sm text-muted-foreground">
+                Tuần tính từ thứ Hai tới Chủ nhật. Ca cùng giờ, cùng tầng từ ngày hôm sau tới Chủ nhật: chép người phụ trách vào chỗ còn trống (giữ người đã chọn) rồi gửi việc
+                của từng ca. Giờ trực chung không chép.
+              </span>
+            </span>
+          </label>
+        )}
         <ProblemAlert problem={failure} />
         <p className="type-body-sm text-muted-foreground">
           Sau khi gửi, {staff} nhân viên trong ca sẽ nhìn thấy công việc trên ứng dụng.
@@ -60,8 +89,8 @@ export function ShiftSendDialog({ open, onOpenChange, shiftId, context, board, o
           <Button variant="outline" className="h-11" disabled={busy} onClick={() => onOpenChange(false)}>
             Quay lại
           </Button>
-          <Button className="h-11" disabled={busy || !board.pending} onClick={send}>
-            {busy ? 'Đang gửi…' : `Gửi cho ${staff} nhân viên`}
+          <Button className="h-11" disabled={busy || (!board.pending && !(week && onWeek))} onClick={send}>
+            {busy ? 'Đang gửi…' : week && onWeek ? 'Gửi cả tuần' : `Gửi cho ${staff} nhân viên`}
           </Button>
         </DialogFooter>
       </DialogContent>
