@@ -93,8 +93,7 @@ describe('BalancePage (017)', () => {
     fireEvent.focus(await screen.findByLabelText('Tìm người cao tuổi'))
     fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Ánh/ }))
     expect(await screen.findByRole('heading', { name: 'Số dư của Nguyễn Thị Ánh' })).toBeInTheDocument()
-    // Phương án A (2026-12-04): phiếu báo phí gập, bấm mới tải
-    fireEvent.click(await screen.findByRole('button', { name: 'Xem phiếu báo phí' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Phiếu báo phí' }))
     expect(await screen.findByText('Chưa có phiếu báo phí')).toBeInTheDocument()
   })
 

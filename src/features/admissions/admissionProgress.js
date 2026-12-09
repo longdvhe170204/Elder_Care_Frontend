@@ -184,12 +184,9 @@ export const PHASES = [
           if (lot.closed && !lot.admitted) return { state: 'closed' }
           return reconciliationStatus(ctx.reconciliation)
         },
-        mine: (ctx) =>
-          !!ctx.can?.(
-            'MEDICATION_RECONCILIATION',
-            ctx.reconciliation?.status === 'PENDING_CONFIRMATION' ? 'CONFIRM' : 'CREATE',
-          ),
-        who: (ctx) => (ctx.reconciliation?.status === 'PENDING_CONFIRMATION' ? 'Bác sĩ' : 'Bác sĩ, Điều dưỡng'),
+        // Q-518: phiếu "tiếp nhận" chỉ Bác sĩ lập và xác nhận; Điều dưỡng chỉ tiếp nhận thuốc (lô theo toa tự vào phiếu)
+        mine: (ctx) => !!ctx.can?.('MEDICATION_RECONCILIATION', 'CONFIRM'),
+        who: () => 'Bác sĩ',
       },
     ],
   },

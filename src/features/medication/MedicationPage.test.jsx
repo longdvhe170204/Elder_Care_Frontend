@@ -282,6 +282,22 @@ describe('MedicationPage', () => {
     expect(api.calls('GET', '/residents/9/medication-reconciliations')).toHaveLength(0)
   })
 
+  // Q-514: Bác sĩ, Quản lý viện sửa cờ thuốc không kê đơn ở tab Danh mục thuốc; Điều dưỡng không có tab này
+  it('Q514_coQuyenSuaDanhMuc_hienTabDanhMucThuoc_dieuDuongKhongThay', async () => {
+    api.on('GET', '/me/permissions', json(200, [
+      { function: 'MEDICATION_ADMINISTRATION', operation: 'VIEW' },
+      { function: 'MEDICATION_CATALOG', operation: 'UPDATE' },
+    ]))
+    const { unmount } = renderPage(<MedicationPage role="DOCTOR" />)
+    expect(await screen.findByRole('button', { name: 'Danh mục thuốc' })).toBeTruthy()
+    unmount()
+
+    api.on('GET', '/me/permissions', json(200, [{ function: 'MEDICATION_ADMINISTRATION', operation: 'CREATE' }]))
+    renderPage(<MedicationPage role="NURSING_STAFF" />)
+    expect(await screen.findByRole('button', { name: 'Đơn thuốc' })).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Danh mục thuốc' })).toBeNull())
+  })
+
   it('006_T078_moTuCanhBao_vaoThangCheDoDoiChieuDungNguoi', async () => {
     api.on('GET', '/residents', json(200, { items: [] }))
     api.on('GET', '/medication-reconciliation-worklist', json(200, []))
@@ -293,5 +309,23 @@ describe('MedicationPage', () => {
     renderPage(<MedicationPage role="NURSING_STAFF" mode="reconciliation" residentId="9" />)
     expect(await screen.findByText('Trần Thị Mai chưa có phiếu đối chiếu thuốc.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Đối chiếu thuốc' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('BF_07_lieuTheoLichTrong_hienGoiYVaNutXemLichSu', async () => {
+    api.on('GET', '/medication-doses/rounds', json(200, []))
+    api.on('GET', '/residents', json(200, { items: [] }))
+    api.on('GET', '/medication-doses', json(200, []))
+    renderPage(<MedicationPage role="NURSING_STAFF" />)
+    expect(await screen.findByText('Không có liều thuốc nào trong ca hiện tại')).toBeTruthy()
+    expect(screen.getByText(/Các đơn mới xác nhận sẽ lên lịch từ ca\/ngày tiếp theo/)).toBeTruthy()
+    const historyBtn = screen.getByRole('button', { name: 'Xem Lịch sử phát thuốc' })
+    fireEvent.click(historyBtn)
+    expect(screen.getByRole('button', { name: 'Lịch sử phát thuốc' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('BF_07_vongThuocMacDinh_layTrongNgayVaHetCaDem', async () => {
+    renderPage(<MedicationPage role="NURSING_STAFF" />)
+    expect(await screen.findByText('Metformin 500mg')).toBeTruthy()
+    expect(api.calls('GET', '/medication-doses/rounds').some(([url]) => url.includes('from=') && url.includes('to='))).toBe(true)
   })
 })

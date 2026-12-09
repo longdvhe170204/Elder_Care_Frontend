@@ -391,7 +391,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     replace(
       current,
       staffId
-        ? { staffId, targetType: 'RESIDENT', targetId: row.resident.residentId, role, assignmentKind: 'PRIMARY', assignedNurse: false }
+        ? { staffId, targetType: 'RESIDENT', targetId: row.resident.residentId, role, assignmentKind: 'PRIMARY', assignedNurse: role === NURSE }
         : null,
       staffId
         ? `Đã phân ${staffName(staffId)} ${role === NURSE ? 'làm điều dưỡng' : 'chăm sóc'} cho ${name}.`

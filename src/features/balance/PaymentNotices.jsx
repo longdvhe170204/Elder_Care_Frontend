@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { SearchIcon } from 'lucide-react'
 import { getPaymentNoticesPendingIssue, postCostsStatementsByStatementIdPaymentNotice } from '@/api'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -17,12 +19,24 @@ import { STATEMENT_TYPE_LABELS, formatMoney, labelOf } from './balanceLabels'
 // Phiếu đã phát hành xem theo người cao tuổi (ResidentNotices).
 
 // onIssued: màn Chi phí tải lại danh sách để cột Việc tiếp theo bỏ "phát hành phiếu báo phí" (BF-09 bước 12)
+const fold = (text) =>
+  String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+
+const NOTICE_PAGE_SIZE = 5
+
 export function PaymentNotices({ onIssued } = {}) {
   const { can } = usePermissions()
   const [state, setState] = useState({ status: 'loading', items: [] })
   const [busyId, setBusyId] = useState(null)
   const [failure, setFailure] = useState(null)
   const [notice, setNotice] = useState('')
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
   // Một Idempotency-Key cho mỗi bảng: bấm lại sau lỗi mạng không phát hành hai lần
   const keys = useRef(new Map())
 
@@ -63,6 +77,11 @@ export function PaymentNotices({ onIssued } = {}) {
   }
 
   const canIssue = can('PAYMENT_NOTICE', 'CREATE')
+  const q = fold(query.trim())
+  const shown = state.items.filter((item) => !q || fold(item.fullName).includes(q))
+  const totalPages = Math.max(1, Math.ceil(shown.length / NOTICE_PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const paged = shown.slice((currentPage - 1) * NOTICE_PAGE_SIZE, currentPage * NOTICE_PAGE_SIZE)
   return (
     <Card>
       <CardContent className="flex flex-col gap-4">
@@ -92,44 +111,89 @@ export function PaymentNotices({ onIssued } = {}) {
           </Empty>
         )}
         {state.status === 'ready' && state.items.length > 0 && (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Người cao tuổi</TableHead>
-                <TableHead>Kỳ</TableHead>
-                <TableHead>Loại bảng</TableHead>
-                <TableHead className="text-right">Tổng</TableHead>
-                <TableHead>Chốt lúc</TableHead>
-                <TableHead className="w-28">
-                  <span className="sr-only">Thao tác</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {state.items.map((item) => (
-                <TableRow key={item.costStatementId}>
-                  <TableCell>{item.fullName}</TableCell>
-                  <TableCell className="tabular-nums">{item.period}</TableCell>
-                  <TableCell>{labelOf(STATEMENT_TYPE_LABELS, item.statementType)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoney(item.total)}</TableCell>
-                  <TableCell className="tabular-nums">{formatDate(item.finalizedAt)}</TableCell>
-                  <TableCell>
-                    {canIssue && (
-                      <Button
-                        variant="outline"
-                        className="h-11"
-                        aria-label={`Phát hành phiếu của ${item.fullName}`}
-                        disabled={busyId === item.costStatementId}
-                        onClick={() => issue(item)}
-                      >
-                        Phát hành
-                      </Button>
-                    )}
-                  </TableCell>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="type-card-title">Phiếu báo phí chờ phát hành ({state.items.length})</h3>
+            <InputGroup className="h-9 w-full border-2 border-foreground/60 bg-popover sm:w-72">
+              <InputGroupAddon>
+                <SearchIcon aria-hidden="true" />
+              </InputGroupAddon>
+              <InputGroupInput
+                type="search"
+                aria-label="Tìm phiếu chờ phát hành theo tên"
+                placeholder="Tìm theo tên người cao tuổi"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value)
+                  setPage(1)
+                }}
+              />
+            </InputGroup>
+          </div>
+        )}
+        {state.status === 'ready' && state.items.length > 0 && shown.length === 0 && (
+          <p className="py-2 type-body-sm text-muted-foreground">Không có phiếu chờ phát hành khớp tìm kiếm.</p>
+        )}
+        {state.status === 'ready' && paged.length > 0 && (
+          <>
+            <Table variant="grid">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="min-w-44">Người cao tuổi</TableHead>
+                  <TableHead className="w-24">Kỳ</TableHead>
+                  <TableHead className="w-32">Loại bảng</TableHead>
+                  <TableHead className="w-32 text-right">Tổng</TableHead>
+                  <TableHead className="w-28">Chốt lúc</TableHead>
+                  <TableHead className="w-28 text-right">
+                    <span className="sr-only">Thao tác</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {paged.map((item) => (
+                  <TableRow key={item.costStatementId}>
+                    <TableCell className="font-medium">{item.fullName}</TableCell>
+                    <TableCell className="tabular-nums">{item.period}</TableCell>
+                    <TableCell>{labelOf(STATEMENT_TYPE_LABELS, item.statementType)}</TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">{formatMoney(item.total)}</TableCell>
+                    <TableCell className="tabular-nums">{formatDate(item.finalizedAt)}</TableCell>
+                    <TableCell className="text-right">
+                      {canIssue && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Phát hành phiếu của ${item.fullName}`}
+                          disabled={busyId === item.costStatementId}
+                          onClick={() => issue(item)}
+                        >
+                          Phát hành
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            {totalPages > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 type-body-sm">
+                <p className="text-muted-foreground">
+                  Trang {currentPage} / {totalPages} ({shown.length} phiếu)
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>
+                    Trước
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setPage(currentPage + 1)}
+                  >
+                    Sau
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </CardContent>
     </Card>

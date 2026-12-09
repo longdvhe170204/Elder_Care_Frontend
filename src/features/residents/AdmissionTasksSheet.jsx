@@ -51,7 +51,6 @@ function stepsOf({ profile, assessments, reconciliation }, can) {
   const initialConfirmed = assessments.some((a) => a.type === 'INITIAL' && a.status === 'CONFIRMED')
   const draft = assessments.find((a) => a.status === 'DRAFT')
   const medication = reconciliationStatus(reconciliation)
-  const confirming = reconciliation?.status === 'PENDING_CONFIRMATION'
   return [
     {
       key: 'assessment',
@@ -72,12 +71,13 @@ function stepsOf({ profile, assessments, reconciliation }, can) {
       closedLabel: medication.closedLabel,
       note: medication.detail,
       urgent: medication.urgent,
+      // Q-518: phiếu "tiếp nhận" chỉ Bác sĩ lập và xác nhận
       action: medication.state === 'pending' &&
-        can('MEDICATION_RECONCILIATION', confirming ? 'CONFIRM' : 'CREATE') && {
+        can('MEDICATION_RECONCILIATION', 'CONFIRM') && {
           label: 'Mở đối chiếu thuốc',
           navigate: ['medication', { residentId: profile.id, mode: 'reconciliation' }],
         },
-      who: confirming ? 'Bác sĩ' : 'Bác sĩ, Điều dưỡng',
+      who: 'Bác sĩ',
     },
   ]
 }

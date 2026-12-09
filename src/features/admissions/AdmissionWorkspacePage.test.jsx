@@ -552,7 +552,7 @@ describe('AdmissionWorkspacePage', () => {
     api.on(
       'GET',
       '/me/permissions',
-      permissions(['MEDICATION_RECONCILIATION', 'VIEW'], ['MEDICATION_RECONCILIATION', 'CREATE']),
+      permissions(['MEDICATION_RECONCILIATION', 'VIEW'], ['MEDICATION_RECONCILIATION', 'CONFIRM']),
     )
     api.on('GET', '/admission-applications/7', json(200, { ...APPLICATION, status: 'ADMITTED' }, { ETag: '"3"' }))
     api.on(

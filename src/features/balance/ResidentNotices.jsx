@@ -13,9 +13,12 @@ import { saveBlob } from './download'
 // Phiếu báo phí đã phát hành của một người cao tuổi (017 T036; FR-031, FR-037, BR-M11-23): tải lại đúng file PDF hoặc
 // Excel đã lưu; mỗi lần tải được ghi nhật ký ở máy chủ.
 
+const NOTICE_PAGE_SIZE = 10
+
 export function ResidentNotices({ residentId }) {
   const [state, setState] = useState({ status: 'loading', items: [] })
   const [failure, setFailure] = useState(null)
+  const [page, setPage] = useState(1)
 
   const load = useCallback(async () => {
     try {
@@ -56,6 +59,9 @@ export function ResidentNotices({ residentId }) {
         </EmptyHeader>
       </Empty>
     )
+  const totalPages = Math.max(1, Math.ceil(state.items.length / NOTICE_PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const pagedItems = state.items.slice((currentPage - 1) * NOTICE_PAGE_SIZE, currentPage * NOTICE_PAGE_SIZE)
   return (
     <div className="flex flex-col gap-3">
       <ProblemAlert problem={failure} />
@@ -74,7 +80,7 @@ export function ResidentNotices({ residentId }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {state.items.map((notice) => (
+          {pagedItems.map((notice) => (
             <TableRow key={notice.id}>
               <TableCell className="tabular-nums">{notice.noticeCode}</TableCell>
               <TableCell className="tabular-nums">{notice.period}</TableCell>
@@ -107,6 +113,26 @@ export function ResidentNotices({ residentId }) {
           ))}
         </TableBody>
       </Table>
+      {totalPages > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 type-body-sm">
+          <p className="text-muted-foreground">
+            Trang {currentPage} / {totalPages} ({state.items.length} phiếu)
+          </p>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>
+              Trước
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage >= totalPages}
+              onClick={() => setPage(currentPage + 1)}
+            >
+              Sau
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

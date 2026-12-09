@@ -2,10 +2,18 @@
 // làm, kiểm dòng trước khi lưu và thân PUT …/items. Không tạo sẵn dòng, không gợi ý (Q-306, Q-307); backend kiểm lại mọi
 // lệnh (đủ dòng khi gửi, quy tắc hai người khi xác nhận).
 
+// Q-518: lập mới chỉ còn "Mới tiếp nhận" (Bác sĩ lập) và "Đối chiếu toa mới"; hai loại cũ chỉ còn ở phiếu đã lập
 export const REASONS = {
-  ADMISSION: 'Tiếp nhận',
-  HOSPITAL_RETURN: 'Trở về từ bệnh viện',
-  PROFESSIONAL_REQUEST: 'Khám ngoài / Rà soát lại thuốc',
+  ADMISSION: 'Mới tiếp nhận',
+  NEW_PRESCRIPTION: 'Đối chiếu toa mới',
+  HOSPITAL_RETURN: 'Trở về từ bệnh viện (phiếu cũ)',
+  PROFESSIONAL_REQUEST: 'Rà soát chuyên môn (phiếu cũ)',
+}
+
+// Phiếu "Mới tiếp nhận" chưa có đơn để so: Bác sĩ chỉ quyết dùng (lập đơn theo toa) hay không dùng (Q-518)
+export const ADMISSION_DECISIONS = {
+  ADD_NEW: 'Dùng (lập đơn)',
+  DISCONTINUE: 'Không dùng',
 }
 
 export const STATUS = {
@@ -18,7 +26,8 @@ export const STATUS = {
 
 export const SOURCES = {
   CURRENT_PRESCRIPTION: 'Đơn hiện có',
-  DISCHARGE_PRESCRIPTION: 'Đơn ra viện',
+  // Mọi toa của cơ sở bên ngoài (ra viện, khám ngoại trú, gia đình gửi kèm toa) đi qua dòng này (BR-M07-05)
+  DISCHARGE_PRESCRIPTION: 'Toa bên ngoài',
   ADMISSION_CURRENT_MEDICATION: 'Thuốc đang dùng khi tiếp nhận',
 }
 
@@ -39,59 +48,128 @@ export const NURSE_FINDINGS = {
   UNCLEAR_INDICATION: 'Chưa rõ chỉ định',
 }
 
+export function describeCurrentPrescription(p, m) {
+  if (!p) {
+    return {
+      currentName: 'Không có',
+      currentConcentration: '—',
+      currentDosage: '—',
+      currentRoute: '—',
+      currentFrequency: '—',
+      currentSchedule: '—',
+    }
+  }
+  const currentName = m?.name ?? p.drug ?? `Đơn #${p.id}`
+  const currentConcentration = m?.concentration || '—'
+  const currentDosage =
+    p.dose ||
+    (p.dosage != null ? [p.dosage, m?.usageUnit].filter(Boolean).join(' ') : '') ||
+    (p.raw?.dosage != null ? [p.raw.dosage, m?.usageUnit].filter(Boolean).join(' ') : '') ||
+    '—'
+  const currentRoute = p.route || p.raw?.route || '—'
+
+  const rawFreq = p.raw?.frequency ?? (typeof p.frequency === 'object' ? p.frequency : null)
+  const pType = p.raw?.prescriptionType ?? p.prescriptionType
+  let currentFrequency = '—'
+  let currentSchedule = '—'
+
+  if (pType === 'PRN' || String(p.frequencyText ?? '').startsWith('Khi cần')) {
+    currentFrequency = 'Khi cần (PRN)'
+    const detail = String(p.frequencyText ?? '').replace(/^Khi cần:\s*/i, '').trim()
+    currentSchedule = detail || '—'
+  } else if (rawFreq?.type === 'TIMED_SLOTS' && Array.isArray(rawFreq.timedSlots)) {
+    currentFrequency = `${rawFreq.timedSlots.length} lần/ngày`
+    currentSchedule = rawFreq.timedSlots.join(', ') || '—'
+  } else if (rawFreq?.type === 'EVERY_N_HOURS') {
+    currentFrequency = `Mỗi ${rawFreq.everyNHours} giờ`
+    currentSchedule = rawFreq.firstSlot ? `Từ ${String(rawFreq.firstSlot).slice(11, 16) || rawFreq.firstSlot}` : '—'
+  } else if (rawFreq?.type === 'DAYS_OF_WEEK') {
+    const slots = rawFreq.timedSlots ?? []
+    currentFrequency = slots.length ? `${slots.length} lần/ngày (theo thứ)` : 'Theo thứ'
+    currentSchedule = slots.join(', ') || '—'
+  } else if (typeof p.frequency === 'string' && p.frequency.trim()) {
+    currentFrequency = p.frequency.trim()
+  } else if (p.frequencyText) {
+    const text = String(p.frequencyText).trim()
+    const slotsMatch = /^Các mốc giờ:\s*(.+)$/i.exec(text)
+    if (slotsMatch) {
+      const slots = slotsMatch[1].split(',').map((s) => s.trim()).filter(Boolean)
+      currentFrequency = slots.length ? `${slots.length} lần/ngày` : text
+      currentSchedule = slots.join(', ') || '—'
+    } else {
+      currentFrequency = text
+    }
+  }
+
+  return { currentName, currentConcentration, currentDosage, currentRoute, currentFrequency, currentSchedule }
+}
+
 // Tự động tạo danh sách dòng đối chiếu cho toàn bộ đơn thuốc hiện có của người cao tuổi (M07-06)
+// Phiếu đang Mở đã có dòng: thêm dòng "Không thay đổi" cho đơn đang dùng chưa có trong phiếu (đơn lập sau khi lập
+// phiếu, Q-514), để gửi được (BR-M07-25); người dùng vẫn xem, sửa rồi lưu hoặc gửi
+export function withMissingCurrentRows(rows = [], prescriptions = [], medications = []) {
+  const covered = new Set(rows.map((r) => String(r.prescriptionId ?? '')).filter(Boolean))
+  return [...rows, ...buildAutoRows(prescriptions, medications).filter((r) => !covered.has(String(r.prescriptionId)))]
+}
+
 export function buildAutoRows(prescriptions = [], medications = []) {
   const medById = Object.fromEntries((medications ?? []).map((m) => [m.id, m]))
   return (prescriptions ?? [])
     .filter((p) => ['ACTIVE', 'SUSPENDED', 'PENDING_EFFECTIVE'].includes(p.statusCode ?? p.status))
     .map((p) => {
       const m = medById[p.raw?.medicationId ?? p.medicationId]
-      const currentName = m?.name ?? p.drug ?? `Đơn #${p.id}`
-      const currentConcentration = m?.concentration || '—'
-      const dosePart =
-        p.dose ||
-        (p.dosage != null ? [p.dosage, m?.usageUnit].filter(Boolean).join(' ') : '') ||
-        (p.raw?.dosage != null ? [p.raw.dosage, m?.usageUnit].filter(Boolean).join(' ') : '')
-      const currentDosage = [dosePart, p.route].filter(Boolean).join(' · ') || '—'
-      const currentFrequency =
-        p.frequencyText ||
-        (typeof p.frequency === 'string' ? p.frequency : p.frequency?.timedSlots?.join(', ')) ||
-        '—'
+      const info = describeCurrentPrescription(p, m)
+      const dosageSummary = [info.currentDosage !== '—' && info.currentDosage, info.currentRoute !== '—' && info.currentRoute]
+        .filter(Boolean)
+        .join(' · ')
       const desc = m
-        ? `${m.name} (${m.concentration ?? ''}) · ${currentDosage}`
-        : `${currentName} · ${currentDosage}`
+        ? `${m.name} (${m.concentration ?? ''}) · ${dosageSummary || '—'}`
+        : `${info.currentName} · ${dosageSummary || '—'}`
       return {
         source: 'CURRENT_PRESCRIPTION',
         prescriptionId: p.id,
         medicationDescription: desc,
-        currentName,
-        currentConcentration,
-        currentDosage,
-        currentFrequency,
+        ...info,
         compareSource: 'Đơn ra viện',
-        compareName: currentName,
+        compareName: info.currentName,
         compareConcentration: '',
         compareDosage: '',
+        compareRoute: '',
         compareFrequency: '',
+        compareSchedule: '',
         lineNote: '',
         nurseFinding: 'NO_CHANGE',
         comparisonSummary: '',
-        lastHospitalDoseAt: '',
         decision: '',
         reason: '',
         newPrescription: null,
+        batchId: '',
+        receivedQuantity: '',
+        receivedUnit: '',
+        expiryDate: '',
       }
     })
 }
 
 export function formatComparisonSummary(row) {
-  if (row.comparisonSummary?.trim() && !row.compareConcentration && !row.compareDosage && !row.compareFrequency) {
+  if (
+    row.comparisonSummary?.trim() &&
+    !row.compareConcentration &&
+    !row.compareDosage &&
+    !row.compareRoute &&
+    !row.compareFrequency &&
+    !row.compareSchedule
+  ) {
     return row.comparisonSummary.trim()
   }
+  const freqText = [row.compareFrequency?.trim(), row.compareSchedule?.trim() && `(${row.compareSchedule.trim()})`]
+    .filter(Boolean)
+    .join(' ')
   const parts = [
     row.compareConcentration?.trim(),
     row.compareDosage?.trim(),
-    row.compareFrequency?.trim(),
+    row.compareRoute?.trim(),
+    freqText,
   ].filter(Boolean)
   const main = parts.join(' · ')
   const src = row.compareSource?.trim() ? `[${row.compareSource.trim()}] ` : ''
@@ -106,6 +184,12 @@ export const needsPrescription = (item) =>
   ['CHANGE_DOSE', 'ADD_NEW'].includes(item.decision) ||
   (item.decision === 'CONTINUE' && !!item.source && item.source !== 'CURRENT_PRESCRIPTION')
 
+// Dòng ghi lô thuốc gia đình mang đến kèm đơn, chưa gắn lô đã tiếp nhận (Q-511): dòng tạo đơn của Bác sĩ, hoặc dòng
+// thuốc mới Điều dưỡng ghi khi lập phiếu (chưa có quyết định) để Bác sĩ không phải nhập lại
+export const carriesBatch = (item) =>
+  !item.batchId &&
+  (needsPrescription(item) || (!item.decision && !!item.source && item.source !== 'CURRENT_PRESCRIPTION'))
+
 const WORKING = ['OPEN', 'DRAFT', 'PENDING_CONFIRMATION']
 const newest = (list) => [...list].sort((a, b) => b.id - a.id)[0] ?? null
 
@@ -118,6 +202,31 @@ export const admissionTicket = (list) =>
 
 const blank = (text) => !text?.trim()
 
+// 8 tiêu chí kiểm tra tiếp nhận (BR-M07-30) ghi trên dòng tạo đơn khi Bác sĩ đối chiếu (Q-511); mặc định Đạt như form
+// tiếp nhận thuốc, Bác sĩ bỏ chọn mục Không đạt
+export const INTAKE_ALL_PASS = {
+  labelOk: true,
+  expiryOk: true,
+  packagingOk: true,
+  nameOk: true,
+  ingredientOk: true,
+  concentrationOk: true,
+  dosageFormOk: true,
+  storageOk: true,
+}
+
+// api-006 intakeChecks (4 nhóm) → 8 tiêu chí; nhóm bao bì Không đạt thì không biết mục con nào, đánh dấu ở Bao bì
+export const intakeFromChecks = (checks) =>
+  checks ? { ...INTAKE_ALL_PASS, ...checks } : undefined
+
+// 8 tiêu chí → 4 nhóm lưu ở backend: 4 tiêu chí chuyên môn, bảo quản gộp vào nhóm bao bì (như form tiếp nhận)
+export const intakeChecksBody = (i) => ({
+  labelOk: i.labelOk,
+  expiryOk: i.expiryOk,
+  packagingOk: i.packagingOk && i.ingredientOk && i.concentrationOk && i.dosageFormOk && i.storageOk,
+  nameOk: i.nameOk,
+})
+
 // Lỗi theo từng dòng, mỗi dòng một object { tên trường: lời báo }; object rỗng là dòng hợp lệ
 export function itemErrors(items, { requireDecision = true } = {}) {
   return items.map((item) => {
@@ -125,8 +234,6 @@ export function itemErrors(items, { requireDecision = true } = {}) {
     if (item.source === 'CURRENT_PRESCRIPTION') {
       if (!item.prescriptionId) errors.prescriptionId = 'Chọn đơn thuốc của dòng'
     } else if (blank(item.compareName) && blank(item.medicationDescription)) {
-      // Tên thuốc bác sĩ nhập ở ô "Tên thuốc đối chiếu" nằm trong compareName (itemsBody cũng lấy từ đây);
-      // trước đây chỉ kiểm medicationDescription nên Lưu nháp/Xác nhận bị chặn mà không báo gì (chạy thật 2026-12-09)
       errors.medicationDescription = 'Nhập tên thuốc, hàm lượng, liều'
     }
     if (!requireDecision) {
@@ -137,15 +244,27 @@ export function itemErrors(items, { requireDecision = true } = {}) {
       else if (needsPrescription(item) && !item.newPrescription)
         errors.newPrescription = 'Lập đơn mới cho dòng này'
     }
+    if (
+      carriesBatch(item) &&
+      item.receivedQuantity !== '' &&
+      item.receivedQuantity != null &&
+      !(Number(item.receivedQuantity) > 0)
+    ) {
+      errors.receivedQuantity = 'Số lượng nhận phải lớn hơn 0'
+    }
     return errors
   })
 }
 
-// Thân PUT …/items: chỉ trường ghi được của ReconciliationItem; bỏ đơn mới khi quyết định không tạo đơn
-export function itemsBody(items) {
+// Thân PUT …/items: chỉ trường ghi được của ReconciliationItem; bỏ đơn mới khi quyết định không tạo đơn.
+// withIntake (Bác sĩ): dòng tạo đơn chưa kèm lô gửi kết quả kiểm tra tiếp nhận để sinh lô khi xác nhận (Q-511);
+// dòng thuốc mới Điều dưỡng ghi (chưa có quyết định) luôn gửi kết quả kiểm tra như ô đang hiện
+export function itemsBody(items, { withIntake = false } = {}) {
   return items.map((item) => {
     const summary = formatComparisonSummary(item)
     const medDesc = item.compareName?.trim() || item.medicationDescription?.trim() || ''
+    const qty = Number(item.receivedQuantity)
+    const intake = item.intake ?? (withIntake || !item.decision ? INTAKE_ALL_PASS : null)
     return {
       ...(item.id && { id: item.id }),
       source: item.source,
@@ -155,14 +274,17 @@ export function itemsBody(items) {
       ...(item.decision && { decision: item.decision }),
       ...(item.nurseFinding && { nurseFinding: item.nurseFinding }),
       ...(summary && { comparisonSummary: summary }),
-      ...(item.lastHospitalDoseAt && {
-        lastHospitalDoseAt: item.lastHospitalDoseAt.includes('+') || item.lastHospitalDoseAt.endsWith('Z')
-          ? item.lastHospitalDoseAt
-          : `${item.lastHospitalDoseAt}:00+07:00`,
-      }),
       ...(!blank(item.reason) && { reason: item.reason.trim() }),
       ...(needsPrescription(item) &&
         item.newPrescription && { newPrescription: item.newPrescription }),
+      ...(item.batchId && { batchId: Number(item.batchId) }),
+      ...(carriesBatch(item) &&
+        qty > 0 && {
+          receivedQuantity: qty,
+          ...(!blank(item.receivedUnit) && { receivedUnit: item.receivedUnit.trim() }),
+          ...(!blank(item.expiryDate) && { expiryDate: item.expiryDate }),
+        }),
+      ...(carriesBatch(item) && intake && { intakeChecks: intakeChecksBody(intake) }),
     }
   })
 }
