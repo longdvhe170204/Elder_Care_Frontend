@@ -304,15 +304,32 @@ export const REGISTRABLE_SERVICE_GROUPS = [
 export const SERVICE_CHOICE_HINT =
   'Chỉ đăng ký phụ phí chăm sóc, phục hồi chức năng, hoạt động dài hạn, đưa đi khám. Mức chăm sóc đổi ở loại Mức chăm sóc; phí lưu trú đổi ở loại Giường; tã, bỉm, thuốc, suất ăn không đăng ký ở đây.'
 
+// Q-509: phụ phí chăm sóc chỉ đăng ký với mức Chăm sóc đặc biệt
+export const SUPPLEMENT_LEVEL = 'SPECIAL'
+export const SUPPLEMENT_LEVEL_HINT =
+  'Phụ phí chăm sóc (cho ăn qua sonde, thay băng, mở khí quản, oxy…) chỉ đăng ký được khi mức chăm sóc là Chăm sóc đặc biệt.'
+
+// Hợp đồng sau thay đổi còn phụ phí chăm sóc mà mức không phải Đặc biệt (thêm phụ phí, hoặc hạ mức mà chưa bớt phụ phí)
+export function supplementLevelError(catalog, contractLines, changes, level) {
+  if (!level || level === SUPPLEMENT_LEVEL) return null
+  const after = new Set((contractLines ?? []).map((l) => l.serviceId))
+  for (const c of changes ?? []) c.action === 'REMOVE' ? after.delete(c.serviceId) : after.add(c.serviceId)
+  const byId = new Map((catalog ?? []).map((s) => [s.id, s]))
+  return [...after].some((id) => byId.get(id)?.type === 'CARE_SUPPLEMENT')
+    ? `${SUPPLEMENT_LEVEL_HINT} Hạ mức thì bớt các phụ phí này ở loại Dịch vụ trong cùng yêu cầu.`
+    : null
+}
+
 // Dịch vụ trên form: dòng đang có trong hợp đồng (mọi loại) để bớt; dịch vụ Hiệu lực chưa có, thuộc 4 loại, để thêm,
-// nhóm theo loại. Dòng hợp đồng không còn trong danh mục thì hiện mã.
-export function serviceChoices(catalog, contractLines) {
+// nhóm theo loại (phụ phí chăm sóc chỉ khi mức sau thay đổi là Đặc biệt). Dòng hợp đồng không còn trong danh mục thì hiện
+// mã.
+export function serviceChoices(catalog, contractLines, level) {
   const byId = new Map((catalog ?? []).map((s) => [s.id, s]))
   const inContract = new Set((contractLines ?? []).map((l) => l.serviceId))
   const removable = (contractLines ?? []).map(
     (l) => byId.get(l.serviceId) ?? { id: l.serviceId, name: `Dịch vụ mã ${l.serviceId}` },
   )
-  const addGroups = REGISTRABLE_SERVICE_GROUPS.map(([type, label]) => ({
+  const addGroups = REGISTRABLE_SERVICE_GROUPS.filter(([type]) => type !== 'CARE_SUPPLEMENT' || level === SUPPLEMENT_LEVEL).map(([type, label]) => ({
     type,
     label,
     items: (catalog ?? []).filter((s) => s.type === type && s.status === 'ACTIVE' && !inContract.has(s.id)),

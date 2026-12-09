@@ -136,4 +136,17 @@ describe('shiftBoard (Q-478)', () => {
     // Đã có kế hoạch thì theo kế hoạch, mốc sinh hoạt không thêm việc
     expect(board.rows[1].work.items.map((i) => i.label)).not.toContain('Tắm')
   })
+
+  it('Q-508: việc của phụ phí chăm sóc (sonde) là việc chờ gửi cả khi đã có kế hoạch, ghi nguồn Phụ phí chăm sóc', () => {
+    const withPlan = {
+      ...lan,
+      otherSources: [{ type: 'CARE_SUPPLEMENT', id: 2, at: '2026-12-01T04:00:00Z', description: 'Cho ăn qua sonde', taskTypeId: 2 }],
+    }
+    const board = shiftBoard({ source: { ...source, residents: [withPlan] }, tasks: [], assignments: [], types, now })
+    expect(board.rows[0].work.items.find((i) => i.label === 'Cho ăn qua sonde')).toMatchObject({
+      source: 'Phụ phí chăm sóc',
+      role: 'NURSING_STAFF',
+      sent: false,
+    })
+  })
 })

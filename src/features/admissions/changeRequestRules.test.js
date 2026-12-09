@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateChange } from './changeRequestRules'
+import { serviceChoices, supplementLevelError, validateChange } from './changeRequestRules'
 
 // Q-462: đổi loại lưu trú thì kỳ tính phí sau thay đổi phải hợp loại mới
 describe('validateChange kỳ tính phí khi đổi loại lưu trú', () => {
@@ -55,5 +55,26 @@ describe('validateChange kỳ tính phí khi đổi loại lưu trú', () => {
       value: { arrivalSchedule: [{ dayOfWeek: 1, arrivalTime: '07:30', departureTime: '17:00' }] },
     })
     expect(errors.arrivalSchedule).toBe('Chỉ hợp đồng bán trú có lịch đến (BR-M02-16)')
+  })
+})
+
+// Q-509: phụ phí chăm sóc (sonde…) chỉ đăng ký được khi mức sau thay đổi là Chăm sóc đặc biệt
+describe('phụ phí chăm sóc theo mức', () => {
+  const catalog = [
+    { id: 91, type: 'CARE_SUPPLEMENT', name: 'Nuôi ăn qua sonde', status: 'ACTIVE' },
+    { id: 81, type: 'REHABILITATION', name: 'Phục hồi chức năng', status: 'ACTIVE' },
+  ]
+
+  it('mucKhongPhaiDacBiet_khongCoNhomPhuPhi', () => {
+    expect(serviceChoices(catalog, [], 'REGULAR').addGroups.map((g) => g.type)).toEqual(['REHABILITATION'])
+    expect(serviceChoices(catalog, [], 'SPECIAL').addGroups.map((g) => g.type)).toEqual(['CARE_SUPPLEMENT', 'REHABILITATION'])
+  })
+
+  it('haMucConPhuPhi_baoLoi_botPhuPhiThiHet', () => {
+    const lines = [{ serviceId: 91 }]
+    expect(supplementLevelError(catalog, lines, [], 'REGULAR')).toMatch(/Chăm sóc đặc biệt/)
+    expect(supplementLevelError(catalog, lines, [{ serviceId: 91, action: 'REMOVE' }], 'REGULAR')).toBeNull()
+    expect(supplementLevelError(catalog, lines, [], 'SPECIAL')).toBeNull()
+    expect(supplementLevelError(catalog, [], [{ serviceId: 91, action: 'ADD' }], 'BASIC')).toMatch(/Chăm sóc đặc biệt/)
   })
 })

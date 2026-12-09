@@ -677,6 +677,8 @@ const DAYS = [
 const FORM_ID = 'contract-form'
 // Q-464: phụ phí chăm sóc (sonde, thay băng, khí quản, oxy); bỏ tiêm (viện không khám chữa bệnh)
 const SUPPLEMENT_TYPES = ['CARE_SUPPLEMENT']
+// Q-509: phụ phí chăm sóc là việc kỹ thuật y tế của Điều dưỡng, chỉ chọn được khi mức là Chăm sóc đặc biệt
+export const SUPPLEMENT_LEVEL = 'SPECIAL'
 const EXTRA_TYPES = ['REHABILITATION', 'ACTIVITY', 'MEDICAL_ESCORT']
 const UNIT_OF = { MONTH: 'tháng', DAY: 'ngày', SESSION: 'buổi', OCCURRENCE: 'lần', UNIT: 'đơn vị' }
 // CFG-M02-19 mặc định (Q-479); vai trò không đọc được tham số thì tính tạm theo mặc định
@@ -924,7 +926,9 @@ export function ContractSheet({
       : undefined
   const fixedServices = [careService, feeService].filter(Boolean)
   const fixedTypes = ['CARE', 'RESIDENCY_FEE', 'DAY_CARE_SESSION']
-  const supplementServices = services.filter((s) => SUPPLEMENT_TYPES.includes(s.type))
+  // Mức khác Đặc biệt thì không hiện, dòng phụ phí đã chọn ở nháp cũ cũng không gửi khi lưu
+  const supplementServices =
+    level === SUPPLEMENT_LEVEL ? services.filter((s) => SUPPLEMENT_TYPES.includes(s.type)) : []
   // Dịch vụ đi kèm: ba loại của Q-426; hợp đồng nháp cũ có dòng loại khác thì vẫn hiện để bỏ được
   const otherServices = services.filter(
     (s) =>
@@ -1245,6 +1249,12 @@ export function ContractSheet({
                           </li>
                         ))}
                       </ul>
+                    )}
+                    {level && level !== SUPPLEMENT_LEVEL && (
+                      <p className="type-body-sm text-muted-foreground">
+                        Phụ phí chăm sóc (cho ăn qua sonde, thay băng, mở khí quản, oxy…) chỉ chọn được khi mức chăm sóc
+                        là Chăm sóc đặc biệt.
+                      </p>
                     )}
                     {serviceBlock({
                       id: 'contract-supplements',

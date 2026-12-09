@@ -95,12 +95,12 @@ describe('ContractSheet', () => {
 
   // Q-464: phí chăm sóc ghi rõ phần đã gồm; phụ phí chăm sóc chọn được cùng dịch vụ đi kèm; tiêm (dữ liệu cũ) không chọn được
   it('phiChamSocDaGom_phuPhiChonDuoc_khongCoTiem', async () => {
-    assessed('BASIC')
+    assessed('SPECIAL')
     api.on(
       'GET',
       '/services',
       json(200, [
-        { id: 31, type: 'CARE', name: 'Chăm sóc cơ bản', careLevelCode: 'BASIC', status: 'ACTIVE' },
+        { id: 31, type: 'CARE', name: 'Chăm sóc cơ bản', careLevelCode: 'SPECIAL', status: 'ACTIVE' },
         { id: 91, type: 'CARE_SUPPLEMENT', name: 'Nuôi ăn qua sonde', billingPeriod: 'MONTH', status: 'ACTIVE' },
         { id: 92, type: 'INJECTION', name: 'Tiêm theo y lệnh', billingPeriod: 'OCCURRENCE', status: 'ACTIVE' },
       ]),
@@ -442,7 +442,7 @@ describe('ContractSheet', () => {
   // Tóm tắt cộng phí cố định (lưu trú, chăm sóc theo mức, phụ phí chăm sóc, buổi bán trú) theo kỳ của dòng: "Mỗi tháng",
   // "Mỗi ngày"; dịch vụ đi kèm tính theo lần chỉ hiện đơn giá, không cộng (chủ dự án duyệt 2026-11-29)
   it('tomTat_congPhiCoDinhTheoKy_khongCongDichVuDiKem', async () => {
-    assessed('BASIC')
+    assessed('SPECIAL')
     api.on(
       'GET',
       '/services',
@@ -451,7 +451,7 @@ describe('ContractSheet', () => {
           id: 31,
           type: 'CARE',
           name: 'Chăm sóc cơ bản',
-          careLevelCode: 'BASIC',
+          careLevelCode: 'SPECIAL',
           billingPeriod: 'MONTH',
           status: 'ACTIVE',
         },
@@ -499,6 +499,7 @@ describe('ContractSheet', () => {
   // Chi phí ban đầu = tiền cọc + ứng trước tháng đầu (chủ dự án chọn 2026-11-29, chỉ là số hiển thị): ứng trước là phí cố
   // định giá tháng (chăm sóc theo mức, phí lưu trú), không gồm phụ phí chăm sóc; Q-479: khoản cọc gồm cả phụ phí chăm sóc
   it('Q_479_chiPhiBanDau_cocGomPhuPhi_ungTruocKhongGom', async () => {
+    assessed('SPECIAL')
     api.on(
       'GET',
       '/services',
@@ -507,7 +508,7 @@ describe('ContractSheet', () => {
           id: 32,
           type: 'CARE',
           name: 'Chăm sóc thường xuyên',
-          careLevelCode: 'REGULAR',
+          careLevelCode: 'SPECIAL',
           billingPeriod: 'MONTH',
           status: 'ACTIVE',
         },
@@ -637,8 +638,26 @@ describe('ContractSheet', () => {
   })
 
   // Mục 15: đánh giá có nhu cầu chăm sóc thì khối Phụ phí chăm sóc mở sẵn, không chọn sẵn dòng nào (Q-307)
-  it('muc15_coNhuCauChamSoc_moSanPhuPhi_khongChonSan', async () => {
+  // Q-509: phụ phí chăm sóc (sonde…) là việc y tế của Điều dưỡng, chỉ chọn được khi mức là Chăm sóc đặc biệt
+  it('Q_509_mucKhongPhaiDacBiet_anPhuPhi_coGhiChu', async () => {
     api.on('GET', '/residents/5', json(200, { id: 5, currentCareLevel: 'REGULAR', careNeeds: ['Nuôi ăn qua sonde'] }))
+    api.on(
+      'GET',
+      '/services',
+      json(200, [
+        { id: 91, type: 'CARE_SUPPLEMENT', name: 'Nuôi ăn qua sonde', billingPeriod: 'MONTH', status: 'ACTIVE' },
+        { id: 81, type: 'REHABILITATION', name: 'Phục hồi chức năng', status: 'ACTIVE' },
+      ]),
+    )
+    const dialog = await openNew()
+
+    expect(await within(dialog).findByText(/chỉ chọn được khi mức chăm sóc/)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Phụ phí chăm sóc' })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Chọn Nuôi ăn qua sonde' })).toBeNull()
+  })
+
+  it('muc15_coNhuCauChamSoc_moSanPhuPhi_khongChonSan', async () => {
+    api.on('GET', '/residents/5', json(200, { id: 5, currentCareLevel: 'SPECIAL', careNeeds: ['Nuôi ăn qua sonde'] }))
     api.on(
       'GET',
       '/services',
