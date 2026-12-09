@@ -44,7 +44,14 @@ beforeEach(() => {
     '/task-types',
     json(200, [
       { id: 9, name: 'Loại công việc kiểm thử', status: 'ACTIVE', defaultRole: 'CAREGIVER', estimatedMinutes: 10 },
-      { id: 12, name: 'Hỗ trợ ăn', status: 'ACTIVE', group: 'EATING_ASSISTANCE', defaultRole: 'CAREGIVER', estimatedMinutes: 20 },
+      {
+        id: 12,
+        name: 'Hỗ trợ ăn',
+        status: 'ACTIVE',
+        group: 'EATING_ASSISTANCE',
+        defaultRole: 'CAREGIVER',
+        estimatedMinutes: 20,
+      },
     ]),
   )
   api.on(
@@ -89,6 +96,46 @@ const view = (props = { shiftId: 5 }) =>
       <ShiftTaskPlanningPage {...props} />
     </PermissionsProvider>,
   )
+
+it('Q478_lichTuan_layTenNgoaiCaDangChon_vaMoDungCaKhiHaiTangCungGio', async () => {
+  api.on('GET', '/me/permissions', json(200, MANAGER))
+  const next = { ...SHIFT, id: 6, startsAt: '2030-01-11T00:00:00Z', endsAt: '2030-01-11T08:00:00Z' }
+  const other = { ...next, id: 7, floorAreaId: 2 }
+  api.on(
+    'GET',
+    '/shift-schedules',
+    json(200, [
+      { status: 'PUBLISHED', scopeType: 'FLOOR', scopeId: 3, shifts: [SHIFT, next] },
+      { status: 'PUBLISHED', scopeType: 'FLOOR', scopeId: 2, shifts: [other] },
+    ]),
+  )
+  api.on(
+    'GET',
+    '/shifts/6/source-data',
+    json(200, {
+      shift: next,
+      members: [{ staffId: 44, role: 'CAREGIVER' }],
+      residents: [{ residentId: 88, planItems: [], otherSources: [], assignments: [] }],
+    }),
+  )
+  api.on('GET', '/shifts/6/care-tasks', json(200, []))
+  api.on(
+    'GET',
+    '/shifts/6/assignments',
+    json(200, [{ ...CAREGIVER_22, id: 502, staffId: 44, targetId: 88, startsAt: next.startsAt, endsAt: next.endsAt }]),
+  )
+  api.on('GET', '/residents/88', json(200, { id: 88, personalInfo: { fullName: 'Nguyễn Thị An' } }))
+  api.on('GET', '/staff/44', json(200, { id: 44, fullName: 'Trần Thu Hà' }))
+  view()
+  await screen.findByLabelText('Người chăm sóc cho [Họ tên kiểm thử]', {}, { timeout: 10000 })
+  fireEvent.click(screen.getByRole('button', { name: 'Lịch tuần' }))
+  const table = await screen.findByRole('table', { name: 'Người phụ trách theo ngày trong tuần' }, { timeout: 10000 })
+  const row = await within(table).findByRole('row', { name: /Nguyễn Thị An/ }, { timeout: 10000 })
+  const assigned = await within(row).findByRole('button', { name: /Trần Thu Hà/ }, { timeout: 10000 })
+  fireEvent.click(assigned)
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Ca' })).toHaveValue('6'), { timeout: 10000 })
+  expect(await screen.findByLabelText('Người chăm sóc cho Nguyễn Thị An', {}, { timeout: 10000 })).toHaveValue('44')
+}, 30000)
 
 // Danh sách người cao tuổi (lấy tên) không phụ thuộc ca: tải ngay khi mở màn, song song với nguồn của ca (đo 2026-12-02:
 // chuỗi lịch ca → nguồn ca → danh sách người cao tuổi khoảng 0,8 s)
@@ -231,7 +278,9 @@ function copySetup(previousStaff) {
   api.on(
     'GET',
     '/shifts/4/assignments',
-    json(200, [{ ...CAREGIVER_22, id: 401, staffId: previousStaff, startsAt: PREVIOUS.startsAt, endsAt: PREVIOUS.endsAt }]),
+    json(200, [
+      { ...CAREGIVER_22, id: 401, staffId: previousStaff, startsAt: PREVIOUS.startsAt, endsAt: PREVIOUS.endsAt },
+    ]),
   )
   api.on('POST', '/assignments/501/cancel', json(200, {}))
   api.on('POST', '/shifts/5/assignments', json(201, { id: 502, warnings: [] }))
@@ -243,7 +292,9 @@ it('chepCaTruoc_daCoNguoiKhac_hoiRoiThayTheoCaTruoc', async () => {
   await waitFor(() => expect(screen.getByLabelText('Người chăm sóc cho [Họ tên kiểm thử]')).toHaveValue('22'))
   fireEvent.click(screen.getByRole('button', { name: 'Chép phân công ca trước' }))
   const dialog = await screen.findByRole('dialog', { name: 'Thay người đã chọn theo ca trước?' })
-  expect(within(dialog).getByText('[Họ tên kiểm thử]: người chăm sóc [Nhân viên kiểm thử] → [Nhân viên thứ hai]')).toBeInTheDocument()
+  expect(
+    within(dialog).getByText('[Họ tên kiểm thử]: người chăm sóc [Nhân viên kiểm thử] → [Nhân viên thứ hai]'),
+  ).toBeInTheDocument()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Thay theo ca trước' }))
   await waitFor(() => expect(api.calls('POST', '/shifts/5/assignments')).toHaveLength(1))
   expect(api.calls('POST', '/assignments/501/cancel')).toHaveLength(1)
@@ -252,7 +303,9 @@ it('chepCaTruoc_daCoNguoiKhac_hoiRoiThayTheoCaTruoc', async () => {
     targetId: 77,
     role: 'CAREGIVER',
   })
-  expect(await screen.findByText('Đã chép 1 người phụ trách từ ca hôm trước, thay 1 người đã chọn.')).toBeInTheDocument()
+  expect(
+    await screen.findByText('Đã chép 1 người phụ trách từ ca hôm trước, thay 1 người đã chọn.'),
+  ).toBeInTheDocument()
 })
 
 it('chepCaTruoc_chiChepChoConTrong_khongDoiNguoiDaChon', async () => {
@@ -302,7 +355,16 @@ function daySetup() {
     json(200, {
       shift: EVENING,
       members: [{ staffId: 22, role: 'CAREGIVER' }],
-      residents: [{ residentId: 77, attendance: 'IN_RESIDENCE', assignments: [], planItems: [], planOccurrences: [], otherSources: [] }],
+      residents: [
+        {
+          residentId: 77,
+          attendance: 'IN_RESIDENCE',
+          assignments: [],
+          planItems: [],
+          planOccurrences: [],
+          otherSources: [],
+        },
+      ],
     }),
   )
   api.on('GET', '/shifts/6/care-tasks', json(200, []))
@@ -313,7 +375,7 @@ it('caKhacTrongNgayConThieu_oChonCaVaDongNhac_moCaDo', async () => {
   daySetup()
   view()
   await waitFor(() => expect(screen.getByLabelText('Người chăm sóc cho [Họ tên kiểm thử]')).toHaveValue('22'))
-  expect(await screen.findByRole('option', { name: 'Ca 15:00–23:00 · còn 1 vị trí chưa có người' })).toBeInTheDocument()
+  expect(await screen.findByRole('option', { name: 'Ca 15:00–23:00 · thiếu 1 vị trí' })).toBeInTheDocument()
   const reminder = await screen.findByRole('region', { name: 'Ca khác trong ngày còn thiếu người' })
   expect(within(reminder).getByText('Ca 15:00–23:00 còn 1 vị trí chưa có người.')).toBeInTheDocument()
   fireEvent.click(within(reminder).getByRole('button', { name: 'Mở Ca 15:00–23:00' }))
@@ -323,7 +385,7 @@ it('caKhacTrongNgayConThieu_oChonCaVaDongNhac_moCaDo', async () => {
 it('ngaySau_ngayConCaThieu_hoiTruoc', async () => {
   daySetup()
   view()
-  await screen.findByRole('option', { name: 'Ca 15:00–23:00 · còn 1 vị trí chưa có người' })
+  await screen.findByRole('option', { name: 'Ca 15:00–23:00 · thiếu 1 vị trí' })
   fireEvent.click(screen.getByRole('button', { name: 'Ngày sau' }))
   const dialog = await screen.findByRole('dialog', { name: 'Ngày này còn ca chưa phân đủ' })
   expect(within(dialog).getByText('Ca 15:00–23:00: còn 1 vị trí chưa có người')).toBeInTheDocument()
@@ -341,7 +403,11 @@ it('caDaKetThuc_khoaDoiPhanCong', async () => {
   const ended = { ...SHIFT, startsAt: '2020-01-10T00:00:00Z', endsAt: '2020-01-10T08:00:00Z' }
   api.on('GET', '/me/permissions', json(200, MANAGER))
   api.on('GET', '/shift-schedules', json(200, []))
-  api.on('GET', '/shifts/5/source-data', json(200, { shift: ended, members: [{ staffId: 22, role: 'CAREGIVER' }], residents: [] }))
+  api.on(
+    'GET',
+    '/shifts/5/source-data',
+    json(200, { shift: ended, members: [{ staffId: 22, role: 'CAREGIVER' }], residents: [] }),
+  )
   view()
   expect(await screen.findByText(/Phân công chỉ để xem, không đổi được/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Chép phân công ca trước' })).toBeDisabled()
@@ -376,7 +442,16 @@ it('guiCaTuan_chepNguoiPhuTrachVaGuiViecCaNgaySau', async () => {
     json(200, {
       shift: NEXT,
       members: [{ staffId: 22, role: 'CAREGIVER' }],
-      residents: [{ residentId: 77, attendance: 'IN_RESIDENCE', assignments: [], planItems: [], planOccurrences: [], otherSources: [] }],
+      residents: [
+        {
+          residentId: 77,
+          attendance: 'IN_RESIDENCE',
+          assignments: [],
+          planItems: [],
+          planOccurrences: [],
+          otherSources: [],
+        },
+      ],
     }),
   )
   api.on('GET', '/shifts/7/assignments', json(200, []))
@@ -393,7 +468,9 @@ it('guiCaTuan_chepNguoiPhuTrachVaGuiViecCaNgaySau', async () => {
   ).toBeChecked()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi cả tuần' }))
   expect(
-    await screen.findByText('Đã gửi 2 việc cho nhân viên trong ca. Các ngày sau: 1 ca, phân thêm 1 vị trí, gửi 3 việc.'),
+    await screen.findByText(
+      'Đã gửi 2 việc cho nhân viên trong ca. Các ngày sau: 1 ca, phân thêm 1 vị trí, gửi 3 việc.',
+    ),
   ).toBeInTheDocument()
   expect(JSON.parse(api.calls('POST', '/shifts/7/assignments')[0][1].body)).toEqual({
     staffId: 22,
@@ -443,5 +520,7 @@ it('chonNgayTrenLich_nhayToiNgayDo', async () => {
   expect(await screen.findByRole('button', { name: /Chọn ngày, đang xem Thứ Năm, 10\/01\/2030/ })).toBeEnabled()
   fireEvent.change(container.querySelector('input[type="date"]'), { target: { value: '2030-02-15' } })
   expect(await screen.findByRole('button', { name: /Chọn ngày, đang xem Thứ Sáu, 15\/02\/2030/ })).toBeInTheDocument()
-  await waitFor(() => expect(api.calls('GET', '/shift-schedules').some(([url]) => String(url).includes('2030-02'))).toBe(true))
+  await waitFor(() =>
+    expect(api.calls('GET', '/shift-schedules').some(([url]) => String(url).includes('2030-02'))).toBe(true),
+  )
 })
