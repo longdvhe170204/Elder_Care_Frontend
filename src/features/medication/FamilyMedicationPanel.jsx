@@ -30,6 +30,7 @@ import {
   holdOnly,
   loadFamilyMedicationExtras,
   loadFamilyMedications,
+  loadMedicationCatalog,
   markDepleted,
   notifyRunningLow,
   receiveBatch,
@@ -248,8 +249,6 @@ function ReceiveForm({
     deliverer: '',
     relationship: '',
     sendToReconcile: true,
-    reconReason: canAdmission ? 'ADMISSION' : 'PROFESSIONAL_REQUEST',
-    reconReasonDetail: 'Thuốc định kỳ gia đình gửi kèm toa',
     facilityName: '',
     prescriberName: '',
     prescribedAt: todayVN(),
@@ -304,6 +303,20 @@ function ReceiveForm({
       })
     : null
   const willSendReconcile = form.hasPrescription && allChecksPass && form.sendToReconcile && !matchingOrder
+  // Q-509: cụ chưa có đơn nào đang dùng (ngoài đơn cùng toa vừa lập ở thuốc trước) thì không có gì để đối chiếu: lệnh
+  // tiếp nhận lập đơn theo toa, lô dùng được ngay. Backend quyết định (đang có phiếu đối chiếu thì lô vẫn vào phiếu)
+  const sameToa = (p) =>
+    p.prescriber?.type === 'EXTERNAL' &&
+    norm(p.prescriber?.facilityName) === norm(form.facilityName) &&
+    norm(p.prescriber?.prescriberName) === norm(form.prescriberName) &&
+    p.prescriber?.prescribedAt === form.prescribedAt
+  // Hồ sơ Đang tiếp nhận: lô vào phiếu "Mới tiếp nhận" gửi Bác sĩ (BF-01 bước 12, Q-510), không lập đơn ngay
+  const directToa =
+    willSendReconcile &&
+    !canAdmission &&
+    prescriptions
+      .filter((p) => ['ACTIVE', 'PENDING_EFFECTIVE', 'SUSPENDED'].includes(p.status))
+      .every((p) => p.status !== 'SUSPENDED' && sameToa(p))
   const willCreatePrn = !form.hasPrescription && allChecksPass && !matchingOrder && form.makePrnOrder
   const prnMissing =
     willCreatePrn &&
@@ -312,7 +325,8 @@ function ReceiveForm({
       !(Number(form.prnMinHours) > 0) ||
       !(Number(form.prnMax24h) >= 1) ||
       (form.prnThreshold.trim() !== '' && !Number.isFinite(Number(form.prnThreshold.replace(',', '.')))))
-  const prnReasonMissing = willCreatePrn && (prnCheck?.issues ?? []).some((i) => !prnReasons[i.issueCode]?.trim())
+  const prnReasonMissing =
+    (willCreatePrn || directToa) && (prnCheck?.issues ?? []).some((i) => !prnReasons[i.issueCode]?.trim())
   const parsedSlots = splitSlots(form.timedSlots)
   const reconMissing =
     willSendReconcile &&
@@ -422,11 +436,8 @@ function ReceiveForm({
           nameOk: form.nameOk,
         },
         ...(willSendReconcile && {
+          // Q-510: loại phiếu do backend chọn theo hồ sơ (Đang tiếp nhận: phiếu "Mới tiếp nhận"; còn lại: đối chiếu toa mới)
           reconciliationOrder: {
-            reason: form.reconReason,
-            ...(form.reconReason === 'PROFESSIONAL_REQUEST' && {
-              reasonDetail: form.reconReasonDetail.trim() || 'Thuốc định kỳ gia đình gửi kèm toa',
-            }),
             facilityName: form.facilityName.trim(),
             prescriberName: form.prescriberName.trim(),
             prescribedAt: form.prescribedAt,
@@ -453,13 +464,18 @@ function ReceiveForm({
                 prescribedAt: form.prescribedAt,
               },
               ...(form.nurseNote.trim() && { instructionNote: form.nurseNote.trim() }),
+              ...(prnCheck?.issues?.length > 0 && {
+                issueConfirmations: prnCheck.issues.map((i) => ({ issueCode: i.issueCode, reason: prnReasons[i.issueCode].trim() })),
+              }),
             },
           },
         }),
       }
-      const created = await receiveBatch(residentId, body, key.current)
+      const { data: created } = await receiveBatch(residentId, body, key.current)
       const doneMessage =
-        created?.status === 'IN_USE'
+        created?.status === 'IN_USE' && willSendReconcile
+          ? `Đã tiếp nhận ${form.customName.trim()} và lập đơn theo toa cho ${resident}: dùng được ngay, không cần đối chiếu.`
+          : created?.status === 'IN_USE'
           ? `Đã tiếp nhận ${form.customName.trim()} và gắn vào đơn ${form.hasPrescription ? 'định kỳ' : 'dùng khi cần'} đang dùng của ${resident}.`
           : willCreatePrn
             ? `Đã tiếp nhận ${form.customName.trim()} và lập đơn dùng khi cần cho ${resident}: dùng được ngay.`
@@ -668,7 +684,7 @@ function ReceiveForm({
             />
             <span>
               <strong className="block text-slate-900 dark:text-slate-100">2. Thuốc định kỳ / Theo toa</strong>
-              <span className="text-muted-foreground">Thuốc uống hằng ngày kèm toa bác sĩ → gửi kèm đối chiếu để Bác sĩ duyệt &amp; áp dụng ngay.</span>
+              <span className="text-muted-foreground">Thuốc uống hằng ngày kèm toa bác sĩ. Cụ chưa có đơn nào thì ghi đơn theo toa, dùng được ngay; đang có đơn thì gửi Bác sĩ đối chiếu.</span>
             </span>
           </label>
           {matchingOrder && allChecksPass && (
@@ -784,31 +800,32 @@ function ReceiveForm({
 
         {form.hasPrescription && allChecksPass && !matchingOrder && (
           <fieldset className="flex flex-col gap-3 rounded-lg border border-sky-200 bg-sky-50/40 p-3 dark:border-sky-900 dark:bg-sky-950/20">
-            <legend className="px-1 type-label text-sky-950 dark:text-sky-100">Đơn thuốc &amp; gửi Bác sĩ đối chiếu (Hướng 1)</legend>
+            <legend className="px-1 type-label text-sky-950 dark:text-sky-100">
+              {directToa ? 'Đơn theo toa' : 'Đơn thuốc & gửi Bác sĩ đối chiếu (Hướng 1)'}
+            </legend>
+            {willSendReconcile && canAdmission && (
+              <div className="rounded-lg border border-sky-200 bg-sky-50/80 px-2.5 py-2 text-xs text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200">
+                Cụ đang làm thủ tục vào viện: thuốc vào phiếu đối chiếu khi vào viện, Bác sĩ xem và xác nhận. Điều dưỡng không
+                phải mở phiếu.
+              </div>
+            )}
+            {directToa && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-2 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+                Cụ chưa có đơn thuốc nào đang dùng nên không cần đối chiếu: ghi đơn theo toa, lưu là lô{' '}
+                <strong>Được sử dụng</strong> ngay.
+              </div>
+            )}
             <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
               <input
                 type="checkbox"
                 checked={form.sendToReconcile}
                 onChange={(e) => set({ sendToReconcile: e.target.checked })}
               />
-              Gửi kèm toa tới Bác sĩ đối chiếu ngay sau khi tiếp nhận
+              {directToa ? 'Lập đơn theo toa ngay khi tiếp nhận' : 'Gửi kèm toa tới Bác sĩ đối chiếu ngay sau khi tiếp nhận'}
             </label>
             {form.sendToReconcile && (
               <div className="flex flex-col gap-2.5">
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Field>
-                    <FieldLabel htmlFor="fm-recon-reason">Loại đối chiếu</FieldLabel>
-                    <select
-                      id="fm-recon-reason"
-                      value={form.reconReason}
-                      onChange={(e) => set({ reconReason: e.target.value })}
-                      className={select}
-                    >
-                      {canAdmission && <option value="ADMISSION">Mới tiếp nhận vào viện</option>}
-                      <option value="HOSPITAL_RETURN">Trở về từ bệnh viện</option>
-                      <option value="PROFESSIONAL_REQUEST">Rà soát / Thuốc gia đình mới gửi</option>
-                    </select>
-                  </Field>
                   {text('fm-prescribed-at', 'Ngày kê toa *', 'prescribedAt', { type: 'date' })}
                   {text('fm-facility', 'Cơ sở kê đơn *', 'facilityName', { placeholder: 'BV Bạch Mai / PK…' })}
                   {text('fm-prescriber', 'Bác sĩ kê *', 'prescriberName', { placeholder: 'BS. Nguyễn Văn A' })}
@@ -849,7 +866,7 @@ function ReceiveForm({
                   </Field>
                 </div>
                 <Field>
-                  <FieldLabel htmlFor="fm-nurse-note">Ghi chú gửi Bác sĩ (nếu có)</FieldLabel>
+                  <FieldLabel htmlFor="fm-nurse-note">{directToa ? 'Hướng dẫn thêm của toa (nếu có)' : 'Ghi chú gửi Bác sĩ (nếu có)'}</FieldLabel>
                   <Textarea
                     id="fm-nurse-note"
                     rows={2}
@@ -858,6 +875,13 @@ function ReceiveForm({
                     placeholder="Ghi nhận tình trạng thuốc hoặc lưu ý từ gia đình…"
                   />
                 </Field>
+                {directToa && (
+                  <IssueConfirmations
+                    check={prnCheck}
+                    reasons={prnReasons}
+                    onReason={(code, reason) => setPrnReasons((r) => ({ ...r, [code]: reason }))}
+                  />
+                )}
               </div>
             )}
           </fieldset>
@@ -883,7 +907,7 @@ function ReceiveForm({
           Lưu và tiếp nhận thuốc khác
         </Button>
         <Button type="submit" className="h-11" disabled={saving}>
-          {willSendReconcile ? 'Tiếp nhận & Gửi bác sĩ đối chiếu' : 'Lưu tiếp nhận'}
+          {directToa ? 'Tiếp nhận & đưa vào sử dụng' : willSendReconcile ? 'Tiếp nhận & Gửi bác sĩ đối chiếu' : 'Lưu tiếp nhận'}
         </Button>
       </SheetFooter>
     </form>
@@ -1122,10 +1146,16 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
   const name = resident?.personalInfo?.fullName ?? `người cao tuổi #${resident?.id}`
   const selectedBatch = (data?.batches ?? []).find((b) => b.id === selectedBatchId) ?? null
 
+  // Sau mỗi lệnh: tải lại lô và danh mục thuốc (thuốc mới vừa vào danh mục khi tiếp nhận)
+  async function reload() {
+    loadMedicationCatalog().then((medications) => setExtras((e) => ({ ...e, medications })))
+    await load(resident.id)
+  }
+
   async function done(message) {
     setSheet(null)
     onSaved(message)
-    await load(resident.id)
+    await reload()
   }
 
   // Thẻ đầy đủ của một lô: hiện trong khung chi tiết khi bấm một dòng của bảng
@@ -1458,7 +1488,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
                 onDone={done}
                 onSavedOne={async (message) => {
                   onSaved(message)
-                  await load(resident.id)
+                  await reload()
                 }}
                 onClose={() => setSheet(null)}
               />

@@ -239,7 +239,8 @@ describe('admissionProgress', () => {
     const overdue = at({ status: 'OPEN', items: [], deadlineAt: '2026-11-30T03:00:00Z', overdue: true })
     expect([overdue.view, overdue.who, overdue.detail, overdue.urgent]).toEqual([
       'wait',
-      'Bác sĩ, Điều dưỡng',
+      // Q-510: phiếu tiếp nhận chỉ Bác sĩ lập và xác nhận
+      'Bác sĩ',
       'Đang lập · hạn 30/11/2026 10:00',
       true,
     ])

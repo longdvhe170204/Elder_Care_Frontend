@@ -2,10 +2,18 @@
 // làm, kiểm dòng trước khi lưu và thân PUT …/items. Không tạo sẵn dòng, không gợi ý (Q-306, Q-307); backend kiểm lại mọi
 // lệnh (đủ dòng khi gửi, quy tắc hai người khi xác nhận).
 
+// Q-510: lập mới chỉ còn "Mới tiếp nhận" (Bác sĩ lập) và "Đối chiếu toa mới"; hai loại cũ chỉ còn ở phiếu đã lập
 export const REASONS = {
-  ADMISSION: 'Tiếp nhận',
-  HOSPITAL_RETURN: 'Trở về từ bệnh viện',
-  PROFESSIONAL_REQUEST: 'Khám ngoài / Rà soát lại thuốc',
+  ADMISSION: 'Mới tiếp nhận',
+  NEW_PRESCRIPTION: 'Đối chiếu toa mới',
+  HOSPITAL_RETURN: 'Trở về từ bệnh viện (phiếu cũ)',
+  PROFESSIONAL_REQUEST: 'Rà soát chuyên môn (phiếu cũ)',
+}
+
+// Phiếu "Mới tiếp nhận" chưa có đơn để so: Bác sĩ chỉ quyết dùng (lập đơn theo toa) hay không dùng (Q-510)
+export const ADMISSION_DECISIONS = {
+  ADD_NEW: 'Dùng (lập đơn)',
+  DISCONTINUE: 'Không dùng',
 }
 
 export const STATUS = {
@@ -97,6 +105,13 @@ export function describeCurrentPrescription(p, m) {
 }
 
 // Tự động tạo danh sách dòng đối chiếu cho toàn bộ đơn thuốc hiện có của người cao tuổi (M07-06)
+// Phiếu đang Mở đã có dòng: thêm dòng "Không thay đổi" cho đơn đang dùng chưa có trong phiếu (đơn lập sau khi lập
+// phiếu, Q-506), để gửi được (BR-M07-25); người dùng vẫn xem, sửa rồi lưu hoặc gửi
+export function withMissingCurrentRows(rows = [], prescriptions = [], medications = []) {
+  const covered = new Set(rows.map((r) => String(r.prescriptionId ?? '')).filter(Boolean))
+  return [...rows, ...buildAutoRows(prescriptions, medications).filter((r) => !covered.has(String(r.prescriptionId)))]
+}
+
 export function buildAutoRows(prescriptions = [], medications = []) {
   const medById = Object.fromEntries((medications ?? []).map((m) => [m.id, m]))
   return (prescriptions ?? [])
@@ -125,7 +140,6 @@ export function buildAutoRows(prescriptions = [], medications = []) {
         lineNote: '',
         nurseFinding: 'NO_CHANGE',
         comparisonSummary: '',
-        lastHospitalDoseAt: '',
         decision: '',
         reason: '',
         newPrescription: null,
@@ -169,6 +183,12 @@ export function formatComparisonSummary(row) {
 export const needsPrescription = (item) =>
   ['CHANGE_DOSE', 'ADD_NEW'].includes(item.decision) ||
   (item.decision === 'CONTINUE' && !!item.source && item.source !== 'CURRENT_PRESCRIPTION')
+
+// Dòng ghi lô thuốc gia đình mang đến kèm đơn, chưa gắn lô đã tiếp nhận (Q-503): dòng tạo đơn của Bác sĩ, hoặc dòng
+// thuốc mới Điều dưỡng ghi khi lập phiếu (chưa có quyết định) để Bác sĩ không phải nhập lại
+export const carriesBatch = (item) =>
+  !item.batchId &&
+  (needsPrescription(item) || (!item.decision && !!item.source && item.source !== 'CURRENT_PRESCRIPTION'))
 
 const WORKING = ['OPEN', 'DRAFT', 'PENDING_CONFIRMATION']
 const newest = (list) => [...list].sort((a, b) => b.id - a.id)[0] ?? null
@@ -225,9 +245,7 @@ export function itemErrors(items, { requireDecision = true } = {}) {
         errors.newPrescription = 'Lập đơn mới cho dòng này'
     }
     if (
-      requireDecision &&
-      needsPrescription(item) &&
-      !item.batchId &&
+      carriesBatch(item) &&
       item.receivedQuantity !== '' &&
       item.receivedQuantity != null &&
       !(Number(item.receivedQuantity) > 0)
@@ -239,13 +257,14 @@ export function itemErrors(items, { requireDecision = true } = {}) {
 }
 
 // Thân PUT …/items: chỉ trường ghi được của ReconciliationItem; bỏ đơn mới khi quyết định không tạo đơn.
-// withIntake (Bác sĩ): dòng tạo đơn chưa kèm lô gửi kết quả kiểm tra tiếp nhận để sinh lô khi xác nhận (Q-503)
+// withIntake (Bác sĩ): dòng tạo đơn chưa kèm lô gửi kết quả kiểm tra tiếp nhận để sinh lô khi xác nhận (Q-503);
+// dòng thuốc mới Điều dưỡng ghi (chưa có quyết định) luôn gửi kết quả kiểm tra như ô đang hiện
 export function itemsBody(items, { withIntake = false } = {}) {
   return items.map((item) => {
     const summary = formatComparisonSummary(item)
     const medDesc = item.compareName?.trim() || item.medicationDescription?.trim() || ''
     const qty = Number(item.receivedQuantity)
-    const intake = item.intake ?? (withIntake ? INTAKE_ALL_PASS : null)
+    const intake = item.intake ?? (withIntake || !item.decision ? INTAKE_ALL_PASS : null)
     return {
       ...(item.id && { id: item.id }),
       source: item.source,
@@ -255,23 +274,17 @@ export function itemsBody(items, { withIntake = false } = {}) {
       ...(item.decision && { decision: item.decision }),
       ...(item.nurseFinding && { nurseFinding: item.nurseFinding }),
       ...(summary && { comparisonSummary: summary }),
-      ...(item.lastHospitalDoseAt && {
-        lastHospitalDoseAt: item.lastHospitalDoseAt.includes('+') || item.lastHospitalDoseAt.endsWith('Z')
-          ? item.lastHospitalDoseAt
-          : `${item.lastHospitalDoseAt}:00+07:00`,
-      }),
       ...(!blank(item.reason) && { reason: item.reason.trim() }),
       ...(needsPrescription(item) &&
         item.newPrescription && { newPrescription: item.newPrescription }),
       ...(item.batchId && { batchId: Number(item.batchId) }),
-      ...(needsPrescription(item) &&
-        !item.batchId &&
+      ...(carriesBatch(item) &&
         qty > 0 && {
           receivedQuantity: qty,
           ...(!blank(item.receivedUnit) && { receivedUnit: item.receivedUnit.trim() }),
           ...(!blank(item.expiryDate) && { expiryDate: item.expiryDate }),
         }),
-      ...(needsPrescription(item) && !item.batchId && intake && { intakeChecks: intakeChecksBody(intake) }),
+      ...(carriesBatch(item) && intake && { intakeChecks: intakeChecksBody(intake) }),
     }
   })
 }

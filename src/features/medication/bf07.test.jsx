@@ -486,10 +486,60 @@ describe('FamilyMedicationPanel', () => {
     expect(onReconcile).toHaveBeenCalledWith({ id: 5, name: 'Nguyễn Thị Lan' })
   })
 
-  it('BF_07_tiepNhanThuocDinhKy_guiThangBacSiDoiChieuTrongCungLenh', async () => {
+  it('Q509_cuChuaCoDonNao_tiepNhanThuocTheoToa_lapDonDungDuocNgay_khongDoiChieu', async () => {
     api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
     api.on('GET', '/medications', json(200, []))
     api.on('GET', '/residents/5/prescriptions', json(200, []))
+    api.on('POST', '/residents/5/family-medications', json(201, { id: 99, status: 'IN_USE', boundPrescriptionIds: [700] }))
+
+    const onSaved = vi.fn()
+    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={onSaved} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    await screen.findByText('Paracetamol')
+
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp nhận lô thuốc mới/ }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Tên thuốc *'), { target: { value: 'Glucophage' } })
+    fireEvent.change(within(dialog).getByLabelText('Hoạt chất chính'), { target: { value: 'Metformin' } })
+    fireEvent.change(within(dialog).getByLabelText('Hàm lượng *'), { target: { value: '500 mg' } })
+    fireEvent.change(within(dialog).getByLabelText('Số lượng lúc nhận *'), { target: { value: '30' } })
+    fireEvent.change(within(dialog).getByLabelText('Hạn dùng *'), { target: { value: '2030-01-01' } })
+    fireEvent.change(within(dialog).getByLabelText('Tình trạng bao bì *'), { target: { value: 'Nguyên vẹn' } })
+    fireEvent.change(within(dialog).getByLabelText('Người giao *'), { target: { value: 'Con trai' } })
+    fireEvent.click(within(dialog).getByLabelText(/Thuốc định kỳ \/ Theo toa/))
+    fireEvent.change(within(dialog).getByLabelText('Cơ sở kê đơn *'), { target: { value: 'BV Bạch Mai' } })
+    fireEvent.change(within(dialog).getByLabelText('Bác sĩ kê *'), { target: { value: 'BS. Minh' } })
+    expect(within(dialog).getByText(/Cụ chưa có đơn thuốc nào đang dùng nên không cần đối chiếu/)).toBeTruthy()
+    expect(within(dialog).queryByLabelText('Loại đối chiếu')).toBeNull()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tiếp nhận & đưa vào sử dụng' }))
+
+    await waitFor(() => expect(api.calls('POST', '/residents/5/family-medications')).toHaveLength(1))
+    const body = JSON.parse(api.calls('POST', '/residents/5/family-medications')[0][1].body)
+    expect(body).toMatchObject({
+      customName: 'Glucophage',
+      customActiveIngredient: 'Metformin',
+      hasPrescription: true,
+      reconciliationOrder: {
+        facilityName: 'BV Bạch Mai',
+        prescriberName: 'BS. Minh',
+        newPrescription: {
+          customMedicationName: 'Glucophage',
+          customActiveIngredient: 'Metformin',
+          prescriptionType: 'PERIODIC',
+        },
+      },
+    })
+    await waitFor(() =>
+      expect(onSaved).toHaveBeenLastCalledWith(expect.stringContaining('lập đơn theo toa cho Nguyễn Thị Lan: dùng được ngay')),
+    )
+  })
+
+  it('BF_07_conDonCuaToaKhac_tiepNhanThuocDinhKy_guiThangBacSiDoiChieuTrongCungLenh', async () => {
+    api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
+    api.on('GET', '/medications', json(200, []))
+    api.on('GET', '/residents/5/prescriptions', json(200, [
+      { id: 40, residentId: 5, medicationId: 12, dosage: 1, route: 'Uống', prescriptionType: 'PERIODIC', frequency: { type: 'TIMED_SLOTS', timedSlots: ['08:00'] }, medicationSource: 'FAMILY_SENT', status: 'ACTIVE', prescriber: { type: 'EXTERNAL', facilityName: 'BV Khác', prescriberName: 'BS. An', prescribedAt: '2026-11-01' } },
+    ]))
     api.on('POST', '/residents/5/family-medications', json(201, { id: 99, status: 'PENDING_RECONCILIATION' }))
 
     render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
@@ -589,7 +639,7 @@ describe('FamilyMedicationPanel', () => {
     expect(within(dialog).getByLabelText('Cơ sở kê đơn *').value).toBe('BV Bạch Mai')
 
     fill('Amlodipin')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Tiếp nhận & Gửi bác sĩ đối chiếu' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tiếp nhận & đưa vào sử dụng' }))
     await waitFor(() => expect(api.calls('POST', '/residents/5/family-medications')).toHaveLength(2))
     const second = JSON.parse(api.calls('POST', '/residents/5/family-medications')[1][1].body)
     expect(second).toMatchObject({
@@ -598,6 +648,8 @@ describe('FamilyMedicationPanel', () => {
       reconciliationOrder: { facilityName: 'BV Bạch Mai', prescriberName: 'BS. Minh' },
     })
     await waitFor(() => expect(onSaved).toHaveBeenLastCalledWith(expect.stringContaining('Metformin, Amlodipin')))
+    // Thuốc mới vừa vào danh mục: tải lại danh mục để lần tiếp nhận sau nhận ra đơn đang dùng (Q-505)
+    await waitFor(() => expect(api.calls('GET', '/medications').length).toBeGreaterThanOrEqual(3))
   })
 
   // Màn rộng: mở khung chi tiết thì bảng lô gọn (Thuốc kèm dòng phụ số lượng, hạn; Trạng thái), không phải kéo ngang

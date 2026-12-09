@@ -35,6 +35,7 @@ import {
   updateReconciliationNotes,
 } from './reconciliationApi'
 import {
+  ADMISSION_DECISIONS,
   DECISIONS,
   NURSE_FINDINGS,
   needsPrescription,
@@ -43,6 +44,7 @@ import {
   STATUS,
   activeTicket,
   buildAutoRows,
+  withMissingCurrentRows,
   describeCurrentPrescription,
   formatComparisonSummary,
   INTAKE_ALL_PASS,
@@ -51,7 +53,6 @@ import {
   itemsBody,
 } from './reconciliationView'
 import { CHECKS, EXTRA_CHECKS } from './familyMedicationApi'
-import { DateTimeField } from '@/common/DateTimeField'
 
 // Phiếu đối chiếu thuốc của một người cao tuổi (spec 006 User Story 4; FR-034 → FR-039; 006 T072). Bác sĩ hoặc Điều
 // dưỡng lập phiếu, tự thêm từng dòng và quyết định; hệ thống không tạo sẵn dòng, không có nút chép từ hồ sơ (Q-306,
@@ -90,7 +91,7 @@ export function ReconciliationPanel({
   residentId,
   residentName,
   residentStatus,
-  defaultReason = 'HOSPITAL_RETURN',
+  defaultReason = 'NEW_PRESCRIPTION',
   isDoctor = false,
   onChanged,
 }) {
@@ -222,6 +223,7 @@ export function ReconciliationPanel({
           isDoctor={isDoctor}
           defaultReason={defaultReason}
           canChooseAdmission={
+            isDoctor &&
             (!(residentStatus ?? sources?.resident?.status) ||
               (residentStatus ?? sources?.resident?.status) === 'ADMISSION_IN_PROGRESS') &&
             (sources?.prescriptions ?? []).length === 0 &&
@@ -377,8 +379,9 @@ const COMPARISON_SOURCE_PRESETS = [
 ]
 
 function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canChooseAdmission = true, sources, onClose, onDone }) {
-  const [reason, setReason] = useState(defaultReason === 'ADMISSION' && !canChooseAdmission ? 'HOSPITAL_RETURN' : defaultReason)
-  const [detail, setDetail] = useState('')
+  // Q-510: phiếu "Mới tiếp nhận" chỉ Bác sĩ lập; Điều dưỡng lập phiếu là đối chiếu toa mới
+  const [reason, setReason] = useState(defaultReason === 'ADMISSION' && canChooseAdmission ? 'ADMISSION' : 'NEW_PRESCRIPTION')
+  const reasonOptions = canChooseAdmission ? ['ADMISSION', 'NEW_PRESCRIPTION'] : ['NEW_PRESCRIPTION']
   const [facilityName, setFacilityName] = useState('')
   const [prescriberName, setPrescriberName] = useState('')
   const [prescribedAt, setPrescribedAt] = useState('')
@@ -392,7 +395,6 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canCh
   const [problem, setProblem] = useState(null)
   const [saving, setSaving] = useState(false)
   const keyFor = useRef(idempotencyKeys()).current
-  const detailMissing = reason === 'PROFESSIONAL_REQUEST' && !detail.trim()
 
   const patchRow = (idx, patch) => setRows((list) => list.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
   const addNewMedRow = () =>
@@ -418,7 +420,6 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canCh
         lineNote: '',
         nurseFinding: 'NEW_MEDICATION',
         comparisonSummary: '',
-        lastHospitalDoseAt: '',
         decision: '',
         reason: '',
       },
@@ -426,7 +427,8 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canCh
     ])
   const removeNewRow = (idx) => setRows((list) => list.filter((_, i) => i !== idx))
 
-  const hospitalInfoRequired = !isDoctor && reason === 'HOSPITAL_RETURN'
+  // Đối chiếu toa mới bắt buộc căn cứ của toa (BR-M07-05, Q-510); phiếu tiếp nhận ghi căn cứ theo từng đơn
+  const hospitalInfoRequired = reason === 'NEW_PRESCRIPTION'
   const facilityMissing = hospitalInfoRequired && !facilityName.trim()
   const prescriberMissing = hospitalInfoRequired && !prescriberName.trim()
   const prescribedAtMissing = hospitalInfoRequired && !prescribedAt
@@ -434,7 +436,7 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canCh
   async function submit(event) {
     event.preventDefault()
     setSubmitted(true)
-    if (detailMissing || facilityMissing || prescriberMissing || prescribedAtMissing) {
+    if (facilityMissing || prescriberMissing || prescribedAtMissing) {
       setProblem(null)
       return
     }
@@ -444,7 +446,6 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canCh
     }
     const body = {
       reason,
-      ...(detail.trim() && { reasonDetail: detail.trim() }),
       ...(facilityName.trim() && { facilityName: facilityName.trim() }),
       ...(prescriberName.trim() && { prescriberName: prescriberName.trim() }),
       ...(prescribedAt && { prescribedAt }),
@@ -506,14 +507,11 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canCh
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                 >
-                  {Object.entries(REASONS).map(([value, label]) => {
-                    const lockedAdmission = value === 'ADMISSION' && !canChooseAdmission
-                    return (
-                      <option key={value} value={value} disabled={lockedAdmission}>
-                        {lockedAdmission ? `${label} (đã khóa)` : label}
-                      </option>
-                    )
-                  })}
+                  {reasonOptions.map((value) => (
+                    <option key={value} value={value}>
+                      {REASONS[value]}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -525,7 +523,7 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canCh
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field data-invalid={(submitted && facilityMissing) || undefined}>
                   <FieldLabel htmlFor="reconciliation-facility" className="text-xs font-semibold">
-                    Cơ sở kê đơn {reason === 'HOSPITAL_RETURN' ? '*' : '(nếu có)'}
+                    Cơ sở kê đơn {hospitalInfoRequired ? '*' : '(nếu có)'}
                   </FieldLabel>
                   <Input
                     id="reconciliation-facility"
@@ -539,7 +537,7 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canCh
                 </Field>
                 <Field data-invalid={(submitted && prescriberMissing) || undefined}>
                   <FieldLabel htmlFor="reconciliation-prescriber" className="text-xs font-semibold">
-                    Bác sĩ kê đơn {reason === 'HOSPITAL_RETURN' ? '*' : '(nếu có)'}
+                    Bác sĩ kê đơn {hospitalInfoRequired ? '*' : '(nếu có)'}
                   </FieldLabel>
                   <Input
                     id="reconciliation-prescriber"
@@ -553,7 +551,7 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canCh
                 </Field>
                 <Field data-invalid={(submitted && prescribedAtMissing) || undefined}>
                   <FieldLabel htmlFor="reconciliation-prescribed-at" className="text-xs font-semibold">
-                    Ngày kê đơn {reason === 'HOSPITAL_RETURN' ? '*' : '(nếu có)'}
+                    Ngày kê đơn {hospitalInfoRequired ? '*' : '(nếu có)'}
                   </FieldLabel>
                   <Input
                     id="reconciliation-prescribed-at"
@@ -593,31 +591,12 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canCh
               </label>
             </div>
 
-            {reason === 'PROFESSIONAL_REQUEST' && (
-              <Field data-invalid={(submitted && detailMissing) || undefined}>
-                <FieldLabel htmlFor="reconciliation-detail" className="text-xs font-semibold">Chi tiết lý do (bắt buộc)</FieldLabel>
-                <div className="mb-1.5 flex flex-wrap gap-1.5">
-                  {['Rà soát lại thuốc định kỳ', 'Khám chuyên khoa ngoài viện', 'Điều chỉnh phác đồ điều trị'].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setDetail(preset)}
-                      className="rounded-full border border-sky-200 bg-sky-50/70 px-2.5 py-0.5 text-[11px] font-medium text-sky-900 hover:bg-sky-100"
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-                <Textarea
-                  id="reconciliation-detail"
-                  rows={2}
-                  value={detail}
-                  onChange={(e) => setDetail(e.target.value)}
-                  aria-invalid={(submitted && detailMissing) || undefined}
-                  className="rounded-xl text-xs"
-                />
-                {submitted && detailMissing && <FieldError>Nhập chi tiết lý do</FieldError>}
-              </Field>
+            {reason === 'ADMISSION' && (
+              <p className="rounded-xl bg-sky-50/70 px-3.5 py-2.5 text-xs text-sky-900 dark:bg-sky-950/30 dark:text-sky-200">
+                Phiếu khi vào viện: Bác sĩ ghi từng thuốc cụ đang dùng (đối chiếu với thuốc ghi trong hồ sơ sức khỏe ban đầu ở
+                trên), chọn Dùng hoặc Không dùng rồi tự xác nhận. Cụ không dùng thuốc thì để trống và xác nhận. Thuốc điều dưỡng
+                đã tiếp nhận kèm toa tự có dòng trên phiếu.
+              </p>
             )}
 
             {!isDoctor && (
@@ -628,7 +607,6 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canCh
                   onPatchRow={patchRow}
                   onAddRow={addNewMedRow}
                   onRemoveRow={removeNewRow}
-                  isHospitalReturn={reason === 'HOSPITAL_RETURN'}
                 />
 
                 <Field>
@@ -727,7 +705,6 @@ function hydrateNurseRow(item, prescriptions = [], medications = []) {
     compareSchedule: item.compareSchedule ?? parsed.schedule ?? '',
     nurseFinding: item.nurseFinding || (isCurrent ? 'NO_CHANGE' : 'NEW_MEDICATION'),
     lineNote: item.lineNote || parsed.note || '',
-    lastHospitalDoseAt: item.lastHospitalDoseAt ?? '',
     batchId: item.batchId ?? '',
     receivedQuantity: item.receivedQuantity ?? '',
     receivedUnit: item.receivedUnit ?? '',
@@ -736,7 +713,7 @@ function hydrateNurseRow(item, prescriptions = [], medications = []) {
   }
 }
 
-function ReconciliationSummaryTable({ rows, isDoctor = false }) {
+function ReconciliationSummaryTable({ rows, isDoctor = false, admission = false }) {
   return (
     <div className="flex flex-col gap-2">
       <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">Bảng tổng hợp kết quả đối chiếu</h4>
@@ -777,7 +754,7 @@ function ReconciliationSummaryTable({ rows, isDoctor = false }) {
                     <td className="px-3 py-2.5 text-muted-foreground">{currentText}</td>
                     <td className="px-3 py-2.5">{summary || 'Chưa nhập'}</td>
                     {isDoctor ? (
-                      <td className={doctorClass}>{DECISIONS[r.decision] ?? 'Chưa quyết định'}</td>
+                      <td className={doctorClass}>{(admission && r.source !== 'CURRENT_PRESCRIPTION' && ADMISSION_DECISIONS[r.decision]) || DECISIONS[r.decision] || 'Chưa quyết định'}</td>
                     ) : (
                       <td className={highlight ? 'px-3 py-2.5 font-semibold text-amber-700' : 'px-3 py-2.5'}>
                         {NURSE_FINDINGS[r.nurseFinding] ?? r.nurseFinding ?? 'Chưa đối chiếu'}
@@ -848,13 +825,16 @@ function NurseReconciliationLines({
   onPatchRow,
   onAddRow,
   onRemoveRow,
-  isHospitalReturn,
   isDoctor = false,
   hasNurseSubmission = false,
   errors = [],
   onCollect,
+  admission = false,
 }) {
   const [editingCompare, setEditingCompare] = useState({})
+  // Q-510: dòng thuốc mới của phiếu "Mới tiếp nhận" không có đơn hiện tại để so; Bác sĩ chỉ chọn Dùng (lập đơn) hoặc
+  // Không dùng
+  const newAdmissionLine = (r) => admission && r.source !== 'CURRENT_PRESCRIPTION'
   const decidedCount = rows.filter((i) => Boolean(i.decision)).length
   return (
     <div className="flex flex-col gap-4">
@@ -940,8 +920,11 @@ function NurseReconciliationLines({
                   )}
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-[1fr_1.4fr]">
-                  <div className="flex flex-col gap-1 rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-800/60">
+                <div className={newAdmissionLine(r) ? 'grid gap-3' : 'grid gap-3 sm:grid-cols-[1fr_1.4fr]'}>
+                  <div
+                    hidden={newAdmissionLine(r)}
+                    className="flex flex-col gap-1 rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-800/60"
+                  >
                     <span className="text-[11px] font-bold uppercase text-muted-foreground">Đơn hiện tại</span>
                     <div><span className="text-muted-foreground">Tên thuốc:</span> <strong>{r.source === 'CURRENT_PRESCRIPTION' ? r.currentName : 'Không có'}</strong></div>
                     <div><span className="text-muted-foreground">Hàm lượng:</span> {r.source === 'CURRENT_PRESCRIPTION' ? r.currentConcentration : '—'}</div>
@@ -1003,17 +986,6 @@ function NurseReconciliationLines({
                             ? 'Giữ nguyên theo đơn hiện tại.'
                             : 'Tiếp tục dùng theo đơn hiện tại.'}
                         </span>
-                        {isHospitalReturn && (
-                          <div className="flex flex-col gap-1 pt-1">
-                            <span className="text-[11px] text-muted-foreground">Liều cuối BV</span>
-                            <DateTimeField
-                              aria-label={`Liều cuối tại BV dòng ${idx + 1}`}
-                              value={r.lastHospitalDoseAt ?? ''}
-                              onChange={(e) => onPatchRow(idx, { lastHospitalDoseAt: e.target.value })}
-                              className="h-8 text-[11px]"
-                            />
-                          </div>
-                        )}
                       </div>
                     ) : !editingCompare[rowKey] &&
                       (isDoctor
@@ -1038,17 +1010,6 @@ function NurseReconciliationLines({
                             ? 'Ngừng sử dụng thuốc này.'
                             : 'Không tìm thấy thuốc này trong đơn mới.'}
                         </div>
-                        {isHospitalReturn && (
-                          <div className="flex flex-col gap-1 sm:col-span-2">
-                            <span className="text-[11px] text-muted-foreground">Liều cuối BV</span>
-                            <DateTimeField
-                              aria-label={`Liều cuối tại BV dòng ${idx + 1}`}
-                              value={r.lastHospitalDoseAt ?? ''}
-                              onChange={(e) => onPatchRow(idx, { lastHospitalDoseAt: e.target.value })}
-                              className="h-8 text-[11px]"
-                            />
-                          </div>
-                        )}
                       </div>
                     ) : isDoctor && hasNurseSubmission && !editingCompare[rowKey] ? (
                       <div className="flex flex-col gap-1.5">
@@ -1057,9 +1018,6 @@ function NurseReconciliationLines({
                         <div><span className="text-muted-foreground">Hàm lượng:</span> {r.compareConcentration || '—'}</div>
                         <div><span className="text-muted-foreground">Liều dùng:</span> {[r.compareDosage, r.compareRoute].filter(Boolean).join(' · ') || '—'}</div>
                         <div><span className="text-muted-foreground">Tần suất:</span> {[r.compareFrequency, r.compareSchedule && `(${r.compareSchedule})`].filter(Boolean).join(' ') || '—'}</div>
-                        {isHospitalReturn && (
-                          <div><span className="text-muted-foreground">Liều cuối BV:</span> {r.lastHospitalDoseAt ? formatDateTime(r.lastHospitalDoseAt) : '—'}</div>
-                        )}
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1182,22 +1140,14 @@ function NurseReconciliationLines({
                             </>
                           )
                         })()}
-
-                        {isHospitalReturn && (
-                          <div className="flex flex-col gap-1 sm:col-span-2">
-                            <span className="text-[11px] text-muted-foreground">Liều cuối BV</span>
-                            <DateTimeField
-                              aria-label={`Liều cuối tại BV dòng ${idx + 1}`}
-                              value={r.lastHospitalDoseAt ?? ''}
-                              onChange={(e) => onPatchRow(idx, { lastHospitalDoseAt: e.target.value })}
-                              className="h-8 text-[11px]"
-                            />
-                          </div>
-                        )}
                       </div>
                     )}
                   </div>
                 </div>
+
+                {!isDoctor && r.source !== 'CURRENT_PRESCRIPTION' && !r.batchId && (
+                  <RowBatchIntake r={r} n={n} rowErr={rowErr} onPatch={(patch) => onPatchRow(idx, patch)} />
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Input
@@ -1236,7 +1186,7 @@ function NurseReconciliationLines({
                           aria-invalid={!!rowErr.decision || undefined}
                         >
                           <option value="">Chọn quyết định</option>
-                          {Object.entries(DECISIONS).map(([value, label]) => (
+                          {Object.entries(newAdmissionLine(r) ? ADMISSION_DECISIONS : DECISIONS).map(([value, label]) => (
                             <option key={value} value={value}>
                               {label}
                             </option>
@@ -1311,67 +1261,7 @@ function NurseReconciliationLines({
                         </div>
                         {rowErr.newPrescription && <FieldError>{rowErr.newPrescription}</FieldError>}
                         {isDoctor && !r.batchId && (
-                          <div className="mt-1 flex flex-col gap-2 rounded-lg border border-dashed border-sky-300 bg-white/80 p-2.5 dark:border-sky-800 dark:bg-slate-900/60">
-                            <span className="text-[11px] font-semibold text-sky-900 dark:text-sky-200">
-                              Lô thuốc gia đình mang đến kèm đơn (tự có ở Tiếp nhận thuốc khi Bác sĩ xác nhận):
-                            </span>
-                            <fieldset className="flex flex-col gap-1">
-                              <legend className="text-[11px] text-muted-foreground">
-                                Kiểm tra khi tiếp nhận (Đạt = chọn). Có mục Không đạt thì lô chỉ được giữ hộ.
-                              </legend>
-                              <div className="grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-2">
-                                {[...CHECKS, ...EXTRA_CHECKS].map(([field, label]) => (
-                                  <label key={field} className="flex cursor-pointer items-center gap-2 text-xs">
-                                    <input
-                                      type="checkbox"
-                                      aria-label={`${label} đạt dòng ${n}`}
-                                      checked={(r.intake ?? INTAKE_ALL_PASS)[field]}
-                                      onChange={(e) =>
-                                        onPatchRow(idx, {
-                                          intake: { ...(r.intake ?? INTAKE_ALL_PASS), [field]: e.target.checked },
-                                        })
-                                      }
-                                    />
-                                    {label} đạt
-                                  </label>
-                                ))}
-                              </div>
-                            </fieldset>
-                            <div className="grid grid-cols-3 gap-2">
-                              <div className="flex flex-col gap-1">
-                                <span className="text-[11px] text-muted-foreground">Số lượng nhận</span>
-                                <Input
-                                  aria-label={`Số lượng nhận dòng ${n}`}
-                                  inputMode="decimal"
-                                  placeholder="VD: 30"
-                                  value={r.receivedQuantity ?? ''}
-                                  onChange={(e) => onPatchRow(idx, { receivedQuantity: e.target.value })}
-                                  className="h-8 text-xs"
-                                />
-                              </div>
-                              <div className="flex flex-col gap-1">
-                                <span className="text-[11px] text-muted-foreground">Đơn vị</span>
-                                <Input
-                                  aria-label={`Đơn vị nhận dòng ${n}`}
-                                  placeholder="viên"
-                                  value={r.receivedUnit ?? ''}
-                                  onChange={(e) => onPatchRow(idx, { receivedUnit: e.target.value })}
-                                  className="h-8 text-xs"
-                                />
-                              </div>
-                              <div className="flex flex-col gap-1">
-                                <span className="text-[11px] text-muted-foreground">Hạn dùng</span>
-                                <Input
-                                  aria-label={`Hạn dùng lô dòng ${n}`}
-                                  type="date"
-                                  value={r.expiryDate ?? ''}
-                                  onChange={(e) => onPatchRow(idx, { expiryDate: e.target.value })}
-                                  className="h-8 text-xs"
-                                />
-                              </div>
-                            </div>
-                            {rowErr.receivedQuantity && <FieldError>{rowErr.receivedQuantity}</FieldError>}
-                          </div>
+                          <RowBatchIntake r={r} n={n} rowErr={rowErr} onPatch={(patch) => onPatchRow(idx, patch)} />
                         )}
                       </Field>
                     )}
@@ -1383,7 +1273,75 @@ function NurseReconciliationLines({
         </div>
       )}
 
-      <ReconciliationSummaryTable rows={rows} isDoctor={isDoctor} />
+      <ReconciliationSummaryTable rows={rows} isDoctor={isDoctor} admission={admission} />
+    </div>
+  )
+}
+
+// Lô thuốc gia đình mang đến kèm đơn ghi trên dòng tạo đơn chưa gắn lô: người lập dòng (Điều dưỡng hoặc Bác sĩ) ghi
+// 8 tiêu chí, số lượng, hạn dùng; Bác sĩ xác nhận phiếu thì hệ thống tạo lô (BR-M07-30, Q-503)
+function RowBatchIntake({ r, n, rowErr, onPatch }) {
+  return (
+    <div className="mt-1 flex flex-col gap-2 rounded-lg border border-dashed border-sky-300 bg-white/80 p-2.5 dark:border-sky-800 dark:bg-slate-900/60">
+      <span className="text-[11px] font-semibold text-sky-900 dark:text-sky-200">
+        Lô thuốc gia đình mang đến kèm đơn (tự có ở Tiếp nhận thuốc khi Bác sĩ xác nhận):
+      </span>
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-[11px] text-muted-foreground">
+          Kiểm tra khi tiếp nhận (Đạt = chọn). Có mục Không đạt thì lô chỉ được giữ hộ.
+        </legend>
+        <div className="grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-2">
+          {[...CHECKS, ...EXTRA_CHECKS].map(([field, label]) => (
+            <label key={field} className="flex cursor-pointer items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                aria-label={`${label} đạt dòng ${n}`}
+                checked={(r.intake ?? INTAKE_ALL_PASS)[field]}
+                onChange={(e) =>
+                  onPatch({
+                    intake: { ...(r.intake ?? INTAKE_ALL_PASS), [field]: e.target.checked },
+                  })
+                }
+              />
+              {label} đạt
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="grid grid-cols-3 gap-2">
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] text-muted-foreground">Số lượng nhận</span>
+          <Input
+            aria-label={`Số lượng nhận dòng ${n}`}
+            inputMode="decimal"
+            placeholder="VD: 30"
+            value={r.receivedQuantity ?? ''}
+            onChange={(e) => onPatch({ receivedQuantity: e.target.value })}
+            className="h-8 text-xs"
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] text-muted-foreground">Đơn vị</span>
+          <Input
+            aria-label={`Đơn vị nhận dòng ${n}`}
+            placeholder="viên"
+            value={r.receivedUnit ?? ''}
+            onChange={(e) => onPatch({ receivedUnit: e.target.value })}
+            className="h-8 text-xs"
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] text-muted-foreground">Hạn dùng</span>
+          <Input
+            aria-label={`Hạn dùng lô dòng ${n}`}
+            type="date"
+            value={r.expiryDate ?? ''}
+            onChange={(e) => onPatch({ expiryDate: e.target.value })}
+            className="h-8 text-xs"
+          />
+        </div>
+      </div>
+      {rowErr.receivedQuantity && <FieldError>{rowErr.receivedQuantity}</FieldError>}
     </div>
   )
 }
@@ -1425,11 +1383,12 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
         setState(loaded)
         const existingItems = editable(loaded.ticket.items ?? [], sources?.prescriptions, sources?.medications)
         const auto =
-          loaded.ticket.status === 'OPEN' && existingItems.length === 0 && (sources?.prescriptions ?? []).length > 0
-            ? buildAutoRows(sources.prescriptions, sources.medications)
+          // Phiếu trống: điền sẵn đơn đang dùng cho mọi người; đã có dòng: Điều dưỡng (người gửi) được thêm dòng còn thiếu
+          loaded.ticket.status === 'OPEN' && (!isDoctor || existingItems.length === 0)
+            ? withMissingCurrentRows(existingItems, sources?.prescriptions, sources?.medications)
             : existingItems
         setItems(auto)
-        if (loaded.ticket.status === 'OPEN' && existingItems.length === 0 && auto.length > 0) {
+        if (loaded.ticket.status === 'OPEN' && auto.length > existingItems.length) {
           setDirty(true)
         }
         setNurseNote(loaded.ticket.nurseNote ?? '')
@@ -1440,7 +1399,7 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
     return () => {
       cancelled = true
     }
-  }, [fetchTicket, sources?.prescriptions, sources?.medications])
+  }, [fetchTicket, sources?.prescriptions, sources?.medications, isDoctor])
 
   if (state.loading) return <Skeleton className="h-40 w-full" />
   if (state.failure) return <ProblemAlert problem={state.failure} />
@@ -1478,7 +1437,6 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
         nurseFinding: 'NEW_MEDICATION',
         comparisonSummary: '',
         lineNote: '',
-        lastHospitalDoseAt: '',
         decision: isDoctor ? 'ADD_NEW' : '',
         reason: '',
       },
@@ -1808,11 +1766,11 @@ function TicketDetail({ id, sources, residentId, residentName, isDoctor, onChang
             onPatchRow={update}
             onAddRow={addLine}
             onRemoveRow={removeLine}
-            isHospitalReturn={ticket.reason === 'HOSPITAL_RETURN'}
             isDoctor={doctorMode}
             hasNurseSubmission={hasNurseSubmission}
             errors={errors}
             onCollect={setCollecting}
+            admission={ticket.reason === 'ADMISSION'}
           />
           {!doctorMode ? (
             <Field>
@@ -2077,9 +2035,6 @@ function ItemList({ items, lineText }) {
                 <div>{item.nurseFinding ? (NURSE_FINDINGS[item.nurseFinding] ?? item.nurseFinding) : '—'}</div>
                 {item.comparisonSummary && (
                   <div className="mt-0.5 text-[11px] text-muted-foreground">{item.comparisonSummary}</div>
-                )}
-                {item.lastHospitalDoseAt && (
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">{`Liều cuối BV: ${formatDateTime(item.lastHospitalDoseAt)}`}</div>
                 )}
               </td>
               <td className="px-3 py-2.5">

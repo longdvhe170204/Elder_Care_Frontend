@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { INTAKE_ALL_PASS, activeTicket, admissionTicket, itemErrors, itemsBody } from './reconciliationView'
+import { INTAKE_ALL_PASS, activeTicket, admissionTicket, itemErrors, itemsBody, withMissingCurrentRows } from './reconciliationView'
 
 // 006 phiếu đối chiếu thuốc (FR-034 → FR-039, api-006 Reconciliation): phiếu đang làm, phiếu "tiếp nhận" cho Hồ sơ
 // tiếp nhận, kiểm dòng trước khi lưu (FR-035), thân PUT …/items chỉ gồm trường ghi được.
@@ -116,5 +116,49 @@ describe('reconciliationView', () => {
       nameOk: true,
     })
     expect(itemsBody([{ ...line, batchId: 5 }], { withIntake: true })[0].intakeChecks).toBeUndefined()
+  })
+
+  it('Q503_dieuDuongGhiLoThuocTrenDongThuocMoi_guiKemSoLuongVaKiemTra_khongCoLieuCuoiBV', () => {
+    const nurseLine = {
+      source: 'DISCHARGE_PRESCRIPTION',
+      compareName: 'Bacalona',
+      nurseFinding: 'NEW_MEDICATION',
+      receivedQuantity: '30',
+      receivedUnit: 'viên',
+      expiryDate: '2027-06-30',
+      intake: { ...INTAKE_ALL_PASS, expiryOk: false },
+      lastHospitalDoseAt: '2026-12-09T07:00',
+    }
+    const [body] = itemsBody([nurseLine])
+    expect(body).toMatchObject({
+      receivedQuantity: 30,
+      receivedUnit: 'viên',
+      expiryDate: '2027-06-30',
+      intakeChecks: { labelOk: true, expiryOk: false, packagingOk: true, nameOk: true },
+    })
+    expect(body).not.toHaveProperty('lastHospitalDoseAt')
+    expect(itemsBody([{ ...nurseLine, intake: undefined }])[0].intakeChecks).toEqual({
+      labelOk: true,
+      expiryOk: true,
+      packagingOk: true,
+      nameOk: true,
+    })
+    expect(itemErrors([{ ...nurseLine, receivedQuantity: '0' }], { requireDecision: false })[0].receivedQuantity).toBe(
+      'Số lượng nhận phải lớn hơn 0',
+    )
+    expect(itemsBody([{ ...nurseLine, source: 'CURRENT_PRESCRIPTION', prescriptionId: 7 }])[0]).not.toHaveProperty(
+      'receivedQuantity',
+    )
+  })
+})
+
+// Q-506 cho lập đơn khi phiếu đang Mở: đơn mới sau khi lập phiếu phải có dòng để gửi được (BR-M07-25)
+describe('withMissingCurrentRows', () => {
+  const rx = (id, status = 'ACTIVE') => ({ id, status, medicationId: id, dosage: 1, route: 'Uống' })
+  it('themDongChoDonDangDungChuaCoTrongPhieu_giuNguyenDongCu', () => {
+    const existing = [{ id: 1, source: 'CURRENT_PRESCRIPTION', prescriptionId: 20 }, { id: 2, source: 'DISCHARGE_PRESCRIPTION', prescriptionId: '' }]
+    const rows = withMissingCurrentRows(existing, [rx(20), rx(21), rx(22, 'STOPPED')], [])
+    expect(rows.slice(0, 2)).toEqual(existing)
+    expect(rows.slice(2).map((r) => [r.source, r.prescriptionId])).toEqual([['CURRENT_PRESCRIPTION', 21]])
   })
 })

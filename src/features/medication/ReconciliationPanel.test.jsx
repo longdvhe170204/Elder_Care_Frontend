@@ -75,14 +75,18 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('ReconciliationPanel', () => {
-  it('FR_034b_lapPhieu_yeuCauChuyenMonThieuChiTiet_baoTaiO_tiepNhanThiGuiLenh', async () => {
+  // Q-510: chỉ còn hai loại: Mới tiếp nhận (Bác sĩ lập) và Đối chiếu toa mới (bắt buộc căn cứ toa)
+  it('Q510_bacSiLapPhieu_haiLoai_doiChieuToaMoiThieuCanCu_baoTaiO_tiepNhanThiGuiLenh', async () => {
     setup(null)
+    api.on('GET', '/residents/9/prescriptions', json(200, []))
     api.on('POST', '/residents/9/medication-reconciliations', json(201, {}, { ETag: '"0"' }))
     renderPanel(true)
     fireEvent.click(await screen.findByRole('button', { name: 'Bác sĩ trực tiếp lập phiếu đối chiếu' }))
-    fireEvent.change(screen.getByLabelText('Loại đối chiếu'), { target: { value: 'PROFESSIONAL_REQUEST' } })
+    const options = within(screen.getByLabelText('Loại đối chiếu')).getAllByRole('option').map((o) => o.textContent)
+    expect(options).toEqual(['Mới tiếp nhận', 'Đối chiếu toa mới'])
+    fireEvent.change(screen.getByLabelText('Loại đối chiếu'), { target: { value: 'NEW_PRESCRIPTION' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lập phiếu' }))
-    expect(await screen.findByText('Nhập chi tiết lý do')).toBeTruthy()
+    expect(await screen.findByText('Nhập cơ sở kê đơn')).toBeTruthy()
     expect(api.calls('POST', '/residents/9/medication-reconciliations')).toHaveLength(0)
 
     fireEvent.change(screen.getByLabelText('Loại đối chiếu'), { target: { value: 'ADMISSION' } })
@@ -101,7 +105,8 @@ describe('ReconciliationPanel', () => {
     api.on('POST', '/medication-reconciliations/4/submit', json(200, {}))
     renderPanel(false)
     fireEvent.click(await screen.findByRole('button', { name: 'Lập phiếu đối chiếu' }))
-    expect(screen.getByRole('option', { name: 'Tiếp nhận (đã khóa)' }).disabled).toBe(true)
+    // Q-510: Điều dưỡng không lập phiếu "Mới tiếp nhận"
+    expect(screen.queryByRole('option', { name: 'Mới tiếp nhận' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Lưu nháp' })).toBeNull()
     expect(screen.queryByLabelText(/Quyết định của bác sĩ/)).toBeNull()
     fireEvent.change(screen.getByLabelText('Cơ sở kê đơn *'), { target: { value: 'BV Bạch Mai' } })
@@ -119,6 +124,39 @@ describe('ReconciliationPanel', () => {
       nurseFinding: 'DOSE_CHANGED',
       comparisonSummary: '[Đơn ra viện] 10 mg',
     })
+  })
+
+  it('Q503_dieuDuongThemThuocMoi_ghiLoThuocLuon_khongCoOLieuCuoiBV', async () => {
+    setup(null, ['CREATE', 'UPDATE'])
+    api.on('POST', '/residents/9/medication-reconciliations', json(201, {}, { ETag: '"0"' }))
+    api.on('GET', '/medication-reconciliations/4', json(200, OPEN, { ETag: '"3"' }))
+    api.on('PUT', '/medication-reconciliations/4/items', json(200, {}, { ETag: '"4"' }))
+    api.on('POST', '/medication-reconciliations/4/submit', json(200, {}))
+    renderPanel(false)
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập phiếu đối chiếu' }))
+    fireEvent.change(screen.getByLabelText('Cơ sở kê đơn *'), { target: { value: 'BV Bạch Mai' } })
+    fireEvent.change(screen.getByLabelText('Bác sĩ kê đơn *'), { target: { value: 'BS Trần Minh' } })
+    fireEvent.change(screen.getByLabelText('Ngày kê đơn *'), { target: { value: '2026-10-20' } })
+    expect(screen.queryByLabelText(/Số lượng nhận dòng/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm thuốc từ đơn mới' }))
+    fireEvent.change(screen.getByLabelText('Tên thuốc đối chiếu dòng 1'), { target: { value: 'Bacalona' } })
+    fireEvent.change(screen.getByLabelText('Số lượng nhận dòng 1'), { target: { value: '30' } })
+    fireEvent.change(screen.getByLabelText('Đơn vị nhận dòng 1'), { target: { value: 'viên' } })
+    fireEvent.click(screen.getByLabelText('Hạn dùng đạt dòng 1'))
+    expect(screen.queryByText(/Liều cuối/)).toBeNull()
+    api.on('GET', '/residents/9/medication-reconciliations', json(200, [OPEN]))
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi bác sĩ đối chiếu' }))
+    await waitFor(() => expect(api.calls('POST', '/medication-reconciliations/4/submit')).toHaveLength(1))
+    const body = JSON.parse(api.calls('PUT', '/medication-reconciliations/4/items')[0][1].body)
+    expect(body[1]).not.toHaveProperty('receivedQuantity')
+    expect(body[0]).toMatchObject({
+      medicationDescription: 'Bacalona',
+      nurseFinding: 'NEW_MEDICATION',
+      receivedQuantity: 30,
+      receivedUnit: 'viên',
+      intakeChecks: { labelOk: true, expiryOk: false, packagingOk: true, nameOk: true },
+    })
+    expect(body[0]).not.toHaveProperty('decision')
   })
 
   it('M07_07_bacSi_suaQuyetDinh_ngungThieuLyDoBaoTaiO_doiLieuThieuDonMoiBiChan', async () => {
@@ -335,7 +373,6 @@ describe('ReconciliationPanel', () => {
     setup([])
     renderPanel(false)
     fireEvent.click(await screen.findByRole('button', { name: 'Lập phiếu đối chiếu' }))
-    fireEvent.change(screen.getByLabelText('Loại đối chiếu'), { target: { value: 'HOSPITAL_RETURN' } })
     fireEvent.click(await screen.findByRole('button', { name: 'Gửi bác sĩ đối chiếu' }))
 
     expect(screen.getByLabelText(/Cơ sở kê đơn/)).toHaveAttribute('aria-invalid', 'true')
