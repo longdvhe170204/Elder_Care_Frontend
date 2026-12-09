@@ -196,6 +196,34 @@ describe('MyWork', () => {
     expect(screen.getByRole('group', { name: 'Đổi ca (1)' })).toBeInTheDocument()
   })
 
+  // Q-515: phiếu đối chiếu chờ Bác sĩ xác nhận hoặc bị trả lại, Mở vào thẳng tab Đối chiếu thuốc của người đó
+  it('Q515_phieuDoiChieu_moThangTabDoiChieuCuaNguoiDo', async () => {
+    const item = (id, steps) => ({
+      flow: 'MEDICATION_RECONCILIATION',
+      subject: { type: 'MEDICATION_RECONCILIATION', id },
+      residentId: 9107,
+      title: `Bùi Văn Long · NCT-2026-009107 #${id}`,
+      steps,
+      since: '2026-12-08T14:47:00Z',
+    })
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 2,
+        items: [item(14, ['CONFIRM_RECONCILIATION']), item(15, ['REVISE_RECONCILIATION'])],
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    const group = await screen.findByRole('group', { name: 'Đối chiếu thuốc (2)' })
+    expect(within(group).getByText('Xác nhận phiếu đối chiếu · chờ từ 08/12/2026')).toBeInTheDocument()
+    expect(within(group).getByText('Sửa và gửi lại phiếu · chờ từ 08/12/2026')).toBeInTheDocument()
+    fireEvent.click(within(group).getByRole('button', { name: 'Mở Bùi Văn Long · NCT-2026-009107 #14' }))
+    expect(onNavigate).toHaveBeenCalledWith('medication', { mode: 'reconciliation', residentId: 9107 })
+  })
+
   // BF-02 bước 1 (kiểm thử 2026-12-07): ca sắp tới còn người cao tuổi chưa có người chăm sóc là việc của Trưởng tầng;
   // Mở thì sang màn Phân công ca, chọn sẵn ca đó và người cao tuổi đó
   it('BF02_caConNguoiChuaPhan_moManPhanCongCaDungCa', async () => {

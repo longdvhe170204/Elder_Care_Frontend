@@ -68,7 +68,7 @@ function ChangeDosageForm({ prescription, onClose, onDone }) {
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="flex w-full flex-col overflow-y-auto sm:max-w-xl md:max-w-2xl">
+      <SheetContent side="center" className="flex w-full flex-col overflow-y-auto sm:max-w-xl md:max-w-2xl">
         <SheetHeader className="border-b pb-4">
           <SheetTitle className="flex items-center gap-2 type-title">
             <RefreshCw className="size-5" aria-hidden="true" />

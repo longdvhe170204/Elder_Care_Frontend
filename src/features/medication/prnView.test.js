@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { prnOrderView } from './prnView'
+import { doctorAgreementNeed, prnOrderView } from './prnView'
 
 // 006 FR-024, FR-025: thẻ thuốc khi cần chỉ hiện trường có trong hợp đồng (api-006 Prescription, PrnHistory,
 // Medication; api-001 Profile); tính chặn do backend (canAdministerNow, earliestNextAllowedTime).
@@ -40,5 +40,26 @@ describe('prnOrderView', () => {
     expect(v.dose).toBe('1')
     expect(v.resident.allergies).toEqual([])
     expect(v.lastUse).toBeNull()
+  })
+
+  it('Q512_lyDoChonNhanhLayTuChiDinh_chiSoCanDo_vaHetThuoc', () => {
+    const v = prnOrderView({
+      prescription: { ...prescription, indication: 'Sốt từ 38.5°C; đau đầu', requiredMeasurements: ['BODY_TEMPERATURE'] },
+      history: { administrations: [], canAdministerNow: true, medicationAvailable: false },
+      medication,
+      profile,
+      now: NOW,
+    })
+    expect(v.reasonOptions).toEqual(['Sốt từ 38.5°C', 'đau đầu'])
+    expect(v.measurements).toEqual(['BODY_TEMPERATURE'])
+    expect(v.available).toBe(false)
+  })
+
+  it('Q512_canBacSiDongY_khiDonYeuCauHoacChiSoNgoaiDieuKien_khongKhoa', () => {
+    const order = { requiresDoctorAgreement: false, measurementConditions: [{ metric: 'BODY_TEMPERATURE', minValue: 38.5 }] }
+    expect(doctorAgreementNeed(order, { BODY_TEMPERATURE: '39' })).toBeNull()
+    expect(doctorAgreementNeed(order, { BODY_TEMPERATURE: '37,8' })).toBe('CONDITION_NOT_MET')
+    expect(doctorAgreementNeed({ ...order, requiresDoctorAgreement: true }, {})).toBe('ORDER_REQUIRES')
+    expect(doctorAgreementNeed({ ...order, requiresDoctorAgreement: true }, { BODY_TEMPERATURE: '37' })).toBe('BOTH')
   })
 })

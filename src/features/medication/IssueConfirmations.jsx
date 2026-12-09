@@ -26,6 +26,18 @@ export function IssueConfirmations({ check, reasons, onReason }) {
           <FieldLabel htmlFor={`reason_${issue.issueCode}`} className="type-caption">
             Lý do xác nhận (bắt buộc, FR-007)
           </FieldLabel>
+          <div className="flex flex-wrap gap-1.5">
+            {['Bác sĩ đã đánh giá tổng liều an toàn', 'Dùng phối hợp theo phác đồ'].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => onReason(issue.issueCode, preset)}
+                className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-900 hover:bg-sky-100"
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
           <Input
             id={`reason_${issue.issueCode}`}
             value={reasons[issue.issueCode] ?? ''}

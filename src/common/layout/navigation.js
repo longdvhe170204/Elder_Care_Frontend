@@ -166,14 +166,6 @@ export const NAV_GROUPS = [
         functions: ['MEDICATION_ADMINISTRATION'],
         roles: [QL, TT, BS, DD],
       },
-      // Dòng "Danh mục thuốc"
-      {
-        key: 'medication-catalog',
-        label: 'Danh mục thuốc',
-        icon: 'BookOpen',
-        functions: ['MEDICATION_CATALOG'],
-        roles: [QL, BS, DD],
-      },
       // Dòng "Xử lý cảnh báo"
       { key: 'alerts', label: 'Cảnh báo', icon: 'Bell', functions: ['ALERT_HANDLING'], roles: [QL, TT, BS, DD, CS] },
       // Dòng "Sự cố, khẩn cấp"
@@ -192,14 +184,14 @@ export const NAV_GROUPS = [
         functions: ['ALERT_THRESHOLD'],
         roles: [QL, TT, BS, DD],
       },
-      // Danh mục sức khỏe (007 T009): backend cho xem theo "Chỉ số sức khỏe" (X), sửa theo "Tài khoản, phân quyền, tham
-      // số" (chỉ Quản lý viện); `byRole` vì "Chỉ số sức khỏe" còn cấp cho Trưởng tầng, Nhân viên chăm sóc
+      // Danh mục sức khỏe (007 T009): backend cho xem theo "Chỉ số sức khỏe" (X) phạm vi FACILITY (Quản lý viện, Bác
+      // sĩ); Điều dưỡng, Trưởng tầng, Nhân viên chăm sóc chỉ có phạm vi ASSIGNED nên vào /vital-sign-catalog bị 403.
       {
         key: 'health-catalog',
         label: 'Danh mục sức khỏe',
         icon: 'BookOpen',
         functions: ['VITAL_SIGN'],
-        roles: [QL, BS, DD],
+        roles: [QL, BS],
         byRole: true,
       },
       // Dòng "Danh sách tiếp xúc", "Khoanh vùng" (007 T054)
