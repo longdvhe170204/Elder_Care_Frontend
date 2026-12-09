@@ -6,7 +6,7 @@ import { ReconciliationPanel } from './ReconciliationPanel'
 
 // 006 phiếu đối chiếu thuốc (User Story 4; FR-034 → FR-039) theo api-006 reconciliation, prescriptions, medications và
 // api-001 (hồ sơ, hồ sơ sức khỏe ban đầu): lập phiếu, sửa dòng kèm If-Match, gửi xác nhận, trả lại, xác nhận (quy tắc hai
-// người do backend kiểm); không có đề nghị đính chính (Q-506); nút lệnh theo allowedCommands; không có gợi ý hay nút chép sẵn (Q-307).
+// người do backend kiểm); không có đề nghị đính chính (Q-514); nút lệnh theo allowedCommands; không có gợi ý hay nút chép sẵn (Q-307).
 
 let api
 
@@ -75,8 +75,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('ReconciliationPanel', () => {
-  // Q-510: chỉ còn hai loại: Mới tiếp nhận (Bác sĩ lập) và Đối chiếu toa mới (bắt buộc căn cứ toa)
-  it('Q510_bacSiLapPhieu_haiLoai_doiChieuToaMoiThieuCanCu_baoTaiO_tiepNhanThiGuiLenh', async () => {
+  // Q-518: chỉ còn hai loại: Mới tiếp nhận (Bác sĩ lập) và Đối chiếu toa mới (bắt buộc căn cứ toa)
+  it('Q518_bacSiLapPhieu_haiLoai_doiChieuToaMoiThieuCanCu_baoTaiO_tiepNhanThiGuiLenh', async () => {
     setup(null)
     api.on('GET', '/residents/9/prescriptions', json(200, []))
     api.on('POST', '/residents/9/medication-reconciliations', json(201, {}, { ETag: '"0"' }))
@@ -105,7 +105,7 @@ describe('ReconciliationPanel', () => {
     api.on('POST', '/medication-reconciliations/4/submit', json(200, {}))
     renderPanel(false)
     fireEvent.click(await screen.findByRole('button', { name: 'Lập phiếu đối chiếu' }))
-    // Q-510: Điều dưỡng không lập phiếu "Mới tiếp nhận"
+    // Q-518: Điều dưỡng không lập phiếu "Mới tiếp nhận"
     expect(screen.queryByRole('option', { name: 'Mới tiếp nhận' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Lưu nháp' })).toBeNull()
     expect(screen.queryByLabelText(/Quyết định của bác sĩ/)).toBeNull()
@@ -126,7 +126,7 @@ describe('ReconciliationPanel', () => {
     })
   })
 
-  it('Q503_dieuDuongThemThuocMoi_ghiLoThuocLuon_khongCoOLieuCuoiBV', async () => {
+  it('Q511_dieuDuongThemThuocMoi_ghiLoThuocLuon_khongCoOLieuCuoiBV', async () => {
     setup(null, ['CREATE', 'UPDATE'])
     api.on('POST', '/residents/9/medication-reconciliations', json(201, {}, { ETag: '"0"' }))
     api.on('GET', '/medication-reconciliations/4', json(200, OPEN, { ETag: '"3"' }))
@@ -284,7 +284,7 @@ describe('ReconciliationPanel', () => {
     })
   })
 
-  it('Q506_daXacNhan_chiXem_khongCoDeNghiDinhChinh', async () => {
+  it('Q514_daXacNhan_chiXem_khongCoDeNghiDinhChinh', async () => {
     setup(CONFIRMED)
     renderPanel()
     expect((await screen.findAllByText('Đã xác nhận')).length).toBeGreaterThan(0)

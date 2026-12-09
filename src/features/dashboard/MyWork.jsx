@@ -122,7 +122,7 @@ export function MyWork({ onNavigate, reloadKey }) {
       const [fullName, profileCode] = item.title.split(' · ')
       setPaymentFor({ id: item.residentId, fullName, profileCode })
     } else if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
-    // Q-507: phiếu đối chiếu thuốc mở thẳng tab Đối chiếu của người cao tuổi đó
+    // Q-515: phiếu đối chiếu thuốc mở thẳng tab Đối chiếu của người cao tuổi đó
     else if (item.subject.type === 'MEDICATION_RECONCILIATION')
       onNavigate?.('medication', { mode: 'reconciliation', residentId: item.residentId })
     else if (item.subject.type === 'APPROVAL_REQUEST') onNavigate?.('approval-requests', { requestId: item.subject.id })

@@ -111,16 +111,16 @@ export const postPrescriptionsByIdPrnAdministrations = (params) => request('POST
 /** Ghi hiệu quả của một lần dùng PRN (BR-M07-04) */
 export const postPrescriptionsByIdPrnAdministrationsByPrnIdEffectiveness = (params) => request('POST', '/prescriptions/{id}/prn-administrations/{prnId}/effectiveness', params)
 
-/** Bác sĩ xác nhận lại lần dùng thuốc khi cần mà mình đã đồng ý (Q-504) (BR-M07-04, BR-M07-33) */
+/** Bác sĩ xác nhận lại lần dùng thuốc khi cần mà mình đã đồng ý (Q-512) (BR-M07-04, BR-M07-33) */
 export const postPrescriptionsByIdPrnAdministrationsByPrnIdDoctorConfirmation = (params) => request('POST', '/prescriptions/{id}/prn-administrations/{prnId}/doctor-confirmation', params)
 
-/** Lần dùng thuốc khi cần Bác sĩ đang đăng nhập đã đồng ý mà chưa xác nhận lại (Q-504, 7 ngày gần nhất) */
+/** Lần dùng thuốc khi cần Bác sĩ đang đăng nhập đã đồng ý mà chưa xác nhận lại (Q-512, 7 ngày gần nhất) */
 export const getPrnAdministrationsAwaitingDoctorConfirmation = (params) => request('GET', '/prn-administrations/awaiting-doctor-confirmation', params)
 
-/** Đơn dùng khi cần Hiệu lực của cả viện hoặc một tầng (theo vị trí hiện tại), để xem một lượt (Q-504) */
+/** Đơn dùng khi cần Hiệu lực của cả viện hoặc một tầng (theo vị trí hiện tại), để xem một lượt (Q-512) */
 export const getPrnOrders = (params) => request('GET', '/prn-orders', params)
 
-/** Bác sĩ đang hoạt động để Điều dưỡng chọn người đã đồng ý cho lần dùng thuốc khi cần (Q-504) */
+/** Bác sĩ đang hoạt động để Điều dưỡng chọn người đã đồng ý cho lần dùng thuốc khi cần (Q-512) */
 export const getPrnDoctors = (params) => request('GET', '/prn-doctors', params)
 
 /** Các phiếu đối chiếu; kèm hạn đối chiếu hiện hành và dữ liệu nguồn (đơn chờ đối chiếu, thuốc đang dùng khi tiếp nhận) để hiển thị (FR-034, FR-034a, FR-049) */

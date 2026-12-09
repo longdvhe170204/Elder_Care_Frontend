@@ -58,7 +58,7 @@ import { CHECKS, EXTRA_CHECKS } from './familyMedicationApi'
 // dưỡng lập phiếu, tự thêm từng dòng và quyết định; hệ thống không tạo sẵn dòng, không có nút chép từ hồ sơ (Q-306,
 // Q-307): "thuốc đang dùng khi tiếp nhận" chỉ hiện để đọc. Nút lệnh theo allowedCommands của phiếu (DESIGN.md 7.4);
 // đủ dòng, quy tắc hai người, quyền kê đơn do backend kiểm và trả lỗi trong khung. Không có đề nghị đính chính phiếu
-// (Q-506): phiếu sai thì lập phiếu mới.
+// (Q-514): phiếu sai thì lập phiếu mới.
 
 const WORKING = ['OPEN', 'PENDING_CONFIRMATION']
 
@@ -379,7 +379,7 @@ const COMPARISON_SOURCE_PRESETS = [
 ]
 
 function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canChooseAdmission = true, sources, onClose, onDone }) {
-  // Q-510: phiếu "Mới tiếp nhận" chỉ Bác sĩ lập; Điều dưỡng lập phiếu là đối chiếu toa mới
+  // Q-518: phiếu "Mới tiếp nhận" chỉ Bác sĩ lập; Điều dưỡng lập phiếu là đối chiếu toa mới
   const [reason, setReason] = useState(defaultReason === 'ADMISSION' && canChooseAdmission ? 'ADMISSION' : 'NEW_PRESCRIPTION')
   const reasonOptions = canChooseAdmission ? ['ADMISSION', 'NEW_PRESCRIPTION'] : ['NEW_PRESCRIPTION']
   const [facilityName, setFacilityName] = useState('')
@@ -427,7 +427,7 @@ function CreateTicket({ residentId, residentName, isDoctor, defaultReason, canCh
     ])
   const removeNewRow = (idx) => setRows((list) => list.filter((_, i) => i !== idx))
 
-  // Đối chiếu toa mới bắt buộc căn cứ của toa (BR-M07-05, Q-510); phiếu tiếp nhận ghi căn cứ theo từng đơn
+  // Đối chiếu toa mới bắt buộc căn cứ của toa (BR-M07-05, Q-518); phiếu tiếp nhận ghi căn cứ theo từng đơn
   const hospitalInfoRequired = reason === 'NEW_PRESCRIPTION'
   const facilityMissing = hospitalInfoRequired && !facilityName.trim()
   const prescriberMissing = hospitalInfoRequired && !prescriberName.trim()
@@ -832,7 +832,7 @@ function NurseReconciliationLines({
   admission = false,
 }) {
   const [editingCompare, setEditingCompare] = useState({})
-  // Q-510: dòng thuốc mới của phiếu "Mới tiếp nhận" không có đơn hiện tại để so; Bác sĩ chỉ chọn Dùng (lập đơn) hoặc
+  // Q-518: dòng thuốc mới của phiếu "Mới tiếp nhận" không có đơn hiện tại để so; Bác sĩ chỉ chọn Dùng (lập đơn) hoặc
   // Không dùng
   const newAdmissionLine = (r) => admission && r.source !== 'CURRENT_PRESCRIPTION'
   const decidedCount = rows.filter((i) => Boolean(i.decision)).length
@@ -1279,7 +1279,7 @@ function NurseReconciliationLines({
 }
 
 // Lô thuốc gia đình mang đến kèm đơn ghi trên dòng tạo đơn chưa gắn lô: người lập dòng (Điều dưỡng hoặc Bác sĩ) ghi
-// 8 tiêu chí, số lượng, hạn dùng; Bác sĩ xác nhận phiếu thì hệ thống tạo lô (BR-M07-30, Q-503)
+// 8 tiêu chí, số lượng, hạn dùng; Bác sĩ xác nhận phiếu thì hệ thống tạo lô (BR-M07-30, Q-511)
 function RowBatchIntake({ r, n, rowErr, onPatch }) {
   return (
     <div className="mt-1 flex flex-col gap-2 rounded-lg border border-dashed border-sky-300 bg-white/80 p-2.5 dark:border-sky-800 dark:bg-slate-900/60">

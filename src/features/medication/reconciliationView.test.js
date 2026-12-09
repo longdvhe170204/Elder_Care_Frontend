@@ -94,7 +94,7 @@ describe('reconciliationView', () => {
     ])
   })
 
-  it('Q503_bacSiGuiKetQuaKiemTiepNhan_8TieuChiGopThanh4Nhom', () => {
+  it('Q511_bacSiGuiKetQuaKiemTiepNhan_8TieuChiGopThanh4Nhom', () => {
     const line = {
       source: 'DISCHARGE_PRESCRIPTION',
       medicationDescription: 'Bacalona',
@@ -118,7 +118,7 @@ describe('reconciliationView', () => {
     expect(itemsBody([{ ...line, batchId: 5 }], { withIntake: true })[0].intakeChecks).toBeUndefined()
   })
 
-  it('Q503_dieuDuongGhiLoThuocTrenDongThuocMoi_guiKemSoLuongVaKiemTra_khongCoLieuCuoiBV', () => {
+  it('Q511_dieuDuongGhiLoThuocTrenDongThuocMoi_guiKemSoLuongVaKiemTra_khongCoLieuCuoiBV', () => {
     const nurseLine = {
       source: 'DISCHARGE_PRESCRIPTION',
       compareName: 'Bacalona',
@@ -152,7 +152,7 @@ describe('reconciliationView', () => {
   })
 })
 
-// Q-506 cho lập đơn khi phiếu đang Mở: đơn mới sau khi lập phiếu phải có dòng để gửi được (BR-M07-25)
+// Q-514 cho lập đơn khi phiếu đang Mở: đơn mới sau khi lập phiếu phải có dòng để gửi được (BR-M07-25)
 describe('withMissingCurrentRows', () => {
   const rx = (id, status = 'ACTIVE') => ({ id, status, medicationId: id, dosage: 1, route: 'Uống' })
   it('themDongChoDonDangDungChuaCoTrongPhieu_giuNguyenDongCu', () => {

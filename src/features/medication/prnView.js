@@ -11,7 +11,7 @@ export function medicationLabel(medication, medicationId) {
   return medication.concentration ? `${medication.name} ${medication.concentration}` : medication.name
 }
 
-// Q-504: lần dùng cần Bác sĩ đồng ý khi đơn yêu cầu hoặc chỉ số nằm ngoài điều kiện của đơn (cảnh báo, không khóa).
+// Q-512: lần dùng cần Bác sĩ đồng ý khi đơn yêu cầu hoặc chỉ số nằm ngoài điều kiện của đơn (cảnh báo, không khóa).
 // Cùng quy tắc với backend (PrnMedicationService.doctorAgreementReason); measure: { mã: giá trị nhập }.
 export function doctorAgreementNeed(order, measure = {}) {
   const outside = (order.measurementConditions ?? []).some((c) => {
@@ -45,7 +45,7 @@ export function prnOrderView({ prescription, history, medication, profile, now =
     earliest: history?.earliestNextAllowedTime ? hhmm(history.earliestNextAllowedTime) : null,
     // BF-07 (BR-M07-04): chỉ định dùng; các lần dùng trong 24 giờ chưa ghi hiệu quả
     indication: history?.indication ?? prescription.indication ?? null,
-    // Q-504: lý do chọn nhanh là các ý của chỉ định gia đình ghi (cách nhau bằng dấu chấm phẩy)
+    // Q-512: lý do chọn nhanh là các ý của chỉ định gia đình ghi (cách nhau bằng dấu chấm phẩy)
     reasonOptions: (history?.indication ?? prescription.indication ?? '')
       .split(';')
       .map((s) => s.trim())

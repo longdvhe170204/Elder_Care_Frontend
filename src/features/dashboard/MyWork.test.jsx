@@ -196,8 +196,8 @@ describe('MyWork', () => {
     expect(screen.getByRole('group', { name: 'Đổi ca (1)' })).toBeInTheDocument()
   })
 
-  // Q-507: phiếu đối chiếu chờ Bác sĩ xác nhận hoặc bị trả lại, Mở vào thẳng tab Đối chiếu thuốc của người đó
-  it('Q507_phieuDoiChieu_moThangTabDoiChieuCuaNguoiDo', async () => {
+  // Q-515: phiếu đối chiếu chờ Bác sĩ xác nhận hoặc bị trả lại, Mở vào thẳng tab Đối chiếu thuốc của người đó
+  it('Q515_phieuDoiChieu_moThangTabDoiChieuCuaNguoiDo', async () => {
     const item = (id, steps) => ({
       flow: 'MEDICATION_RECONCILIATION',
       subject: { type: 'MEDICATION_RECONCILIATION', id },

@@ -11,7 +11,7 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { measurementLabel, measurementUnit } from './measurements'
 
-// Q-504: lần dùng thuốc khi cần Bác sĩ đã đồng ý (tại chỗ hoặc qua điện thoại) mà chưa xác nhận lại. Bác sĩ xác nhận
+// Q-512: lần dùng thuốc khi cần Bác sĩ đã đồng ý (tại chỗ hoặc qua điện thoại) mà chưa xác nhận lại. Bác sĩ xác nhận
 // "phù hợp hướng dẫn của gia đình, không thấy chống chỉ định" bằng một lần bấm; không phải kê đơn.
 
 const REASON = {

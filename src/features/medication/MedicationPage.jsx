@@ -407,7 +407,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   // kết có chế độ đối chiếu thì về vòng phát thuốc (test luồng BF-01 2026-11-29)
   const { can } = usePermissions()
   const canReconcile = can('MEDICATION_RECONCILIATION', 'VIEW')
-  // Q-506: Bác sĩ, Quản lý viện sửa cờ thuốc không kê đơn khi người tiếp nhận khai sai
+  // Q-514: Bác sĩ, Quản lý viện sửa cờ thuốc không kê đơn khi người tiếp nhận khai sai
   const canEditCatalog = can('MEDICATION_CATALOG', 'UPDATE')
   // Thuốc gia đình gửi cùng dòng quyền (006 FR-049)
   const mode = ['reconciliation', 'family'].includes(chosenMode) && !canReconcile ? 'scheduled' : chosenMode

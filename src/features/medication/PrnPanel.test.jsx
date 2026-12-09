@@ -83,8 +83,8 @@ describe('PrnPanel', () => {
     await pickResident()
     expect(await screen.findByText('Không có quyền thực hiện')).toBeTruthy()
   })
-  // Q-506: chưa đo, chưa chọn Bác sĩ vẫn lưu được; hệ thống báo Bác sĩ trực (backend)
-  it('Q506_donCanBacSiDongY_khongChonBacSi_vanLuuDuoc', async () => {
+  // Q-514: chưa đo, chưa chọn Bác sĩ vẫn lưu được; hệ thống báo Bác sĩ trực (backend)
+  it('Q514_donCanBacSiDongY_khongChonBacSi_vanLuuDuoc', async () => {
     api.on('GET', '/residents/9/prescriptions', json(200, [{ ...PRN, requiresDoctorAgreement: true, requiredMeasurements: ['BODY_TEMPERATURE'], indication: 'Sốt từ 38.5; đau đầu' }]))
     api.on('GET', '/prn-doctors', json(200, [{ accountId: 77, fullName: 'BS Lan' }]))
     api.on('POST', '/prescriptions/7/prn-administrations', json(201, {}))
@@ -100,7 +100,7 @@ describe('PrnPanel', () => {
     expect(body.agreedDoctorId).toBeUndefined()
   })
 
-  it('Q504_donCanBacSiDongY_chonBacSi_chiSoTheoDon_guiKemThanLenh', async () => {
+  it('Q512_donCanBacSiDongY_chonBacSi_chiSoTheoDon_guiKemThanLenh', async () => {
     api.on('GET', '/residents/9/prescriptions', json(200, [{ ...PRN, requiresDoctorAgreement: true, requiredMeasurements: ['BODY_TEMPERATURE'], indication: 'Sốt từ 38.5; đau đầu' }]))
     api.on('GET', '/prn-doctors', json(200, [{ accountId: 77, fullName: 'BS Lan' }]))
     api.on('POST', '/prescriptions/7/prn-administrations', json(201, {}))

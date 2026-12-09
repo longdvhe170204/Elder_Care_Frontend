@@ -42,7 +42,7 @@ describe('prnOrderView', () => {
     expect(v.lastUse).toBeNull()
   })
 
-  it('Q504_lyDoChonNhanhLayTuChiDinh_chiSoCanDo_vaHetThuoc', () => {
+  it('Q512_lyDoChonNhanhLayTuChiDinh_chiSoCanDo_vaHetThuoc', () => {
     const v = prnOrderView({
       prescription: { ...prescription, indication: 'Sốt từ 38.5°C; đau đầu', requiredMeasurements: ['BODY_TEMPERATURE'] },
       history: { administrations: [], canAdministerNow: true, medicationAvailable: false },
@@ -55,7 +55,7 @@ describe('prnOrderView', () => {
     expect(v.available).toBe(false)
   })
 
-  it('Q504_canBacSiDongY_khiDonYeuCauHoacChiSoNgoaiDieuKien_khongKhoa', () => {
+  it('Q512_canBacSiDongY_khiDonYeuCauHoacChiSoNgoaiDieuKien_khongKhoa', () => {
     const order = { requiresDoctorAgreement: false, measurementConditions: [{ metric: 'BODY_TEMPERATURE', minValue: 38.5 }] }
     expect(doctorAgreementNeed(order, { BODY_TEMPERATURE: '39' })).toBeNull()
     expect(doctorAgreementNeed(order, { BODY_TEMPERATURE: '37,8' })).toBe('CONDITION_NOT_MET')

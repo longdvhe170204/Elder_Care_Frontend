@@ -76,7 +76,7 @@ async function openRow(drug = 'Amlodipin 5mg') {
 const lastDialog = async () => (await screen.findAllByRole('dialog')).at(-1)
 
 describe('PrescriptionPanel', () => {
-  it('Q504_chuaChonNguoi_hienBangThuocKhiCanCaVien_bamDongMoDonCuaNguoiDo', async () => {
+  it('Q512_chuaChonNguoi_hienBangThuocKhiCanCaVien_bamDongMoDonCuaNguoiDo', async () => {
     api.on('GET', '/prn-orders', json(200, [{ prescriptionId: 7, residentId: 9, medicationId: 1, usesIn24h: 3, maxDosesPer24h: 3, canAdministerNow: false, medicationAvailable: true, awaitingEffectiveness: 1, indication: 'Sốt' }]))
     render(<PrescriptionPanel role="NURSING_STAFF" canRecord onSaved={() => {}} />)
     expect(await screen.findByText('Thuốc dùng khi cần đang hiệu lực (1)')).toBeTruthy()
@@ -203,7 +203,7 @@ describe('PrescriptionPanel', () => {
     const { unmount } = render(<PrescriptionPanel role="NURSING_STAFF" canRecord onSaved={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
     await screen.findAllByText('Amlodipin 5mg')
-    // Q-504: Điều dưỡng cũng lập đơn dùng khi cần theo hướng dẫn gia đình
+    // Q-512: Điều dưỡng cũng lập đơn dùng khi cần theo hướng dẫn gia đình
     expect(screen.getByRole('button', { name: /Lập đơn dùng khi cần/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Thêm thuốc dùng khi cần/ })).toBeNull()
     unmount()

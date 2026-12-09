@@ -2,7 +2,7 @@
 // làm, kiểm dòng trước khi lưu và thân PUT …/items. Không tạo sẵn dòng, không gợi ý (Q-306, Q-307); backend kiểm lại mọi
 // lệnh (đủ dòng khi gửi, quy tắc hai người khi xác nhận).
 
-// Q-510: lập mới chỉ còn "Mới tiếp nhận" (Bác sĩ lập) và "Đối chiếu toa mới"; hai loại cũ chỉ còn ở phiếu đã lập
+// Q-518: lập mới chỉ còn "Mới tiếp nhận" (Bác sĩ lập) và "Đối chiếu toa mới"; hai loại cũ chỉ còn ở phiếu đã lập
 export const REASONS = {
   ADMISSION: 'Mới tiếp nhận',
   NEW_PRESCRIPTION: 'Đối chiếu toa mới',
@@ -10,7 +10,7 @@ export const REASONS = {
   PROFESSIONAL_REQUEST: 'Rà soát chuyên môn (phiếu cũ)',
 }
 
-// Phiếu "Mới tiếp nhận" chưa có đơn để so: Bác sĩ chỉ quyết dùng (lập đơn theo toa) hay không dùng (Q-510)
+// Phiếu "Mới tiếp nhận" chưa có đơn để so: Bác sĩ chỉ quyết dùng (lập đơn theo toa) hay không dùng (Q-518)
 export const ADMISSION_DECISIONS = {
   ADD_NEW: 'Dùng (lập đơn)',
   DISCONTINUE: 'Không dùng',
@@ -106,7 +106,7 @@ export function describeCurrentPrescription(p, m) {
 
 // Tự động tạo danh sách dòng đối chiếu cho toàn bộ đơn thuốc hiện có của người cao tuổi (M07-06)
 // Phiếu đang Mở đã có dòng: thêm dòng "Không thay đổi" cho đơn đang dùng chưa có trong phiếu (đơn lập sau khi lập
-// phiếu, Q-506), để gửi được (BR-M07-25); người dùng vẫn xem, sửa rồi lưu hoặc gửi
+// phiếu, Q-514), để gửi được (BR-M07-25); người dùng vẫn xem, sửa rồi lưu hoặc gửi
 export function withMissingCurrentRows(rows = [], prescriptions = [], medications = []) {
   const covered = new Set(rows.map((r) => String(r.prescriptionId ?? '')).filter(Boolean))
   return [...rows, ...buildAutoRows(prescriptions, medications).filter((r) => !covered.has(String(r.prescriptionId)))]
@@ -184,7 +184,7 @@ export const needsPrescription = (item) =>
   ['CHANGE_DOSE', 'ADD_NEW'].includes(item.decision) ||
   (item.decision === 'CONTINUE' && !!item.source && item.source !== 'CURRENT_PRESCRIPTION')
 
-// Dòng ghi lô thuốc gia đình mang đến kèm đơn, chưa gắn lô đã tiếp nhận (Q-503): dòng tạo đơn của Bác sĩ, hoặc dòng
+// Dòng ghi lô thuốc gia đình mang đến kèm đơn, chưa gắn lô đã tiếp nhận (Q-511): dòng tạo đơn của Bác sĩ, hoặc dòng
 // thuốc mới Điều dưỡng ghi khi lập phiếu (chưa có quyết định) để Bác sĩ không phải nhập lại
 export const carriesBatch = (item) =>
   !item.batchId &&
@@ -202,7 +202,7 @@ export const admissionTicket = (list) =>
 
 const blank = (text) => !text?.trim()
 
-// 8 tiêu chí kiểm tra tiếp nhận (BR-M07-30) ghi trên dòng tạo đơn khi Bác sĩ đối chiếu (Q-503); mặc định Đạt như form
+// 8 tiêu chí kiểm tra tiếp nhận (BR-M07-30) ghi trên dòng tạo đơn khi Bác sĩ đối chiếu (Q-511); mặc định Đạt như form
 // tiếp nhận thuốc, Bác sĩ bỏ chọn mục Không đạt
 export const INTAKE_ALL_PASS = {
   labelOk: true,
@@ -257,7 +257,7 @@ export function itemErrors(items, { requireDecision = true } = {}) {
 }
 
 // Thân PUT …/items: chỉ trường ghi được của ReconciliationItem; bỏ đơn mới khi quyết định không tạo đơn.
-// withIntake (Bác sĩ): dòng tạo đơn chưa kèm lô gửi kết quả kiểm tra tiếp nhận để sinh lô khi xác nhận (Q-503);
+// withIntake (Bác sĩ): dòng tạo đơn chưa kèm lô gửi kết quả kiểm tra tiếp nhận để sinh lô khi xác nhận (Q-511);
 // dòng thuốc mới Điều dưỡng ghi (chưa có quyết định) luôn gửi kết quả kiểm tra như ô đang hiện
 export function itemsBody(items, { withIntake = false } = {}) {
   return items.map((item) => {

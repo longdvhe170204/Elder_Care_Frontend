@@ -71,7 +71,7 @@ function stepsOf({ profile, assessments, reconciliation }, can) {
       closedLabel: medication.closedLabel,
       note: medication.detail,
       urgent: medication.urgent,
-      // Q-510: phiếu "tiếp nhận" chỉ Bác sĩ lập và xác nhận
+      // Q-518: phiếu "tiếp nhận" chỉ Bác sĩ lập và xác nhận
       action: medication.state === 'pending' &&
         can('MEDICATION_RECONCILIATION', 'CONFIRM') && {
           label: 'Mở đối chiếu thuốc',

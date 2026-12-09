@@ -55,8 +55,8 @@ describe('DoseSheet BF-07', () => {
     expect(onSave.mock.calls[0][0][0]).toMatchObject({ result: 'Hoãn có chủ đích', reason: 'Đang ăn chưa xong' })
   })
 
-  // Q-506: chỉ số đo trước khi dùng không bắt buộc; có nhập thì gửi kèm
-  it('Q506_chiSo_khongBatBuoc_coNhapThiGuiKem', () => {
+  // Q-514: chỉ số đo trước khi dùng không bắt buộc; có nhập thì gửi kèm
+  it('Q514_chiSo_khongBatBuoc_coNhapThiGuiKem', () => {
     const onSave = vi.fn()
     const { unmount } = render(<DoseSheet group={group()} now="08:10" onOpenChange={() => { }} onSave={onSave} />)
     fireEvent.click(screen.getByRole('button', { name: 'Đã dùng' }))
@@ -72,8 +72,8 @@ describe('DoseSheet BF-07', () => {
     expect(withValue.mock.calls[0][0][0].measure).toEqual({ BLOOD_GLUCOSE: '6,4' })
   })
 
-  // Q-504: ngưỡng chỉ số của đơn hiện cạnh ô nhập để Điều dưỡng biết khi nào tạm giữ
-  it('Q504_nguongChiSo_hienCanhONhap', () => {
+  // Q-512: ngưỡng chỉ số của đơn hiện cạnh ô nhập để Điều dưỡng biết khi nào tạm giữ
+  it('Q512_nguongChiSo_hienCanhONhap', () => {
     const dose = {
       ...DOSE,
       measurementConditions: [{ metric: 'BLOOD_GLUCOSE', minValue: 4, maxValue: null, holdInstruction: 'Tạm giữ, báo Bác sĩ' }],
@@ -350,7 +350,7 @@ describe('FamilyMedicationPanel', () => {
     expect(screen.queryByText(/Thuốc #10/)).toBeNull()
   })
 
-  it('Q504_dieuDuongVaBacSiLapDonDungKhiCanTheoHuongDanGiaDinhChoLo', async () => {
+  it('Q512_dieuDuongVaBacSiLapDonDungKhiCanTheoHuongDanGiaDinhChoLo', async () => {
     api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
     api.on('GET', '/medications', json(200, [{ id: 10, name: 'Vitamin C', concentration: '1 g', usageUnit: 'viên', defaultRoute: 'Uống' }]))
     api.on('GET', '/residents/5/family-medications', json(200, [
@@ -372,7 +372,7 @@ describe('FamilyMedicationPanel', () => {
     await screen.findByText('Vitamin C')
     fireEvent.click(within(await openBatch('Vitamin C')).getByRole('button', { name: /Lập đơn dùng khi cần/ }))
     const dialog = (await screen.findAllByRole('dialog')).at(-1)
-    // Viện không kê đơn (Q-461, Q-504): đơn ghi theo hướng dẫn của gia đình
+    // Viện không kê đơn (Q-461, Q-512): đơn ghi theo hướng dẫn của gia đình
     expect(dialog.textContent).toContain('Hướng dẫn của gia đình')
     expect(dialog.querySelector('#guideName')).not.toBeNull()
   })
@@ -486,7 +486,7 @@ describe('FamilyMedicationPanel', () => {
     expect(onReconcile).toHaveBeenCalledWith({ id: 5, name: 'Nguyễn Thị Lan' })
   })
 
-  it('Q509_cuChuaCoDonNao_tiepNhanThuocTheoToa_lapDonDungDuocNgay_khongDoiChieu', async () => {
+  it('Q517_cuChuaCoDonNao_tiepNhanThuocTheoToa_lapDonDungDuocNgay_khongDoiChieu', async () => {
     api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
     api.on('GET', '/medications', json(200, []))
     api.on('GET', '/residents/5/prescriptions', json(200, []))
@@ -578,7 +578,7 @@ describe('FamilyMedicationPanel', () => {
     })
   })
 
-  it('Q504_tiepNhanTrungHoatChat_baoGhiLyDoXacNhan_khongBaoThieuThongTinLo', async () => {
+  it('Q512_tiepNhanTrungHoatChat_baoGhiLyDoXacNhan_khongBaoThieuThongTinLo', async () => {
     api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
     api.on('GET', '/medications', json(200, []))
     api.on('GET', '/residents/5/prescriptions', json(200, []))
@@ -648,7 +648,7 @@ describe('FamilyMedicationPanel', () => {
       reconciliationOrder: { facilityName: 'BV Bạch Mai', prescriberName: 'BS. Minh' },
     })
     await waitFor(() => expect(onSaved).toHaveBeenLastCalledWith(expect.stringContaining('Metformin, Amlodipin')))
-    // Thuốc mới vừa vào danh mục: tải lại danh mục để lần tiếp nhận sau nhận ra đơn đang dùng (Q-505)
+    // Thuốc mới vừa vào danh mục: tải lại danh mục để lần tiếp nhận sau nhận ra đơn đang dùng (Q-513)
     await waitFor(() => expect(api.calls('GET', '/medications').length).toBeGreaterThanOrEqual(3))
   })
 

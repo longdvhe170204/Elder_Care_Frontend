@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { json, mockRoutes } from '@/test/fetchRoutes'
 import { PrnDoctorQueue } from './PrnDoctorQueue'
 
-// Q-504: Bác sĩ xác nhận lại lần dùng thuốc khi cần đã đồng ý (api-006 prn-administrations/awaiting-doctor-confirmation,
+// Q-512: Bác sĩ xác nhận lại lần dùng thuốc khi cần đã đồng ý (api-006 prn-administrations/awaiting-doctor-confirmation,
 // doctor-confirmation).
 
 let api
@@ -20,7 +20,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('PrnDoctorQueue', () => {
-  it('Q504_hienLanDungChoXacNhan_vaXacNhanMotLanBam', async () => {
+  it('Q512_hienLanDungChoXacNhan_vaXacNhanMotLanBam', async () => {
     const onSaved = vi.fn()
     render(<PrnDoctorQueue onSaved={onSaved} />)
     expect(await screen.findByText(/Trần Thị Mai/)).toBeTruthy()

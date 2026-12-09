@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { measurementWithCondition } from './measurements'
 
 describe('measurementWithCondition', () => {
-  it('Q504_theDon_hienNguongDoTruocKhiDung', () => {
+  it('Q512_theDon_hienNguongDoTruocKhiDung', () => {
     expect(measurementWithCondition('BODY_TEMPERATURE', [{ metric: 'BODY_TEMPERATURE', minValue: 38.5, maxValue: null }])).toBe(
       'Nhiệt độ từ 38,5 °C',
     )
@@ -12,7 +12,7 @@ describe('measurementWithCondition', () => {
     expect(measurementWithCondition('SPO2', [{ metric: 'SPO2', minValue: 90, maxValue: 100 }])).toBe('SpO2 90 % – 100 %')
   })
 
-  it('Q504_khongCoDieuKien_chiHienTenChiSo', () => {
+  it('Q512_khongCoDieuKien_chiHienTenChiSo', () => {
     expect(measurementWithCondition('HEART_RATE', [])).toBe('Mạch')
     expect(measurementWithCondition('HEART_RATE')).toBe('Mạch')
   })

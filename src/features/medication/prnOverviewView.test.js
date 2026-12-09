@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { prnOverviewRow, sortPrnOverview } from './prnOverviewView'
 
-// Q-504: danh sách thuốc dùng khi cần cả viện, tình trạng ưu tiên việc cần làm.
+// Q-512: danh sách thuốc dùng khi cần cả viện, tình trạng ưu tiên việc cần làm.
 const base = {
   prescriptionId: 7,
   residentId: 9,
@@ -15,7 +15,7 @@ const base = {
 }
 
 describe('prnOverviewRow', () => {
-  it('Q504_tinhTrangUuTienHetThuoc_choGhiHieuQua_chuaDuGio', () => {
+  it('Q512_tinhTrangUuTienHetThuoc_choGhiHieuQua_chuaDuGio', () => {
     const med = { name: 'Paracetamol', concentration: '500mg' }
     const res = { personalInfo: { fullName: 'Trần Thị Mai' } }
     expect(prnOverviewRow(base, { medication: med, resident: res })).toMatchObject({
@@ -29,7 +29,7 @@ describe('prnOverviewRow', () => {
     expect(prnOverviewRow({ ...base, canAdministerNow: false }).status).toBe('Chưa đủ giờ')
   })
 
-  it('Q504_sapXepViecCanLamLenDau', () => {
+  it('Q512_sapXepViecCanLamLenDau', () => {
     const rows = [
       prnOverviewRow({ ...base, prescriptionId: 1 }),
       prnOverviewRow({ ...base, prescriptionId: 2, canAdministerNow: false }),

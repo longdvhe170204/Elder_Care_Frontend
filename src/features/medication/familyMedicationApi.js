@@ -52,7 +52,7 @@ export async function loadFamilyMedications(residentId) {
 }
 
 // Tải bổ sung danh mục thuốc và hồ sơ (không chặn danh sách lô thuốc nếu chưa tải xong)
-// Danh mục thuốc: tiếp nhận thuốc mới thêm vào danh mục, tải lại để lần sau nhận ra đơn đang dùng (Q-505)
+// Danh mục thuốc: tiếp nhận thuốc mới thêm vào danh mục, tải lại để lần sau nhận ra đơn đang dùng (Q-513)
 export function loadMedicationCatalog() {
   return getMedications({}).then(
     ({ data }) => data ?? [],

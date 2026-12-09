@@ -1033,7 +1033,7 @@ function PrescriptionForm({
                       checked={Boolean(line.requiresDoctorAgreement)}
                       onChange={(e) => patchLine({ requiresDoctorAgreement: e.target.checked })}
                     />
-                    Cần Bác sĩ đồng ý trước mỗi lần dùng (Q-504)
+                    Cần Bác sĩ đồng ý trước mỗi lần dùng (Q-512)
                   </label>
                 )}
               </div>

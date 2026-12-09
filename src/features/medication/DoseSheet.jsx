@@ -56,7 +56,7 @@ const REASON_PRESETS = {
   ],
 }
 
-// Q-504: ngưỡng của đơn hiện cạnh ô nhập chỉ số; không có ngưỡng thì không hiện
+// Q-512: ngưỡng của đơn hiện cạnh ô nhập chỉ số; không có ngưỡng thì không hiện
 function thresholdNote(code, conditions = []) {
   const c = conditions.find((x) => x.metric === code)
   if (!c || (c.minValue == null && c.maxValue == null)) return null

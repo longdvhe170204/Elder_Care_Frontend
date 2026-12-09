@@ -282,8 +282,8 @@ describe('MedicationPage', () => {
     expect(api.calls('GET', '/residents/9/medication-reconciliations')).toHaveLength(0)
   })
 
-  // Q-506: Bác sĩ, Quản lý viện sửa cờ thuốc không kê đơn ở tab Danh mục thuốc; Điều dưỡng không có tab này
-  it('Q506_coQuyenSuaDanhMuc_hienTabDanhMucThuoc_dieuDuongKhongThay', async () => {
+  // Q-514: Bác sĩ, Quản lý viện sửa cờ thuốc không kê đơn ở tab Danh mục thuốc; Điều dưỡng không có tab này
+  it('Q514_coQuyenSuaDanhMuc_hienTabDanhMucThuoc_dieuDuongKhongThay', async () => {
     api.on('GET', '/me/permissions', json(200, [
       { function: 'MEDICATION_ADMINISTRATION', operation: 'VIEW' },
       { function: 'MEDICATION_CATALOG', operation: 'UPDATE' },

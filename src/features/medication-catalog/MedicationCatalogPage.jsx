@@ -35,7 +35,7 @@ import {
   putMedicationsById,
 } from '@/api/api006'
 
-// embedded: mở trong tab "Danh mục thuốc" của màn Phát thuốc (Q-506), không lặp tiêu đề trang
+// embedded: mở trong tab "Danh mục thuốc" của màn Phát thuốc (Q-514), không lặp tiêu đề trang
 export function MedicationCatalogPage({ role, embedded = false }) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)

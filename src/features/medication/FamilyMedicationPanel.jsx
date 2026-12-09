@@ -219,7 +219,7 @@ function drugDefaults() {
     startedDate: todayVN(),
     endedAt: '',
     nurseNote: '',
-    // Q-504: thuốc dùng khi cần chưa có đơn thì ghi luôn hướng dẫn của gia đình, lưu một lần là dùng được
+    // Q-512: thuốc dùng khi cần chưa có đơn thì ghi luôn hướng dẫn của gia đình, lưu một lần là dùng được
     makePrnOrder: true,
     prnIndication: '',
     prnDosage: '1',
@@ -291,7 +291,7 @@ function ReceiveForm({
     form.storageOk
 
   // Gia đình gửi thêm thuốc của đơn đang dùng (cùng thuốc, cùng hàm lượng): lô tự gắn vào đơn đó (PRN; định kỳ theo
-  // Q-505), không cần đối chiếu lại
+  // Q-513), không cần đối chiếu lại
   const norm = (v) => (v ?? '').trim().toLowerCase().replace(/\s+/g, '')
   const matchingOrder = form.customName.trim()
     ? prescriptions.find((p) => {
@@ -303,14 +303,14 @@ function ReceiveForm({
       })
     : null
   const willSendReconcile = form.hasPrescription && allChecksPass && form.sendToReconcile && !matchingOrder
-  // Q-509: cụ chưa có đơn nào đang dùng (ngoài đơn cùng toa vừa lập ở thuốc trước) thì không có gì để đối chiếu: lệnh
+  // Q-517: cụ chưa có đơn nào đang dùng (ngoài đơn cùng toa vừa lập ở thuốc trước) thì không có gì để đối chiếu: lệnh
   // tiếp nhận lập đơn theo toa, lô dùng được ngay. Backend quyết định (đang có phiếu đối chiếu thì lô vẫn vào phiếu)
   const sameToa = (p) =>
     p.prescriber?.type === 'EXTERNAL' &&
     norm(p.prescriber?.facilityName) === norm(form.facilityName) &&
     norm(p.prescriber?.prescriberName) === norm(form.prescriberName) &&
     p.prescriber?.prescribedAt === form.prescribedAt
-  // Hồ sơ Đang tiếp nhận: lô vào phiếu "Mới tiếp nhận" gửi Bác sĩ (BF-01 bước 12, Q-510), không lập đơn ngay
+  // Hồ sơ Đang tiếp nhận: lô vào phiếu "Mới tiếp nhận" gửi Bác sĩ (BF-01 bước 12, Q-518), không lập đơn ngay
   const directToa =
     willSendReconcile &&
     !canAdmission &&
@@ -436,7 +436,7 @@ function ReceiveForm({
           nameOk: form.nameOk,
         },
         ...(willSendReconcile && {
-          // Q-510: loại phiếu do backend chọn theo hồ sơ (Đang tiếp nhận: phiếu "Mới tiếp nhận"; còn lại: đối chiếu toa mới)
+          // Q-518: loại phiếu do backend chọn theo hồ sơ (Đang tiếp nhận: phiếu "Mới tiếp nhận"; còn lại: đối chiếu toa mới)
           reconciliationOrder: {
             facilityName: form.facilityName.trim(),
             prescriberName: form.prescriberName.trim(),
@@ -1305,7 +1305,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
             const cardActions = (ACTIONS[b.status] ?? []).filter(
               (a) => (CLINICAL_ACTIONS.has(a) ? canDecide : canRecord) && !(a === 'USE' && hidePrematureUse),
             )
-            // Q-504: đơn dùng khi cần lập theo hướng dẫn gia đình, Bác sĩ hoặc Điều dưỡng đều lập được
+            // Q-512: đơn dùng khi cần lập theo hướng dẫn gia đình, Bác sĩ hoặc Điều dưỡng đều lập được
             const canDoctorPrescribePrn =
               canDecide &&
               (b.status === 'PENDING_RECONCILIATION' || b.status === 'HOLD_ONLY') &&
