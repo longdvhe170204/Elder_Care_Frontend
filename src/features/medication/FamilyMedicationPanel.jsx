@@ -471,16 +471,19 @@ function ReceiveForm({
           },
         }),
       }
-      const { data: created } = await receiveBatch(residentId, body, key.current)
+      // POST tiếp nhận trả 201 không có nội dung (api-006): câu báo theo điều form đã biết, backend làm cùng quy tắc
+      await receiveBatch(residentId, body, key.current)
       const doneMessage =
-        created?.status === 'IN_USE' && willSendReconcile
+        directToa
           ? `Đã tiếp nhận ${form.customName.trim()} và lập đơn theo toa cho ${resident}: dùng được ngay, không cần đối chiếu.`
-          : created?.status === 'IN_USE'
+          : matchingOrder && allChecksPass
           ? `Đã tiếp nhận ${form.customName.trim()} và gắn vào đơn ${form.hasPrescription ? 'định kỳ' : 'dùng khi cần'} đang dùng của ${resident}.`
           : willCreatePrn
             ? `Đã tiếp nhận ${form.customName.trim()} và lập đơn dùng khi cần cho ${resident}: dùng được ngay.`
+          : willSendReconcile && canAdmission
+            ? `Đã tiếp nhận ${form.customName.trim()}: thuốc vào phiếu đối chiếu khi vào viện, chờ Bác sĩ xác nhận.`
           : willSendReconcile
-            ? `Đã tiếp nhận ${form.customName.trim()} và gửi phiếu đối chiếu cho Bác sĩ.`
+            ? `Đã tiếp nhận ${form.customName.trim()} và gửi phiếu đối chiếu toa mới cho Bác sĩ.`
             : !form.hasPrescription && allChecksPass
               ? `Đã đưa ${form.customName.trim()} vào Tủ thuốc khi cần (Sẵn sàng) của ${resident}.`
               : `Đã tiếp nhận thuốc ${form.customName.trim()} của ${resident}.`
