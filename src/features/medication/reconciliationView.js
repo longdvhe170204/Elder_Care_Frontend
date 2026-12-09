@@ -124,7 +124,9 @@ export function itemErrors(items, { requireDecision = true } = {}) {
     const errors = {}
     if (item.source === 'CURRENT_PRESCRIPTION') {
       if (!item.prescriptionId) errors.prescriptionId = 'Chọn đơn thuốc của dòng'
-    } else if (blank(item.medicationDescription)) {
+    } else if (blank(item.compareName) && blank(item.medicationDescription)) {
+      // Tên thuốc bác sĩ nhập ở ô "Tên thuốc đối chiếu" nằm trong compareName (itemsBody cũng lấy từ đây);
+      // trước đây chỉ kiểm medicationDescription nên Lưu nháp/Xác nhận bị chặn mà không báo gì (chạy thật 2026-12-09)
       errors.medicationDescription = 'Nhập tên thuốc, hàm lượng, liều'
     }
     if (!requireDecision) {

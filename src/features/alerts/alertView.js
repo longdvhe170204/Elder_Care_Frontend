@@ -59,6 +59,15 @@ export function isFixedButton(alert) {
   return alert?.typeKey?.startsWith('FIXED_BUTTON:') ?? false
 }
 
+// Nơi xảy ra điền sẵn khi chuyển sự cố: nút cố định lấy chỗ gắn nút (mô tả "Nút khẩn cấp: <chỗ>"), còn lại ghép tầng + chỗ người gửi chọn
+export function convertLocation(alert, placeLabel = {}) {
+  if (isFixedButton(alert)) {
+    const place = (alert.description ?? '').replace(/^Nút khẩn cấp:\s*/, '').trim()
+    if (place) return place
+  }
+  return [alert?.floorName, placeLabel[alert?.chosenPlace], alert?.placeNote].filter(Boolean).join(', ')
+}
+
 export function alertTitle(alert) {
   return isFixedButton(alert) ? alert.description : typeLabel(alert?.type)
 }

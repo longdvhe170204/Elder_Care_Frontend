@@ -47,6 +47,13 @@ describe('reconciliationView', () => {
     expect(errors[5]).toEqual({})
   })
 
+  it('FR_035_dongMoiBacSiNhapTenODoiChieu_khongBiBaoThieuTen', () => {
+    // Bác sĩ gõ tên thuốc vào ô đối chiếu (compareName), medicationDescription còn trống
+    const line = { source: 'DISCHARGE_PRESCRIPTION', medicationDescription: '', compareName: 'Metformin', decision: 'ADD_NEW', newPrescription: { medicationId: 3 } }
+    expect(itemErrors([line])[0]).toEqual({})
+    expect(itemErrors([{ ...line, compareName: ' ' }])[0]).toEqual({ medicationDescription: 'Nhập tên thuốc, hàm lượng, liều' })
+  })
+
   it('FR_034a_tiepTucThuocDangDungKhiTiepNhan_phaiGhiKemDonVaGuiDonDi', () => {
     const line = { source: 'ADMISSION_CURRENT_MEDICATION', medicationDescription: 'Amlodipin 5mg', decision: 'CONTINUE' }
     expect(itemErrors([line])[0]).toEqual({ newPrescription: 'Lập đơn mới cho dòng này' })

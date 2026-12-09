@@ -11,7 +11,7 @@ import {
   Siren,
   UserPlus,
 } from 'lucide-react'
-import { getCareTasksById } from '@/api/api005'
+import { getCareTasksById, postCareTasksByIdNotPerform, postCareTasksByIdRecord } from '@/api/api005'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -54,6 +54,8 @@ import { FixedButtonsEntry } from './FixedButtonsDialog'
 import { ReportForm } from '@/features/incidents/ReportForm'
 import { AlertFollowUps } from './AlertFollowUps'
 import { PressedAlertPanel } from './PressedAlertPanel'
+import { OverdueTaskChoice } from './OverdueTaskChoice'
+import { TASK_CHOICE, choiceError, notPerformBody, recordBody } from './overdueTaskClose'
 import { loadAlert, loadAlertBoard, loadIncidentTypes, receiveCreatedIncident, runAlertCommand } from './alerts'
 import {
   LEVEL_LABEL,
@@ -63,6 +65,7 @@ import {
   originLabel,
   alertTitle,
   isFixedButton,
+  convertLocation,
   sortAlerts,
   statusLabel,
   timeChip,
@@ -225,6 +228,8 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
   const [addHelpers, setAddHelpers] = useState(true)
   const { can } = usePermissions()
   const [initialResponse, setInitialResponse] = useState('')
+  // Đóng cảnh báo việc quá hạn: xử lý luôn việc đó (làm xong / không làm được / để sau)
+  const [taskChoice, setTaskChoice] = useState({ choice: TASK_CHOICE.keep, reasonId: '' })
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -422,7 +427,7 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
     setTarget(null)
     setAddHelpers(true)
     // Yêu cầu hỗ trợ: điền sẵn nơi xảy ra và mô tả từ những gì người gửi đã chọn; người chuyển sửa được
-    setLocation([alert.floorName, PLACE_LABEL[alert.chosenPlace], alert.placeNote].filter(Boolean).join(', '))
+    setLocation(convertLocation(alert, PLACE_LABEL))
     if (pressed) setText([EVENT_LABEL[alert.eventType], alert.placeNote].filter(Boolean).join(', '))
     // Cảnh báo thủ công mang mã loại sự cố: chọn sẵn đúng loại đó; yêu cầu hỗ trợ chọn theo "Chuyện gì" để chỉ còn bấm lưu
     loadIncidentTypes().then(
@@ -515,8 +520,20 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
     }
     if (textMissing || needsCloseResident || (mode === 'change-level' && !level) || (mode === 'assign' && !staffId))
       return
+    if (mode === 'close' && taskSource && choiceError(taskChoice.choice, taskChoice.reasonId)) return
     setBusy(true)
     try {
+      // Ghi việc quá hạn trước; ghi xong thì cảnh báo thường tự đóng theo việc, còn mở thì đóng tiếp ở dưới
+      if (mode === 'close' && taskSource && taskChoice.choice !== TASK_CHOICE.keep) {
+        const params = { path: { id: taskSource.sourceId }, headers: { 'Idempotency-Key': crypto.randomUUID() } }
+        if (taskChoice.choice === TASK_CHOICE.done) await postCareTasksByIdRecord({ ...params, body: recordBody(text) })
+        else await postCareTasksByIdNotPerform({ ...params, body: notPerformBody(taskChoice.reasonId, text) })
+        const current = await loadAlert(alert.id).catch(() => null)
+        if (current && current.status === 'CLOSED') {
+          onDone('Đã ghi việc và đóng cảnh báo', name)
+          return
+        }
+      }
       // Đóng một lần: làm nốt các bước còn thiếu trước khi đóng
       if (mode === 'close' && closeInOne) {
         if (commands.includes('receive')) await runAlertCommand(alert.id, 'receive')
@@ -810,6 +827,15 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
                 Cảnh báo Khẩn cấp thường cần bấm "Kích hoạt khẩn cấp" hoặc "Chuyển thành sự cố". Chỉ đóng khi đã xác
                 nhận không phải tình huống khẩn cấp thật.
               </Alert>
+            )}
+            {mode === 'close' && taskSource && (
+              <OverdueTaskChoice
+                taskId={taskSource.sourceId}
+                value={taskChoice}
+                onChange={setTaskChoice}
+                onOpenTask={openTask}
+                showError={submitted}
+              />
             )}
             <Field hidden={linking} data-invalid={(!converting && submitted && textMissing) || undefined}>
               <FieldLabel htmlFor="alert-text">
