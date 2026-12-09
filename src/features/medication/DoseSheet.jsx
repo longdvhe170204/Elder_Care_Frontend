@@ -500,8 +500,21 @@ function SheetBody({ group, now, problem, onSave, onReceive, onReturn, onHandoff
       open.map((d) => [d.id, { result: '', time: now, reaction: '', reason: '', measure: {}, key: crypto.randomUUID() }]),
     ),
   )
+  // Q-490: đồng hồ trang chỉ cập nhật mỗi 30 giây nên có thể chậm hơn giờ nhận do máy chủ ghi; giờ dùng điền sẵn và mốc
+  // "không sau" lấy giờ nhận của chính mình khi giờ đó muộn hơn
+  const latestOf = (d) => (d.receivedByMe && d.receivedTime && d.receivedTime > now ? d.receivedTime : now)
+  const receiptKey = open.map((d) => `${d.id}:${d.receivedByMe ? d.receivedTime : ''}`).join('|')
+  const [seenReceipts, setSeenReceipts] = useState(receiptKey)
+  if (seenReceipts !== receiptKey) {
+    setSeenReceipts(receiptKey)
+    setEntries((all) => {
+      const bumped = open.filter((d) => all[d.id] && all[d.id].time < latestOf(d))
+      if (bumped.length === 0) return all
+      return { ...all, ...Object.fromEntries(bumped.map((d) => [d.id, { ...all[d.id], time: latestOf(d) }])) }
+    })
+  }
   const [submitted, setSubmitted] = useState(false)
-  const errors = Object.fromEntries(open.map((d) => [d.id, errorsOf(d, entries[d.id], now)]))
+  const errors = Object.fromEntries(open.map((d) => [d.id, errorsOf(d, entries[d.id], latestOf(d))]))
   const decided = open.filter((d) => entries[d.id].result)
   const noneDecided = decided.length === 0
   const r = group.resident

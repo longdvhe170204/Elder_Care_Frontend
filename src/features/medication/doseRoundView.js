@@ -62,6 +62,7 @@ function receiptOf(dose, me) {
     received,
     receivedByMe,
     locked: received && !receivedByMe,
+    receivedTime: dose.receivedAt ? hhmm(dose.receivedAt) : null,
     receiverLabel: received ? `Đã nhận: ${who}${dose.receivedAt ? ` · ${hhmm(dose.receivedAt)}` : ''}` : null,
   }
 }

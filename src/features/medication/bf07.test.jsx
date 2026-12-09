@@ -116,6 +116,19 @@ describe('DoseSheet BF-07', () => {
     expect(screen.getByLabelText('Thời điểm dùng').value).toBe('08:12')
   })
 
+  it('Q_490_dongHoTrangCham_gioDungKhongTruocGioNhanMayChuGhi', () => {
+    const onSave = vi.fn()
+    const props = { onOpenChange: () => { }, onReceive: () => { }, onSave }
+    const { rerender } = render(<DoseSheet group={group(NOT_RECEIVED)} now="08:10" {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nhận thuốc' }))
+    // Máy chủ ghi giờ nhận 08:11 trong khi đồng hồ trang (cập nhật mỗi 30 giây) vẫn là 08:10
+    rerender(<DoseSheet group={group({ ...DOSE, measurements: [], receivedTime: '08:11' })} now="08:10" {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Đã dùng' }))
+    expect(screen.getByLabelText('Thời điểm dùng').value).toBe('08:11')
+    fireEvent.click(screen.getByRole('button', { name: /Lưu xác nhận/ }))
+    expect(onSave).toHaveBeenCalled()
+  })
+
   it('Q_463_nguoiKhacNhan_hienTenVaKhongChoGhi', () => {
     const other = { ...DOSE, receivedByMe: false, locked: true, receiverLabel: 'Đã nhận: Trần Thu Hà · 07:52' }
     render(<DoseSheet group={group(other)} now="08:10" onOpenChange={() => { }} onSave={() => { }} onReceive={() => { }} />)
