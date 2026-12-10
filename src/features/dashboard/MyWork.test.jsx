@@ -173,6 +173,47 @@ describe('MyWork', () => {
     expect(onNavigate).toHaveBeenCalledWith('approval-requests', { requestId: 77 })
   })
 
+  // Góp ý demo BF-10 (2026-12-08): chỉ có mã YC-… thì người duyệt không biết là việc gì
+  it('yeuCauChoDuyet_ghiRoLoai_nguoiCaoTuoi_soTien_nguoiGui', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 1,
+        items: [
+          {
+            flow: 'APPROVAL',
+            subject: { type: 'APPROVAL_REQUEST', id: 78 },
+            residentId: 9108,
+            title: 'YC-2026-000078',
+            steps: ['APPROVE'],
+            since: '2026-11-28T02:00:00Z',
+          },
+        ],
+      }),
+    )
+    api.on(
+      'GET',
+      '/approval-requests/78',
+      json(200, {
+        id: 78,
+        displayCode: 'YC-2026-000078',
+        type: 'M11.BALANCE_TRANSACTION',
+        content: { type: 'DEPOSIT_REFUND', amount: -3000000, residentId: 9108 },
+        requester: { type: 'USER', id: 9, fullName: 'Ngô Văn Kiên' },
+      }),
+    )
+    api.on('GET', '/residents/9108', json(200, { id: 9108, personalInfo: { fullName: 'Bùi Thị Lan' } }))
+    const onNavigate = vi.fn()
+    render(<MyWork onNavigate={onNavigate} />)
+
+    const title = 'Hoàn tiền cọc · Bùi Thị Lan · 3.000.000 đồng'
+    expect(await screen.findByText(title)).toBeInTheDocument()
+    expect(screen.getByText('YC-2026-000078 · Ngô Văn Kiên gửi · chờ từ 28/11/2026')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: `Mở ${title}` }))
+    expect(onNavigate).toHaveBeenCalledWith('approval-requests', { requestId: 78 })
+  })
+
   // 000 FR-075b: luồng khác mở đúng màn của luồng, kèm mã khi màn nhận được
   it('luongKhac_nhanVaManMo', async () => {
     const item = (flow, type, id, steps) => ({

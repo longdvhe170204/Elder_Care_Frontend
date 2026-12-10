@@ -31,6 +31,7 @@ import {
   loadFamilyMedicationExtras,
   loadFamilyMedications,
   loadMedicationCatalog,
+  loadRecipientContacts,
   markDepleted,
   notifyRunningLow,
   receiveBatch,
@@ -917,15 +918,15 @@ function ReceiveForm({
   )
 }
 
-function ActionForm({ action, batch, prescriptions, medications, onDone, onClose }) {
+function ActionForm({ action, batch, residentId, prescriptions, medications, onDone, onClose }) {
   const [selected, setSelected] = useState([])
   const [packagingRecognizable, setPackaging] = useState(true)
+  const [contacts, setContacts] = useState([])
   const [form, setForm] = useState({
     reason: '',
     note: '',
     quantity: '',
-    recipient: '',
-    relationship: '',
+    recipientId: '',
     witness: '',
     kind: 'FAMILY_REQUEST',
     representativeId: '',
@@ -937,11 +938,23 @@ function ActionForm({ action, batch, prescriptions, medications, onDone, onClose
   const key = useRef(crypto.randomUUID())
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
 
+  useEffect(() => {
+    if (action !== 'RETURN') return
+    let alive = true
+    loadRecipientContacts(residentId).then(
+      (list) => alive && setContacts(list),
+      () => alive && setContacts([]),
+    )
+    return () => {
+      alive = false
+    }
+  }, [action, residentId])
+
   const invalid = {
     USE: selected.length === 0 || failed(batch),
     HOLD: !form.reason.trim(),
     STOP: !form.reason.trim(),
-    RETURN: !(Number(form.quantity) >= 0 && form.quantity !== '') || !form.recipient.trim() || !form.witness.trim(),
+    RETURN: !(Number(form.quantity) >= 0 && form.quantity !== '') || !form.recipientId || !form.witness.trim(),
     DISPOSE:
       !(Number(form.quantity) >= 0 && form.quantity !== '') ||
       !form.witness.trim() ||
@@ -962,7 +975,10 @@ function ActionForm({ action, batch, prescriptions, medications, onDone, onClose
       if (action === 'USE') await confirmUse(batch, prescriptions, selected, packagingRecognizable, k)
       else if (action === 'HOLD') await holdOnly(batch.id, form.reason, k)
       else if (action === 'STOP') await stopUse(batch.id, form.reason, k)
-      else if (action === 'RETURN') await returnBatch(batch.id, form, k)
+      else if (action === 'RETURN') {
+        const recipient = contacts.find((c) => String(c.familyMemberId) === form.recipientId)
+        await returnBatch(batch.id, { quantity: form.quantity, witness: form.witness, recipient: { familyMemberId: recipient.familyMemberId, fullName: recipient.fullName } }, k)
+      }
       else if (action === 'DISPOSE') await disposeBatch(batch.id, form, k)
       else if (action === 'LOW') await notifyRunningLow(batch.id, form.note, k)
       else await markDepleted(batch.id, k)
@@ -1066,8 +1082,18 @@ function ActionForm({ action, batch, prescriptions, medications, onDone, onClose
         {action === 'RETURN' && (
           <>
             {field('fm-rq', 'Số lượng đếm thực tế lúc trả', 'quantity', { inputMode: 'decimal' })}
-            {field('fm-recipient', 'Người nhận', 'recipient')}
-            {field('fm-relationship', 'Quan hệ', 'relationship')}
+            <Field data-invalid={(submitted && !form.recipientId && true) || undefined}>
+              <FieldLabel htmlFor="fm-recipient">Người nhận</FieldLabel>
+              <select id="fm-recipient" value={form.recipientId} onChange={(e) => set({ recipientId: e.target.value })} className={select}>
+                <option value="">Chọn người thân</option>
+                {contacts.map((c) => (
+                  <option key={c.familyMemberId} value={c.familyMemberId}>
+                    {c.fullName}
+                  </option>
+                ))}
+              </select>
+              {submitted && !form.recipientId && <FieldError>Chọn người nhận</FieldError>}
+            </Field>
             {field('fm-witness', 'Người chứng kiến', 'witness')}
           </>
         )}
@@ -1501,6 +1527,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
                 key={`${sheet.type}-${sheet.batch.id}`}
                 action={sheet.type}
                 batch={sheet.batch}
+                residentId={resident.id}
                 prescriptions={data?.prescriptions ?? []}
                 medications={extras.medications}
                 onDone={done}
