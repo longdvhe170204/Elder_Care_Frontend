@@ -120,7 +120,7 @@ function BoundOrders({ batch, prescriptions, onOpenOrder }) {
             {onOpenOrder ? (
               <button
                 type="button"
-                aria-label={`Mở y lệnh ${pid} ${nameOf(batch)}`}
+                aria-label={`Mở thuốc ${pid} ${nameOf(batch)}`}
                 className="w-fit text-[11px] tabular-nums text-sky-700 underline-offset-2 hover:underline dark:text-sky-400"
                 onClick={(e) => {
                   e.stopPropagation()
@@ -154,7 +154,7 @@ function BatchTable({ rows, medications, prescriptions = [], selectedId, onOpen,
                 <TableHead>Lúc nhận</TableHead>
                 <TableHead>Hạn dùng</TableHead>
                 <TableHead>Loại</TableHead>
-                <TableHead>Dùng cho y lệnh</TableHead>
+                <TableHead>Dùng cho thuốc</TableHead>
               </>
             )}
             <TableHead>Trạng thái</TableHead>
@@ -321,7 +321,7 @@ function ReceiveForm({
       })
     : null
   // Q-513: lô khớp đơn đang dùng tự gắn vào đơn đó; toa tái khám đổi liều thì dùng "Đối chiếu toa ngoài" (Thay đổi liều)
-  // Q-520: không còn phiếu đối chiếu; thuốc theo đơn chưa có y lệnh khớp thì nhập ở tab "Nhận đơn thuốc mới"
+  // Q-520: không còn phiếu đối chiếu; thuốc theo đơn chưa có thuốc khớp thì nhập ở tab "Nhận đơn thuốc mới"
   const willSendReconcile = false
   const needsNewRx = form.hasPrescription && !matchingOrder
   // Q-519 (thay ngoại lệ Q-517): thuốc theo toa chưa có đơn luôn gửi Bác sĩ đối chiếu, kể cả khi cụ chưa có đơn nào
@@ -688,13 +688,13 @@ function ReceiveForm({
             />
             <span>
               <strong className="block text-slate-900 dark:text-slate-100">2. Gửi thêm thuốc đang dùng (theo đơn)</strong>
-              <span className="text-muted-foreground">Cùng thuốc, cùng hàm lượng với y lệnh đang dùng: lô gắn ngay. Có đơn thuốc mới thì nhập ở tab Nhận đơn thuốc mới.</span>
+              <span className="text-muted-foreground">Cùng thuốc, cùng hàm lượng với thuốc đang dùng: lô gắn ngay. Có đơn thuốc mới thì nhập ở tab Nhận đơn thuốc mới.</span>
             </span>
           </label>
           {matchingOrder && allChecksPass && (
             <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-2 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
-              Cụ đang có y lệnh {matchingOrder.id} {form.customName.trim()} ({form.hasPrescription ? 'theo đơn' : 'dùng khi cần'}): lô
-              gắn vào y lệnh đó và <strong>Được sử dụng</strong> ngay.
+              Cụ đang dùng thuốc {matchingOrder.id} {form.customName.trim()} ({form.hasPrescription ? 'theo đơn' : 'dùng khi cần'}): lô
+              gắn vào thuốc đó và <strong>Được sử dụng</strong> ngay.
             </div>
           )}
         </fieldset>
@@ -794,7 +794,7 @@ function ReceiveForm({
 
         {needsNewRx && (
           <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-            Chưa có y lệnh nào cùng thuốc, cùng hàm lượng. Thuốc theo đơn mới (đơn khám, giấy ra viện) nhập cả đơn ở tab{' '}
+            Cụ chưa dùng thuốc nào cùng tên, cùng hàm lượng. Thuốc theo đơn mới (đơn khám, giấy ra viện) nhập cả đơn ở tab{' '}
             <strong>Nhận đơn thuốc mới</strong> (Q-520).
           </div>
         )}
@@ -802,7 +802,7 @@ function ReceiveForm({
         {submitted && missing && (
           <FieldError>
             {needsNewRx
-              ? 'Thuốc theo đơn chưa có y lệnh: nhập ở tab Nhận đơn thuốc mới.'
+              ? 'Thuốc theo đơn chưa có trong Thuốc của cụ: nhập ở tab Nhận đơn thuốc mới.'
               : prnMissing
                 ? 'Nhập đủ hướng dẫn dùng: dùng khi nào, liều mỗi lần, số giờ cách nhau, số lần tối đa trong 24 giờ.'
                 : prnReasonMissing
@@ -947,7 +947,7 @@ function ActionForm({ action, batch, residentId, prescriptions, medications, onD
                       v.dose && `Liều ${v.dose}`,
                       v.indication,
                       v.status,
-                      `Y lệnh ${p.id}`,
+                      `Thuốc ${p.id}`,
                     ]
                       .filter(Boolean)
                       .join(' · ')

@@ -192,7 +192,7 @@ describe('MedicationPage', () => {
 
     api.on('GET', '/me/permissions', json(200, [{ function: 'MEDICATION_ADMINISTRATION', operation: 'CREATE' }]))
     renderPage(<MedicationPage role="NURSING_STAFF" />)
-    expect(await screen.findByRole('button', { name: 'Y lệnh thuốc' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Thuốc của cụ' })).toBeTruthy()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Danh mục thuốc' })).toBeNull())
   })
 

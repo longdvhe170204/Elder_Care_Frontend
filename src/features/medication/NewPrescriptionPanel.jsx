@@ -13,7 +13,7 @@ import { ResidentPicker } from './ResidentPicker'
 import { todayVN } from './doseRound'
 import { OPEN, SLOT, SOURCES, lineToItem, ordersToStop, splitTimes } from './newPrescription'
 
-// Q-520: nhập đơn thuốc mới thay phiếu đối chiếu. Cả đơn nhập một lần; lưu là y lệnh theo đơn cũ ngừng hết, y lệnh mới
+// Q-520: nhập đơn thuốc mới thay phiếu đối chiếu. Cả đơn nhập một lần; lưu là thuốc theo đơn cũ ngừng hết, thuốc mới
 // dùng ngay; thuốc dùng khi cần theo dặn gia đình giữ hoặc ngừng theo ý kiến bác sĩ khám trên danh sách thuốc in.
 const emptyLine = () => ({ name: '', strength: '', dose: '1', unit: 'viên', times: '08:00', qty: '', expiry: '' })
 
@@ -28,7 +28,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
     giver: '',
     fileId: null,
   })
-  // Ảnh/PDF đơn gốc: tải lên ngay, xem cạnh bảng thuốc khi nhập; lưu đơn thì gắn vào y lệnh (Q-520)
+  // Ảnh/PDF đơn gốc: tải lên ngay, xem cạnh bảng thuốc khi nhập; lưu đơn thì gắn vào thuốc (Q-520)
   const [doc, setDoc] = useState(null)
   const [uploading, setUploading] = useState(false)
   const [lines, setLines] = useState([emptyLine()])
@@ -133,7 +133,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
       })
       const created = (data ?? []).map((p) => p.id).join(', ')
       onSaved?.(
-        `Đã lưu đơn mới cho ${residentName}: y lệnh ${created} dùng từ bây giờ.` +
+        `Đã lưu đơn mới cho ${residentName}: thuốc ${created} dùng từ bây giờ.` +
           (stopping.length ? ` Đã ngừng: ${stopping.map((o) => `${o.id} ${o.drug}`).join(', ')}.` : ''),
       )
       onDone?.(resident)
@@ -165,7 +165,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
           <header className="flex flex-col gap-1">
             <h2 className="type-title">Nhận đơn thuốc mới · {residentName}</h2>
             <p className="type-body-sm text-muted-foreground">
-              Chép đúng đơn của nơi kê. Lưu là dùng ngay; y lệnh theo đơn cũ ngừng hết (Q-520).
+              Chép đúng đơn của nơi kê. Lưu là dùng ngay; thuốc theo đơn cũ ngừng hết (Q-520).
             </p>
           </header>
           <ProblemAlert problem={problem} />
@@ -214,7 +214,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
                 onChange={(e) => chooseFile(e.target.files?.[0])}
               />
             </label>
-            {doc && <span className="type-body-sm text-muted-foreground">Đơn gốc: {doc.name} · lưu kèm y lệnh khi lưu đơn</span>}
+            {doc && <span className="type-body-sm text-muted-foreground">Đơn gốc: {doc.name} · lưu kèm thuốc khi lưu đơn</span>}
           </div>
 
           <div className={cn('grid gap-4', doc && 'xl:grid-cols-[minmax(0,1fr)_380px]')}>
@@ -359,7 +359,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
               <span className="type-body-sm font-medium text-red-700 dark:text-red-300">
                 {stopping.length
                   ? `Lưu xong sẽ ngừng: ${stopping.map((o) => `${o.id} ${o.drug} · ${o.dose}`).join(', ')}`
-                  : 'Cụ chưa có y lệnh theo đơn nào.'}
+                  : 'Cụ chưa có thuốc theo đơn nào.'}
               </span>
               {keeping.length > 0 && (
                 <span className="type-body-sm text-muted-foreground">

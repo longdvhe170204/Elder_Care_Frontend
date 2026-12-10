@@ -11,7 +11,7 @@ export function splitTimes(text) {
     .filter(Boolean)
 }
 
-// Y lệnh sẽ ngừng khi lưu: mọi y lệnh theo đơn còn mở, và y lệnh dùng khi cần được chọn Ngừng
+// Thuốc sẽ ngừng khi lưu: mọi thuốc theo đơn còn mở, và thuốc dùng khi cần được chọn Ngừng
 export function ordersToStop(orders, prnMarks) {
   return orders.filter((o) => OPEN.includes(o.statusCode) && (o.type !== 'PRN' || prnMarks[o.id] === 'stop'))
 }

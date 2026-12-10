@@ -88,7 +88,7 @@ describe('PrescriptionPanel', () => {
     expect((await screen.findAllByText('Amlodipin 5mg')).length).toBeGreaterThan(0)
   })
 
-  // Q-520: y lệnh nhập kèm ảnh/PDF đơn gốc có nút xem lại đơn
+  // Q-520: thuốc nhập kèm ảnh/PDF đơn gốc có nút xem lại đơn
   it('Q520_yLenhCoDonGoc_coNutXemDonGoc', async () => {
     api.on('GET', '/residents/9/prescriptions', json(200, [{ ...ACTIVE, prescriber: { type: 'EXTERNAL', facilityName: 'BV Bạch Mai', prescriptionFileId: 77 } }]))
     render(<PrescriptionPanel role="NURSING_STAFF" onSaved={() => {}} focus={{ resident: RESIDENT, prescriptionId: 7 }} />)
@@ -99,7 +99,7 @@ describe('PrescriptionPanel', () => {
   it('moTuTiepNhanThuoc_chonSanNguoiVaMoDungDon', async () => {
     render(<PrescriptionPanel role="NURSING_STAFF" onSaved={() => {}} focus={{ resident: RESIDENT, prescriptionId: 7 }} />)
     const detail = await lastDialog()
-    expect(within(detail).getByText('Y lệnh 7 · Amlodipin 5mg')).toBeTruthy()
+    expect(within(detail).getByText('Thuốc 7 · Amlodipin 5mg')).toBeTruthy()
   })
 
   it('Q512_nutLapDonKhiCan_chiHienKhiCoLoChoLapDon', async () => {
@@ -313,7 +313,7 @@ describe('PrescriptionPanel', () => {
     expect(await screen.findByText('Không có quyền thực hiện')).toBeTruthy()
   })
 
-  // Q-520: trở về từ bệnh viện thì y lệnh tạm dừng chờ nhập giấy ra viện ở tab Nhận đơn thuốc mới (không còn phiếu đối chiếu)
+  // Q-520: trở về từ bệnh viện thì thuốc tạm dừng chờ nhập giấy ra viện ở tab Nhận đơn thuốc mới (không còn phiếu đối chiếu)
   it('Q520_yLenhTamDungChoNhapDonMoi_hienDauVaHuongDan', async () => {
     api.on('GET', '/residents/9/prescriptions', json(200, [{ ...ACTIVE, status: 'SUSPENDED', suspensionReason: 'RECONCILIATION_PENDING' }, STOPPED]))
     render(<PrescriptionPanel role="NURSING_STAFF" onSaved={() => {}} />)
@@ -341,8 +341,8 @@ describe('PrescriptionPanel', () => {
     )
     render(<PrescriptionPanel role="DOCTOR" onSaved={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
-    // Q-520: cột số của chính bảng ghi số y lệnh, không "#"
-    expect(await screen.findByText('Y lệnh 13')).toBeTruthy()
+    // Q-520: cột số của chính bảng ghi số thuốc, không "#"
+    expect(await screen.findByText('Thuốc 13')).toBeTruthy()
     expect(within(await openRow('Amoxicillin 500mg')).getAllByRole('button', { name: 'Ngừng' })).toHaveLength(1)
   })
 

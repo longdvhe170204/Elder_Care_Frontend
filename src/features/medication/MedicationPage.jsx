@@ -624,7 +624,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
               )}
             >
-              Y lệnh thuốc
+              Thuốc của cụ
             </ToggleGroupItem>
             {canReconcile && (
               <ToggleGroupItem

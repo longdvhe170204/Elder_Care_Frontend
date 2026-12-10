@@ -343,7 +343,7 @@ describe('FamilyMedicationPanel', () => {
     const detail = await openBatch('Vitamin C')
     expect(within(detail).getByRole('button', { name: 'Chỉ giữ hộ' })).toBeTruthy()
     fireEvent.click(within(detail).getByRole('button', { name: 'Xác nhận sử dụng' }))
-    fireEvent.click(await screen.findByLabelText(/Y lệnh 70/))
+    fireEvent.click(await screen.findByLabelText(/Thuốc 70/))
     fireEvent.click(screen.getAllByRole('button', { name: 'Xác nhận sử dụng' }).at(-1))
 
     await waitFor(() => expect(api.calls('POST', '/family-medications/33/confirm-use')).toHaveLength(1))
@@ -478,8 +478,8 @@ describe('FamilyMedicationPanel', () => {
     fireEvent.click(within(await openBatch('Metformin')).getByRole('button', { name: 'Xác nhận sử dụng' }))
 
     const dialog = (await screen.findAllByRole('dialog')).at(-1)
-    expect(within(dialog).getByLabelText(/Metformin 500 mg.*Định kỳ.*08:00, 20:00.*Y lệnh 71/)).toBeTruthy()
-    expect(within(dialog).queryByLabelText(/Y lệnh 70/)).toBeNull()
+    expect(within(dialog).getByLabelText(/Metformin 500 mg.*Định kỳ.*08:00, 20:00.*Thuốc 71/)).toBeTruthy()
+    expect(within(dialog).queryByLabelText(/Thuốc 70/)).toBeNull()
   })
 
   it('BF_07_loCoToaKemTheo_anNutTaoDonVaDanSangDoiChieu', async () => {
@@ -515,10 +515,10 @@ describe('FamilyMedicationPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Metformin')
 
-    expect(screen.getByRole('columnheader', { name: 'Dùng cho y lệnh' })).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: 'Dùng cho thuốc' })).toBeTruthy()
     expect(screen.getByText('Định kỳ · 1 viên · 08:00, 20:00')).toBeTruthy()
     expect(screen.getByText('Chưa gắn đơn')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Mở y lệnh 71 Metformin' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mở thuốc 71 Metformin' }))
     expect(onOpenOrder).toHaveBeenCalledWith(expect.objectContaining({ id: 5 }), 71)
   })
 
