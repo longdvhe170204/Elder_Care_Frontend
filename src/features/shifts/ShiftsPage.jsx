@@ -192,12 +192,17 @@ function ShiftWorkspace({ initialMonth, role }) {
           </Field>
           {manage && (
             <>
-              <Button variant="outline" onClick={() => setPanel({ kind: 'templates' })}>
-                Mẫu ca
-              </Button>
-              <Button variant="outline" onClick={() => setPanel({ kind: 'floorManagers' })}>
-                Giao Trưởng tầng
-              </Button>
+              {/* Q-512: mẫu ca và giao Trưởng tầng chỉ Quản lý viện (backend cũng chặn); Trưởng tầng không thấy hai nút */}
+              {role === 'NURSING_HOME_MANAGER' && (
+                <>
+                  <Button variant="outline" onClick={() => setPanel({ kind: 'templates' })}>
+                    Mẫu ca
+                  </Button>
+                  <Button variant="outline" onClick={() => setPanel({ kind: 'floorManagers' })}>
+                    Giao Trưởng tầng
+                  </Button>
+                </>
+              )}
               {can('SHIFT_SCHEDULE', 'CREATE') && (
                 <Button onClick={() => setPanel({ kind: 'schedule' })}>
                   <Plus aria-hidden="true" />
