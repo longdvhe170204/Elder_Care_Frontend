@@ -93,7 +93,7 @@ export async function request(method, template, params = {}) {
   const type = response.headers.get('Content-Type') || ''
   const data = type.includes('json') ? await response.json() : response.ok && responseType === 'blob' ? await response.blob() : null
   const background = headers['X-Background-Refresh'] === 'true'
-  listeners.forEach((listener) => listener({ status: response.status, errorCode: data?.errorCode, background }))
+  listeners.forEach((listener) => listener({ method, status: response.status, errorCode: data?.errorCode, background }))
   if (!response.ok) throw new ApiError(response.status, data)
   return { data, etag: response.headers.get('ETag'), status: response.status }
 }

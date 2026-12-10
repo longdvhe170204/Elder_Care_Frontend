@@ -284,6 +284,22 @@ describe('ReconciliationPanel', () => {
     })
   })
 
+  it('BF07_nguonDongDungTheoLoai_donHienTaiVaToaGiaDinhGui_khongGhiDonRaVien', async () => {
+    setup({
+      ...PENDING,
+      reason: 'NEW_PRESCRIPTION',
+      items: [
+        { id: 11, source: 'CURRENT_PRESCRIPTION', prescriptionId: 7, nurseFinding: 'NO_CHANGE', comparisonSummary: 'Giữ nguyên theo đơn hiện tại' },
+        { id: 12, source: 'DISCHARGE_PRESCRIPTION', batchId: 41, medicationDescription: 'Metformin 500 mg', nurseFinding: 'NEW_MEDICATION', comparisonSummary: '[Theo toa kèm lô #41] 500 mg · 1 viên · Uống · 08:00, 20:00' },
+      ],
+    })
+    renderPanel(true)
+    expect((await screen.findAllByText(/Toa gia đình gửi/)).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Đơn hiện tại/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Đơn ra viện/)).toBeNull()
+    expect(screen.getAllByText('5mg').length).toBeGreaterThan(0)
+  })
+
   it('Q514_daXacNhan_chiXem_khongCoDeNghiDinhChinh', async () => {
     setup(CONFIRMED)
     renderPanel()

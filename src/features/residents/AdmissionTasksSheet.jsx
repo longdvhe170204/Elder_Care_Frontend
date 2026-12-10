@@ -4,6 +4,7 @@ import {
   getResidentsById,
   getResidentsByIdAssessments,
   getResidentsByResidentIdMedicationReconciliations,
+  getResidentsByResidentIdPrescriptions,
   postResidentsByIdAssessments,
 } from '@/api'
 import { Button } from '@/components/ui/button'
@@ -15,7 +16,7 @@ import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { AssessmentSheet } from '../assessments/AssessmentForm'
-import { pickAdmissionReconciliation, reconciliationStatus } from '../admissions/admissionProgress'
+import { admissionMedication, reconciliationStatus } from '../admissions/admissionProgress'
 import { CARE_LEVEL_LABELS } from '../assessments/assessmentLabels'
 import { GENDER_LABELS, STATUS_LABELS, ageOf } from './residentLabels'
 
@@ -30,17 +31,21 @@ const DONE = 'done'
 const found = (result) => result.status === 'fulfilled'
 
 async function loadState(residentId) {
-  const [profile, assessments, reconciliations] = await Promise.allSettled([
+  const [profile, assessments, reconciliations, orders] = await Promise.allSettled([
     getResidentsById({ path: { id: residentId } }),
     getResidentsByIdAssessments({ path: { id: residentId } }),
     getResidentsByResidentIdMedicationReconciliations({ path: { residentId } }),
+    getResidentsByResidentIdPrescriptions({ path: { residentId } }),
   ])
   if (!found(profile)) throw profile.reason
   return {
     profile: profile.value.data,
     assessments: found(assessments) ? assessments.value.data : [],
     // Không đọc được phiếu (403, lỗi) thì undefined: bước ghi "Không có quyền xem"
-    reconciliation: pickAdmissionReconciliation(found(reconciliations) ? reconciliations.value.data : undefined),
+    reconciliation: admissionMedication(
+      found(reconciliations) ? reconciliations.value.data : undefined,
+      found(orders) ? orders.value.data : undefined,
+    ),
   }
 }
 
@@ -66,18 +71,18 @@ function stepsOf({ profile, assessments, reconciliation }, can) {
     {
       // BF-01 bước 12 (Q-411, Q-461): không chặn Hoàn tất tiếp nhận, không có dấu *
       key: 'reconciliation',
-      label: 'Đối chiếu thuốc',
+      label: 'Nhập thuốc đang dùng',
       state: medication.state === 'done' ? DONE : null,
       closedLabel: medication.closedLabel,
       note: medication.detail,
       urgent: medication.urgent,
       // Q-518: phiếu "tiếp nhận" chỉ Bác sĩ lập và xác nhận
       action: medication.state === 'pending' &&
-        can('MEDICATION_RECONCILIATION', 'CONFIRM') && {
-          label: 'Mở đối chiếu thuốc',
-          navigate: ['medication', { residentId: profile.id, mode: 'reconciliation' }],
+        (can('MEDICATION_RECONCILIATION', 'CREATE') || can('MEDICATION_RECONCILIATION', 'CONFIRM')) && {
+          label: 'Nhận đơn thuốc mới',
+          navigate: ['medication', { residentId: profile.id, mode: 'newrx' }],
         },
-      who: 'Bác sĩ',
+      who: 'Bác sĩ, Điều dưỡng',
     },
   ]
 }
