@@ -63,7 +63,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 async function pick() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+  fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
 }
 
 describe('MonitoringSettingsPage', () => {
