@@ -81,7 +81,7 @@ export function ShiftImportPanel({ schedule, staff = [], onDone }) {
     <div className="flex min-w-0 flex-col gap-4 [&_button]:min-h-11">
       <p className="text-muted-foreground">
         File mẫu có sẵn nhân viên đủ điều kiện xếp ca và các ca đang có. Mỗi ô ghi tên mẫu ca; thêm * là người phụ trách
-        ca, # là Bác sĩ trực. Import thay lịch theo file: ô trống hoặc dòng bỏ đi là gỡ người khỏi ca, ca không còn ai thì
+        ca, # là Bác sĩ trực; hai ca cùng ngày ghi chung một ô, ngăn bằng ; (Ca ngày; Ca đêm). Import thay lịch theo file: ô trống hoặc dòng bỏ đi là gỡ người khỏi ca, ca không còn ai thì
         {live ? ' bị hủy.' : ' bị xóa.'}
       </p>
       {live && (
