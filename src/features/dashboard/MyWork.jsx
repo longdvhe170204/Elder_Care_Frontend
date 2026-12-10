@@ -121,7 +121,10 @@ export function MyWork({ onNavigate, reloadKey }) {
     if (item.flow === 'ADMISSION' && item.steps.length === 1 && item.steps[0] === 'DEPOSIT') {
       const [fullName, profileCode] = item.title.split(' · ')
       setPaymentFor({ id: item.residentId, fullName, profileCode })
-    } else if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
+      // Kiểm thử bán trú 2026-12-09: Bác sĩ xem được lượt đăng ký nên backend trả ADMISSION_APPLICATION, nhưng màn Hồ sơ
+      // tiếp nhận không có trong menu Bác sĩ (bị đẩy về Tổng quan); việc chỉ có Đánh giá đầu vào mở khung Việc tiếp nhận
+    } else if (item.flow === 'ADMISSION' && item.steps.every((s) => s === 'ASSESSMENT')) setTasksFor(item.residentId)
+    else if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
     // Q-515: phiếu đối chiếu thuốc mở thẳng tab Đối chiếu của người cao tuổi đó
     else if (item.subject.type === 'MEDICATION_RECONCILIATION')
       onNavigate?.('medication', { mode: 'reconciliation', residentId: item.residentId })
