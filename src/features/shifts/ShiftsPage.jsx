@@ -41,7 +41,7 @@ export function ShiftsPage(props) {
   )
 }
 
-function ShiftWorkspace({ initialMonth }) {
+function ShiftWorkspace({ initialMonth, role }) {
   const { status, can } = usePermissions()
   const manage = can('SHIFT_SCHEDULE', 'CREATE') || can('SHIFT_SCHEDULE', 'UPDATE') || can('SHIFT_SCHEDULE', 'APPROVE')
   const [month, setMonth] = useState(initialMonth ?? currentMonth())
@@ -362,7 +362,7 @@ function ShiftWorkspace({ initialMonth }) {
                 }}
               />
             )}
-            {panel?.kind === 'schedule' && <ScheduleForm month={month} places={places} onDone={done} />}
+            {panel?.kind === 'schedule' && <ScheduleForm month={month} places={places} role={role} onDone={done} />}
             {panel?.kind === 'assignments' && (
               <AssignmentPanel
                 key={panel.shift.id}
