@@ -413,7 +413,7 @@ it('caDaKetThuc_khoaDoiPhanCong', async () => {
   expect(screen.getByRole('button', { name: 'Chép phân công ca trước' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Việc phát sinh' })).toBeDisabled()
   // Chủ dự án 2026-12-09: ca đã kết thúc vẫn làm mẫu để gửi các ngày sau trong tuần
-  expect(screen.getByRole('button', { name: 'Gửi các ngày sau trong tuần' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Gửi ca 07:00 các ngày sau trong tuần' })).toBeEnabled()
 })
 
 // Chủ dự án 2026-12-09: gửi một lần cho cả tuần: ca cùng giờ, cùng tầng các ngày sau được chép người phụ trách vào chỗ
@@ -464,7 +464,7 @@ it('guiCaTuan_chepNguoiPhuTrachVaGuiViecCaNgaySau', async () => {
   const dialog = await screen.findByRole('dialog', { name: 'Gửi phân công cho nhân viên?' })
   // Ca thứ Năm 10/01/2030: áp dụng từ thứ Sáu tới Chủ nhật của tuần đó
   expect(
-    within(dialog).getByRole('checkbox', { name: /Áp dụng cho cả tuần \(11\/01\/2030 – Chủ nhật 13\/01\/2030\)/ }),
+    within(dialog).getByRole('checkbox', { name: /Áp dụng cho ca 07:00 \(11\/01\/2030 – Chủ nhật 13\/01\/2030\)/ }),
   ).toBeChecked()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi cả tuần' }))
   expect(
@@ -480,6 +480,61 @@ it('guiCaTuan_chepNguoiPhuTrachVaGuiViecCaNgaySau', async () => {
     assignmentKind: 'PRIMARY',
     assignedNurse: false,
   })
+})
+
+// Kiểm thử 2026-12-11: phân công không chép được sang ngày sau (người đó không có trong ca, hoặc bị từ chối) phải được báo,
+// không bỏ qua im lặng
+it('guiCaTuan_baoViTriKhongChepDuoc', async () => {
+  const NEXT = { id: 7, startsAt: '2030-01-11T00:00:00Z', endsAt: '2030-01-11T08:00:00Z', floorAreaId: 3 }
+  const LAST = { id: 8, startsAt: '2030-01-12T00:00:00Z', endsAt: '2030-01-12T08:00:00Z', floorAreaId: 3 }
+  const resident = {
+    residentId: 77,
+    attendance: 'IN_RESIDENCE',
+    assignments: [],
+    planItems: [],
+    planOccurrences: [],
+    otherSources: [],
+  }
+  api.on('GET', '/me/permissions', json(200, MANAGER))
+  api.on(
+    'GET',
+    '/shift-schedules',
+    json(200, [
+      {
+        status: 'PUBLISHED',
+        scopeType: 'FLOOR',
+        scopeId: 3,
+        shifts: [SHIFT, NEXT, LAST].map((s) => ({ ...s, status: 'PUBLISHED' })),
+      },
+    ]),
+  )
+  // Ngày 11: người phụ trách không có trong ca; ngày 12: backend từ chối phân công
+  api.on(
+    'GET',
+    '/shifts/7/source-data',
+    json(200, { shift: NEXT, members: [{ staffId: 23, role: 'CAREGIVER' }], residents: [resident] }),
+  )
+  api.on(
+    'GET',
+    '/shifts/8/source-data',
+    json(200, { shift: LAST, members: [{ staffId: 22, role: 'CAREGIVER' }], residents: [resident] }),
+  )
+  api.on('GET', '/shifts/7/assignments', json(200, []))
+  api.on('GET', '/shifts/8/assignments', json(200, []))
+  api.on('POST', '/shifts/8/assignments', json(409, { detail: 'Không xác định được vị trí người cao tuổi' }))
+  api.on('POST', '/shifts/5/care-tasks/plan-from-care-plans', json(200, { created: 2, skipped: 0 }))
+  api.on('POST', '/shifts/7/care-tasks/plan-from-care-plans', json(200, { created: 0, skipped: 0 }))
+  api.on('POST', '/shifts/8/care-tasks/plan-from-care-plans', json(200, { created: 0, skipped: 0 }))
+  view()
+  await waitFor(() => expect(screen.getByLabelText('Người chăm sóc cho [Họ tên kiểm thử]')).toHaveValue('22'))
+  fireEvent.click(screen.getByRole('button', { name: 'Rà soát và gửi' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Gửi phân công cho nhân viên?' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi cả tuần' }))
+  expect(
+    await screen.findByText(
+      'Đã gửi 2 việc cho nhân viên trong ca. Các ngày sau: 2 ca, phân thêm 0 vị trí, gửi 0 việc. 2 vị trí không chép được (người phụ trách không có trong ca hoặc không còn hợp lệ) ngày 11/01/2030, 12/01/2030: mở ca đó để phân tay.',
+    ),
+  ).toBeInTheDocument()
 })
 
 // Tuần kết thúc Chủ nhật: ca Chủ nhật không còn ngày sau trong tuần, không có ô áp dụng cả tuần

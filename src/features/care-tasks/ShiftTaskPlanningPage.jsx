@@ -501,11 +501,17 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
       )
     : []
   const weekly = manager && weekDates.length > 0
+  // Kiểm thử 2026-12-11: gửi tuần chỉ áp cho ca cùng giờ bắt đầu; ghi giờ ca trên nút để không tưởng là gửi cả ngày
+  const weekShift = shift ? `ca ${timeOf(shift.startsAt)}` : ''
 
   // Chủ dự án 2026-12-09: gửi cả tuần. Mỗi ca cùng giờ, cùng tầng của các ngày còn lại tới Chủ nhật (chưa bắt đầu): chép người phụ trách
   // của ca này vào chỗ còn trống (người đó phải có trong ca, đúng vai trò), giữ người đã chọn, rồi gửi việc của ca đó
   async function sendWeek() {
-    const result = { shifts: 0, assigned: 0, created: 0, failed: 0 }
+    const result = { shifts: 0, assigned: 0, created: 0, failed: 0, missed: 0, missedDays: [] }
+    const miss = (day) => {
+      result.missed++
+      if (!result.missedDays.includes(day)) result.missedDays.push(day)
+    }
     const mine = data.assignments.filter(
       (a) =>
         a.targetType === 'RESIDENT' &&
@@ -535,7 +541,10 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
         for (const a of mine) {
           if (!here.has(a.targetId) || residentAssignment(existing, a.targetId, a.role)) continue
           const role = staffRoles.get(a.staffId)
-          if (!role || (a.role === NURSE && role !== NURSE)) continue
+          if (!role || (a.role === NURSE && role !== NURSE)) {
+            miss(day)
+            continue
+          }
           try {
             await postShiftsByIdAssignments({
               path: { id: target.id },
@@ -551,7 +560,8 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
             })
             result.assigned++
           } catch {
-            // người đó trùng giờ hoặc không còn hợp lệ ở ca này: để trống, Trưởng tầng phân tay
+            // người đó trùng giờ hoặc không còn hợp lệ ở ca này: để trống, báo Trưởng tầng phân tay
+            miss(day)
           }
         }
         const { data: sent } = await postShiftsByShiftIdCareTasksPlanFromCarePlans({
@@ -620,11 +630,11 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   // Ca đã kết thúc vẫn dùng làm mẫu để gửi các ngày sau trong tuần
   const sendLabel = ended
     ? weekly
-      ? 'Gửi các ngày sau trong tuần'
+      ? `Gửi ${weekShift} các ngày sau trong tuần`
       : 'Ca đã kết thúc'
     : !board?.pending
       ? weekly
-        ? 'Gửi các ngày sau trong tuần'
+        ? `Gửi ${weekShift} các ngày sau trong tuần`
         : board?.sent
           ? 'Đã gửi'
           : 'Chưa có việc để gửi'
@@ -1196,14 +1206,18 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
           shiftId={shift.id}
           context={context}
           board={board}
-          weekLabel={weekDates.length ? `(${formatDate(weekDates[0])} – Chủ nhật ${formatDate(weekDates.at(-1))})` : ''}
+          weekLabel={
+            weekDates.length
+              ? `${weekShift} (${formatDate(weekDates[0])} – Chủ nhật ${formatDate(weekDates.at(-1))})`
+              : ''
+          }
           onWeek={weekly ? sendWeek : undefined}
           onSent={(result, week) => {
             setDialog(null)
             const weekText = !week
               ? ''
               : week.shifts
-                ? ` Các ngày sau: ${week.shifts} ca, phân thêm ${week.assigned} vị trí, gửi ${week.created} việc.${week.failed ? ` ${week.failed} ca chưa gửi được, mở ca đó để gửi lại.` : ''}`
+                ? ` Các ngày sau: ${week.shifts} ca, phân thêm ${week.assigned} vị trí, gửi ${week.created} việc.${week.missed ? ` ${week.missed} vị trí không chép được (người phụ trách không có trong ca hoặc không còn hợp lệ) ngày ${week.missedDays.map(formatDate).join(', ')}: mở ca đó để phân tay.` : ''}${week.failed ? ` ${week.failed} ca chưa gửi được, mở ca đó để gửi lại.` : ''}`
                 : ' Các ngày sau trong tuần không có ca cùng giờ, cùng tầng chưa bắt đầu.'
             setNotice(
               `Đã gửi ${result.created} việc cho nhân viên trong ca.${result.skipped ? ` ${result.skipped} mốc không lập được (đã có việc, đã qua giờ hoặc không còn hợp lệ).` : ''}${weekText}`,

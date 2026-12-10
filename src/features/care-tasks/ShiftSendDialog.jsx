@@ -81,7 +81,7 @@ export function ShiftSendDialog({ open, onOpenChange, shiftId, context, board, o
             />
             {/* Chủ dự án 2026-12-09: viết lại cho dễ hiểu, lấy ca đang mở làm mẫu, từng ý một dòng */}
             <span className="flex flex-col gap-1">
-              <span className="type-label">Áp dụng cho cả tuần {weekLabel}</span>
+              <span className="type-label">Áp dụng cho {weekLabel}</span>
               <ul className="flex list-disc flex-col gap-1 pl-5 type-body-sm text-muted-foreground">
                 <li>
                   Lấy ca này làm mẫu: ai đang phụ trách cụ nào thì cũng phụ trách cụ đó ở ca cùng giờ, cùng tầng của các
@@ -93,7 +93,10 @@ export function ShiftSendDialog({ open, onOpenChange, shiftId, context, board, o
                     ` Ca này còn ${board.missing.length} vị trí trống nên các ngày sau cũng trống ở vị trí đó: phân đủ trước khi gửi nếu muốn cả tuần đủ người.`}
                 </li>
                 <li>Sau đó gửi việc của từng ngày cho nhân viên.</li>
-                <li>Ca giờ khác trong ngày và giờ trực chung không thay đổi.</li>
+                <li>
+                  Ca giờ khác trong ngày không được chép, không được gửi: mở từng ca đó để gửi riêng. Giờ trực chung không
+                  thay đổi.
+                </li>
               </ul>
             </span>
           </label>
