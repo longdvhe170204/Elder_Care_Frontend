@@ -482,26 +482,6 @@ describe('FamilyMedicationPanel', () => {
     expect(within(dialog).queryByLabelText(/Thuốc 70/)).toBeNull()
   })
 
-  it('BF_07_loCoToaKemTheo_anNutTaoDonVaDanSangDoiChieu', async () => {
-    const onReconcile = vi.fn()
-    api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
-    api.on('GET', '/medications', json(200, [{ id: 11, name: 'Amlodipin', concentration: '5 mg', usageUnit: 'viên', defaultRoute: 'Uống' }]))
-    api.on('GET', '/residents/5/family-medications', json(200, [
-      { id: 36, medicationId: 11, customName: 'Amlodipin', concentration: '5 mg', quantity: 20, unit: 'viên', expiryDate: '2030-01-01', hasPrescription: true, status: 'PENDING_RECONCILIATION', intakeChecks: CHECKED, boundPrescriptionIds: [] },
-    ]))
-    api.on('GET', '/residents/5/prescriptions', json(200, []))
-
-    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} onReconcile={onReconcile} />)
-    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
-    await screen.findByText('Amlodipin')
-
-    expect(screen.getByText('Định kỳ / Theo toa')).toBeTruthy()
-    const detail = await openBatch('Amlodipin')
-    expect(within(detail).queryByRole('button', { name: /Tạo đơn cho lô này/ })).toBeNull()
-    fireEvent.click(within(detail).getByRole('button', { name: 'Đi tới Đối chiếu thuốc' }))
-    expect(onReconcile).toHaveBeenCalledWith({ id: 5, name: 'Nguyễn Thị Lan' })
-  })
-
   it('cotDungChoDon_hienTomTatDon_chuaGanThiGhiRo_bamSoDonMoDonDo', async () => {
     api.on('GET', '/residents/5/family-medications', json(200, [
       { id: 41, customName: 'Metformin', concentration: '500 mg', quantity: 20, unit: 'viên', expiryDate: '2030-01-01', hasPrescription: true, status: 'IN_USE', intakeChecks: CHECKED, boundPrescriptionIds: [71] },

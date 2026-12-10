@@ -191,7 +191,7 @@ function BatchTable({ rows, medications, prescriptions = [], selectedId, onOpen,
                   </span>
                   {compact && (
                     <span className="block text-[11px] tabular-nums text-slate-600 dark:text-slate-400">
-                      {`${b.quantity} ${b.unit} · hạn ${b.expiryDate} · ${b.hasPrescription ? 'Định kỳ / Theo toa' : 'Dùng khi cần'}`}
+                      {`${b.quantity} ${b.unit} · hạn ${b.expiryDate} · ${b.hasPrescription ? 'Theo đơn' : 'Dùng khi cần'}`}
                     </span>
                   )}
                 </TableCell>
@@ -202,7 +202,7 @@ function BatchTable({ rows, medications, prescriptions = [], selectedId, onOpen,
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-xs tabular-nums">{b.expiryDate}</TableCell>
                 <TableCell className="whitespace-nowrap text-xs">
-                  {b.hasPrescription ? 'Định kỳ / Theo toa' : 'Dùng khi cần'}
+                  {b.hasPrescription ? 'Theo đơn' : 'Dùng khi cần'}
                 </TableCell>
                 <TableCell className="min-w-44 text-xs">
                   <BoundOrders batch={b} prescriptions={prescriptions} onOpenOrder={onOpenOrder && ((pid) => onOpenOrder(b, pid))} />
@@ -482,7 +482,7 @@ function ReceiveForm({
       await receiveBatch(residentId, body, key.current)
       const doneMessage =
           matchingOrder && allChecksPass
-          ? `Đã tiếp nhận ${form.customName.trim()} và gắn vào đơn ${form.hasPrescription ? 'định kỳ' : 'dùng khi cần'} đang dùng của ${resident}.`
+          ? `Đã tiếp nhận ${form.customName.trim()} và gắn vào thuốc ${form.hasPrescription ? 'theo đơn' : 'dùng khi cần'} đang dùng của ${resident}.`
           : willCreatePrn
             ? `Đã tiếp nhận ${form.customName.trim()} và lập đơn dùng khi cần cho ${resident}: dùng được ngay.`
           : willSendReconcile && canAdmission
@@ -1126,7 +1126,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
             <span className="mt-0.5">
               {b.hasPrescription ? (
                 <Badge variant="outline" className="rounded-full border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300">
-                  Định kỳ / Theo toa
+                  Theo đơn
                 </Badge>
               ) : (
                 <Badge variant="outline" className="rounded-full border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-200">
@@ -1211,7 +1211,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
               >
                 <span>
                   {b.hasPrescription ? (
-                    <>Thuốc định kỳ / theo toa: đang chờ Bác sĩ xác nhận đối chiếu để áp dụng ngay.</>
+                    <>Thuốc theo đơn chưa gắn thuốc nào: nhập đơn ở tab Nhận đơn thuốc mới, hoặc Xác nhận sử dụng cho thuốc cụ đang dùng.</>
                   ) : (
                     <>Chưa có đơn dùng khi cần: bấm Lập đơn dùng khi cần để ghi hướng dẫn của gia đình.</>
                   )}
