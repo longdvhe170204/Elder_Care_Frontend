@@ -7,6 +7,7 @@ import { getResidentsByResidentIdLocation } from '@/api/api003'
 import {
   getMedicationDosesRounds,
   postMedicationDosesByDoseKeyAdminister,
+  postMedicationDosesByDoseKeyHandoffReceipt,
   postMedicationDosesByDoseKeyHold,
   postMedicationDosesByDoseKeyPostpone,
   postMedicationDosesByDoseKeyReceive,
@@ -142,5 +143,14 @@ export async function returnDose(dose, reason) {
     path: { doseKey: dose.id },
     headers: { 'Idempotency-Key': crypto.randomUUID() },
     body: { reason: reason.trim() },
+  })
+}
+
+// Xử lý liều thuốc khi Điều dưỡng trong ca gặp sự cố
+export async function handoffDoseReceipt(dose, { outcome, reason }) {
+  await postMedicationDosesByDoseKeyHandoffReceipt({
+    path: { doseKey: dose.id },
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    body: { outcome, reason: reason.trim() },
   })
 }

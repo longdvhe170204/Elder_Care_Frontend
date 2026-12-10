@@ -7,12 +7,9 @@ import {
   postMedicationReconciliationsByIdCancel,
   postMedicationReconciliationsByIdConfirm,
   postMedicationReconciliationsByIdDraft,
-  postMedicationReconciliationsByIdProposeCorrection,
   postMedicationReconciliationsByIdReturn,
   postMedicationReconciliationsByIdSubmit,
   postResidentsByResidentIdMedicationReconciliations,
-  postReconciliationCorrectionsByIdConfirm,
-  postReconciliationCorrectionsByIdReturn,
   putMedicationReconciliationsByIdItems,
 } from '@/api/api006'
 import { loadPrescriptionBoard } from './prescriptions'
@@ -51,16 +48,6 @@ export const returnReconciliation = (id, reason, key) =>
 // Hủy phiếu Mở, Chờ xác nhận kèm lý do (Q-447)
 export const cancelReconciliation = (id, reason, key) =>
   postMedicationReconciliationsByIdCancel({ path: { id }, headers: keyed(key), body: { reason } })
-
-export const proposeCorrection = (id, body, key) =>
-  postMedicationReconciliationsByIdProposeCorrection({ path: { id }, headers: keyed(key), body })
-
-// Xác nhận, trả lại đề nghị đính chính (FR-039; 006 T077): người xác nhận khác người lập, backend kiểm
-export const confirmCorrection = (id, key) =>
-  postReconciliationCorrectionsByIdConfirm({ path: { id }, headers: keyed(key) })
-
-export const returnCorrection = (id, reason, key) =>
-  postReconciliationCorrectionsByIdReturn({ path: { id }, headers: keyed(key), body: { reason } })
 
 // Danh sách "Cần đối chiếu" trong phạm vi người dùng (006 T075, T078)
 export const listWorklist = () => getMedicationReconciliationWorklist({}).then(({ data }) => data ?? [])

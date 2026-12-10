@@ -398,7 +398,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
             targetId: row.resident.residentId,
             role,
             assignmentKind: 'PRIMARY',
-            assignedNurse: false,
+            assignedNurse: role === NURSE,
           }
         : null,
       staffId

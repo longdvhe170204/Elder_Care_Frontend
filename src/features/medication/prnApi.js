@@ -42,7 +42,7 @@ export const recordEffectiveness = (order, prnId, text, key) =>
     body: { effectiveness: text.trim() },
   })
 
-// entry: { time: 'HH:mm', reason, reaction, key }; liều ghi bằng liều của đơn (không vượt liều đơn)
+// entry: { time: 'HH:mm', reason, reaction, measure: { code: giá trị }, key }; liều ghi bằng liều của đơn
 export async function recordPrn(order, entry, now = new Date()) {
   await postPrescriptionsByIdPrnAdministrations({
     path: { id: order.id },
@@ -52,6 +52,13 @@ export async function recordPrn(order, entry, now = new Date()) {
       dosage: order.dosage,
       reason: entry.reason.trim(),
       ...(entry.reaction?.trim() && { adverseReaction: entry.reaction.trim() }),
+      ...(entry.agreedDoctorId && { agreedDoctorId: Number(entry.agreedDoctorId) }),
+      ...(order.measurements?.length > 0 && {
+        measurements: order.measurements.map((code) => ({
+          code,
+          value: Number(String(entry.measure[code]).replace(',', '.')),
+        })),
+      }),
     },
   })
 }

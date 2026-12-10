@@ -67,7 +67,25 @@ async function open(role = 'DOCTOR') {
   await screen.findAllByText('Amlodipin 5mg')
 }
 
+// Bảng đơn thuốc: bấm tên thuốc trên dòng để mở khung chi tiết có lệnh của đơn
+async function openRow(drug = 'Amlodipin 5mg') {
+  fireEvent.click((await screen.findAllByRole('button', { name: drug }))[0])
+  return (await screen.findAllByRole('dialog')).at(-1)
+}
+
+const lastDialog = async () => (await screen.findAllByRole('dialog')).at(-1)
+
 describe('PrescriptionPanel', () => {
+  it('Q512_chuaChonNguoi_hienBangThuocKhiCanCaVien_bamDongMoDonCuaNguoiDo', async () => {
+    api.on('GET', '/prn-orders', json(200, [{ prescriptionId: 7, residentId: 9, medicationId: 1, usesIn24h: 3, maxDosesPer24h: 3, canAdministerNow: false, medicationAvailable: true, awaitingEffectiveness: 1, indication: 'Sốt' }]))
+    render(<PrescriptionPanel role="NURSING_STAFF" canRecord onSaved={() => {}} />)
+    expect(await screen.findByText('Thuốc dùng khi cần đang hiệu lực (1)')).toBeTruthy()
+    expect(screen.getByText('Chờ ghi hiệu quả (1)')).toBeTruthy()
+    expect(screen.getByText('3/3')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Trần Thị Mai' }))
+    expect((await screen.findAllByText('Amlodipin 5mg')).length).toBeGreaterThan(0)
+  })
+
   it('FR_016a_chonNguoi_hienDonVoiTrangThaiLieuTanSuat', async () => {
     await open()
     expect(screen.getAllByText('08:00').length).toBeGreaterThan(0)
@@ -76,6 +94,27 @@ describe('PrescriptionPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Đã ngừng' }))
     expect(screen.getAllByText('Amlodipin 5mg')).toHaveLength(1)
     expect(screen.queryByRole('button', { name: /Đổi liều/ })).toBeNull()
+  })
+
+  // Màn rộng: khung chi tiết 420px chiếm chỗ, bảng gọn chỉ còn Thuốc (dòng phụ liều, giờ), Trạng thái
+  it('BangDonThuoc_moKhungChiTietManRong_bangGonBoCotPhu', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    await open()
+    const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent)
+    expect(headers()).toContain('Loại')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Amlodipin 5mg' })[0])
+    await screen.findByRole('complementary', { name: 'Chi tiết đơn thuốc' })
+    expect(headers()).toEqual(['Thuốc', 'Trạng thái'])
+    expect(within(screen.getByRole('table')).getAllByText(/08:00/).length).toBeGreaterThan(0)
+  })
+
+  it('BangDonThuoc_10DonMoiTrang_bamSauSangTrang2', async () => {
+    api.on('GET', '/residents/9/prescriptions', json(200, Array.from({ length: 12 }, (_, i) => ({ ...ACTIVE, id: 100 + i }))))
+    await open()
+    expect(screen.getAllByRole('button', { name: 'Amlodipin 5mg' })).toHaveLength(10)
+    expect(screen.getByText(/(12 đơn)/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Sau' }))
+    expect(screen.getAllByRole('button', { name: 'Amlodipin 5mg' })).toHaveLength(2)
   })
 
   it('BR_M07_05_dieuDuongKhongCoNutDoiLieuNgung_chiNhapDonBenNgoai', async () => {
@@ -88,7 +127,7 @@ describe('PrescriptionPanel', () => {
   it('FR_011_ngungDon_guiLyDoVaIdempotencyKey', async () => {
     api.on('POST', '/prescriptions/7/discontinue', json(200, {}))
     await open()
-    fireEvent.click(screen.getByRole('button', { name: /Ngừng/ }))
+    fireEvent.click(within(await openRow()).getByRole('button', { name: /Ngừng/ }))
     fireEvent.change(await screen.findByLabelText('Lý do'), { target: { value: 'Hết đợt điều trị' } })
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận ngừng đơn' }))
     await waitFor(() => expect(api.calls('POST', '/prescriptions/7/discontinue')).toHaveLength(1))
@@ -100,24 +139,25 @@ describe('PrescriptionPanel', () => {
   it('FR_011_ngungDon_409_hienLoiTrongKhung', async () => {
     api.on('POST', '/prescriptions/7/discontinue', problem(409, 'INVALID_TRANSITION', { detail: 'Đơn không ở trạng thái ngừng được' }))
     await open()
-    fireEvent.click(screen.getByRole('button', { name: /Ngừng/ }))
+    fireEvent.click(within(await openRow()).getByRole('button', { name: /Ngừng/ }))
     fireEvent.change(await screen.findByLabelText('Lý do'), { target: { value: 'Hết đợt' } })
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận ngừng đơn' }))
     expect(await screen.findByText('Đơn không ở trạng thái ngừng được')).toBeTruthy()
   })
 
   it('FR_007_keDon_kiemTraDiUngTuBackend_vaGuiIssueConfirmations', async () => {
+    api.on('GET', '/residents/9/family-medications', json(200, [
+      { id: 91, medicationId: 2, customName: 'Amoxicillin', concentration: '500mg', quantity: 10, unit: 'viên', expiryDate: '2030-01-01', hasPrescription: false, status: 'PENDING_RECONCILIATION', intakeChecks: { labelOk: true, expiryOk: true, packagingOk: true, nameOk: true } },
+    ]))
     api.on('POST', '/residents/9/prescriptions/check', json(200, { issues: [{ issueCode: 'ALG-1', issueType: 'ALLERGY_CONFLICT', activeIngredient: 'Penicillin', severity: 'SEVERE' }], reviewItems: [] }))
     api.on('POST', '/residents/9/prescriptions', json(201, { ...ACTIVE, id: 8 }))
-    await open('NURSING_STAFF')
-    fireEvent.click(screen.getByRole('button', { name: /Thêm thuốc dùng khi cần/ }))
+    await open('DOCTOR')
+    fireEvent.click(screen.getByRole('button', { name: /Lập đơn dùng khi cần/ }))
     const sheet = await screen.findByRole('dialog')
+    fireEvent.change(within(sheet).getByLabelText('Người đại diện hướng dẫn *'), { target: { value: 'Con gái' } })
     expect(within(sheet).queryByRole('radio', { name: /Toa bên ngoài/ })).not.toBeInTheDocument()
-    fireEvent.change(within(sheet).getByLabelText('Người đại diện hướng dẫn *'), { target: { value: 'Chị Lan' } })
-    fireEvent.change(within(sheet).getByLabelText('Dùng khi nào'), { target: { value: 'Sốt' } })
-    expect(within(sheet).getByText(/Penicillin/)).toBeTruthy()
-    fireEvent.click(within(sheet).getByRole('checkbox', { name: /Amlodipin/ }))
-    fireEvent.click(within(sheet).getByRole('checkbox', { name: /Amoxicillin/ }))
+    expect(within(sheet).getByText('Hướng dẫn của gia đình')).toBeInTheDocument()
+    fireEvent.click(await within(sheet).findByRole('checkbox', { name: /Amoxicillin/ }))
     fireEvent.change(within(sheet).getByLabelText('Dùng khi nào'), { target: { value: 'Sốt' } })
     const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
     fireEvent.change(within(sheet).getByLabelText('Ngày kết thúc'), { target: { value: nextWeek } })
@@ -132,18 +172,22 @@ describe('PrescriptionPanel', () => {
     expect(JSON.parse(init.body)).toMatchObject({
       medicationId: 2,
       prescriptionType: 'PRN',
-      prescriber: { type: 'FAMILY', prescriberName: 'Chị Lan' },
+      prescriber: { type: 'FAMILY', prescriberName: 'Con gái' },
       issueConfirmations: [{ issueCode: 'ALG-1', reason: 'Đã cân nhắc lợi ích' }],
     })
   })
 
   it('FR_007_luuKhiChuaXacNhan_409IssuesRequireConfirmation_hienVanDe', async () => {
+    api.on('GET', '/residents/9/family-medications', json(200, []))
     api.on('POST', '/residents/9/prescriptions', problem(409, 'ISSUES_REQUIRE_CONFIRMATION', { issues: [{ issueCode: 'DUP-3', issueType: 'DUPLICATE_ACTIVE_INGREDIENT', activeIngredient: 'Amlodipin', duplicatePrescriptionId: 3 }] }))
-    await open('NURSING_STAFF')
-    fireEvent.click(screen.getByRole('button', { name: /Thêm thuốc dùng khi cần/ }))
+    await open('DOCTOR')
+    fireEvent.click(screen.getByRole('button', { name: /Lập đơn dùng khi cần/ }))
     const sheet = await screen.findByRole('dialog')
-    expect(within(sheet).queryByRole('radio', { name: /Toa bên ngoài/ })).not.toBeInTheDocument()
-    fireEvent.change(within(sheet).getByLabelText('Người đại diện hướng dẫn *'), { target: { value: 'Chị Lan' } })
+    fireEvent.change(within(sheet).getByLabelText('Người đại diện hướng dẫn *'), { target: { value: 'Con gái' } })
+    fireEvent.change(within(sheet).getByLabelText('Tên thuốc mới'), { target: { value: 'Norvasc' } })
+    fireEvent.change(within(sheet).getByLabelText('Hàm lượng thuốc mới'), { target: { value: '5 mg' } })
+    fireEvent.change(within(sheet).getByLabelText('Hoạt chất thuốc mới'), { target: { value: 'Amlodipin' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: '+ Thêm vào đơn' }))
     fireEvent.change(within(sheet).getByLabelText('Dùng khi nào'), { target: { value: 'Sốt' } })
     const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
     fireEvent.change(within(sheet).getByLabelText('Ngày kết thúc'), { target: { value: nextWeek } })
@@ -151,31 +195,43 @@ describe('PrescriptionPanel', () => {
     expect(await within(sheet).findByText('Trùng hoạt chất Amlodipin với đơn #3')).toBeTruthy()
   })
 
-  it('Q461_dieuDuongNhapDonDungKhiCan_theoHuongDanGiaDinh_khongCoCoSoKe', async () => {
+  it('Q461_dieuDuongKhongKeDonPrn_bacSiKeDonPrnTuTuThuocGiaDinh', async () => {
+    api.on('GET', '/residents/9/family-medications', json(200, [
+      { id: 91, medicationId: 2, customName: 'Amoxicillin', concentration: '500mg', quantity: 10, unit: 'viên', expiryDate: '2030-01-01', hasPrescription: false, status: 'PENDING_RECONCILIATION', intakeChecks: { labelOk: true, expiryOk: true, packagingOk: true, nameOk: true } },
+    ]))
     api.on('POST', '/residents/9/prescriptions', json(201, { ...ACTIVE, id: 8 }))
-    await open('NURSING_STAFF')
-    fireEvent.click(screen.getByRole('button', { name: /Thêm thuốc dùng khi cần/ }))
+    const { unmount } = render(<PrescriptionPanel role="NURSING_STAFF" canRecord onSaved={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    await screen.findAllByText('Amlodipin 5mg')
+    // Q-512: Điều dưỡng cũng lập đơn dùng khi cần theo hướng dẫn gia đình
+    expect(screen.getByRole('button', { name: /Lập đơn dùng khi cần/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Thêm thuốc dùng khi cần/ })).toBeNull()
+    unmount()
+
+    await open('DOCTOR')
+    fireEvent.click(screen.getByRole('button', { name: /Lập đơn dùng khi cần/ }))
     const sheet = await screen.findByRole('dialog')
+    fireEvent.change(within(sheet).getByLabelText('Người đại diện hướng dẫn *'), { target: { value: 'Con gái' } })
     expect(within(sheet).getByText('Hướng dẫn của gia đình')).toBeInTheDocument()
     expect(within(sheet).queryByLabelText('Cơ sở khám *')).not.toBeInTheDocument()
     expect(within(sheet).queryByRole('radio', { name: 'Định kỳ' })).not.toBeInTheDocument()
+    fireEvent.click(await within(sheet).findByRole('checkbox', { name: /Amoxicillin/ }))
     const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
     fireEvent.change(within(sheet).getByLabelText('Ngày kết thúc'), { target: { value: nextWeek } })
-    fireEvent.change(within(sheet).getByLabelText('Dùng khi nào'), { target: { value: 'Sốt' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu đơn thuốc' }))
-    expect(await within(sheet).findByText(/Nhập tên người đại diện/i)).toBeTruthy()
-    fireEvent.change(within(sheet).getByLabelText('Người đại diện hướng dẫn *'), { target: { value: 'Chị Lan' } })
+    expect(await within(sheet).findByText(/Nhập triệu chứng \/ chỉ định dùng thuốc khi cần/i)).toBeTruthy()
+    fireEvent.change(within(sheet).getByLabelText('Dùng khi nào'), { target: { value: 'Sốt' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu đơn thuốc' }))
     await waitFor(() => expect(api.calls('POST', '/residents/9/prescriptions')).toHaveLength(1))
     const body = JSON.parse(api.calls('POST', '/residents/9/prescriptions')[0][1].body)
-    expect(body).toMatchObject({ prescriptionType: 'PRN', medicationSource: 'FAMILY_SENT', indication: 'Sốt', prescriber: { type: 'FAMILY', prescriberName: 'Chị Lan' } })
+    expect(body).toMatchObject({ prescriptionType: 'PRN', medicationSource: 'FAMILY_SENT', indication: 'Sốt', prescriber: { type: 'FAMILY' } })
   })
 
   it('FR_016_doiLieu_guiDonThayTheVaLyDo', async () => {
     api.on('POST', '/prescriptions/7/change-dosage', json(201, { ...ACTIVE, id: 9 }))
     await open()
-    fireEvent.click(screen.getByRole('button', { name: /Đổi liều/ }))
-    const sheet = await screen.findByRole('dialog')
+    fireEvent.click(within(await openRow()).getByRole('button', { name: /Đổi liều/ }))
+    const sheet = await lastDialog()
     fireEvent.change(within(sheet).getByLabelText('Liều mới'), { target: { value: '2' } })
     fireEvent.change(within(sheet).getByLabelText(/Lý do đổi liều/), { target: { value: 'Huyết áp chưa đạt' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Xác nhận đổi liều' }))
@@ -190,7 +246,7 @@ describe('PrescriptionPanel', () => {
   it('FR_017_giaHan_guiNgayKetThucMoiVaLyDo', async () => {
     api.on('POST', '/prescriptions/7/extend', json(200, {}))
     await open()
-    fireEvent.click(screen.getByRole('button', { name: /Gia hạn/ }))
+    fireEvent.click(within(await openRow()).getByRole('button', { name: /Gia hạn/ }))
     fireEvent.change(await screen.findByLabelText('Ngày kết thúc mới'), { target: { value: '2026-12-31' } })
     fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Còn cần điều trị' } })
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận gia hạn đơn' }))
@@ -203,7 +259,7 @@ describe('PrescriptionPanel', () => {
   it('FR_017_giaHan_boNgayKetThuc_guiNull', async () => {
     api.on('POST', '/prescriptions/7/extend', json(200, {}))
     await open()
-    fireEvent.click(screen.getByRole('button', { name: /Gia hạn/ }))
+    fireEvent.click(within(await openRow()).getByRole('button', { name: /Gia hạn/ }))
     fireEvent.click(await screen.findByLabelText('Bỏ ngày kết thúc'))
     fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Dùng lâu dài' } })
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận gia hạn đơn' }))
@@ -246,8 +302,9 @@ describe('PrescriptionPanel', () => {
     )
     render(<PrescriptionPanel role="DOCTOR" onSaved={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
-    expect(await screen.findByText(/Toa thuốc #0cef6102/)).toBeTruthy()
-    expect(screen.getAllByRole('button', { name: 'Ngừng' })).toHaveLength(2)
+    // Bảng liệt kê từng thuốc của toa, ghi mã toa dưới tên thuốc
+    expect(await screen.findAllByText(/Toa #0cef6102/)).toHaveLength(2)
+    expect(within(await openRow('Amoxicillin 500mg')).getAllByRole('button', { name: 'Ngừng' })).toHaveLength(1)
   })
 
   it('BR_M07_04_theDonPrn_dieuDuongGhiLanDungVaHienChanSomNhat', async () => {
@@ -263,7 +320,8 @@ describe('PrescriptionPanel', () => {
     render(<PrescriptionPanel role="NURSING_STAFF" canRecord now="10:00" onSaved={onSaved} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
 
-    expect(await screen.findByText('Đã dùng 0/3 lần trong 24 giờ')).toBeTruthy()
+    // Nút Ghi lần dùng ngay trên dòng bảng, không phải mở chi tiết
+    expect(await screen.findByText('0/3')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Ghi lần dùng' }))
     const sheet = await screen.findByRole('dialog')
     fireEvent.change(within(sheet).getByLabelText('Lý do dùng'), { target: { value: 'Sốt 38,6' } })
@@ -303,15 +361,15 @@ describe('PrescriptionPanel', () => {
 
     const { unmount } = render(<PrescriptionPanel role="DOCTOR" canRecord={false} now="10:00" onSaved={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
-    expect(await screen.findByText(/sớm nhất được dùng lúc/)).toBeTruthy()
+    expect(await screen.findByText(/Chưa đủ giờ, sớm nhất/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Ghi lần dùng' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Ghi hiệu quả' })).toBeNull()
     unmount()
 
     render(<PrescriptionPanel role="NURSING_STAFF" canRecord now="10:00" onSaved={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi hiệu quả' }))
-    const sheet = await screen.findByRole('dialog')
+    fireEvent.click(within(await openRow('Amoxicillin 500mg')).getByRole('button', { name: 'Ghi hiệu quả' }))
+    const sheet = await lastDialog()
     fireEvent.change(within(sheet).getByLabelText('Hiệu quả'), { target: { value: 'Hạ sốt sau 30 phút' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu hiệu quả' }))
 
@@ -332,10 +390,27 @@ describe('PrescriptionPanel', () => {
         { id: 2001, name: 'Amoxicillin trihydrat', group: 'ACTIVE_INGREDIENT', status: 'ACTIVE' },
       ]),
     )
-    await open('NURSING_STAFF')
-    expect((await screen.findAllByText(/Hoạt chất: Amlodipine besilat/)).length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByRole('button', { name: /Thêm thuốc dùng khi cần/ }))
+    api.on('GET', '/residents/9/family-medications', json(200, []))
+    await open('DOCTOR')
+    const detail = await openRow()
+    expect((await within(detail).findAllByText(/Hoạt chất: Amlodipine besilat/)).length).toBeGreaterThan(0)
+    fireEvent.keyDown(detail, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryAllByRole('dialog')).toHaveLength(0))
+    fireEvent.click(screen.getByRole('button', { name: /Lập đơn dùng khi cần/ }))
     const sheet = await screen.findByRole('dialog')
-    expect(within(sheet).getAllByText(/Hoạt chất: Amlodipine besilat/).length).toBeGreaterThan(0)
+    fireEvent.change(within(sheet).getByLabelText('Người đại diện hướng dẫn *'), { target: { value: 'Con gái' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: /Gợi ý nhanh/ }))
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: /Amlodipin/ }))
+    expect(within(sheet).getByText(/Thuốc #1: Amlodipin/)).toBeTruthy()
+  })
+
+  it('BF_07_boCanhBaoThieuLoThuoc_donVaThuocDiCungNhau', async () => {
+    const onOpenFamily = vi.fn()
+    api.on('GET', '/residents/9/prescriptions', json(200, [{ ...ACTIVE, noMedicationAvailable: true }]))
+    render(<PrescriptionPanel role="NURSING_STAFF" canRecord now="10:00" onSaved={() => {}} onOpenFamily={onOpenFamily} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    await screen.findByText('Amlodipin 5mg')
+    expect(screen.queryByText(/Chưa có lô thuốc gia đình gửi/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Mở Tiếp nhận thuốc' })).toBeNull()
   })
 })

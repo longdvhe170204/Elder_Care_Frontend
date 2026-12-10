@@ -90,7 +90,7 @@ export function PrnPanel({ canRecord, now, onSaved }) {
                   </span>
                 </div>
                 <span className="text-xs text-slate-500">
-                  Chỉ định dùng thuốc khi cần (PRN) theo triệu chứng lâm sàng
+                  Thuốc dùng khi cần theo hướng dẫn của gia đình
                 </span>
               </div>
             </div>

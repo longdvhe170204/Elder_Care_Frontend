@@ -16,10 +16,11 @@ import { getResidentsById } from '@/api/api001'
 import { cn } from '@/lib/utils'
 import { DoseSheet } from './DoseSheet'
 import { DoseTags } from './DoseTags'
-import { loadDoseRound, receiveDoses, recordDoses, returnDose } from './doseRound'
+import { handoffDoseReceipt, loadDoseRound, receiveDoses, recordDoses, returnDose, todayVN } from './doseRound'
 import { hhmm } from './doseRoundView'
 import { windowOf } from './medicationTime'
 import { FamilyMedicationPanel } from './FamilyMedicationPanel'
+import { MedicationCatalogPage } from '@/features/medication-catalog/MedicationCatalogPage'
 import { DoseHistoryPanel } from './DoseHistoryPanel'
 import { LateDoseSheet } from './LateDoseSheet'
 import { PrescriptionPanel } from './PrescriptionPanel'
@@ -39,8 +40,8 @@ import { TemporaryNursePanel } from './TemporaryNursePanel'
 const RECORD_ROLE = 'NURSING_STAFF'
 const MANAGER_ROLE = 'NURSING_HOME_MANAGER'
 const OPEN = ['Đến giờ', 'Trễ']
-// Bỏ lỡ còn việc (ghi đã dùng muộn) nên có nhóm riêng, không gộp vào Đã xong (audit BF-07 2026-12-04)
-const FILTERS = ['Tất cả', 'Trễ', 'Đến giờ', 'Bỏ lỡ', 'Chưa đến giờ', 'Đã xong']
+// 4 trạng thái chính lọc qua 4 thẻ KPI phía trên; thanh lọc nhanh chỉ giữ Tất cả và Bỏ lỡ để tránh trùng lặp
+const FILTERS = ['Tất cả', 'Bỏ lỡ']
 
 const FILTER_BADGES = {
   'Tất cả': {
@@ -316,26 +317,9 @@ function ReconciliationMode({ resident, setResident, isDoctor, onSaved }) {
     )
   }, [needsName, resident?.id, setResident])
   const name = resident && (resident.personalInfo?.fullName ?? `Người cao tuổi mã ${resident.id}`)
-  const pendingCount = entries.filter((e) => e.status === 'PENDING_CONFIRMATION').length
-  const overdueCount = entries.filter((e) => e.overdue).length
-  const openCount = entries.filter((e) => !e.reconciliationId || e.status === 'OPEN').length
+  const worklistByResident = new Map(entries.map((e) => [e.residentId, e]))
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border bg-card p-4 shadow-xs">
-          <p className="text-xs font-semibold text-muted-foreground">Chờ bác sĩ xác nhận</p>
-          <p className="mt-1 text-2xl font-extrabold tabular-nums">{pendingCount}</p>
-        </div>
-        <div className="rounded-2xl border bg-card p-4 shadow-xs">
-          <p className="text-xs font-semibold text-muted-foreground">Quá hạn xử lý</p>
-          <p className="mt-1 text-2xl font-extrabold tabular-nums text-rose-600">{overdueCount}</p>
-        </div>
-        <div className="rounded-2xl border bg-card p-4 shadow-xs">
-          <p className="text-xs font-semibold text-muted-foreground">Chờ lập / Đang mở</p>
-          <p className="mt-1 text-2xl font-extrabold tabular-nums">{openCount}</p>
-        </div>
-      </div>
-
+    <div className="flex flex-col gap-5">
       <NowStrip
         label="Cần đối chiếu"
         items={entries.map((e) => ({
@@ -354,7 +338,29 @@ function ReconciliationMode({ resident, setResident, isDoctor, onSaved }) {
                 Danh sách người cao tuổi
               </h3>
             </div>
-            <ResidentPicker onPick={setResident} selectedId={resident?.id} />
+            <ResidentPicker
+              onPick={setResident}
+              selectedId={resident?.id}
+              renderTag={(r) => {
+                const entry = worklistByResident.get(r.id)
+                if (!entry) return null
+                const tone = entry.overdue
+                  ? 'bg-rose-100 text-rose-700'
+                  : entry.status === 'PENDING_CONFIRMATION'
+                    ? 'bg-sky-100 text-sky-800'
+                    : 'bg-amber-100 text-amber-800'
+                const label = entry.overdue
+                  ? 'Quá hạn'
+                  : entry.status === 'PENDING_CONFIRMATION'
+                    ? 'Chờ BS'
+                    : 'Cần lập'
+                return (
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${tone}`}>
+                    {label}
+                  </span>
+                )
+              }}
+            />
           </div>
         </div>
 
@@ -365,6 +371,7 @@ function ReconciliationMode({ resident, setResident, isDoctor, onSaved }) {
               key={resident.id}
               residentId={resident.id}
               residentName={name}
+              residentStatus={resident.status}
               defaultReason={resident.status === 'ADMISSION_IN_PROGRESS' ? 'ADMISSION' : undefined}
               isDoctor={isDoctor}
               onChanged={(message) => {
@@ -400,6 +407,8 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   // kết có chế độ đối chiếu thì về vòng phát thuốc (test luồng BF-01 2026-11-29)
   const { can } = usePermissions()
   const canReconcile = can('MEDICATION_RECONCILIATION', 'VIEW')
+  // Q-514: Bác sĩ, Quản lý viện sửa cờ thuốc không kê đơn khi người tiếp nhận khai sai
+  const canEditCatalog = can('MEDICATION_CATALOG', 'UPDATE')
   // Thuốc gia đình gửi cùng dòng quyền (006 FR-049)
   const mode = ['reconciliation', 'family'].includes(chosenMode) && !canReconcile ? 'scheduled' : chosenMode
   const [filter, setFilter] = useState('Tất cả')
@@ -415,18 +424,27 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   // Người đang chọn ở chế độ Đối chiếu thuốc; tab Đơn thuốc chuyển sang đúng người khi có đơn chờ đối chiếu (006 T074)
   const [reconciling, setReconciling] = useState(() => (residentId ? { id: Number(residentId) } : null))
 
+  const roundRange = useCallback(() => {
+    const todayStart = new Date(`${todayVN()}T00:00:00+07:00`)
+    const hourVN = Number(hhmm(new Date()).slice(0, 2))
+    // Ca đêm (18:00 -> 07:00): từ 00:00..06:59 lùi mốc bắt đầu về 18:00 hôm qua để giữ đủ liều đã phát tối qua
+    const start = hourVN < 7 ? new Date(todayStart.getTime() - 6 * 3600 * 1000) : todayStart
+    const end = new Date(todayStart.getTime() + (hourVN >= 18 ? 31 : 24) * 3600 * 1000)
+    return { from: start.toISOString(), to: end.toISOString() }
+  }, [])
+
   const reload = useCallback(async () => {
     try {
-      setRound(await loadDoseRound())
+      setRound(await loadDoseRound(roundRange()))
       setProblem(null)
     } catch (error) {
       setProblem(problemOf(error))
     }
-  }, [])
+  }, [roundRange])
 
   useEffect(() => {
     let cancelled = false
-    loadDoseRound().then(
+    loadDoseRound(roundRange()).then(
       (data) => !cancelled && setRound(data),
       (error) => !cancelled && setProblem(problemOf(error)),
     )
@@ -436,11 +454,19 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
       cancelled = true
       clearInterval(tick)
     }
-  }, [])
+  }, [roundRange])
 
   const shift = { now: clock, start: round?.shift?.start, end: round?.shift?.end }
   const groups = groupsOf(round?.doses ?? [], round?.residents ?? [])
   const count = (s) => (s === 'Tất cả' ? groups.length : groups.filter((g) => g.status === s).length)
+  const upcomingCounts = groups
+    .filter((g) => g.status === 'Chưa đến giờ')
+    .reduce((acc, g) => acc.set(g.time, (acc.get(g.time) ?? 0) + 1), new Map())
+  const upcomingSummary = [...upcomingCounts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(0, 3)
+    .map(([t, n]) => `${t} (${n})`)
+    .join(' · ')
 
   // Lọc theo thanh tìm kiếm
   const searchedGroups = groups.filter((g) => {
@@ -483,6 +509,17 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
     await reload()
   }
 
+  async function handoff(dose, payload) {
+    try {
+      await handoffDoseReceipt(dose, payload)
+      setAnnouncement(`Đã xử lý liều ${dose.drug} của ${opening.resident.name}.`)
+      setProblem(null)
+    } catch (error) {
+      setProblem(problemOf(error))
+    }
+    await reload()
+  }
+
   async function save(results) {
     try {
       await recordDoses(results)
@@ -500,9 +537,17 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
       <PageHeader
         title={<span className="text-[#142B45] dark:text-[#C9D6E5] font-bold tracking-tight">Phát thuốc</span>}
         subtitle={
-          canRecord
-            ? 'Liều của người cao tuổi được phân công cho bạn trong ca. Mỗi thẻ là một lượt phát: một người ở một mốc giờ.'
-            : 'Bạn chỉ xem; xác nhận liều do Điều dưỡng thực hiện.'
+          mode === 'reconcile'
+            ? 'Đối chiếu đơn thuốc từ cơ sở khám ngoài hoặc khi nhập, ra viện với thuốc đang dùng.'
+            : mode === 'orders'
+              ? 'Xem và quản lý đơn thuốc đang hiệu lực, tạm dừng hoặc chờ đối chiếu.'
+              : mode === 'family'
+                ? 'Tiếp nhận, kiểm tra tiêu chí và gắn lô thuốc từ bên ngoài (nhập viện, ra viện, gia đình gửi) vào đơn.'
+                : mode === 'history'
+                  ? 'Theo dõi lịch sử trạng thái và kết quả phát thuốc theo ngày.'
+                  : canRecord
+                    ? 'Liều của người cao tuổi được phân công cho bạn trong ca. Mỗi thẻ là một lượt phát: một người ở một mốc giờ.'
+                    : 'Bạn chỉ xem; xác nhận liều do Điều dưỡng thực hiện.'
         }
         aside={
           <div className="flex items-center gap-2.5">
@@ -597,7 +642,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
                 )}
               >
-                Thuốc gia đình gửi
+                Tiếp nhận thuốc
               </ToggleGroupItem>
             )}
             <ToggleGroupItem
@@ -611,6 +656,19 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
             >
               Lịch sử phát thuốc
             </ToggleGroupItem>
+            {canEditCatalog && (
+              <ToggleGroupItem
+                value="catalog"
+                className={cn(
+                  'rounded-full px-4 py-2.5 text-sm font-extrabold transition-all duration-200',
+                  mode === 'catalog'
+                    ? '!bg-white !text-[#24496F] shadow-md border-2 border-[#24496F] -translate-y-0.5'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
+                )}
+              >
+                Danh mục thuốc
+              </ToggleGroupItem>
+            )}
             {role === MANAGER_ROLE && (
               <ToggleGroupItem
                 value="temporary"
@@ -675,7 +733,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                   </div>
 
                   <span className={cn('text-[11px] font-medium mt-0.5', cfg.hintColor)}>
-                    {cfg.hint}
+                    {filterValue === 'Chưa đến giờ' && upcomingSummary ? upcomingSummary : cfg.hint}
                   </span>
 
                   {isSelected && (
@@ -775,8 +833,22 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
 
       {mode === 'history' ? (
         <DoseHistoryPanel />
+      ) : mode === 'catalog' ? (
+        <MedicationCatalogPage role={role} embedded />
       ) : mode === 'family' ? (
-        <FamilyMedicationPanel role={role} canRecord={canRecord} onSaved={setAnnouncement} />
+        <FamilyMedicationPanel
+          role={role}
+          canRecord={canRecord}
+          onSaved={setAnnouncement}
+          onReconcile={
+            canReconcile
+              ? (resident) => {
+                  setReconciling(resident)
+                  setMode('reconciliation')
+                }
+              : undefined
+          }
+        />
       ) : mode === 'temporary' ? (
         <TemporaryNursePanel onSaved={setAnnouncement} />
       ) : mode === 'reconciliation' ? (
@@ -791,6 +863,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
           role={role}
           canRecord={canRecord}
           onSaved={setAnnouncement}
+          onOpenFamily={() => setMode('family')}
           onReconcile={
             canReconcile
               ? (resident) => {
@@ -813,7 +886,8 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
           <p className="mt-1.5 max-w-md text-xs text-slate-500 leading-relaxed dark:text-slate-400">
             {shift.start
               ? `Ca trực hiện tại (${shift.start} – ${shift.end}) không có lịch phát thuốc nào cần thực hiện.`
-              : 'Hiện tại chưa có ca trực nào được phân công hoặc ca trực đã hết giờ.'}
+              : 'Hiện tại chưa có ca trực nào được phân công hoặc ca trực đã hết giờ.'}{' '}
+            Các đơn mới xác nhận sẽ lên lịch từ ca/ngày tiếp theo; liều đã qua giờ xem ở tab Lịch sử phát thuốc.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Button
@@ -823,6 +897,14 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
               className="rounded-xl bg-[#24496f] hover:bg-[#1b3754] text-white px-4 py-2 text-xs font-semibold shadow-xs"
             >
               Xem danh sách Đơn thuốc
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setMode('history')}
+              className="rounded-xl border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+            >
+              Xem Lịch sử phát thuốc
             </Button>
             <Button
               variant="outline"
@@ -916,6 +998,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
         onSave={save}
         onReceive={receive}
         onReturn={giveBack}
+        onHandoff={handoff}
       />
     </div>
   )

@@ -524,3 +524,52 @@ it('chonNgayTrenLich_nhayToiNgayDo', async () => {
     expect(api.calls('GET', '/shift-schedules').some(([url]) => String(url).includes('2030-02'))).toBe(true),
   )
 })
+
+it('Q490_doiDieuDuong_ganCoDieuDuongPhuTrach', async () => {
+  api.on('GET', '/me/permissions', json(200, MANAGER))
+  api.on('GET', '/shift-schedules', json(200, []))
+  api.on(
+    'GET',
+    '/staff',
+    json(200, [
+      { id: 22, fullName: '[Nhân viên kiểm thử]' },
+      { id: 44, fullName: '[Điều dưỡng kiểm thử]' },
+    ]),
+  )
+  api.on(
+    'GET',
+    '/shifts/5/source-data',
+    json(200, {
+      shift: SHIFT,
+      members: [
+        { staffId: 22, role: 'CAREGIVER' },
+        { staffId: 44, role: 'NURSING_STAFF' },
+      ],
+      residents: [
+        {
+          residentId: 77,
+          attendance: 'IN_RESIDENCE',
+          assignments: [],
+          planItems: [{ id: 91, taskTypeId: 9, content: 'Theo dõi sinh hiệu', performerRole: 'NURSING_STAFF' }],
+          planOccurrences: [{ itemId: 91, plannedAt: '2030-01-10T01:00:00Z' }],
+          otherSources: [],
+        },
+      ],
+    }),
+  )
+  api.on('POST', '/shifts/5/assignments', json(201, { id: 503, warnings: [] }))
+  view()
+  const select = await screen.findByLabelText('Điều dưỡng cho [Họ tên kiểm thử]')
+  await waitFor(() => expect(select).toBeEnabled())
+  fireEvent.change(select, { target: { value: '44' } })
+  await waitFor(() => expect(api.calls('POST', '/shifts/5/assignments')).toHaveLength(1))
+  const [, options] = api.calls('POST', '/shifts/5/assignments')[0]
+  expect(JSON.parse(options.body)).toEqual({
+    staffId: 44,
+    targetType: 'RESIDENT',
+    targetId: 77,
+    role: 'NURSING_STAFF',
+    assignmentKind: 'PRIMARY',
+    assignedNurse: true,
+  })
+})

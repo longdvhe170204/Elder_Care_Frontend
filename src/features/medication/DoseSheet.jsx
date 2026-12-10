@@ -11,7 +11,7 @@ import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { cn } from '@/lib/utils'
 import { POSTPONE } from './doseRoundView'
 import { DoseTags } from './DoseTags'
-import { isNumber, measurementLabel, measurementUnit } from './measurements'
+import { isNumber, measurementLabel, measurementUnit, measurementWithCondition } from './measurements'
 import { minutes, windowOf } from './medicationTime'
 
 // Khung xác nhận liều (DESIGN.md 7.2 detail-panel, form ghi nhận; spec 006 FR-021, FR-026, FR-029 → FR-032, FR-044).
@@ -54,6 +54,14 @@ const REASON_PRESETS = {
     'Người cao tuổi đã xuất viện',
     'Người cao tuổi chuyển viện cấp cứu',
   ],
+}
+
+// Q-512: ngưỡng của đơn hiện cạnh ô nhập chỉ số; không có ngưỡng thì không hiện
+function thresholdNote(code, conditions = []) {
+  const c = conditions.find((x) => x.metric === code)
+  if (!c || (c.minValue == null && c.maxValue == null)) return null
+  const hold = c.holdInstruction ? `. Ngoài ngưỡng: ${c.holdInstruction}` : ''
+  return `Ngưỡng của đơn: ${measurementWithCondition(code, conditions)}${hold}`
 }
 
 function checkMeasurementWarnings(dose, measure = {}) {
@@ -100,9 +108,6 @@ function errorsOf(dose, entry, now) {
   if (NEEDS_RECEIPT.includes(entry.result) && !dose.receivedByMe) e.receipt = 'Nhận thuốc trước khi ghi kết quả này'
   if (entry.result === 'Đã dùng') {
     if (!HHMM.test(entry.time) || entry.time > now) e.time = `Nhập giờ dạng HH:mm, không sau ${now}`
-    // BR-M07-26: đơn yêu cầu đo chỉ số trước khi dùng thì phải nhập đủ mới ghi được Đã dùng
-    const missing = (dose.measurements ?? []).filter((code) => !isNumber(entry.measure?.[code]))
-    if (missing.length > 0) e.measure = `Nhập chỉ số đo trước khi dùng: ${missing.map(measurementLabel).join(', ')}`
   } else if (!entry.reason.trim()) {
     e.reason =
       entry.result === 'Từ chối'
@@ -120,15 +125,23 @@ function errorsOf(dose, entry, now) {
 // và khóa Nhận thuốc thay vì để Điều dưỡng biết lỗi ở bước cuối (audit BF-07 2026-12-04)
 const lacksFamilyLot = (dose) => dose.source === 'Gia đình gửi' && (dose.lots ?? []).length === 0
 
-function ReceiptBar({ dose, onReceive, onReturn }) {
+const HANDOFF_OUTCOMES = [
+  ['LOST_OR_DAMAGED', 'Thuốc bị mất / rơi hỏng (mở khóa để soạn liều mới)'],
+  ['TAKE_OVER', 'Thuốc vẫn còn nguyên tại giường / khay (chuyển quyền nhận sang tôi)'],
+  ['ALREADY_ADMINISTERED', 'Cụ đã uống rồi (xác nhận Đã dùng hộ)'],
+]
+
+function ReceiptBar({ dose, onReceive, onReturn, onHandoff }) {
   const [returning, setReturning] = useState(false)
+  const [handoffOpen, setHandoffOpen] = useState(false)
+  const [outcome, setOutcome] = useState('TAKE_OVER')
   const [reason, setReason] = useState('')
   const [error, setError] = useState(null)
   if (!dose.received && lacksFamilyLot(dose)) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="type-caption text-destructive">
-          Chưa có thuốc gia đình gửi dùng được cho liều này. Tiếp nhận lô ở tab Thuốc gia đình gửi rồi mới cho dùng.
+          Chưa có thuốc gia đình gửi dùng được cho liều này. Tiếp nhận lô ở tab Tiếp nhận thuốc rồi mới cho dùng.
         </span>
         <Button type="button" variant="outline" className="h-11" disabled>
           Nhận thuốc
@@ -157,7 +170,72 @@ function ReceiptBar({ dose, onReceive, onReturn }) {
         )}
       </div>
       {dose.locked && (
-        <span className="type-caption text-muted-foreground">Liều đã có người khác nhận; chỉ người nhận ghi được kết quả.</span>
+        <div className="flex flex-col gap-2">
+          <span className="type-caption text-muted-foreground">Liều đã có người khác nhận; chỉ người nhận ghi được kết quả.</span>
+          {onHandoff && !handoffOpen && (
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 rounded-xl border-amber-300 bg-amber-50/60 px-3 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+                onClick={() => {
+                  setHandoffOpen(true)
+                  setError(null)
+                }}
+              >
+                Xử lý liều thuốc khi Điều dưỡng trong ca gặp sự cố
+              </Button>
+            </div>
+          )}
+          {handoffOpen && (
+            <div className="flex flex-col gap-2.5 rounded-xl border border-amber-200 bg-amber-50/40 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
+              <fieldset className="flex flex-col gap-1.5">
+                <legend className="text-xs font-bold text-slate-900 dark:text-slate-100">Tình trạng thực tế của liều thuốc</legend>
+                {HANDOFF_OUTCOMES.map(([value, label]) => (
+                  <label key={value} className="flex cursor-pointer items-start gap-2 text-xs text-slate-800 dark:text-slate-200">
+                    <input
+                      type="radio"
+                      name={`handoff-${dose.id}`}
+                      className="mt-0.5 shrink-0"
+                      checked={outcome === value}
+                      onChange={() => setOutcome(value)}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </fieldset>
+              <Field data-invalid={(error && true) || undefined}>
+                <FieldLabel htmlFor={`handoff-reason-${dose.id}`}>Lý do xử lý</FieldLabel>
+                <Textarea
+                  id={`handoff-reason-${dose.id}`}
+                  rows={2}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Ví dụ: Điều dưỡng A ngất không tiếp tục ca..."
+                  aria-invalid={(error && true) || undefined}
+                />
+                {error && <FieldError>{error}</FieldError>}
+              </Field>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="default"
+                  className="h-10"
+                  onClick={() => {
+                    if (!reason.trim()) return setError('Nhập lý do xử lý')
+                    setError(null)
+                    onHandoff?.(dose, { outcome, reason: reason.trim() })
+                  }}
+                >
+                  Xác nhận xử lý
+                </Button>
+                <Button type="button" variant="outline" className="h-10" onClick={() => setHandoffOpen(false)}>
+                  Hủy
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
       {returning && (
         <Field data-invalid={(error && true) || undefined}>
@@ -188,7 +266,7 @@ function ReceiptBar({ dose, onReceive, onReturn }) {
   )
 }
 
-function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn }) {
+function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn, onHandoff }) {
   const late =
     entry.result === 'Đã dùng' &&
     HHMM.test(entry.time) &&
@@ -208,7 +286,7 @@ function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn }) {
           <span className="type-caption text-amber-700 font-medium">Đã hoãn: {dose.postponedReason}. Hoãn không đổi mốc Bỏ lỡ.</span>
         )}
       </div>
-      <ReceiptBar dose={dose} onReceive={onReceive} onReturn={onReturn} />
+      <ReceiptBar dose={dose} onReceive={onReceive} onReturn={onReturn} onHandoff={onHandoff} />
       {errors.receipt && <FieldError>{errors.receipt}</FieldError>}
       {!dose.locked && (
       <ToggleGroup
@@ -268,7 +346,7 @@ function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn }) {
           </Field>
           {(dose.measurements ?? []).length > 0 && (
             <Field data-invalid={(errors.measure && true) || undefined}>
-              <FieldLabel>Chỉ số đo trước khi dùng</FieldLabel>
+              <FieldLabel>Chỉ số đo trước khi dùng (nếu có)</FieldLabel>
               <div className="flex flex-col gap-2">
                 {dose.measurements.map((code) => (
                   <div key={code} className="flex flex-wrap items-center gap-2">
@@ -284,6 +362,11 @@ function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn }) {
                       className="h-11 w-28 shrink-0 tabular-nums"
                     />
                     <span className="type-caption text-muted-foreground">{measurementUnit(code)}</span>
+                    {thresholdNote(code, dose.measurementConditions) && (
+                      <span className="basis-full type-caption text-muted-foreground">
+                        {thresholdNote(code, dose.measurementConditions)}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
@@ -410,15 +493,28 @@ function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn }) {
   )
 }
 
-function SheetBody({ group, now, problem, onSave, onReceive, onReturn }) {
+function SheetBody({ group, now, problem, onSave, onReceive, onReturn, onHandoff }) {
   const open = group.doses.filter((d) => OPEN.includes(d.status))
   const [entries, setEntries] = useState(() =>
     Object.fromEntries(
       open.map((d) => [d.id, { result: '', time: now, reaction: '', reason: '', measure: {}, key: crypto.randomUUID() }]),
     ),
   )
+  // Q-490: đồng hồ trang chỉ cập nhật mỗi 30 giây nên có thể chậm hơn giờ nhận do máy chủ ghi; giờ dùng điền sẵn và mốc
+  // "không sau" lấy giờ nhận của chính mình khi giờ đó muộn hơn
+  const latestOf = (d) => (d.receivedByMe && d.receivedTime && d.receivedTime > now ? d.receivedTime : now)
+  const receiptKey = open.map((d) => `${d.id}:${d.receivedByMe ? d.receivedTime : ''}`).join('|')
+  const [seenReceipts, setSeenReceipts] = useState(receiptKey)
+  if (seenReceipts !== receiptKey) {
+    setSeenReceipts(receiptKey)
+    setEntries((all) => {
+      const bumped = open.filter((d) => all[d.id] && all[d.id].time < latestOf(d))
+      if (bumped.length === 0) return all
+      return { ...all, ...Object.fromEntries(bumped.map((d) => [d.id, { ...all[d.id], time: latestOf(d) }])) }
+    })
+  }
   const [submitted, setSubmitted] = useState(false)
-  const errors = Object.fromEntries(open.map((d) => [d.id, errorsOf(d, entries[d.id], now)]))
+  const errors = Object.fromEntries(open.map((d) => [d.id, errorsOf(d, entries[d.id], latestOf(d))]))
   const decided = open.filter((d) => entries[d.id].result)
   const noneDecided = decided.length === 0
   const r = group.resident
@@ -474,6 +570,7 @@ function SheetBody({ group, now, problem, onSave, onReceive, onReturn }) {
             onChange={(patch) => setEntries({ ...entries, [d.id]: { ...entries[d.id], ...patch } })}
             onReceive={receive}
             onReturn={onReturn}
+            onHandoff={onHandoff}
           />
         ))}
         {submitted && noneDecided && open.length > 0 && <FieldError>Chọn kết quả cho ít nhất một liều</FieldError>}
@@ -494,10 +591,10 @@ function SheetBody({ group, now, problem, onSave, onReceive, onReturn }) {
   )
 }
 
-export function DoseSheet({ group, now, problem, onOpenChange, onSave, onReceive, onReturn }) {
+export function DoseSheet({ group, now, problem, onOpenChange, onSave, onReceive, onReturn, onHandoff }) {
   return (
     <Sheet open={!!group} onOpenChange={onOpenChange}>
-      <SheetContent>{group && <SheetBody key={group.key} group={group} now={now} problem={problem} onSave={onSave} onReceive={onReceive} onReturn={onReturn} />}</SheetContent>
+      <SheetContent side="center" className="sm:max-w-lg">{group && <SheetBody key={group.key} group={group} now={now} problem={problem} onSave={onSave} onReceive={onReceive} onReturn={onReturn} onHandoff={onHandoff} />}</SheetContent>
     </Sheet>
   )
 }
