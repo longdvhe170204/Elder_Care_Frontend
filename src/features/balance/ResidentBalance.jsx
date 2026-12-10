@@ -406,11 +406,7 @@ export function ResidentBalance({ residentId, fullName, profileCode, residentSta
               <ClipboardCheckIcon aria-hidden="true" className="size-5 text-muted-foreground" />
               Quyết toán ra viện
             </h3>
-            <SettlementPanel
-              residentId={residentId}
-              revision={settlementRevision}
-              deceased={residentStatus === 'DECEASED'}
-            />
+            <SettlementPanel residentId={residentId} revision={settlementRevision} />
           </CardContent>
         </Card>
       )}

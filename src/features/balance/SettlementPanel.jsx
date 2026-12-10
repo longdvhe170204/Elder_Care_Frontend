@@ -27,16 +27,15 @@ import { FileInput } from '@/common/FileInput'
 
 // Quyết toán của một người cao tuổi (017 T033; FR-022, FR-034, FR-037, BR-M11-22, DBR-38): hai điều kiện kết thúc lưu
 // trú kèm lý do, lệnh Xác nhận quyết toán (mỗi lần tạo một phiên bản bảng PDF, phiên bản mới nhất là hiện hành), tải
-// PDF đúng phiên bản, đính kèm bản ký của người đại diện (một lần cho phiên bản hiện hành). Ngoại lệ đã duyệt của 004
-// chỉ miễn ba ý về tiền, không miễn ý xác nhận quyết toán.
+// PDF đúng phiên bản, đính kèm bản ký của người đại diện (một lần cho phiên bản hiện hành). Không có ngoại lệ
+// (Q-519): mọi ý phải đạt mới xác nhận được.
 
 const CONDITION_LABELS = {
   END_H_SETTLEMENT: 'Bảng kỳ cuối đã chốt và trừ, số dư và số dư cọc bằng 0',
   END_H_SETTLEMENT_CONFIRMATION: 'Không còn giao dịch Chờ duyệt và Kế toán đã xác nhận quyết toán',
 }
 
-// deceased: chỉ việc sau qua đời còn xin ngoại lệ quyết toán (Q-387, màn Qua đời); kết thúc lưu trú đã bỏ (demo 2026-11-25)
-export function SettlementPanel({ residentId, revision = 0, deceased = false }) {
+export function SettlementPanel({ residentId, revision = 0 }) {
   const { can } = usePermissions()
   const [state, setState] = useState({ status: 'loading' })
   const [confirming, setConfirming] = useState(false)
@@ -113,7 +112,7 @@ export function SettlementPanel({ residentId, revision = 0, deceased = false }) 
 
   if (state.status === 'loading') return <Skeleton className="h-24 w-full" />
   if (state.status === 'error') return <ProblemAlert problem={state.problem} />
-  const { conditions, versions, hasException } = state.data
+  const { conditions, versions } = state.data
   return (
     <div className="flex flex-col gap-4">
       <ul className="flex flex-col gap-3">
@@ -124,11 +123,6 @@ export function SettlementPanel({ residentId, revision = 0, deceased = false }) 
                 {condition.status === 'MET' ? 'Đạt' : 'Chưa đạt'}
               </Badge>
               <span className="type-label">{CONDITION_LABELS[condition.code] ?? condition.code}</span>
-              {deceased && (
-                <span className="type-caption text-muted-foreground">
-                  {condition.waivable ? 'Miễn được bằng ngoại lệ' : 'Không miễn được'}
-                </span>
-              )}
             </div>
             {condition.reasons.length > 0 && (
               <ul className="ml-4 list-disc type-body-sm">
@@ -140,7 +134,6 @@ export function SettlementPanel({ residentId, revision = 0, deceased = false }) 
           </li>
         ))}
       </ul>
-      {hasException && <p className="type-body-sm text-muted-foreground">Hồ sơ có ngoại lệ quyết toán đã duyệt.</p>}
       <ProblemAlert problem={failure} />
       {can('SETTLEMENT_RECORD', 'CREATE') && (
         <Button className="h-11 self-start" onClick={() => setConfirming(true)}>

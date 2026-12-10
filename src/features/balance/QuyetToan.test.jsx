@@ -9,7 +9,7 @@ import { SettlementPanel } from './SettlementPanel'
 
 const NOT_MET = {
   conditions: [
-    { code: 'END_H_SETTLEMENT', status: 'NOT_MET', waivable: true, reasons: ['Số dư cọc còn 3.000.000 đ'] },
+    { code: 'END_H_SETTLEMENT', status: 'NOT_MET', waivable: false, reasons: ['Số dư cọc còn 3.000.000 đ'] },
     {
       code: 'END_H_SETTLEMENT_CONFIRMATION',
       status: 'NOT_MET',
@@ -17,15 +17,13 @@ const NOT_MET = {
       reasons: ['Còn 2 giao dịch Chờ duyệt'],
     },
   ],
-  hasException: false,
   versions: [],
 }
 const MET = {
   conditions: [
-    { code: 'END_H_SETTLEMENT', status: 'MET', waivable: true, reasons: [] },
+    { code: 'END_H_SETTLEMENT', status: 'MET', waivable: false, reasons: [] },
     { code: 'END_H_SETTLEMENT_CONFIRMATION', status: 'MET', waivable: false, reasons: [] },
   ],
-  hasException: false,
   versions: [
     {
       id: 2,
@@ -80,15 +78,10 @@ describe('SettlementPanel (017)', () => {
     expect(await screen.findByText('Số dư cọc còn 3.000.000 đ')).toBeInTheDocument()
     expect(screen.getByText('Còn 2 giao dịch Chờ duyệt')).toBeInTheDocument()
     expect(screen.getAllByText('Chưa đạt')).toHaveLength(2)
-    // Đã bỏ xin ngoại lệ khi kết thúc lưu trú (demo 2026-11-25): không ghi điều kiện miễn được hay không
+    // Không có ngoại lệ (demo 2026-11-25, Q-519 cho cả qua đời): không ghi điều kiện miễn được hay không
     expect(screen.queryByText(/miễn được/i)).not.toBeInTheDocument()
   })
 
-  it('Q_387_quaDoi_ghiDieuKienMienDuocBangNgoaiLe', async () => {
-    setup(NOT_MET, ACCOUNTANT, { deceased: true })
-    expect(await screen.findByText('Miễn được bằng ngoại lệ')).toBeInTheDocument()
-    expect(screen.getByText('Không miễn được')).toBeInTheDocument()
-  })
 
   it('BR_M11_22_xacNhanQuyetToan_guiLenhRoiTaiLaiPhienBan', async () => {
     const api = setup(MET)
