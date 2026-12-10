@@ -152,126 +152,24 @@ describe('MedicationPage', () => {
     expect(JSON.parse(init.body)).toEqual({ reason: 'Người cao tuổi không muốn uống' })
   })
 
-  it('006_T072_cheDoDoiChieuThuoc_chonNguoi_hienPhieuCuaNguoiDo', async () => {
-    api.on(
-      'GET',
-      '/residents',
-      json(200, { items: [{ id: 9, profileCode: 'HS-0009', personalInfo: { fullName: 'Trần Thị Mai' } }] }),
-    )
-    api.on('GET', '/residents/9/prescriptions', json(200, []))
-    api.on('GET', '/medications', json(200, []))
-    api.on('GET', '/residents/9/initial-health-record', json(200, {}))
-    api.on('GET', '/residents/9/medication-reconciliations', json(200, []))
-    renderPage(<MedicationPage role="NURSING_STAFF" />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Đối chiếu thuốc' }))
-    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
-    expect(await screen.findByText('Trần Thị Mai chưa có phiếu đối chiếu thuốc.')).toBeTruthy()
-  })
-
-  it('BF_01_buoc12_nguoiDangTiepNhan_lyDoMacDinhLaTiepNhan', async () => {
-    api.on(
-      'GET',
-      '/residents',
-      json(200, {
-        items: [
-          { id: 9, profileCode: 'HS-0009', status: 'ADMISSION_IN_PROGRESS', personalInfo: { fullName: 'Trần Thị Mai' } },
-        ],
-      }),
-    )
-    api.on('GET', '/residents/9/initial-health-record', json(200, {}))
-    api.on('GET', '/residents/9/medication-reconciliations', json(200, []))
-    api.on(
-      'GET',
-      '/me/permissions',
-      json(200, [
-        { function: 'MEDICATION_RECONCILIATION', operation: 'VIEW' },
-        { function: 'MEDICATION_RECONCILIATION', operation: 'CREATE' },
-      ]),
-    )
-    renderPage(<MedicationPage role="DOCTOR" />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Đối chiếu thuốc' }))
-    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Bác sĩ trực tiếp lập phiếu đối chiếu' }))
-    expect(screen.getByLabelText('Loại đối chiếu')).toHaveValue('ADMISSION')
-  })
-
-  it('006_T074_donChoDoiChieu_nutMoChuyenSangDoiChieuDungNguoi', async () => {
-    api.on(
-      'GET',
-      '/residents',
-      json(200, { items: [{ id: 9, profileCode: 'HS-0009', personalInfo: { fullName: 'Trần Thị Mai' } }] }),
-    )
-    api.on(
-      'GET',
-      '/residents/9/prescriptions',
-      json(200, [
-        {
-          id: 7,
-          residentId: 9,
-          medicationId: 1,
-          dosage: 1,
-          route: 'Uống',
-          prescriptionType: 'PERIODIC',
-          frequency: { type: 'TIMED_SLOTS', timedSlots: ['08:00'] },
-          startedAt: '2026-11-01T01:00:00Z',
-          status: 'SUSPENDED',
-          suspensionReason: 'RECONCILIATION_PENDING',
-          prescriber: { type: 'INTERNAL' },
-          allowedCommands: [],
-        },
-      ]),
-    )
-    api.on('GET', '/medications', json(200, []))
-    api.on('GET', '/residents/9/initial-health-record', json(200, {}))
-    api.on('GET', '/residents/9/medication-reconciliations', json(200, []))
-    renderPage(<MedicationPage role="NURSING_STAFF" />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Đơn thuốc' }))
-    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Mở đối chiếu thuốc của Trần Thị Mai' }))
-    expect(await screen.findByText('Trần Thị Mai chưa có phiếu đối chiếu thuốc.')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Đối chiếu thuốc' })).toHaveAttribute('aria-pressed', 'true')
-  })
-
-  it('006_T078_danhSachCanDoiChieu_bamTenMoPhieuNguoiDo_quaHanDungTruoc', async () => {
-    api.on('GET', '/residents', json(200, { items: [] }))
-    api.on(
-      'GET',
-      '/medication-reconciliation-worklist',
-      json(200, [
-        {
-          residentId: 9,
-          reconciliationId: 4,
-          status: 'OPEN',
-          reason: 'HOSPITAL_RETURN',
-          deadlineAt: '2026-11-08T05:00:00Z',
-          overdue: true,
-          awaitingPrescriptionCount: 2,
-        },
-        { residentId: 11, awaitingPrescriptionCount: 1, overdue: false },
-      ]),
-    )
-    api.on(
-      'GET',
-      '/residents/11',
-      json(200, { id: 11, personalInfo: { fullName: 'Lê Văn Bình' }, activeHealthItems: [] }),
-    )
-    api.on('GET', '/residents/9/prescriptions', json(200, []))
-    api.on('GET', '/medications', json(200, []))
-    api.on('GET', '/residents/9/initial-health-record', json(200, {}))
-    api.on('GET', '/residents/9/medication-reconciliations', json(200, []))
-    renderPage(<MedicationPage role="NURSING_STAFF" />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Đối chiếu thuốc' }))
-    const strip = await screen.findByRole('region', { name: 'Cần đối chiếu' })
-    const names = within(strip)
-      .getAllByRole('button')
-      .map((b) => b.textContent)
-    expect(names).toEqual(['Trần Thị Mai, quá hạn', 'Lê Văn Bình, chưa lập phiếu'])
-    fireEvent.click(within(strip).getByRole('button', { name: 'Trần Thị Mai, quá hạn' }))
-    expect(await screen.findByText('Trần Thị Mai chưa có phiếu đối chiếu thuốc.')).toBeTruthy()
-  })
-
   // Test luồng BF-01 2026-11-29: Trưởng tầng vào được Phát thuốc nhưng không xem được phiếu đối chiếu (Phụ lục 27 "—"),
   // backend trả 403; tab Đối chiếu thuốc ẩn, mở từ liên kết có chế độ đối chiếu thì về vòng phát thuốc
+  // Q-520: không còn tab Đối chiếu thuốc; có quyền nhận thuốc thì có tab Nhận đơn thuốc mới, mở thẳng từ liên kết đúng người
+  it('Q520_tabNhanDonMoi_moThangDungNguoi_khongConTabDoiChieu', async () => {
+    api.on('GET', '/me/permissions', json(200, [
+      { function: 'MEDICATION_ADMINISTRATION', operation: 'VIEW' },
+      { function: 'MEDICATION_RECONCILIATION', operation: 'VIEW' },
+      { function: 'MEDICATION_RECONCILIATION', operation: 'CREATE' },
+    ]))
+    api.on('GET', '/residents', json(200, { items: [] }))
+    api.on('GET', '/residents/9/prescriptions', json(200, []))
+    api.on('GET', '/medications', json(200, []))
+    renderPage(<MedicationPage role="NURSING_STAFF" mode="newrx" residentId="9" />)
+    expect(await screen.findByRole('button', { name: 'Nhận đơn thuốc mới' })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('button', { name: 'Lưu đơn mới và dùng ngay' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Đối chiếu thuốc' })).toBeNull()
+  })
+
   it('BF_01_khongCoQuyenXemDoiChieu_anTabDoiChieu', async () => {
     api.on('GET', '/me/permissions', json(200, [{ function: 'MEDICATION_ADMINISTRATION', operation: 'VIEW' }]))
     renderPage(<MedicationPage role="FLOOR_MANAGER" mode="reconciliation" residentId="9" />)
@@ -294,21 +192,8 @@ describe('MedicationPage', () => {
 
     api.on('GET', '/me/permissions', json(200, [{ function: 'MEDICATION_ADMINISTRATION', operation: 'CREATE' }]))
     renderPage(<MedicationPage role="NURSING_STAFF" />)
-    expect(await screen.findByRole('button', { name: 'Đơn thuốc' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Y lệnh thuốc' })).toBeTruthy()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Danh mục thuốc' })).toBeNull())
-  })
-
-  it('006_T078_moTuCanhBao_vaoThangCheDoDoiChieuDungNguoi', async () => {
-    api.on('GET', '/residents', json(200, { items: [] }))
-    api.on('GET', '/medication-reconciliation-worklist', json(200, []))
-    api.on('GET', '/residents/9/prescriptions', json(200, []))
-    api.on('GET', '/medications', json(200, []))
-    api.on('GET', '/residents/9/initial-health-record', json(200, {}))
-    api.on('GET', '/residents/9/medication-reconciliations', json(200, []))
-    // residentId từ URL là chuỗi; họ tên đọc từ api-001
-    renderPage(<MedicationPage role="NURSING_STAFF" mode="reconciliation" residentId="9" />)
-    expect(await screen.findByText('Trần Thị Mai chưa có phiếu đối chiếu thuốc.')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Đối chiếu thuốc' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('BF_07_lieuTheoLichTrong_hienGoiYVaNutXemLichSu', async () => {

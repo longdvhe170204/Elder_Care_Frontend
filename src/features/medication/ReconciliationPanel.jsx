@@ -679,12 +679,22 @@ function hydrateNurseRow(item, prescriptions = [], medications = []) {
   const isCurrent = item.source === 'CURRENT_PRESCRIPTION'
   const parsed = parseComparisonSummary(item.comparisonSummary)
   const info = isCurrent ? describeCurrentPrescription(p, m) : describeCurrentPrescription(null, null)
-  const fallbackSource =
-    item.source === 'OUTSIDE_PRESCRIPTION'
-      ? 'Đơn ngoài viện'
-      : item.source === 'ADMISSION_MEDICATION'
-        ? 'Thuốc đang dùng khi tiếp nhận'
-        : 'Đơn ra viện'
+  // Nguồn hiện trên dòng: đơn đang dùng là "Đơn hiện tại", lô tiếp nhận kèm toa là "Toa gia đình gửi" (Q-511, Q-519);
+  // dòng đã lưu từ web giữ nhãn trong ngoặc vuông của tóm tắt
+  const savedLabel = /^\[([^\]]+)\]/.exec(String(item.comparisonSummary ?? '').trim())?.[1]
+  const fallbackSource = isCurrent
+    ? 'Đơn hiện tại'
+    : COMPARE_SOURCES.includes(savedLabel)
+      ? savedLabel
+      : item.batchId
+        ? 'Toa gia đình gửi'
+        : item.source === 'OUTSIDE_PRESCRIPTION'
+          ? 'Đơn ngoài viện'
+          : item.source === 'ADMISSION_MEDICATION'
+            ? 'Thuốc đang dùng khi tiếp nhận'
+            : 'Đơn ra viện'
+  // Dòng đơn đang dùng giữ nguyên (chưa ghi khác biệt): cột đối chiếu lấy theo đơn hiện tại thay vì tóm tắt chữ
+  const keepCurrent = isCurrent && !String(item.comparisonSummary ?? '').trim().startsWith('[')
 
   return {
     ...item,
@@ -698,11 +708,11 @@ function hydrateNurseRow(item, prescriptions = [], medications = []) {
     currentSchedule: item.currentSchedule ?? info.currentSchedule,
     compareSource: item.compareSource ?? fallbackSource,
     compareName: item.compareName ?? (isCurrent ? (p ? info.currentName : '') : (item.medicationDescription ?? '')),
-    compareConcentration: item.compareConcentration ?? parsed.conc,
-    compareDosage: item.compareDosage ?? parsed.dose,
-    compareRoute: item.compareRoute ?? parsed.route ?? '',
-    compareFrequency: item.compareFrequency ?? parsed.freq,
-    compareSchedule: item.compareSchedule ?? parsed.schedule ?? '',
+    compareConcentration: item.compareConcentration ?? (keepCurrent ? info.currentConcentration : parsed.conc),
+    compareDosage: item.compareDosage ?? (keepCurrent ? info.currentDosage : parsed.dose),
+    compareRoute: item.compareRoute ?? (keepCurrent ? info.currentRoute : (parsed.route ?? '')),
+    compareFrequency: item.compareFrequency ?? (keepCurrent ? info.currentFrequency : parsed.freq),
+    compareSchedule: item.compareSchedule ?? (keepCurrent ? info.currentSchedule : (parsed.schedule ?? '')),
     nurseFinding: item.nurseFinding || (isCurrent ? 'NO_CHANGE' : 'NEW_MEDICATION'),
     lineNote: item.lineNote || parsed.note || '',
     batchId: item.batchId ?? '',
@@ -773,6 +783,8 @@ function ReconciliationSummaryTable({ rows, isDoctor = false, admission = false 
 
 const CONCENTRATION_PRESETS = ['5 mg', '10 mg', '20 mg', '40 mg', '100 mg', '250 mg', '500 mg', '1000 mg']
 const DOSAGE_PRESETS = ['1 viên', '2 viên', '1/2 viên', '1 gói', '1 ống', '5 ml', '10 ml', '1 nhát xịt']
+// Nhãn nguồn của cột đối chiếu (chỉ để hiện, ghi trong ngoặc vuông của tóm tắt dòng)
+const COMPARE_SOURCES = ['Đơn hiện tại', 'Toa gia đình gửi', 'Đơn ra viện', 'Đơn ngoài viện', 'Thuốc đang dùng khi tiếp nhận']
 const ROUTE_PRESETS = ['Uống', 'Tiêm', 'Bôi ngoài da', 'Đặt', 'Nhỏ mắt/tai/mũi', 'Đường hô hấp', 'Ngậm dưới lưỡi']
 const FREQUENCY_PRESETS = [
   '1 lần/ngày',
@@ -1000,9 +1012,11 @@ function NurseReconciliationLines({
                             onChange={(e) => onPatchRow(idx, { compareSource: e.target.value })}
                             className="h-8 rounded-md border bg-background px-2 text-xs"
                           >
-                            <option value="Đơn ra viện">Đơn ra viện</option>
-                            <option value="Đơn ngoài viện">Đơn ngoài viện</option>
-                            <option value="Thuốc đang dùng khi tiếp nhận">Thuốc đang dùng khi tiếp nhận</option>
+                            {COMPARE_SOURCES.map((label) => (
+                              <option key={label} value={label}>
+                                {label}
+                              </option>
+                            ))}
                           </select>
                         </div>
                         <div className="flex items-end pb-1 text-xs text-amber-800 dark:text-amber-300">
@@ -1029,9 +1043,11 @@ function NurseReconciliationLines({
                             onChange={(e) => onPatchRow(idx, { compareSource: e.target.value })}
                             className="h-8 rounded-md border bg-background px-2 text-xs"
                           >
-                            <option value="Đơn ra viện">Đơn ra viện</option>
-                            <option value="Đơn ngoài viện">Đơn ngoài viện</option>
-                            <option value="Thuốc đang dùng khi tiếp nhận">Thuốc đang dùng khi tiếp nhận</option>
+                            {COMPARE_SOURCES.map((label) => (
+                              <option key={label} value={label}>
+                                {label}
+                              </option>
+                            ))}
                           </select>
                         </div>
 

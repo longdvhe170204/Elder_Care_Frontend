@@ -19,6 +19,7 @@ import { DoseTags } from './DoseTags'
 import { handoffDoseReceipt, loadDoseRound, receiveDoses, recordDoses, returnDose, todayVN } from './doseRound'
 import { hhmm } from './doseRoundView'
 import { windowOf } from './medicationTime'
+import { NewPrescriptionPanel } from './NewPrescriptionPanel'
 import { FamilyMedicationPanel } from './FamilyMedicationPanel'
 import { MedicationCatalogPage } from '@/features/medication-catalog/MedicationCatalogPage'
 import { DoseHistoryPanel } from './DoseHistoryPanel'
@@ -403,6 +404,8 @@ function ReconciliationMode({ resident, setResident, isDoctor, onSaved }) {
 export function MedicationPage({ role, mode: initialMode = 'scheduled', residentId }) {
   const canRecord = role === RECORD_ROLE
   const [chosenMode, setMode] = useState(initialMode)
+  // Mở một đơn ở tab Đơn thuốc từ cột "Dùng cho đơn" của tab Tiếp nhận thuốc
+  const [orderFocus, setOrderFocus] = useState(null)
   // Phụ lục 27 dòng "Đối chiếu thuốc": Trưởng tầng, Nhân viên chăm sóc không xem phiếu (backend trả 403); ẩn tab, mở từ liên
   // kết có chế độ đối chiếu thì về vòng phát thuốc (test luồng BF-01 2026-11-29)
   const { can } = usePermissions()
@@ -410,7 +413,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   // Q-514: Bác sĩ, Quản lý viện sửa cờ thuốc không kê đơn khi người tiếp nhận khai sai
   const canEditCatalog = can('MEDICATION_CATALOG', 'UPDATE')
   // Thuốc gia đình gửi cùng dòng quyền (006 FR-049)
-  const mode = ['reconciliation', 'family'].includes(chosenMode) && !canReconcile ? 'scheduled' : chosenMode
+  const mode = ['reconciliation', 'family', 'newrx'].includes(chosenMode) && !canReconcile ? 'scheduled' : chosenMode
   const [filter, setFilter] = useState('Tất cả')
   const [search, setSearch] = useState('')
   const [round, setRound] = useState(null)
@@ -581,7 +584,11 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
             variant="default"
             size="default"
             value={[mode]}
-            onValueChange={(n) => n[0] && setMode(n[0])}
+            onValueChange={(n) => {
+              if (!n[0]) return
+              setOrderFocus(null)
+              setMode(n[0])
+            }}
             aria-label="Loại thuốc"
             className="flex flex-wrap items-center gap-1.5 rounded-full bg-slate-100/90 border-2 border-slate-200/90 p-1.5 shadow-inner dark:bg-slate-800/60 dark:border-slate-700"
           >
@@ -594,7 +601,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
               )}
             >
-              Liều theo lịch
+              Phát thuốc theo giờ
               {groups.length > 0 && (
                 <span
                   className={cn(
@@ -617,19 +624,19 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
               )}
             >
-              Đơn thuốc
+              Y lệnh thuốc
             </ToggleGroupItem>
             {canReconcile && (
               <ToggleGroupItem
-                value="reconciliation"
+                value="newrx"
                 className={cn(
                   'rounded-full px-4 py-2.5 text-sm font-extrabold transition-all duration-200',
-                  mode === 'reconciliation'
+                  mode === 'newrx'
                     ? '!bg-white !text-[#24496F] shadow-md border-2 border-[#24496F] -translate-y-0.5'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
                 )}
               >
-                Đối chiếu thuốc
+                Nhận đơn thuốc mới
               </ToggleGroupItem>
             )}
             {canReconcile && (
@@ -642,7 +649,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
                 )}
               >
-                Tiếp nhận thuốc
+                Lô thuốc
               </ToggleGroupItem>
             )}
             <ToggleGroupItem
@@ -840,14 +847,19 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
           role={role}
           canRecord={canRecord}
           onSaved={setAnnouncement}
-          onReconcile={
-            canReconcile
-              ? (resident) => {
-                  setReconciling(resident)
-                  setMode('reconciliation')
-                }
-              : undefined
-          }
+          onOpenOrder={(resident, prescriptionId) => {
+            setOrderFocus({ resident, prescriptionId })
+            setMode('prescriptions')
+          }}
+        />
+      ) : mode === 'newrx' ? (
+        <NewPrescriptionPanel
+          initialResident={residentId ? { id: Number(residentId) } : null}
+          onSaved={setAnnouncement}
+          onDone={(resident) => {
+            setOrderFocus({ resident })
+            setMode('prescriptions')
+          }}
         />
       ) : mode === 'temporary' ? (
         <TemporaryNursePanel onSaved={setAnnouncement} />
@@ -863,15 +875,9 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
           role={role}
           canRecord={canRecord}
           onSaved={setAnnouncement}
+          focus={orderFocus}
           onOpenFamily={() => setMode('family')}
-          onReconcile={
-            canReconcile
-              ? (resident) => {
-                  setReconciling(resident)
-                  setMode('reconciliation')
-                }
-              : undefined
-          }
+          onOpenOrder={(resident, prescriptionId) => setOrderFocus({ resident, prescriptionId })}
         />
       ) : !round ? (
         !problem && <p className="rounded-2xl border bg-card px-4 py-3 type-body-sm shadow-sm">Đang tải vòng phát thuốc…</p>
