@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { NewPrescriptionPanel } from './NewPrescriptionPanel'
 import { medicationListHtml } from './printMedicationList'
+import { lineToItem } from './newPrescription'
 
 // Q-520: nhập đơn thuốc mới thay phiếu đối chiếu (api-006 POST /residents/{id}/prescriptions/new-prescription)
 
@@ -102,6 +103,34 @@ describe('NewPrescriptionPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ngừng' }))
     fireEvent.click(screen.getByRole('button', { name: 'Lưu đơn mới và dùng ngay' }))
     expect(await screen.findByText(/Dòng 1: Trùng hoạt chất Amlodipin/)).toBeTruthy()
+  })
+})
+
+describe('NewPrescriptionPanel – đơn gốc', () => {
+  it('Q520_taiAnhDonGoc_hienCanhBang_vaGuiMaTepKemYLenh', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:don', revokeObjectURL: () => {} }))
+    api.on('POST', '/files', json(201, { fileId: 77 }))
+    api.on('GET', '/files/77', json(200, {}))
+    await open()
+    fill()
+    const file = new File(['%PDF'], 'don.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByLabelText('Tải ảnh hoặc PDF đơn thuốc'), { target: { files: [file] } })
+    expect(await screen.findByTitle('Đơn thuốc gốc')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu đơn mới và dùng ngay' }))
+    await waitFor(() => expect(api.calls('POST', '/residents/9/prescriptions/new-prescription')).toHaveLength(1))
+    const body = JSON.parse(api.calls('POST', '/residents/9/prescriptions/new-prescription')[0][1].body)
+    expect(body.items[0].prescription.prescriber.prescriptionFileId).toBe(77)
+  })
+})
+
+describe('lineToItem', () => {
+  it('Q520_khacHamLuongVoiDanhMuc_guiDungHamLuongDaNhap', () => {
+    const header = { facility: 'BV', prescriber: 'BS', date: '2026-12-11', source: 'Đơn thuốc khám ngoài' }
+    const catalog = [{ id: 5, name: 'Atorvastatin', concentration: '20 mg', active: true }]
+    const line = { name: 'Atorvastatin', strength: '10 mg', dose: '1', unit: 'viên', times: '21:00', qty: '', expiry: '' }
+    expect(lineToItem(line, header, catalog).prescription).toMatchObject({ customMedicationName: 'Atorvastatin', customConcentration: '10 mg' })
+    expect(lineToItem({ ...line, strength: '20 mg' }, header, catalog).prescription.medicationId).toBe(5)
   })
 })
 

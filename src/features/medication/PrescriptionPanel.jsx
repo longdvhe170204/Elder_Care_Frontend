@@ -27,6 +27,7 @@ import { recordEffectiveness, recordPrn } from './prnApi'
 import { STATUS_FILTERS, ingredientText } from './prescriptionView'
 import { ResidentPicker } from './ResidentPicker'
 import { printMedicationList } from './printMedicationList'
+import { openFile } from '@/common/files'
 
 // Màn Đơn thuốc (spec 006 User Story 1; FR-004 → FR-017): bố cục Master-Detail 2 cột:
 // - Cột trái: Tìm kiếm, phân trang tối đa 8 người và danh sách người cao tuổi.
@@ -168,7 +169,7 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
                     {p.drug}
                   </button>
                   <span className="block text-[11px] tabular-nums text-slate-500">
-                    Y lệnh {p.id}
+                    Thuốc {p.id}
                   </span>
                   {compact && (
                     <span className="block text-[11px] text-slate-600 dark:text-slate-400">
@@ -372,7 +373,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
                 </span>
               )}
               <span className="text-xs text-slate-500 tabular-nums font-medium">
-                Y lệnh {p.id} · {p.typeLabel}
+                Thuốc {p.id} · {p.typeLabel}
               </span>
             </div>
             <PrescriptionStatusBadge status={p.status} />
@@ -447,13 +448,27 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 {p.replacesId && (
                   <Badge variant="secondary" className="w-fit rounded-lg px-2 py-0.5 text-[11px] bg-slate-100 text-slate-700 font-semibold dark:bg-slate-800 dark:text-slate-300">
-                    {`Thay y lệnh ${p.replacesId} ${p.drug}`}
+                    {`Thay thuốc ${p.replacesId} ${p.drug}`}
                   </Badge>
                 )}
                 {p.replacedById && (
                   <span className="text-[11px] text-slate-500">
-                    Đã thay bằng y lệnh <strong>{`${p.replacedById} ${p.drug}`}</strong>
+                    Đã thay bằng thuốc <strong>{`${p.replacedById} ${p.drug}`}</strong>
                   </span>
+                )}
+                {p.raw?.prescriber?.prescriptionFileId && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 rounded-lg px-2 text-[11px]"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      openFile(p.raw.prescriber.prescriptionFileId).catch(() => {})
+                    }}
+                  >
+                    Xem đơn gốc
+                  </Button>
                 )}
                 {p.tempResumed && (
                   <span className="text-[11px] text-slate-500 italic">
@@ -677,7 +692,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
           <div className="flex items-center gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-4 shadow-xs dark:border-amber-900/50 dark:bg-amber-950/40">
             <ShieldAlert className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
             <p className="text-xs font-semibold text-amber-950 dark:text-amber-200">
-              {`${awaiting} y lệnh của ${residentName} đang tạm dừng (trở về từ bệnh viện): nhập giấy ra viện ở tab Nhận đơn thuốc mới, hoặc Tiếp tục y lệnh có căn cứ.`}
+              {`${awaiting} thuốc của ${residentName} đang tạm dừng (trở về từ bệnh viện): nhập giấy ra viện ở tab Nhận đơn thuốc mới, hoặc Tiếp tục thuốc có căn cứ.`}
             </p>
           </div>
         )}
@@ -722,7 +737,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
             renderDetail={({ Title, Description }) =>
               selected && (
                 <div className="flex flex-col gap-3">
-                  <Title className="sr-only">{`Y lệnh ${selected.id} · ${selected.drug}`}</Title>
+                  <Title className="sr-only">{`Thuốc ${selected.id} · ${selected.drug}`}</Title>
                   <Description className="sr-only">{selected.typeLabel}</Description>
                   {renderCard(selected)}
                 </div>

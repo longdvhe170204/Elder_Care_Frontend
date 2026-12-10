@@ -31,7 +31,9 @@ export function waitingPrnBatches(batches, prescriptions = null, today = todayVN
     if (b.hasPrescription) return false
     if (b.intakeChecks && Object.values(b.intakeChecks).some((ok) => ok === false)) return false
     if (b.expiryDate && b.expiryDate < today) return false
-    if (['PENDING_RECONCILIATION', 'HOLD_ONLY'].includes(b.status)) return true
+    if (b.status === 'PENDING_RECONCILIATION') return true
+    // Q-520: lô Chỉ giữ hộ vì thuốc của nó đã ngừng (bác sĩ khám bảo bỏ) là lô chờ hoàn trả, không phải lô chờ lập đơn
+    if (b.status === 'HOLD_ONLY') return (b.boundPrescriptionIds ?? []).length === 0
     if (b.status !== 'IN_USE' || !prescriptions) return false
     return !(b.boundPrescriptionIds ?? []).some((id) => prescriptions.some((p) => p.id === id && LIVE_ORDER.includes(p.status)))
   })

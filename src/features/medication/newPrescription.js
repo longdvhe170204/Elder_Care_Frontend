@@ -11,14 +11,19 @@ export function splitTimes(text) {
     .filter(Boolean)
 }
 
-// Y lệnh sẽ ngừng khi lưu: mọi y lệnh theo đơn còn mở, và y lệnh dùng khi cần được chọn Ngừng
+// Thuốc sẽ ngừng khi lưu: mọi thuốc theo đơn còn mở, và thuốc dùng khi cần được chọn Ngừng
 export function ordersToStop(orders, prnMarks) {
   return orders.filter((o) => OPEN.includes(o.statusCode) && (o.type !== 'PRN' || prnMarks[o.id] === 'stop'))
 }
 
 export function lineToItem(line, header, medications) {
+  // Cùng tên và cùng hàm lượng mới lấy thuốc của danh mục; khác hàm lượng thì gửi đúng hàm lượng đã nhập (thuốc mới)
+  const norm = (v) => (v ?? '').trim().toLowerCase().replace(/\s+/g, '')
   const med = medications.find(
-    (m) => m.name?.trim().toLowerCase() === line.name.trim().toLowerCase() && m.active !== false,
+    (m) =>
+      m.active !== false &&
+      norm(m.name) === norm(line.name) &&
+      (!line.strength.trim() || norm(m.concentration) === norm(line.strength)),
   )
   const prescription = {
     ...(med
@@ -39,6 +44,7 @@ export function lineToItem(line, header, medications) {
       facilityName: header.facility.trim(),
       prescriberName: header.prescriber.trim(),
       prescribedAt: header.date,
+      ...(header.fileId && { prescriptionFileId: header.fileId }),
     },
     instructionNote: header.source,
   }

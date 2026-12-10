@@ -343,7 +343,7 @@ describe('FamilyMedicationPanel', () => {
     const detail = await openBatch('Vitamin C')
     expect(within(detail).getByRole('button', { name: 'Chỉ giữ hộ' })).toBeTruthy()
     fireEvent.click(within(detail).getByRole('button', { name: 'Xác nhận sử dụng' }))
-    fireEvent.click(await screen.findByLabelText(/Y lệnh 70/))
+    fireEvent.click(await screen.findByLabelText(/Thuốc 70/))
     fireEvent.click(screen.getAllByRole('button', { name: 'Xác nhận sử dụng' }).at(-1))
 
     await waitFor(() => expect(api.calls('POST', '/family-medications/33/confirm-use')).toHaveLength(1))
@@ -453,9 +453,8 @@ describe('FamilyMedicationPanel', () => {
     fireEvent.keyDown(document.activeElement, { key: 'Escape' })
     await waitFor(() => expect(screen.queryAllByRole('dialog')).toHaveLength(0))
     const toa = await openBatch('Amlodipin')
-    expect(within(toa).getByText(/Thuốc định kỳ \/ theo toa: đang chờ Bác sĩ xác nhận đối chiếu/)).toBeTruthy()
-    fireEvent.click(within(toa).getByRole('button', { name: 'Đi tới Đối chiếu thuốc' }))
-    expect(onReconcile).toHaveBeenCalledWith({ id: 5, name: 'Nguyễn Thị Lan' })
+    // Q-520: lô theo đơn chưa gắn thuốc dẫn sang Nhận đơn thuốc mới
+    expect(within(toa).getByText(/nhập đơn ở tab Nhận đơn thuốc mới/)).toBeTruthy()
   })
 
   it('BF_07_xacNhanSuDung_hienTenThuocGioUongVaLocDungThuoc', async () => {
@@ -478,28 +477,8 @@ describe('FamilyMedicationPanel', () => {
     fireEvent.click(within(await openBatch('Metformin')).getByRole('button', { name: 'Xác nhận sử dụng' }))
 
     const dialog = (await screen.findAllByRole('dialog')).at(-1)
-    expect(within(dialog).getByLabelText(/Metformin 500 mg.*Định kỳ.*08:00, 20:00.*Y lệnh 71/)).toBeTruthy()
-    expect(within(dialog).queryByLabelText(/Y lệnh 70/)).toBeNull()
-  })
-
-  it('BF_07_loCoToaKemTheo_anNutTaoDonVaDanSangDoiChieu', async () => {
-    const onReconcile = vi.fn()
-    api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
-    api.on('GET', '/medications', json(200, [{ id: 11, name: 'Amlodipin', concentration: '5 mg', usageUnit: 'viên', defaultRoute: 'Uống' }]))
-    api.on('GET', '/residents/5/family-medications', json(200, [
-      { id: 36, medicationId: 11, customName: 'Amlodipin', concentration: '5 mg', quantity: 20, unit: 'viên', expiryDate: '2030-01-01', hasPrescription: true, status: 'PENDING_RECONCILIATION', intakeChecks: CHECKED, boundPrescriptionIds: [] },
-    ]))
-    api.on('GET', '/residents/5/prescriptions', json(200, []))
-
-    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} onReconcile={onReconcile} />)
-    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
-    await screen.findByText('Amlodipin')
-
-    expect(screen.getByText('Định kỳ / Theo toa')).toBeTruthy()
-    const detail = await openBatch('Amlodipin')
-    expect(within(detail).queryByRole('button', { name: /Tạo đơn cho lô này/ })).toBeNull()
-    fireEvent.click(within(detail).getByRole('button', { name: 'Đi tới Đối chiếu thuốc' }))
-    expect(onReconcile).toHaveBeenCalledWith({ id: 5, name: 'Nguyễn Thị Lan' })
+    expect(within(dialog).getByLabelText(/Metformin 500 mg.*Định kỳ.*08:00, 20:00.*Thuốc 71/)).toBeTruthy()
+    expect(within(dialog).queryByLabelText(/Thuốc 70/)).toBeNull()
   })
 
   it('cotDungChoDon_hienTomTatDon_chuaGanThiGhiRo_bamSoDonMoDonDo', async () => {
@@ -515,10 +494,10 @@ describe('FamilyMedicationPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Metformin')
 
-    expect(screen.getByRole('columnheader', { name: 'Dùng cho y lệnh' })).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: 'Dùng cho thuốc' })).toBeTruthy()
     expect(screen.getByText('Định kỳ · 1 viên · 08:00, 20:00')).toBeTruthy()
-    expect(screen.getByText('Chưa gắn đơn')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Mở y lệnh 71 Metformin' }))
+    expect(screen.getByText('Chưa gắn thuốc')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Mở thuốc 71 Metformin' }))
     expect(onOpenOrder).toHaveBeenCalledWith(expect.objectContaining({ id: 5 }), 71)
   })
 

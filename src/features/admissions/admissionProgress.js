@@ -43,7 +43,7 @@ export function pickCarePlan(list) {
   const live = list.filter((p) => ['EFFECTIVE', 'PENDING_EFFECT'].includes(p.status))
   return latest(live.length ? live : list.filter((p) => ['DRAFT', 'PENDING_APPROVAL'].includes(p.status)))
 }
-// Q-520: bước "Nhập thuốc đang dùng" (BF-01 bước 12) xong khi cụ đã có y lệnh (nhập bằng lệnh Nhập đơn thuốc mới), hoặc có
+// Q-520: bước "Nhập thuốc đang dùng" (BF-01 bước 12) xong khi cụ đã có thuốc (nhập bằng lệnh Nhập đơn thuốc mới), hoặc có
 // phiếu đối chiếu "tiếp nhận" cũ đã xác nhận. prescriptions, reconciliations undefined là không đọc được
 export function admissionMedication(reconciliations, prescriptions) {
   if (reconciliations === undefined && prescriptions === undefined) return undefined
@@ -54,7 +54,7 @@ export function admissionMedication(reconciliations, prescriptions) {
 // Dùng chung với khung Việc tiếp nhận của Bác sĩ; undefined là không đọc được
 export function reconciliationStatus(m) {
   if (m === undefined) return UNREADABLE
-  if (m?.orders > 0) return { state: 'done', detail: `${m.orders} y lệnh` }
+  if (m?.orders > 0) return { state: 'done', detail: `${m.orders} thuốc` }
   if (m?.ticket?.status === 'CONFIRMED') return { state: 'done', detail: 'Đã đối chiếu (phiếu cũ)' }
   return { state: 'pending', detail: 'Chưa nhập thuốc đang dùng' }
 }

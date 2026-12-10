@@ -218,15 +218,15 @@ describe('admissionProgress', () => {
     expect([cancelled.consent.state, cancelled.health.state, cancelled.wishes.state]).toEqual(Array(3).fill('closed'))
   })
 
-  // Q-520: bước 12 "Nhập thuốc đang dùng" xong khi cụ đã có y lệnh, hoặc có phiếu đối chiếu "tiếp nhận" cũ đã xác nhận.
-  // Không đọc được cả phiếu lẫn y lệnh thì "Không có quyền xem"
+  // Q-520: bước 12 "Nhập thuốc đang dùng" xong khi cụ đã có thuốc, hoặc có phiếu đối chiếu "tiếp nhận" cũ đã xác nhận.
+  // Không đọc được cả phiếu lẫn thuốc thì "Không có quyền xem"
   it('Q520_nhapThuocDangDung_theoYLenh', () => {
     const nurse = (fn, op) => fn === 'MEDICATION_RECONCILIATION' && op === 'CREATE'
     const at = (reconciliation, extra = {}) =>
       admissionProgress(input({ reconciliation, ...extra })).steps.reconciliation
 
     const two = at(admissionMedication([], [{ status: 'ACTIVE' }, { status: 'PENDING_EFFECTIVE' }, { status: 'DISCONTINUED' }]))
-    expect([two.state, two.detail]).toEqual(['done', '2 y lệnh'])
+    expect([two.state, two.detail]).toEqual(['done', '2 thuốc'])
     expect(at(admissionMedication([{ reason: 'ADMISSION', status: 'CONFIRMED', items: [] }], [])).state).toBe('done')
 
     const pending = at(admissionMedication([], []), { can: nurse })

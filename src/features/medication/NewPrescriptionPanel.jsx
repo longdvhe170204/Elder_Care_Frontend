@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { FileUp, Plus, Trash2 } from 'lucide-react'
 import { postResidentsByResidentIdPrescriptionsNewPrescription } from '@/api/api006'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ProblemAlert } from '@/common/ProblemAlert'
+import { loadFileUrl, uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { loadPrescriptionBoard } from './prescriptions'
@@ -12,14 +13,24 @@ import { ResidentPicker } from './ResidentPicker'
 import { todayVN } from './doseRound'
 import { OPEN, SLOT, SOURCES, lineToItem, ordersToStop, splitTimes } from './newPrescription'
 
-// Q-520: nhập đơn thuốc mới thay phiếu đối chiếu. Cả đơn nhập một lần; lưu là y lệnh theo đơn cũ ngừng hết, y lệnh mới
+// Q-520: nhập đơn thuốc mới thay phiếu đối chiếu. Cả đơn nhập một lần; lưu là thuốc theo đơn cũ ngừng hết, thuốc mới
 // dùng ngay; thuốc dùng khi cần theo dặn gia đình giữ hoặc ngừng theo ý kiến bác sĩ khám trên danh sách thuốc in.
 const emptyLine = () => ({ name: '', strength: '', dose: '1', unit: 'viên', times: '08:00', qty: '', expiry: '' })
 
 export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }) {
   const [resident, setResident] = useState(initialResident)
   const [board, setBoard] = useState(null)
-  const [header, setHeader] = useState({ source: SOURCES[0], facility: '', prescriber: '', date: todayVN(), giver: '' })
+  const [header, setHeader] = useState({
+    source: null,
+    facility: '',
+    prescriber: '',
+    date: todayVN(),
+    giver: '',
+    fileId: null,
+  })
+  // Ảnh/PDF đơn gốc: tải lên ngay, xem cạnh bảng thuốc khi nhập; lưu đơn thì gắn vào thuốc (Q-520)
+  const [doc, setDoc] = useState(null)
+  const [uploading, setUploading] = useState(false)
   const [lines, setLines] = useState([emptyLine()])
   const [prnMarks, setPrnMarks] = useState({})
   const [issues, setIssues] = useState([])
@@ -33,17 +44,40 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
     if (!resident?.id) return
     let live = true
     loadPrescriptionBoard(resident.id)
-      .then((b) => live && setBoard(b))
+      .then((b) => {
+        if (!live) return
+        setBoard(b)
+      })
       .catch((e) => live && setProblem(problemOf(e)))
     return () => {
       live = false
     }
   }, [resident?.id])
 
+  useEffect(() => () => doc?.url && URL.revokeObjectURL(doc.url), [doc])
+
+  async function chooseFile(file) {
+    if (!file) return
+    setUploading(true)
+    setProblem(null)
+    try {
+      const fileId = await uploadFile(file)
+      const url = await loadFileUrl(fileId).catch(() => URL.createObjectURL(file))
+      setDoc({ name: file.name, type: file.type, url })
+      setHeader((h) => ({ ...h, fileId }))
+    } catch (e) {
+      setProblem(problemOf(e))
+    } finally {
+      setUploading(false)
+    }
+  }
+
   function pick(r) {
     setResident(r)
     setBoard(null)
     setLines([emptyLine()])
+    setDoc(null)
+    setHeader((h) => ({ ...h, fileId: null }))
     setPrnMarks({})
     setIssues([])
     setReasons({})
@@ -52,7 +86,14 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
     key.current = crypto.randomUUID()
   }
 
-  const residentName = resident?.personalInfo?.fullName ?? resident?.name ?? `người cao tuổi mã ${resident?.id}`
+  const residentName =
+    resident?.personalInfo?.fullName ??
+    resident?.name ??
+    (board?.resident?.profileCode ? board.resident.name : null) ??
+    `người cao tuổi mã ${resident?.id}`
+  // Cụ đang làm thủ tục vào viện: mặc định là thuốc đang dùng khi vào viện (BF-01 bước 12)
+  const admission = board?.resident?.status === 'ADMISSION_IN_PROGRESS'
+  const source = header.source ?? (board?.resident?.status === 'ADMISSION_IN_PROGRESS' ? SOURCES[2] : SOURCES[0])
   const orders = board?.prescriptions ?? []
   const medications = board?.medications ?? []
   const prnOrders = orders.filter((o) => o.type === 'PRN' && OPEN.includes(o.statusCode))
@@ -88,7 +129,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
     setProblem(null)
     try {
       const items = filled.map((l, idx) => {
-        const item = lineToItem(l, header, medications)
+        const item = lineToItem(l, { ...header, source }, medications)
         const confirms = issues
           .filter((i) => i.lineNumber === idx + 1)
           .map((i) => ({ issueCode: i.issueCode, reason: reasons[`${i.lineNumber}:${i.issueCode}`].trim() }))
@@ -102,10 +143,10 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
       })
       const created = (data ?? []).map((p) => p.id).join(', ')
       onSaved?.(
-        `Đã lưu đơn mới cho ${residentName}: y lệnh ${created} dùng từ bây giờ.` +
+        `Đã lưu đơn mới cho ${residentName}: thuốc ${created} ${admission ? 'chờ Hoàn tất tiếp nhận mới dùng' : 'dùng từ bây giờ'}.` +
           (stopping.length ? ` Đã ngừng: ${stopping.map((o) => `${o.id} ${o.drug}`).join(', ')}.` : ''),
       )
-      onDone?.(resident)
+      onDone?.({ ...resident, profileCode: board?.resident?.profileCode, personalInfo: { fullName: residentName } })
     } catch (error) {
       if (error?.problem?.errorCode === 'ISSUES_REQUIRE_CONFIRMATION') {
         setIssues(error.problem.issues ?? [])
@@ -134,7 +175,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
           <header className="flex flex-col gap-1">
             <h2 className="type-title">Nhận đơn thuốc mới · {residentName}</h2>
             <p className="type-body-sm text-muted-foreground">
-              Chép đúng đơn của nơi kê. Lưu là dùng ngay; y lệnh theo đơn cũ ngừng hết (Q-520).
+              Chép đúng đơn của nơi kê. Lưu là dùng ngay; thuốc theo đơn cũ ngừng hết (Q-520).
             </p>
           </header>
           <ProblemAlert problem={problem} />
@@ -144,7 +185,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
               Loại giấy *
               <select
                 className="h-9 rounded-lg border bg-background px-2 text-sm text-foreground"
-                value={header.source}
+                value={source}
                 onChange={(e) => setHeader((h) => ({ ...h, source: e.target.value }))}
               >
                 {SOURCES.map((s) => (
@@ -170,6 +211,23 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
             </label>
           </div>
 
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-medium hover:bg-muted">
+              <FileUp className="size-4" aria-hidden />
+              {uploading ? 'Đang tải lên…' : doc ? 'Đổi ảnh/PDF đơn' : 'Tải ảnh/PDF đơn'}
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png"
+                className="sr-only"
+                aria-label="Tải ảnh hoặc PDF đơn thuốc"
+                disabled={uploading}
+                onChange={(e) => chooseFile(e.target.files?.[0])}
+              />
+            </label>
+            {doc && <span className="type-body-sm text-muted-foreground">Đơn gốc: {doc.name} · lưu kèm thuốc khi lưu đơn</span>}
+          </div>
+
+          <div className={cn('grid gap-4', doc && 'xl:grid-cols-[minmax(0,1fr)_380px]')}>
           <div className="flex flex-col gap-2">
             <h3 className="type-label">Các thuốc trong đơn ({filled.length})</h3>
             <datalist id="new-rx-catalog">
@@ -244,6 +302,17 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
               </Button>
             </div>
           </div>
+          {doc && (
+            <figure className="flex flex-col gap-1">
+              <figcaption className="type-label">Đơn gốc</figcaption>
+              {doc.type === 'application/pdf' ? (
+                <iframe title="Đơn thuốc gốc" src={doc.url} className="h-[480px] w-full rounded-xl border" />
+              ) : (
+                <img src={doc.url} alt="Ảnh đơn thuốc gốc" className="max-h-[480px] w-full rounded-xl border object-contain" />
+              )}
+            </figure>
+          )}
+          </div>
 
           {prnOrders.length > 0 && (
             <div className="flex flex-col gap-2 rounded-xl border border-sky-200 bg-sky-50/60 p-3 dark:border-sky-900 dark:bg-sky-950/20">
@@ -300,7 +369,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
               <span className="type-body-sm font-medium text-red-700 dark:text-red-300">
                 {stopping.length
                   ? `Lưu xong sẽ ngừng: ${stopping.map((o) => `${o.id} ${o.drug} · ${o.dose}`).join(', ')}`
-                  : 'Cụ chưa có y lệnh theo đơn nào.'}
+                  : 'Cụ chưa có thuốc theo đơn nào.'}
               </span>
               {keeping.length > 0 && (
                 <span className="type-body-sm text-muted-foreground">
