@@ -453,9 +453,8 @@ describe('FamilyMedicationPanel', () => {
     fireEvent.keyDown(document.activeElement, { key: 'Escape' })
     await waitFor(() => expect(screen.queryAllByRole('dialog')).toHaveLength(0))
     const toa = await openBatch('Amlodipin')
-    expect(within(toa).getByText(/Thuốc định kỳ \/ theo toa: đang chờ Bác sĩ xác nhận đối chiếu/)).toBeTruthy()
-    fireEvent.click(within(toa).getByRole('button', { name: 'Đi tới Đối chiếu thuốc' }))
-    expect(onReconcile).toHaveBeenCalledWith({ id: 5, name: 'Nguyễn Thị Lan' })
+    // Q-520: lô theo đơn chưa gắn thuốc dẫn sang Nhận đơn thuốc mới
+    expect(within(toa).getByText(/nhập đơn ở tab Nhận đơn thuốc mới/)).toBeTruthy()
   })
 
   it('BF_07_xacNhanSuDung_hienTenThuocGioUongVaLocDungThuoc', async () => {
