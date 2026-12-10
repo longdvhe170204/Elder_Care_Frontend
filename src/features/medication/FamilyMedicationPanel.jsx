@@ -111,9 +111,9 @@ function BoundOrders({ batch, prescriptions, onOpenOrder }) {
   // Q-520: chỉ hiện thuốc còn dùng (thuốc đã ngừng, thay thế không còn cấp từ lô này)
   const ids = (batch.boundPrescriptionIds ?? []).filter((pid) => {
     const p = prescriptions.find((x) => x.id === pid)
-    return !p || !['DISCONTINUED', 'EXPIRED'].includes(p.status)
+    return p && !['DISCONTINUED', 'EXPIRED'].includes(p.status)
   })
-  if (ids.length === 0) return <span className="text-slate-500">Chưa gắn đơn</span>
+  if (ids.length === 0) return <span className="text-slate-500">Chưa gắn thuốc</span>
   return (
     <span className="flex flex-col gap-1.5">
       {ids.map((pid) => {

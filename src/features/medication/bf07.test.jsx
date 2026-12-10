@@ -517,7 +517,7 @@ describe('FamilyMedicationPanel', () => {
 
     expect(screen.getByRole('columnheader', { name: 'Dùng cho thuốc' })).toBeTruthy()
     expect(screen.getByText('Định kỳ · 1 viên · 08:00, 20:00')).toBeTruthy()
-    expect(screen.getByText('Chưa gắn đơn')).toBeTruthy()
+    expect(screen.getByText('Chưa gắn thuốc')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Mở thuốc 71 Metformin' }))
     expect(onOpenOrder).toHaveBeenCalledWith(expect.objectContaining({ id: 5 }), 71)
   })
