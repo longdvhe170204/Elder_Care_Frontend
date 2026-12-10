@@ -58,14 +58,16 @@ export function residentWork(resident, shift, tasks, typeById, eating, now = new
   const roleOfEntry = (e) => careRole(e.role ?? typeById[e.taskTypeId]?.defaultRole)
   // Q-475: người chưa có kế hoạch thì mốc sinh hoạt có loại công việc thành việc mặc định (backend lập khi gửi)
   const routine = (e) => !(resident.planItems ?? []).length && e.basis.startsWith('DAILY_ROUTINE:') && e.taskTypeId
+  // Q-508: việc của phụ phí chăm sóc trong hợp đồng (sonde, thay băng…), cả khi đã có kế hoạch (backend lập khi gửi)
+  const supplement = (e) => e.basis.startsWith('CARE_SUPPLEMENT:') && e.taskTypeId
   const pending = entries
     .filter(
       (e) =>
         e.state === 'TODO' &&
-        (e.planItemId || routine(e) || (e.basis.startsWith('MEAL:') && eating && !eatingPlanned)),
+        (e.planItemId || routine(e) || supplement(e) || (e.basis.startsWith('MEAL:') && eating && !eatingPlanned)),
     )
     .map((e) => {
-      const own = e.planItemId || routine(e)
+      const own = e.planItemId || routine(e) || supplement(e)
       const typeId = own ? e.taskTypeId : eating.id
       const at = e.plannedAt ?? plannedAtOf(shift, e.time)
       return {
@@ -73,7 +75,13 @@ export function residentWork(resident, shift, tasks, typeById, eating, now = new
         at,
         time: e.time,
         label: own ? e.text || typeById[typeId]?.name || 'Việc theo kế hoạch' : `${eating.name}${e.text ? ` · ${e.text}` : ''}`,
-        source: e.planItemId ? 'Kế hoạch chăm sóc' : own ? BASIS.DAILY_ROUTINE : BASIS.MEAL,
+        source: e.planItemId
+          ? 'Kế hoạch chăm sóc'
+          : supplement(e)
+            ? BASIS.CARE_SUPPLEMENT
+            : own
+              ? BASIS.DAILY_ROUTINE
+              : BASIS.MEAL,
         typeId,
         role: own ? roleOfEntry(e) : careRole(eating.defaultRole),
         minutes: minutesOf(typeId),

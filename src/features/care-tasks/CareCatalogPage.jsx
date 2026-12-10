@@ -20,6 +20,7 @@ import {
   putDailyRoutinesById,
   postDailyRoutinesByIdDeactivate,
   postDailyRoutinesByIdReactivate,
+  getServices,
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -97,6 +98,10 @@ const appliesTo = (row, level) => (level === 'BASIC' ? isBasic(row) : !isBasic(r
 
 const NUMBERS = ['windowBeforeMinutes', 'windowAfterMinutes', 'serviceId', 'upperLimit', 'estimatedMinutes']
 const labelOf = (labels, value) => labels[value] ?? value ?? '—'
+// Q-508: giờ làm mỗi ngày của việc thuộc phụ phí chăm sóc, nhập cách nhau bằng dấu phẩy
+const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/
+const parseTimes = (text) =>
+  [...new Set(text.split(',').map((v) => v.trim()).filter(Boolean).map((v) => (/^[0-9]:/.test(v) ? `0${v}` : v)))].sort()
 
 function CatalogTable({ kind, items, canUpdate, onEdit }) {
   return (
@@ -125,6 +130,9 @@ function CatalogTable({ kind, items, canUpdate, onEdit }) {
             <TableCell className="min-w-44 max-w-64 whitespace-normal align-top">
               <span className="type-label break-words">{row.name}</span>
               {row.fixed && <p className="type-body-sm text-muted-foreground">Lý do cố định</p>}
+              {kind === 'tasks' && row.serviceTimes?.length > 0 && (
+                <p className="type-body-sm text-muted-foreground">Theo phụ phí chăm sóc · {row.serviceTimes.join(', ')}</p>
+              )}
             </TableCell>
             {kind === 'tasks' && (
               <>
@@ -194,7 +202,28 @@ function CatalogForm({ kind, row, level, deactivate, reactivate, onSaved, onRelo
     careLevels:
       row && isBasic(row) ? CARE_LEVEL_ORDER : row?.careLevels?.length ? row.careLevels : level && level !== 'BASIC' ? [level] : CARE_LEVEL_ORDER,
     certificates: (row?.certificates ?? []).join(', '),
+    serviceId: row?.serviceId == null ? '' : String(row.serviceId),
+    serviceTimes: (row?.serviceTimes ?? []).join(', '),
   }))
+  // Q-508: dịch vụ phụ phí chăm sóc để gắn việc kỹ thuật (sonde, thay băng…); không đọc được thì ẩn mục này
+  const [supplements, setSupplements] = useState(null)
+  const [timesError, setTimesError] = useState(null)
+  useEffect(() => {
+    if (kind !== 'tasks' || toggle || row?.billable) return undefined
+    let cancelled = false
+    getServices({ query: { type: 'CARE_SUPPLEMENT' } })
+      .then(({ data }) => {
+        if (!cancelled)
+          setSupplements(data.filter((s) => s.status === 'ACTIVE' || String(s.id) === String(row?.serviceId ?? '')))
+      })
+      .catch(() => {
+        if (!cancelled) setSupplements([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [kind, toggle, row?.billable, row?.serviceId])
+  const supplementService = supplements?.some((s) => String(s.id) === values.serviceId)
   // Q-475: mốc có loại công việc thành mục mặc định của kế hoạch chăm sóc đầu tiên
   const [taskTypes, setTaskTypes] = useState(null)
   useEffect(() => {
@@ -242,6 +271,13 @@ function CatalogForm({ kind, row, level, deactivate, reactivate, onSaved, onRelo
       setLevelsError(values.careLevels.length === 0)
       if (!values.taskTypeId || values.careLevels.length === 0) return
     }
+    const times = supplementService ? parseTimes(values.serviceTimes) : []
+    if (!toggle && kind === 'tasks' && supplementService) {
+      const wrong = times.find((t) => !TIME.test(t))
+      const message = times.length === 0 ? 'Nhập ít nhất một giờ làm.' : wrong ? `Giờ "${wrong}" chưa đúng dạng HH:mm.` : null
+      setTimesError(message)
+      if (message) return
+    }
     let body =
       kind === 'routines'
         ? {
@@ -273,6 +309,7 @@ function CatalogForm({ kind, row, level, deactivate, reactivate, onSaved, onRelo
               ...Object.fromEntries(
                 NUMBERS.map((key) => [key, values[key] === '' || values[key] == null ? null : Number(values[key])]),
               ),
+              serviceTimes: times,
             }
     if (toggle) body = kind === 'routines' ? undefined : { reason: reason.trim() }
     setBusy(true)
@@ -346,6 +383,36 @@ function CatalogForm({ kind, row, level, deactivate, reactivate, onSaved, onRelo
               {/* Q-478: cộng ở màn Phân công chăm sóc trong ca để so tải nhân viên */}
               {field('estimatedMinutes', 'Thời lượng dự kiến (phút)', null, 'number')}
             </div>
+          )}
+          {kind === 'tasks' && supplements?.length > 0 && (
+            // Q-508: người cao tuổi có dịch vụ trong hợp đồng có việc này ở mỗi giờ làm khi Trưởng tầng gửi việc của ca
+            <fieldset className="flex flex-col gap-4 rounded-lg border p-4">
+              <legend className="type-label px-1">Việc của phụ phí chăm sóc</legend>
+              <CareField
+                label="Dịch vụ phụ phí"
+                value={supplementService ? values.serviceId : ''}
+                onChange={(value) => {
+                  set('serviceId', value)
+                  setTimesError(null)
+                }}
+                options={Object.fromEntries(supplements.map((s) => [String(s.id), s.name]))}
+                hint="Để trống nếu đây không phải việc kỹ thuật của một phụ phí (sonde, thay băng, oxy…)."
+              />
+              {supplementService && (
+                <CareField
+                  label="Giờ làm mỗi ngày"
+                  value={values.serviceTimes}
+                  onChange={(value) => {
+                    set('serviceTimes', value)
+                    setTimesError(null)
+                  }}
+                  required
+                  placeholder="06:00, 11:00, 17:00, 21:00"
+                  hint="Cách nhau bằng dấu phẩy. Người cao tuổi có dịch vụ này trong hợp đồng có việc ở mỗi giờ."
+                  error={timesError}
+                />
+              )}
+            </fieldset>
           )}
           {kind === 'routines' && (
             <>

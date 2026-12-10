@@ -12,6 +12,7 @@ export const BASIS = {
   SUPERVISION: 'Giám sát',
   AD_HOC: 'Phát sinh',
   DAILY_ROUTINE: 'Lịch sinh hoạt',
+  CARE_SUPPLEMENT: 'Phụ phí chăm sóc',
 }
 
 export const STATUSES = {

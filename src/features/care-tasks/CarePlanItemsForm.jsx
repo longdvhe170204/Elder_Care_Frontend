@@ -2,17 +2,18 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/common/StatusBadge'
-import { cn } from '@/lib/utils'
 import { CareField, CareCheck } from './CareField'
-import { CARE_ROLES, FREQUENCIES, IMPORTANCE, RESULT_TYPES, frequencyText } from './carePlanLabels'
+import { CARE_ROLES, IMPORTANCE, RESULT_TYPES, frequencyText } from './carePlanLabels'
 
 // Q-447, thiết kế Figma "Kế hoạch chăm sóc · Mục công việc": mỗi mục là một thẻ, chỉ mở mục đang sửa; tần suất và
 // mốc giờ nhập dạng chip; mục tiêu nước chỉ với loại Hỗ trợ uống nước. Mức quan trọng không chọn trên form, lấy theo
 // mức mặc định của loại công việc trong danh mục (chủ dự án 2026-11-26); mức vẫn quyết định nhắc, cảnh báo khi quá hạn.
-// Chủ dự án 2026-11-26: form chỉ còn hai tần suất; "mỗi N giờ", "một lần mỗi ca" diễn đạt bằng các mốc giờ của "Số lần
-// trong ngày". Mục cũ đang dùng hai tần suất đó giữ nguyên tới khi người soạn chọn tần suất mới. Khung trước, khung sau
-// không nhập trên form: lấy theo mục (đã đóng băng khi gửi), loại công việc rồi cấu hình chung CFG-M04-02.
-const FORM_FREQUENCIES = { TIMES_PER_DAY: FREQUENCIES.TIMES_PER_DAY, DAYS_OF_WEEK: FREQUENCIES.DAYS_OF_WEEK }
+// Q-510 (chủ dự án 2026-12-10): form chỉ còn một cách lập lịch, các mốc giờ trong những ngày được chọn của tuần
+// (DAYS_OF_WEEK); làm hằng ngày thì chọn đủ 7 ngày (mục mới chọn sẵn 7 ngày). Mục cũ "Số lần trong ngày", "Mỗi N giờ",
+// "Một lần mỗi ca" giữ nguyên tới khi người soạn sửa mốc giờ hoặc ngày; khi đó mục chuyển sang theo ngày trong tuần.
+// Khung trước, khung sau không nhập trên form: lấy theo mục (đã đóng băng khi gửi), loại công việc rồi cấu hình chung
+// CFG-M04-02. Có tính phí không chọn trên form, theo loại công việc (Q-510).
+const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7]
 const DAY_NAMES = { 1: 'Thứ 2', 2: 'Thứ 3', 3: 'Thứ 4', 4: 'Thứ 5', 5: 'Thứ 6', 6: 'Thứ 7', 7: 'Chủ nhật' }
 const hhmm = (value) => (value ? String(value).slice(0, 5) : '')
 function legacyText(row) {
@@ -21,12 +22,16 @@ function legacyText(row) {
   if (row.frequencyType === 'ONCE_PER_SHIFT') return 'Một lần mỗi ca'
   return null
 }
+// Ngày đang chọn trên form: mục "Số lần trong ngày" cũ là làm cả 7 ngày
+const daysOf = (row) => (row.frequencyType === 'DAYS_OF_WEEK' ? (row.weekdays ?? []) : ALL_DAYS)
 function summaryOf(row) {
   const times = (row.times ?? []).join(', ')
   if (!times) return null
-  if (row.frequencyType === 'TIMES_PER_DAY') return `Làm ${row.times.length} lần mỗi ngày lúc ${times}.`
-  if (row.frequencyType === 'DAYS_OF_WEEK' && (row.weekdays ?? []).length > 0)
-    return `Làm ${[...row.weekdays].sort().map((day) => DAY_NAMES[day]).join(', ')} lúc ${times}.`
+  const days = daysOf(row)
+  if (row.frequencyType === 'TIMES_PER_DAY' || days.length === 7)
+    return `Làm ${row.times.length} lần mỗi ngày lúc ${times}.`
+  if (row.frequencyType === 'DAYS_OF_WEEK' && days.length > 0)
+    return `Làm ${[...days].sort().map((day) => DAY_NAMES[day]).join(', ')} lúc ${times}.`
   return null
 }
 // Q-449, FR-002: chỉ dùng vai trò thực hiện có trong phân công chăm sóc.
@@ -53,37 +58,6 @@ function rowErrors(row) {
   return errors
 }
 const hasErrors = (e) => Object.values(e ?? {}).some(Boolean)
-
-function Segmented({ label, options, value, onChange, error }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <span className="type-label">{label}</span>
-      <div
-        role="radiogroup"
-        aria-label={label.replace(' *', '')}
-        aria-invalid={error ? true : undefined}
-        className="grid auto-cols-fr grid-flow-col gap-1 rounded-lg border bg-muted p-1"
-      >
-        {Object.entries(options).map(([code, text]) => (
-          <button
-            key={code}
-            type="button"
-            role="radio"
-            aria-checked={value === code}
-            onClick={() => onChange(code)}
-            className={cn(
-              'min-h-9 rounded-md px-2 type-body-sm font-semibold text-muted-foreground',
-              value === code && 'bg-card text-foreground shadow-sm',
-            )}
-          >
-            {text}
-          </button>
-        ))}
-      </div>
-      {error && <p className="type-body-sm text-destructive">{error}</p>}
-    </div>
-  )
-}
 
 function TimeChips({ index, times, onChange, error }) {
   const [draft, setDraft] = useState('')
@@ -192,6 +166,24 @@ export function CarePlanItemsForm({ items, taskTypes, busy, onSave, requireChang
     setRows((all) => all.map((row, i) => (i === index ? { ...row, [key]: value } : row)))
     setErrors((all) => all.map((e, i) => (i === index && e ? { ...e, [key]: undefined } : e)))
   }
+  // Sửa mốc giờ hoặc ngày thì mục (kể cả mục tần suất cũ) chuyển sang theo ngày trong tuần
+  const setSchedule = (index, key, value) => {
+    setRows((all) =>
+      all.map((row, i) =>
+        i === index
+          ? {
+              ...row,
+              weekdays: daysOf(row),
+              ...(row.frequencyType !== 'DAYS_OF_WEEK' && { times: [], intervalHours: null, startsAt: null, timesPerDay: null }),
+              ...(row.frequencyType === 'TIMES_PER_DAY' && { times: row.times ?? [] }),
+              frequencyType: 'DAYS_OF_WEEK',
+              [key]: value,
+            }
+          : row,
+      ),
+    )
+    setErrors((all) => all.map((e, i) => (i === index && e ? { ...e, [key]: undefined } : e)))
+  }
   function selectType(index, value) {
     const type = typeById[value]
     setRows((all) =>
@@ -249,12 +241,12 @@ export function CarePlanItemsForm({ items, taskTypes, busy, onSave, requireChang
       {
         taskTypeId: '',
         content: '',
-        frequencyType: '',
+        frequencyType: 'DAYS_OF_WEEK',
         performerRole: '',
         resultType: '',
         importance: '',
         times: [],
-        weekdays: [],
+        weekdays: ALL_DAYS,
         billable: false,
       },
     ])
@@ -322,48 +314,40 @@ export function CarePlanItemsForm({ items, taskTypes, busy, onSave, requireChang
                 error={errorOf(index, 'content')}
               />
             </div>
-            <Segmented
-              label="Tần suất *"
-              options={FORM_FREQUENCIES}
-              value={kind}
-              onChange={(value) => set(index, 'frequencyType', value)}
-              error={errorOf(index, 'frequencyType')}
-            />
             {legacyText(row) && (
               <p className="type-body-sm text-muted-foreground">
-                Tần suất cũ: {legacyText(row)}. Chọn tần suất mới nếu muốn đổi.
+                Tần suất cũ: {legacyText(row)}. Sửa mốc giờ hoặc ngày thì mục chuyển sang lịch theo ngày trong tuần.
               </p>
             )}
-            {(kind === 'TIMES_PER_DAY' || kind === 'DAYS_OF_WEEK') && (
-              <TimeChips
-                index={index}
-                times={row.times ?? []}
-                onChange={(value) => set(index, 'times', value)}
-                error={errorOf(index, 'times')}
-              />
+            {errorOf(index, 'frequencyType') && (
+              <p className="type-body-sm text-destructive">{errorOf(index, 'frequencyType')}</p>
             )}
-            {kind === 'DAYS_OF_WEEK' && (
-              <fieldset className="flex flex-wrap gap-x-4">
-                <legend className="type-label">Ngày trong tuần mục {index + 1}</legend>
-                {[1, 2, 3, 4, 5, 6, 7].map((day) => (
-                  <CareCheck
-                    key={day}
-                    label={day === 7 ? 'Chủ nhật' : `Thứ ${day + 1}`}
-                    checked={(row.weekdays ?? []).includes(day)}
-                    onChange={(checked) =>
-                      set(
-                        index,
-                        'weekdays',
-                        checked ? [...(row.weekdays ?? []), day] : row.weekdays.filter((d) => d !== day),
-                      )
-                    }
-                  />
-                ))}
-                {errorOf(index, 'weekdays') && (
-                  <p className="w-full type-body-sm text-destructive">{errorOf(index, 'weekdays')}</p>
-                )}
-              </fieldset>
-            )}
+            <TimeChips
+              index={index}
+              times={kind === 'TIMES_PER_DAY' || kind === 'DAYS_OF_WEEK' ? (row.times ?? []) : []}
+              onChange={(value) => setSchedule(index, 'times', value)}
+              error={errorOf(index, 'times')}
+            />
+            <fieldset className="flex flex-wrap gap-x-4">
+              <legend className="type-label">Ngày trong tuần mục {index + 1}</legend>
+              {ALL_DAYS.map((day) => (
+                <CareCheck
+                  key={day}
+                  label={day === 7 ? 'Chủ nhật' : `Thứ ${day + 1}`}
+                  checked={daysOf(row).includes(day)}
+                  onChange={(checked) =>
+                    setSchedule(
+                      index,
+                      'weekdays',
+                      checked ? [...daysOf(row), day] : daysOf(row).filter((d) => d !== day),
+                    )
+                  }
+                />
+              ))}
+              {errorOf(index, 'weekdays') && (
+                <p className="w-full type-body-sm text-destructive">{errorOf(index, 'weekdays')}</p>
+              )}
+            </fieldset>
             {summaryOf(row) && <p className="type-body-sm font-semibold text-primary">{summaryOf(row)}</p>}
             <p className="type-body-sm text-muted-foreground">{windowText(row)}</p>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -384,20 +368,13 @@ export function CarePlanItemsForm({ items, taskTypes, busy, onSave, requireChang
                 error={errorOf(index, 'resultType')}
               />
             </div>
-            <div className="grid items-center gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
                 <span className="type-label">Mức quan trọng theo loại công việc</span>
                 {importanceOf(row) ? (
                   <StatusBadge status={IMPORTANCE[importanceOf(row)]} className="self-start" />
                 ) : (
                   <span className="type-body-sm text-muted-foreground">Chọn loại công việc để có mức</span>
                 )}
-              </div>
-              <CareCheck
-                label="Có tính phí"
-                checked={row.billable ?? false}
-                onChange={(value) => set(index, 'billable', value)}
-              />
             </div>
             {drinking && (
               <CareField

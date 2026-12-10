@@ -62,6 +62,22 @@ describe('MyWork', () => {
     await vi.waitFor(() => expect(api.calls('GET', '/residents/9111').length).toBeGreaterThan(0))
   })
 
+  // Kiểm thử bán trú 2026-12-09: Bác sĩ nhận việc kiểu lượt đăng ký nhưng không vào được màn Hồ sơ tiếp nhận
+  it('viecChiDanhGiaDauVao_kieuLuotDangKy_moKhungViecTiepNhanTaiCho', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, { total: 1, items: [{ ...ITEMS.items[1], subject: { type: 'ADMISSION_APPLICATION', id: 7 } }] }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Mở Trần Văn Thử Nghiệm · NCT-2026-009111' }))
+
+    await vi.waitFor(() => expect(api.calls('GET', '/residents/9111').length).toBeGreaterThan(0))
+    expect(onNavigate).not.toHaveBeenCalledWith('admission-workspace', expect.anything())
+  })
+
   // Trưởng tầng, người không xem được lượt đăng ký: Mở theo bước của việc (giường mở khung phân bổ giường tại chỗ,
   // người thân mở màn Người thân và quyền), không mở khung Việc tiếp nhận của Bác sĩ
   it('doiTuongNguoiCaoTuoi_moTheoBuoc_giuongVaNguoiThan', async () => {
@@ -155,6 +171,47 @@ describe('MyWork', () => {
     expect(within(group).getByText('Duyệt · chờ từ 28/11/2026')).toBeInTheDocument()
     fireEvent.click(within(group).getByRole('button', { name: 'Mở YC-2026-000077' }))
     expect(onNavigate).toHaveBeenCalledWith('approval-requests', { requestId: 77 })
+  })
+
+  // Góp ý demo BF-10 (2026-12-08): chỉ có mã YC-… thì người duyệt không biết là việc gì
+  it('yeuCauChoDuyet_ghiRoLoai_nguoiCaoTuoi_soTien_nguoiGui', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 1,
+        items: [
+          {
+            flow: 'APPROVAL',
+            subject: { type: 'APPROVAL_REQUEST', id: 78 },
+            residentId: 9108,
+            title: 'YC-2026-000078',
+            steps: ['APPROVE'],
+            since: '2026-11-28T02:00:00Z',
+          },
+        ],
+      }),
+    )
+    api.on(
+      'GET',
+      '/approval-requests/78',
+      json(200, {
+        id: 78,
+        displayCode: 'YC-2026-000078',
+        type: 'M11.BALANCE_TRANSACTION',
+        content: { type: 'DEPOSIT_REFUND', amount: -3000000, residentId: 9108 },
+        requester: { type: 'USER', id: 9, fullName: 'Ngô Văn Kiên' },
+      }),
+    )
+    api.on('GET', '/residents/9108', json(200, { id: 9108, personalInfo: { fullName: 'Bùi Thị Lan' } }))
+    const onNavigate = vi.fn()
+    render(<MyWork onNavigate={onNavigate} />)
+
+    const title = 'Hoàn tiền cọc · Bùi Thị Lan · 3.000.000 đồng'
+    expect(await screen.findByText(title)).toBeInTheDocument()
+    expect(screen.getByText('YC-2026-000078 · Ngô Văn Kiên gửi · chờ từ 28/11/2026')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: `Mở ${title}` }))
+    expect(onNavigate).toHaveBeenCalledWith('approval-requests', { requestId: 78 })
   })
 
   // 000 FR-075b: luồng khác mở đúng màn của luồng, kèm mã khi màn nhận được

@@ -284,7 +284,7 @@ describe('FamilyMedicationPanel', () => {
 
   async function open() {
     render(<FamilyMedicationPanel canRecord onSaved={() => { }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Paracetamol')
   }
 
@@ -303,10 +303,12 @@ describe('FamilyMedicationPanel', () => {
 
   it('BR_M07_30_hoanTra_batBuocNguoiChungKien', async () => {
     api.on('POST', '/family-medications/32/return', json(200, {}))
+    api.on('GET', '/residents/5/belongings/family-contacts', json(200, [{ familyMemberId: 3, fullName: 'Con gái', relationship: 'CHILD', representative: true }]))
     await open()
     fireEvent.click(within(await openBatch('Vitamin C')).getByRole('button', { name: 'Hoàn trả' }))
     fireEvent.change(await screen.findByLabelText('Số lượng đếm thực tế lúc trả'), { target: { value: '10' } })
-    fireEvent.change(screen.getByLabelText('Người nhận'), { target: { value: 'Con gái' } })
+    await screen.findByRole('option', { name: 'Con gái' })
+    fireEvent.change(screen.getByLabelText('Người nhận'), { target: { value: '3' } })
     fireEvent.click(screen.getAllByRole('button', { name: 'Hoàn trả' }).at(-1))
     expect(await screen.findByText('Nhập đủ các ô bắt buộc')).toBeTruthy()
     expect(api.calls('POST', '/family-medications/32/return')).toHaveLength(0)
@@ -315,7 +317,8 @@ describe('FamilyMedicationPanel', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Hoàn trả' }).at(-1))
     await waitFor(() => expect(api.calls('POST', '/family-medications/32/return')).toHaveLength(1))
     const [, init] = api.calls('POST', '/family-medications/32/return')[0]
-    expect(JSON.parse(init.body)).toMatchObject({ witness: 'Điều dưỡng Mai', quantity: 10, recipient: { fullName: 'Con gái' } })
+    expect(JSON.parse(init.body)).toMatchObject({ witness: 'Điều dưỡng Mai', quantity: 10, recipient: { type: 'FAMILY_MEMBER', id: 3, fullName: 'Con gái' } })
+    expect(JSON.parse(init.body).recipient).not.toHaveProperty('relationship')
   })
 
   it('M07_11_4_bacSiDuocXacNhanSuDungHoacGiuHo_khongCoNutTiepNhanVaHoanTra', async () => {
@@ -330,7 +333,7 @@ describe('FamilyMedicationPanel', () => {
     api.on('POST', '/family-medications/33/confirm-use', json(200, {}))
 
     render(<FamilyMedicationPanel role="DOCTOR" canRecord={false} onSaved={() => { }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Vitamin C')
 
     expect(screen.queryByRole('button', { name: /Tiếp nhận lô thuốc mới/ })).toBeNull()
@@ -358,7 +361,7 @@ describe('FamilyMedicationPanel', () => {
     ]))
     api.on('GET', '/residents/5/prescriptions', json(200, []))
     render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     expect(await screen.findByText('Vitamin C')).toBeTruthy()
     expect(screen.queryByText(/Thuốc #10/)).toBeNull()
   })
@@ -372,7 +375,7 @@ describe('FamilyMedicationPanel', () => {
     api.on('GET', '/residents/5/prescriptions', json(200, []))
 
     const { unmount } = render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Vitamin C')
     expect(screen.getByText('Tủ thuốc khi cần (Sẵn sàng)')).toBeTruthy()
     const nurseDetail = await openBatch('Vitamin C')
@@ -381,7 +384,7 @@ describe('FamilyMedicationPanel', () => {
     unmount()
 
     render(<FamilyMedicationPanel role="DOCTOR" canRecord={false} onSaved={() => { }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Vitamin C')
     fireEvent.click(within(await openBatch('Vitamin C')).getByRole('button', { name: /Lập đơn dùng khi cần/ }))
     const dialog = (await screen.findAllByRole('dialog')).at(-1)
@@ -401,7 +404,7 @@ describe('FamilyMedicationPanel', () => {
     api.on('POST', '/family-medications/34/confirm-use', json(200, {}))
 
     render(<FamilyMedicationPanel role="DOCTOR" canRecord={false} onSaved={() => { }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Vitamin C')
 
     fireEvent.click(within(await openBatch('Vitamin C')).getByRole('button', { name: /Lập đơn dùng khi cần/ }))
@@ -443,7 +446,7 @@ describe('FamilyMedicationPanel', () => {
     ]))
 
     render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} onReconcile={onReconcile} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Vitamin C')
 
     expect(within(await openBatch('Vitamin C')).getByText(/Đã có đơn thuốc phù hợp đang Hiệu lực/)).toBeTruthy()
@@ -470,7 +473,7 @@ describe('FamilyMedicationPanel', () => {
     ]))
 
     render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Metformin')
     fireEvent.click(within(await openBatch('Metformin')).getByRole('button', { name: 'Xác nhận sử dụng' }))
 
@@ -489,7 +492,7 @@ describe('FamilyMedicationPanel', () => {
     api.on('GET', '/residents/5/prescriptions', json(200, []))
 
     render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} onReconcile={onReconcile} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Amlodipin')
 
     expect(screen.getByText('Định kỳ / Theo toa')).toBeTruthy()
@@ -507,7 +510,7 @@ describe('FamilyMedicationPanel', () => {
 
     const onSaved = vi.fn()
     render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={onSaved} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Paracetamol')
 
     fireEvent.click(screen.getByRole('button', { name: /Tiếp nhận lô thuốc mới/ }))
@@ -556,7 +559,7 @@ describe('FamilyMedicationPanel', () => {
     api.on('POST', '/residents/5/family-medications', json(201, { id: 99, status: 'PENDING_RECONCILIATION' }))
 
     render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Paracetamol')
 
     fireEvent.click(screen.getByRole('button', { name: /Tiếp nhận lô thuốc mới/ }))
@@ -601,7 +604,7 @@ describe('FamilyMedicationPanel', () => {
     }))
 
     render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Paracetamol')
     fireEvent.click(screen.getByRole('button', { name: /Tiếp nhận lô thuốc mới/ }))
     const dialog = await screen.findByRole('dialog')
@@ -627,7 +630,7 @@ describe('FamilyMedicationPanel', () => {
     const onSaved = vi.fn()
 
     render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={onSaved} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Paracetamol')
     fireEvent.click(screen.getByRole('button', { name: /Tiếp nhận lô thuốc mới/ }))
     const dialog = await screen.findByRole('dialog')
@@ -694,7 +697,7 @@ describe('FamilyMedicationPanel', () => {
     api.on('GET', '/residents/5/prescriptions', json(200, []))
 
     render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan, HS-0005' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Paracetamol')
     fireEvent.click(screen.getByRole('button', { name: /Tiếp nhận lô thuốc mới/ }))
     const dialog = await screen.findByRole('dialog')
@@ -719,7 +722,7 @@ describe('PrnPanel hiệu quả', () => {
     api.on('GET', '/prescriptions/7/prn-administrations', json(200, { prescriptionId: 7, indication: 'đau', canAdministerNow: true, administrations: [{ id: 88, administeredAt: recent }] }))
     api.on('POST', '/prescriptions/7/prn-administrations/88/effectiveness', json(201, {}))
     render(<PrnPanel canRecord now="10:00" onSaved={() => { }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
     expect(await screen.findByText(/Chỉ định: đau/)).toBeTruthy()
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi hiệu quả' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Lưu hiệu quả' }))

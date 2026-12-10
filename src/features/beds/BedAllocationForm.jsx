@@ -498,11 +498,9 @@ export function BedAllocationForm({ resident, defaultDate, onSaved, formId, onSt
         )}
       </fieldset>
       {error && <ProblemAlert problem={error} />}
-      {/* (f) Chân dính: giường đã chọn và lý do phân bổ luôn thấy khi cuộn danh sách giường */}
-      <section
-        aria-label="Giường đã chọn"
-        className="sticky bottom-0 -mx-6 -mb-6 flex flex-col gap-3 border-t bg-popover px-6 py-4"
-      >
+      {/* Giường đã chọn và lý do phân bổ nằm sau danh sách giường. Trước đây dính ở đáy vùng cuộn, che danh sách khi màn
+          thấp (test 2026-12-10); nút Xác nhận đã cố định ở chân khung. */}
+      <section aria-label="Giường đã chọn" className="flex flex-col gap-3 border-t pt-4">
         <p className={cn('type-body-sm', chosen ? 'font-medium' : 'text-muted-foreground')}>
           {chosen ? `Đã chọn: ${chosen.location.label}` : 'Chưa chọn giường'}
         </p>

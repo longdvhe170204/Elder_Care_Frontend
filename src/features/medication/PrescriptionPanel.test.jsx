@@ -63,7 +63,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 async function open(role = 'DOCTOR') {
   render(<PrescriptionPanel role={role} onSaved={() => {}} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+  fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
   await screen.findAllByText('Amlodipin 5mg')
 }
 
@@ -201,7 +201,7 @@ describe('PrescriptionPanel', () => {
     ]))
     api.on('POST', '/residents/9/prescriptions', json(201, { ...ACTIVE, id: 8 }))
     const { unmount } = render(<PrescriptionPanel role="NURSING_STAFF" canRecord onSaved={() => {}} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
     await screen.findAllByText('Amlodipin 5mg')
     // Q-512: Điều dưỡng cũng lập đơn dùng khi cần theo hướng dẫn gia đình
     expect(screen.getByRole('button', { name: /Lập đơn dùng khi cần/ })).toBeInTheDocument()
@@ -270,7 +270,7 @@ describe('PrescriptionPanel', () => {
   it('FR_016a_403_hienLoiKhiKhongCoQuyenDocDon', async () => {
     api.on('GET', '/residents/9/prescriptions', problem(403, 'FORBIDDEN'))
     render(<PrescriptionPanel role="DOCTOR" onSaved={() => {}} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
     expect(await screen.findByText('Không có quyền thực hiện')).toBeTruthy()
   })
 
@@ -278,7 +278,7 @@ describe('PrescriptionPanel', () => {
     api.on('GET', '/residents/9/prescriptions', json(200, [{ ...ACTIVE, status: 'SUSPENDED', suspensionReason: 'RECONCILIATION_PENDING' }, STOPPED]))
     const onReconcile = vi.fn()
     render(<PrescriptionPanel role="NURSING_STAFF" onSaved={() => {}} onReconcile={onReconcile} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
     expect(await screen.findByText('Chờ đối chiếu thuốc')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Mở đối chiếu thuốc của Trần Thị Mai' }))
     expect(onReconcile).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }))
@@ -286,7 +286,7 @@ describe('PrescriptionPanel', () => {
 
   it('FR_034_khongCoDonChoDoiChieu_khongCoNutMoDoiChieu', async () => {
     render(<PrescriptionPanel role="NURSING_STAFF" onSaved={() => {}} onReconcile={vi.fn()} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
     await screen.findAllByText('Amlodipin 5mg')
     expect(screen.queryByRole('button', { name: /Mở đối chiếu thuốc/ })).toBeNull()
   })
@@ -301,7 +301,7 @@ describe('PrescriptionPanel', () => {
       ]),
     )
     render(<PrescriptionPanel role="DOCTOR" onSaved={() => {}} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
     // Bảng liệt kê từng thuốc của toa, ghi mã toa dưới tên thuốc
     expect(await screen.findAllByText(/Toa #0cef6102/)).toHaveLength(2)
     expect(within(await openRow('Amoxicillin 500mg')).getAllByRole('button', { name: 'Ngừng' })).toHaveLength(1)
@@ -318,7 +318,7 @@ describe('PrescriptionPanel', () => {
     const onSaved = vi.fn()
 
     render(<PrescriptionPanel role="NURSING_STAFF" canRecord now="10:00" onSaved={onSaved} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
 
     // Nút Ghi lần dùng ngay trên dòng bảng, không phải mở chi tiết
     expect(await screen.findByText('0/3')).toBeTruthy()
@@ -360,14 +360,14 @@ describe('PrescriptionPanel', () => {
     api.on('POST', '/prescriptions/22/prn-administrations/55/effectiveness', json(201, {}))
 
     const { unmount } = render(<PrescriptionPanel role="DOCTOR" canRecord={false} now="10:00" onSaved={() => {}} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
     expect(await screen.findByText(/Chưa đủ giờ, sớm nhất/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Ghi lần dùng' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Ghi hiệu quả' })).toBeNull()
     unmount()
 
     render(<PrescriptionPanel role="NURSING_STAFF" canRecord now="10:00" onSaved={() => {}} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
     fireEvent.click(within(await openRow('Amoxicillin 500mg')).getByRole('button', { name: 'Ghi hiệu quả' }))
     const sheet = await lastDialog()
     fireEvent.change(within(sheet).getByLabelText('Hiệu quả'), { target: { value: 'Hạ sốt sau 30 phút' } })
@@ -408,7 +408,7 @@ describe('PrescriptionPanel', () => {
     const onOpenFamily = vi.fn()
     api.on('GET', '/residents/9/prescriptions', json(200, [{ ...ACTIVE, noMedicationAvailable: true }]))
     render(<PrescriptionPanel role="NURSING_STAFF" canRecord now="10:00" onSaved={() => {}} onOpenFamily={onOpenFamily} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
     await screen.findByText('Amlodipin 5mg')
     expect(screen.queryByText(/Chưa có lô thuốc gia đình gửi/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Mở Tiếp nhận thuốc' })).toBeNull()

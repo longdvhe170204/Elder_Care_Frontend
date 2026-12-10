@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { getMeWorkItems } from '@/api'
+import { getApprovalRequestsById, getMeWorkItems } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatDate } from '@/common/dateTime'
+import { actorLabel, amountText, typeLabel } from '@/features/approval-requests/approvalStatus'
+import { subjectText, useRequestSubject } from '@/features/approval-requests/requestSubject'
 import { PaymentSheet } from '@/features/balance/PaymentSheet'
 import { BedAllocationSheet } from '@/features/beds/BedAllocationSheet'
 import { AdmissionTasksSheet } from '@/features/residents/AdmissionTasksSheet'
@@ -69,33 +71,65 @@ const OPEN_PAGES = {
   INVENTORY_CHECK: ['belongings', (id) => ({ tab: 'inventory', checkId: id })],
 }
 
+function WorkRow({ item, title = item.title, detail, onOpen }) {
+  return (
+    <div className="flex items-center gap-3 border-t px-2 py-2.5 first-of-type:border-t-0">
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="type-body">{title}</span>
+        <span className="type-caption text-muted-foreground">
+          {`${detail ?? item.steps.map((s) => STEP_LABELS[s] ?? s).join(', ')} · chờ từ ${formatDate(item.since)}`}
+        </span>
+      </span>
+      <Button
+        variant="outline"
+        size="sm"
+        className="shrink-0"
+        aria-label={`Mở ${title}`}
+        onClick={() => onOpen(item)}
+      >
+        Mở →
+      </Button>
+    </div>
+  )
+}
+
+// Yêu cầu chờ duyệt: GET /me/work-items chỉ có mã YC-…, đọc thêm yêu cầu để ghi rõ duyệt việc gì, của cụ nào, bao nhiêu
+// tiền, ai gửi (góp ý demo BF-10, 2026-12-08). Không đọc được thì giữ mã.
+function ApprovalRow({ item, onOpen }) {
+  const [request, setRequest] = useState(null)
+  const id = item.subject.id
+  useEffect(() => {
+    let active = true
+    getApprovalRequestsById({ path: { id } })
+      .then(({ data }) => active && setRequest(data))
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [id])
+  const subject = useRequestSubject(request?.content)
+  if (!request) return <WorkRow item={item} onOpen={onOpen} />
+  const amount = request.type === 'M11.BALANCE_TRANSACTION' ? amountText(request.content ?? {}) : null
+  const requester = actorLabel(request.requester)
+  return (
+    <WorkRow
+      item={item}
+      title={[typeLabel(request.type, request.content), subjectText(subject), amount].filter(Boolean).join(' · ')}
+      detail={[item.title, requester && `${requester} gửi`].filter(Boolean).join(' · ')}
+      onOpen={onOpen}
+    />
+  )
+}
+
 function WorkGroup({ flow, items, onOpen }) {
   const label = `${FLOW_LABELS[flow] ?? flow} (${items.length})`
   return (
     <div role="group" aria-label={label} className="flex flex-col">
       <h3 className="type-label">{label}</h3>
-      {items.map((item) => (
-        <div
-          key={`${item.subject.type}:${item.subject.id}`}
-          className="flex items-center gap-3 border-t px-2 py-2.5 first-of-type:border-t-0"
-        >
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="type-body">{item.title}</span>
-            <span className="type-caption text-muted-foreground">
-              {`${item.steps.map((s) => STEP_LABELS[s] ?? s).join(', ')} · chờ từ ${formatDate(item.since)}`}
-            </span>
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            className="shrink-0"
-            aria-label={`Mở ${item.title}`}
-            onClick={() => onOpen(item)}
-          >
-            Mở →
-          </Button>
-        </div>
-      ))}
+      {items.map((item) => {
+        const Row = item.subject.type === 'APPROVAL_REQUEST' ? ApprovalRow : WorkRow
+        return <Row key={`${item.subject.type}:${item.subject.id}`} item={item} onOpen={onOpen} />
+      })}
     </div>
   )
 }
@@ -121,7 +155,10 @@ export function MyWork({ onNavigate, reloadKey }) {
     if (item.flow === 'ADMISSION' && item.steps.length === 1 && item.steps[0] === 'DEPOSIT') {
       const [fullName, profileCode] = item.title.split(' · ')
       setPaymentFor({ id: item.residentId, fullName, profileCode })
-    } else if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
+      // Kiểm thử bán trú 2026-12-09: Bác sĩ xem được lượt đăng ký nên backend trả ADMISSION_APPLICATION, nhưng màn Hồ sơ
+      // tiếp nhận không có trong menu Bác sĩ (bị đẩy về Tổng quan); việc chỉ có Đánh giá đầu vào mở khung Việc tiếp nhận
+    } else if (item.flow === 'ADMISSION' && item.steps.every((s) => s === 'ASSESSMENT')) setTasksFor(item.residentId)
+    else if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
     // Q-515: phiếu đối chiếu thuốc mở thẳng tab Đối chiếu của người cao tuổi đó
     else if (item.subject.type === 'MEDICATION_RECONCILIATION')
       onNavigate?.('medication', { mode: 'reconciliation', residentId: item.residentId })

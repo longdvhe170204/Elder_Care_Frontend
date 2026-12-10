@@ -3,11 +3,9 @@ import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, SearchIcon,
 import {
   deleteAssignmentsById,
   getFloorsById,
-  getMeShifts,
   getResidents,
   getResidentsById,
   getRooms,
-  getShiftSchedules,
   getShiftsByIdAssignments,
   getShiftsByShiftIdCareTasks,
   getShiftsByShiftIdSourceData,
@@ -43,6 +41,9 @@ import { ShiftSourceDialog } from './ShiftSourceDialog'
 import { ShiftTaskBatchDialog } from './ShiftTaskBatchDialog'
 import { CARE_ROLE_LABELS, CAREGIVER, NURSE, present, residentAssignment, shiftBoard } from './shiftAssignment'
 import { dateOf, formatDate, nextDate, shiftLabel, timeOf } from './shiftPlanning'
+import { publishedShifts } from './shiftWeek'
+import { ShiftWeekView } from './ShiftWeekView'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 const control =
   'h-11 w-full rounded-lg border border-input bg-popover px-3 focus-visible:outline-ring disabled:opacity-100 disabled:bg-muted disabled:text-muted-foreground aria-invalid:border-destructive aria-invalid:bg-destructive/10 aria-invalid:text-destructive'
@@ -58,13 +59,7 @@ const previousDate = (date) => {
 const nextMinute = () => new Date(Math.ceil(Date.now() / 60_000) * 60_000).toISOString()
 const hasStarted = (shift) => new Date(shift.startsAt) <= new Date()
 const weekday = (date) => WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]
-const fold = (text) =>
-  text
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
+const fold = (text) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
 
 // Ca chứa thời điểm, hoặc ca đầu tiên bắt đầu sau đó, hoặc ca đầu ngày
 function pickShift(list, target) {
@@ -77,19 +72,7 @@ function pickShift(list, target) {
 }
 
 // Ca đã công bố bắt đầu trong ngày: Trưởng tầng, Quản lý viện theo lịch của tháng (kèm tầng), người khác theo ca của mình
-async function shiftsOn(date, manager) {
-  const all = manager
-    ? (await getShiftSchedules({ query: { month: date.slice(0, 7) } })).data
-        .filter((s) => s.status === 'PUBLISHED')
-        .flatMap((s) => s.shifts.map((x) => ({ ...x, floorId: s.scopeType === 'FLOOR' ? s.scopeId : null })))
-        .filter((s) => s.status !== 'CANCELLED')
-    : (await getMeShifts({ query: { from: date, to: nextDate(date) } })).data.filter(
-        (s) => !['DRAFT', 'CANCELLED'].includes(s.status),
-      )
-  return all
-    .filter((s) => dateOf(s.startsAt) === date)
-    .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt) || (a.floorId ?? 0) - (b.floorId ?? 0))
-}
+const shiftsOn = (date, manager) => publishedShifts(date, nextDate(date), manager)
 
 function SummaryItem({ tone, children }) {
   const tones = {
@@ -133,11 +116,16 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
   const [gaps, setGaps] = useState({})
+  // Chủ dự án 2026-12-09: xem theo ca (phân công) hoặc lịch tuần theo người cao tuổi
+  const [mode, setMode] = useState('shift')
+  const [weekScope, setWeekScope] = useState(null)
+  const [weekPeople, setWeekPeople] = useState({ residents: [], staff: [] })
   const [, setTick] = useState(0)
   const opened = useRef(false)
   const picker = useRef(null)
   const residentPage = useRef(null)
   const sameStart = useRef(null)
+  const requestedShift = useRef(null)
   const view = can('SHIFT_TASK_PLANNING', 'VIEW')
   const create = can('SHIFT_TASK_PLANNING', 'CREATE')
   const manager = can('SHIFT_SCHEDULE', 'CREATE')
@@ -183,7 +171,10 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
           return
         }
         const same = sameStart.current && list.find((s) => timeOf(s.startsAt) === sameStart.current)
-        const chosen = same ?? pickShift(list, opened.current ? new Date(`${date}T00:00:00+07:00`) : target)
+        const requested = list.find((s) => s.id === requestedShift.current)
+        requestedShift.current = null
+        const chosen =
+          requested ?? same ?? pickShift(list, opened.current ? new Date(`${date}T00:00:00+07:00`) : target)
         opened.current = true
         setShiftId(chosen ? chosen.id : null)
         if (!chosen) setData(null)
@@ -267,24 +258,25 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   }, [floorId])
 
   // Tên người cao tuổi và nhân viên của ca còn thiếu: tải riêng từng hồ sơ
-  const residentIds = (data?.source.residents ?? []).map((r) => r.residentId).join(',')
-  const memberIds = (data?.source.members ?? []).map((m) => m.staffId).join(',')
+  const residentIds = [
+    ...new Set([...(data?.source.residents ?? []).map((r) => r.residentId), ...weekPeople.residents]),
+  ].join(',')
+  const memberIds = [...new Set([...(data?.source.members ?? []).map((m) => m.staffId), ...weekPeople.staff])].join(',')
   useEffect(() => {
     if (!residentIds) return
     let current = true
     const ids = residentIds.split(',').map(Number)
     const list = residentPage.current ?? getResidents().catch(() => ({ data: { items: [] } }))
-    list
-      .then(({ data: page }) => {
-        const names = Object.fromEntries(page.items.map((r) => [r.id, r.personalInfo?.fullName]))
-        const missing = ids.filter((id) => !names[id])
-        return Promise.allSettled(missing.map((id) => getResidentsById({ path: { id } }))).then((results) => {
-          results.forEach((r) => {
-            if (r.status === 'fulfilled') names[r.value.data.id] = r.value.data.personalInfo?.fullName
-          })
-          if (current) setResidents((old) => ({ ...old, ...names }))
+    list.then(({ data: page }) => {
+      const names = Object.fromEntries(page.items.map((r) => [r.id, r.personalInfo?.fullName]))
+      const missing = ids.filter((id) => !names[id])
+      return Promise.allSettled(missing.map((id) => getResidentsById({ path: { id } }))).then((results) => {
+        results.forEach((r) => {
+          if (r.status === 'fulfilled') names[r.value.data.id] = r.value.data.personalInfo?.fullName
         })
+        if (current) setResidents((old) => ({ ...old, ...names }))
       })
+    })
     return () => {
       current = false
     }
@@ -340,14 +332,23 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   const staffName = (id) => staffNames[id] || `Nhân viên · mã ${id}`
   const residentName = (id) => residents[id] || `Người cao tuổi · mã ${id}`
   const shiftName = (s) => `${shiftLabel(s)}${s.floorId && floorNames[s.floorId] ? ` · ${floorNames[s.floorId]}` : ''}`
-  const context = shift ? [shiftLabel(shift), floorName, formatDate(dateOf(shift.startsAt))].filter(Boolean).join(' · ') : ''
+  const context = shift
+    ? [shiftLabel(shift), floorName, formatDate(dateOf(shift.startsAt))].filter(Boolean).join(' · ')
+    : ''
   const ready = board && String(shift.id) === String(shiftId) && !loading
   // Chủ dự án 2026-12-08: ca đã hết giờ (kể cả ca của ngày đã qua) thì chỉ xem, không đổi phân công, không gửi việc
   const ended = !!shift && new Date(shift.endsAt) <= new Date()
   const editable = manager && !ended
   const places = [
-    ...(floorId ? [{ key: `FLOOR:${floorId}`, targetType: 'FLOOR', targetId: floorId, name: floorName || 'Cả tầng' }] : []),
-    ...rooms.map((r) => ({ key: `ROOM:${r.id}`, targetType: 'ROOM', targetId: r.id, name: r.name || `Phòng ${r.code}` })),
+    ...(floorId
+      ? [{ key: `FLOOR:${floorId}`, targetType: 'FLOOR', targetId: floorId, name: floorName || 'Cả tầng' }]
+      : []),
+    ...rooms.map((r) => ({
+      key: `ROOM:${r.id}`,
+      targetType: 'ROOM',
+      targetId: r.id,
+      name: r.name || `Phòng ${r.code}`,
+    })),
   ]
 
   // Thôi phân công cũ: Nháp thì xóa, đang hiệu lực thì kết thúc, chưa tới giờ thì hủy (008 FR-027)
@@ -391,7 +392,14 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     replace(
       current,
       staffId
-        ? { staffId, targetType: 'RESIDENT', targetId: row.resident.residentId, role, assignmentKind: 'PRIMARY', assignedNurse: role === NURSE }
+        ? {
+            staffId,
+            targetType: 'RESIDENT',
+            targetId: row.resident.residentId,
+            role,
+            assignmentKind: 'PRIMARY',
+            assignedNurse: role === NURSE,
+          }
         : null,
       staffId
         ? `Đã phân ${staffName(staffId)} ${role === NURSE ? 'làm điều dưỡng' : 'chăm sóc'} cho ${name}.`
@@ -532,7 +540,14 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
             await postShiftsByIdAssignments({
               path: { id: target.id },
               headers: { 'Idempotency-Key': crypto.randomUUID() },
-              body: { staffId: a.staffId, targetType: 'RESIDENT', targetId: a.targetId, role: a.role, assignmentKind: 'PRIMARY', assignedNurse: false },
+              body: {
+                staffId: a.staffId,
+                targetType: 'RESIDENT',
+                targetId: a.targetId,
+                role: a.role,
+                assignmentKind: 'PRIMARY',
+                assignedNurse: false,
+              },
             })
             result.assigned++
           } catch {
@@ -577,6 +592,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   }
 
   function changeDate(next) {
+    requestedShift.current = null
     sameStart.current = shift ? timeOf(shift.startsAt) : null
     setDetailId(null)
     setNotice('')
@@ -610,32 +626,58 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
       ? weekly
         ? 'Gửi các ngày sau trong tuần'
         : board?.sent
-        ? 'Đã gửi'
-        : 'Chưa có việc để gửi'
+          ? 'Đã gửi'
+          : 'Chưa có việc để gửi'
       : board.sent
         ? 'Gửi cập nhật'
         : 'Rà soát và gửi'
 
   return (
-    <div className="flex flex-col gap-4 pb-28">
+    <div className={cn('flex flex-col gap-4', mode === 'shift' ? 'pb-28' : 'pb-4')}>
       <PageHeader
         title="Phân công chăm sóc trong ca"
         subtitle="Rà soát người phụ trách và công việc trước khi gửi cho nhân viên."
         aside={
+          mode === 'shift' &&
           state && (
             <span role="status" className={cn('rounded-full bg-card px-4 py-2 type-label', state[1])}>
               {state[0]}
             </span>
           )
         }
-      />
+      >
+        <ToggleGroup
+          variant="outline"
+          aria-label="Cách xem"
+          value={[mode]}
+          onValueChange={(next) => {
+            if (!next[0]) return
+            if (next[0] === 'week') setWeekScope({ id: floorId, name: floorName })
+            setMode(next[0])
+          }}
+          className="self-start"
+        >
+          <ToggleGroupItem value="shift" className="h-11 px-4">
+            Phân công theo ca
+          </ToggleGroupItem>
+          <ToggleGroupItem value="week" className="h-11 px-4">
+            Lịch tuần
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </PageHeader>
 
       <section
         aria-label="Ca đang phân công"
-        className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-4 py-3"
+        className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border bg-card px-4 py-3"
       >
         <div className="relative flex items-center gap-1">
-          <Button variant="ghost" size="icon" aria-label="Ngày trước" disabled={!date} onClick={() => changeDate(previousDate(date))}>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Ngày trước"
+            disabled={!date}
+            onClick={() => changeDate(previousDate(date))}
+          >
             <ChevronLeftIcon aria-hidden="true" />
           </Button>
           {/* Chủ dự án 2026-12-08: bấm ngày để chọn ngày trên lịch, nhảy thẳng tới ngày đó */}
@@ -667,36 +709,50 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
             </Button>
           )}
         </div>
-        <label className="flex min-w-56 items-center gap-2">
-          <ClockIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-          <span className="sr-only">Ca</span>
-          <select
-            value={shiftId ?? ''}
-            onChange={(e) => {
-              setDetailId(null)
-              setNotice('')
-              setShiftId(Number(e.target.value))
-            }}
-            className={control}
-          >
-            {!shifts.some((s) => s.id === shiftId) && shift && <option value={shift.id}>{shiftLabel(shift)}</option>}
-            {!shifts.length && !shift && <option value="">Không có ca đã công bố</option>}
-            {shifts.map((s) => (
-              <option key={s.id} value={s.id}>
-                {shiftName(s)}
-                {gapOf(s) > 0 ? ` · còn ${gapOf(s)} vị trí chưa có người` : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-        {board && (
+        {mode === 'shift' && (
+          // Chủ dự án 2026-12-09: ô chọn ca rộng cố định để thanh ca nằm trên một dòng
+          <label className="flex w-80 max-w-full shrink-0 items-center gap-2">
+            <ClockIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+            <span className="sr-only">Ca</span>
+            <select
+              value={shiftId ?? ''}
+              onChange={(e) => {
+                setDetailId(null)
+                setNotice('')
+                setShiftId(Number(e.target.value))
+              }}
+              className={control}
+            >
+              {!shifts.some((s) => s.id === shiftId) && shift && <option value={shift.id}>{shiftLabel(shift)}</option>}
+              {!shifts.length && !shift && <option value="">Không có ca đã công bố</option>}
+              {shifts.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {shiftName(s)}
+                  {gapOf(s) > 0 ? ` · thiếu ${gapOf(s)} vị trí` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {mode === 'week' && (
+          <span className="flex items-center gap-2 type-label">
+            <UsersIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+            {weekScope?.name ||
+              (weekScope?.id === floorId && floorName) ||
+              (weekScope?.id ? 'Tầng đã chọn' : 'Các tầng được phép xem')}
+          </span>
+        )}
+        {mode === 'shift' && board && (
           <span className="flex items-center gap-2 type-label">
             <UsersIcon aria-hidden="true" className="size-5 text-muted-foreground" />
             {[floorName, `${board.rows.length} người`].filter(Boolean).join(' · ')}
           </span>
         )}
-        {board && <span className="type-caption text-success-foreground">Ca trực đã công bố</span>}
-        {create && (
+        {/* Màn hẹp hơn 1536px thì ẩn dòng phụ này để thanh ca không xuống dòng (ô chọn ca chỉ liệt kê ca đã công bố) */}
+        {mode === 'shift' && board && (
+          <span className="hidden type-caption text-success-foreground 2xl:inline">Ca trực đã công bố</span>
+        )}
+        {mode === 'shift' && create && (
           <Button
             variant="outline"
             className="ml-auto h-11"
@@ -712,7 +768,29 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
         )}
       </section>
 
-      {board && (
+      {mode === 'week' && date && (
+        <ShiftWeekView
+          date={date}
+          floorId={weekScope?.id}
+          manager={manager}
+          types={types}
+          revision={revision}
+          onPeople={setWeekPeople}
+          residentName={residentName}
+          staffName={staffName}
+          onChangeDate={changeDate}
+          onOpenShift={(day, target) => {
+            // Đổi ngày thì thanh ca chọn lại ca cùng giờ bắt đầu: giữ đúng ca vừa bấm
+            sameStart.current = timeOf(target.startsAt)
+            requestedShift.current = target.id
+            setDate(day)
+            openShift(target.id)
+            setMode('shift')
+          }}
+        />
+      )}
+
+      {mode === 'shift' && board && (
         <ul
           aria-label="Mức độ hoàn tất"
           className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl border bg-card px-4 py-3"
@@ -730,7 +808,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
         </ul>
       )}
 
-      {lackingOthers.length > 0 && (
+      {mode === 'shift' && lackingOthers.length > 0 && (
         <section
           aria-label="Ca khác trong ngày còn thiếu người"
           className="flex flex-col gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3"
@@ -738,7 +816,12 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
           {lackingOthers.map((s) => (
             <div key={s.id} className="flex flex-wrap items-center justify-between gap-3">
               <p className="type-label text-destructive">{`${shiftName(s)} còn ${gapOf(s)} vị trí chưa có người.`}</p>
-              <Button variant="outline" className="h-11" aria-label={`Mở ${shiftName(s)}`} onClick={() => openShift(s.id)}>
+              <Button
+                variant="outline"
+                className="h-11"
+                aria-label={`Mở ${shiftName(s)}`}
+                onClick={() => openShift(s.id)}
+              >
                 Mở ca đó
               </Button>
             </div>
@@ -746,20 +829,21 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
         </section>
       )}
 
-      {ended && (
+      {mode === 'shift' && ended && (
         <p role="note" className="rounded-xl border bg-muted px-4 py-3 type-label text-muted-foreground">
-          Ca đã kết thúc lúc {timeOf(shift.endsAt)} {formatDate(dateOf(shift.endsAt))}. Phân công chỉ để xem, không đổi được.
+          Ca đã kết thúc lúc {timeOf(shift.endsAt)} {formatDate(dateOf(shift.endsAt))}. Phân công chỉ để xem, không đổi
+          được.
         </p>
       )}
 
-      <ProblemAlert problem={failure} />
+      {mode === 'shift' && <ProblemAlert problem={failure} />}
       {notice && (
         <p role="status" className="rounded-xl bg-success p-4 text-success-foreground">
           {notice}
         </p>
       )}
 
-      {!board ? (
+      {mode === 'week' ? null : !board ? (
         <p className="rounded-xl border bg-card p-4 text-muted-foreground">
           {shiftId && !failure ? 'Đang tải phân công của ca…' : 'Ngày này chưa có ca đã công bố để phân công.'}
         </p>
@@ -788,7 +872,12 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
                     />
                   </InputGroup>
                   {manager && (
-                    <Button variant="outline" className="h-11" disabled={busy || !ready || ended} onClick={copyPrevious}>
+                    <Button
+                      variant="outline"
+                      className="h-11"
+                      disabled={busy || !ready || ended}
+                      onClick={copyPrevious}
+                    >
                       Chép phân công ca trước
                     </Button>
                   )}
@@ -971,7 +1060,10 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
                 <p className="type-body-sm text-muted-foreground">
                   {board.missing
                     .slice(0, 3)
-                    .map((m) => `${residentName(m.row.resident.residentId)} thiếu ${m.role === NURSE ? 'điều dưỡng' : 'người chăm sóc'}`)
+                    .map(
+                      (m) =>
+                        `${residentName(m.row.resident.residentId)} thiếu ${m.role === NURSE ? 'điều dưỡng' : 'người chăm sóc'}`,
+                    )
                     .join('. ')}
                   {missing > 3 ? `. Còn ${missing - 3} vị trí khác.` : '.'}
                 </p>
@@ -996,7 +1088,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
         </div>
       )}
 
-      {board && (
+      {mode === 'shift' && board && (
         <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 shadow-md">
           <div className="flex flex-col">
             <p className="type-label text-success-foreground">

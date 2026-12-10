@@ -54,20 +54,34 @@ it('D14_thieuTruongBatBuoc_baoLoiTiengVietTaiO_khongDungKiemTraCuaTrinhDuyet', (
   expect(save).toHaveBeenCalledWith([expect.objectContaining({ times: ['08:00'], performerRole: 'CAREGIVER' })])
 })
 
-it('Q447_tanSuatChiConHaiLuaChon_soLanTheoSoMocGio', () => {
+it('Q510_boChonTanSuat_mucSoLanCu_suaMocThiChuyenTheoNgayTrongTuan', () => {
   const save = renderForm([{ ...base, timesPerDay: 5 }])
-  const group = screen.getByRole('radiogroup', { name: 'Tần suất' })
-  expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual([
-    'Số lần trong ngày',
-    'Theo ngày trong tuần',
-  ])
-  expect(screen.queryByLabelText('Số lần trong ngày mục 1')).not.toBeInTheDocument()
+  expect(screen.queryByRole('radiogroup', { name: 'Tần suất' })).not.toBeInTheDocument()
+  expect(screen.queryByText('Số lần trong ngày')).not.toBeInTheDocument()
+  const days = within(screen.getByRole('group', { name: 'Ngày trong tuần mục 1' })).getAllByRole('checkbox')
+  expect(days.every((d) => d.checked)).toBe(true)
   fireEvent.change(screen.getByLabelText('Các mốc giờ mục 1'), { target: { value: '14:00' } })
   fireEvent.click(screen.getByRole('button', { name: 'Thêm mốc giờ mục 1' }))
   expect(screen.getByText('Làm 2 lần mỗi ngày lúc 08:00, 14:00.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
   expect(save).toHaveBeenCalledWith([
-    expect.objectContaining({ frequencyType: 'TIMES_PER_DAY', times: ['08:00', '14:00'], timesPerDay: 2 }),
+    expect.objectContaining({ frequencyType: 'DAYS_OF_WEEK', times: ['08:00', '14:00'], weekdays: [1, 2, 3, 4, 5, 6, 7] }),
+  ])
+})
+
+it('Q510_mucMoi_chonSan7Ngay_khongCoTinhPhi_billableTheoLoai', () => {
+  const save = renderForm([])
+  fireEvent.click(screen.getByRole('button', { name: 'Thêm mục công việc' }))
+  expect(screen.queryByLabelText('Có tính phí')).not.toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Loại công việc mục 1'), { target: { value: '10' } })
+  fireEvent.change(screen.getByLabelText('Nội dung mục 1'), { target: { value: 'Xoay trở' } })
+  fireEvent.change(screen.getByLabelText('Các mốc giờ mục 1'), { target: { value: '09:00' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Thêm mốc giờ mục 1' }))
+  fireEvent.click(screen.getByLabelText('Chủ nhật'))
+  expect(screen.getByText('Làm Thứ 2, Thứ 3, Thứ 4, Thứ 5, Thứ 6, Thứ 7 lúc 09:00.')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
+  expect(save).toHaveBeenCalledWith([
+    expect.objectContaining({ frequencyType: 'DAYS_OF_WEEK', weekdays: [1, 2, 3, 4, 5, 6], times: ['09:00'], billable: false }),
   ])
 })
 
@@ -82,7 +96,7 @@ it('Q447_tanSuatCu_mocNGio_giuNguyenNeuKhongDoi', () => {
   const save = renderForm([
     { ...base, frequencyType: 'EVERY_N_HOURS', intervalHours: 2, startsAt: '06:00:00', times: [], timesPerDay: null },
   ])
-  expect(screen.getByText('Tần suất cũ: Mỗi 2 giờ, bắt đầu 06:00. Chọn tần suất mới nếu muốn đổi.')).toBeInTheDocument()
+  expect(screen.getByText('Tần suất cũ: Mỗi 2 giờ, bắt đầu 06:00. Sửa mốc giờ hoặc ngày thì mục chuyển sang lịch theo ngày trong tuần.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
   expect(save).toHaveBeenCalledWith([
     expect.objectContaining({ frequencyType: 'EVERY_N_HOURS', intervalHours: 2, startsAt: '06:00:00' }),

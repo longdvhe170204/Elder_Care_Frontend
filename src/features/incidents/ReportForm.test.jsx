@@ -44,7 +44,7 @@ function renderPage(props = {}) {
 
 async function start() {
   fireEvent.click(await screen.findByRole('button', { name: 'Tạo cảnh báo' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+  fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Té ngã' }))
 }
 
@@ -84,8 +84,8 @@ describe('ReportForm', () => {
     renderPage()
     await start()
     expect(screen.queryByRole('button', { name: 'Việc đã xảy ra? Ghi sự cố' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Khẩn cấp' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(screen.getByRole('button', { name: 'Trung bình' }))
+    expect(screen.getByRole('button', { name: /^Khẩn cấp/ })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: /^Trung bình/ }))
     fireEvent.change(screen.getByLabelText('Ghi chú'), { target: { value: '  Bà An đi loạng choạng  ' } })
     expect(screen.getByText('Cảnh báo · Trung bình')).toBeTruthy()
     save()
@@ -242,7 +242,7 @@ describe('ReportForm', () => {
     permissions(BOTH)
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Tạo cảnh báo' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Cơ sở vật chất' }))
     expect(screen.queryByRole('button', { name: /^Việc (đã xảy ra|chưa xảy ra)/ })).toBeNull()
     expect(screen.getByText('Sự cố · Nhẹ')).toBeTruthy()

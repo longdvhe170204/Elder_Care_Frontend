@@ -27,7 +27,14 @@ import { problemOf } from '@/common/problem'
 import { formatDate, formatDateTime } from '@/common/dateTime'
 import { ChangeContent } from '@/features/admissions/ChangeParts'
 import { DisposalContent } from '@/features/belongings/DisposalContent'
-import { ACTION_LABELS, BALANCE_TRANSACTION_LABELS, actorLabel, statusLabel, typeLabel } from './approvalStatus'
+import {
+  ACTION_LABELS,
+  BALANCE_TRANSACTION_LABELS,
+  actorLabel,
+  amountText,
+  statusLabel,
+  typeLabel,
+} from './approvalStatus'
 import { useRequestSubject } from './requestSubject'
 
 // Chi tiết một yêu cầu phê duyệt (000 T097; US5; FR-031 → FR-040). Nút theo `allowedCommands` backend trả;
@@ -96,18 +103,6 @@ function Timeline({ request }) {
       </ul>
     </section>
   )
-}
-
-const MONEY = new Intl.NumberFormat('vi-VN')
-
-// Góp ý demo BF-10 (2026-11-29): nội dung giao dịch số dư (api-017 NewBalanceTransaction) bằng tiếng Việt; số tiền ghi
-// dương (hoàn ghi âm vào sổ), người cao tuổi đã hiện ở trên. Demo BF-16 (2026-12-04): điều chỉnh có thể tăng hoặc giảm số
-// dư nên ghi dấu và chiều, người duyệt không phải mở sổ giao dịch mới biết
-function amountText({ type, amount }) {
-  if (typeof amount !== 'number') return null
-  const money = `${MONEY.format(Math.abs(amount))} đồng`
-  if (type !== 'ADJUSTMENT') return money
-  return amount < 0 ? `−${money} (giảm số dư)` : `+${money} (tăng số dư)`
 }
 
 function BalanceTransactionContent({ content }) {

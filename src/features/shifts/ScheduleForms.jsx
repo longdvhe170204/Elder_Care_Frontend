@@ -1,5 +1,8 @@
-import { useState } from 'react'
-import { postShiftSchedules, postShiftSchedulesByIdPublish, postShiftTemplates, putShiftTemplatesById } from '@/api'
+import { useEffect, useState } from 'react'
+import {
+  getFloorManagerAssignments,
+  getMe,
+  postShiftSchedules, postShiftSchedulesByIdPublish, postShiftTemplates, putShiftTemplatesById } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -8,13 +11,53 @@ import { ProblemDialog } from '@/common/ProblemDialog'
 import { problemOf } from '@/common/problem'
 import { Choice, WarningConfirmation } from './ShiftForm'
 import { PlaceField } from './PlaceField'
-import { SCOPES, versionHeader } from './shiftLabels'
+import { SCOPES, nextMonth, versionHeader } from './shiftLabels'
 import { TimeField } from '@/common/TimeField'
 
+// Phạm vi lập được theo vai trò (quyết định 2026-12-08, Q-511): Quản lý viện lập lịch toàn viện; Trưởng tầng chỉ lập lịch
+// của tầng mình đang được giao trong tháng, không lập lịch tầng khác, khu vực, toàn viện. Backend vẫn kiểm.
+const SCOPES_OF_ROLE = { NURSING_HOME_MANAGER: ['FACILITY'], FLOOR_MANAGER: ['FLOOR'] }
+
+// Tầng của các lần giao Trưởng tầng của chính người dùng còn hiệu lực trong tháng (from, to là ngày, to tính cả ngày đó)
+function ownFloors(assignments, staffId, month) {
+  const first = `${month}-01`
+  const after = nextMonth(month)
+  return [
+    ...new Set(
+      assignments
+        .filter((a) => a.staffId === staffId && a.from < after && (!a.to || a.to >= first))
+        .map((a) => String(a.floorAreaId)),
+    ),
+  ]
+}
+
 // places: tên tầng, khu từ ShiftsPage để chọn phạm vi theo tên (demo 2026-11-25)
-export function ScheduleForm({ month, places = {}, onDone }) {
-  const [scope, setScope] = useState('FLOOR')
+export function ScheduleForm({ month, places = {}, role, onDone }) {
+  const scopes = SCOPES_OF_ROLE[role] ?? Object.keys(SCOPES)
+  const floorManager = role === 'FLOOR_MANAGER'
+  const [scope, setScope] = useState(scopes[0])
   const [id, setId] = useState('')
+  // Trưởng tầng: null khi đang tải tầng được giao
+  const [mine, setMine] = useState(null)
+  useEffect(() => {
+    if (!floorManager) return
+    let cancelled = false
+    Promise.all([getMe(), getFloorManagerAssignments()])
+      .then(([me, list]) => {
+        if (cancelled) return
+        const floors = ownFloors(list.data ?? [], me.data?.staffId, month)
+        setMine(floors)
+        if (floors.length === 1) setId(floors[0])
+      })
+      .catch(() => !cancelled && setMine([]))
+    return () => {
+      cancelled = true
+    }
+  }, [floorManager, month])
+  const choices = floorManager
+    ? Object.fromEntries((mine ?? []).map((floor) => [floor, places.FLOOR?.[floor] ?? `Tầng mã ${floor}`]))
+    : (places[scope] ?? {})
+  const noFloor = floorManager && mine?.length === 0
   const [failure, setFailure] = useState(null)
   const [busy, setBusy] = useState(false)
   async function submit(e) {
@@ -36,33 +79,45 @@ export function ScheduleForm({ month, places = {}, onDone }) {
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
       <ProblemDialog problem={failure} />
-      <Choice
-        id="schedule-scope"
-        label="Phạm vi lịch"
-        value={scope}
-        onChange={(e) => {
-          setScope(e.target.value)
-          setId('')
-        }}
-      >
-        {Object.entries(SCOPES).map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </Choice>
-      {scope !== 'FACILITY' && (
+      {scopes.length > 1 ? (
+        <Choice
+          id="schedule-scope"
+          label="Phạm vi lịch"
+          value={scope}
+          onChange={(e) => {
+            setScope(e.target.value)
+            setId('')
+          }}
+        >
+          {scopes.map((value) => (
+            <option key={value} value={value}>
+              {SCOPES[value]}
+            </option>
+          ))}
+        </Choice>
+      ) : (
+        <p className="type-body-sm text-muted-foreground">
+          {floorManager ? 'Lịch của tầng bạn được giao phụ trách trong tháng.' : `Phạm vi lịch: ${SCOPES[scope]}.`}
+        </p>
+      )}
+      {floorManager && mine === null && <p role="status">Đang tải tầng được giao…</p>}
+      {noFloor && (
+        <p className="type-body-sm text-destructive">
+          Bạn chưa được giao làm Trưởng tầng của tầng nào trong tháng này nên chưa lập được lịch.
+        </p>
+      )}
+      {scope !== 'FACILITY' && !noFloor && (floorManager ? mine !== null : true) && (
         <PlaceField
           key={scope}
           id="schedule-scope-id"
           label={SCOPES[scope]}
           fallbackLabel="Mã tầng / khu vực"
-          groups={[{ label: SCOPES[scope], items: places[scope] ?? {} }]}
+          groups={[{ label: SCOPES[scope], items: choices }]}
           value={id}
           onChange={setId}
         />
       )}
-      <Button type="submit" disabled={busy}>
+      <Button type="submit" disabled={busy || noFloor || (floorManager && mine === null)}>
         {busy ? 'Đang lập…' : 'Lập lịch nháp'}
       </Button>
     </form>
