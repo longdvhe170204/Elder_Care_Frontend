@@ -185,7 +185,7 @@ describe('AlertsPage', () => {
     // Lệnh ít dùng nằm trong Thêm thao tác ở thanh chân khung
     fireEvent.click(await screen.findByRole('button', { name: 'Thêm thao tác' }))
     fireEvent.click(screen.getByRole('button', { name: 'Đổi mức' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Nhẹ' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Nhẹ/ }))
     fireEvent.change(screen.getByLabelText('Lý do đổi mức'), { target: { value: 'Đã đo lại' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu mức mới' }))
     expect(await screen.findByText(/Đã đổi mức sang nhẹ/)).toBeTruthy()

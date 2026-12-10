@@ -91,7 +91,7 @@ describe('FacilityLicensePage', () => {
   it('FR_074_khamVaDieuTri_xemVaGhi', async () => {
     api.on('POST', '/residents/9/examinations', json(201, {}))
     render(<FacilityLicensePage role="DOCTOR" />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
     const exams = await screen.findByRole('region', { name: 'Khám và điều trị' })
     expect(await within(exams).findByText('Khám định kỳ')).toBeTruthy()
     fireEvent.click(within(exams).getByRole('button', { name: 'Ghi khám, điều trị' }))

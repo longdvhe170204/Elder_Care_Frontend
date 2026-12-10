@@ -114,7 +114,7 @@ describe('ResidenceRegistrationPage (018)', () => {
     await screen.findByText('Không có người cần khai báo')
     fireEvent.change(screen.getByLabelText('Tìm người cao tuổi'), { target: { value: 'Tìm' } })
     fireEvent.click(screen.getByRole('button', { name: 'Tìm' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Vũ Thị Tìm, HS-9' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Vũ Thị Tìm\s*HS-9/ }))
     expect(await screen.findByRole('heading', { name: 'Vũ Thị Tìm' })).toBeInTheDocument()
   })
 })
