@@ -221,6 +221,7 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
   const [blocked, setBlocked] = useState(null)
   const [openIncidents, setOpenIncidents] = useState([])
   const [target, setTarget] = useState(null)
+  const [showAllLinks, setShowAllLinks] = useState(false)
   const [picked, setPicked] = useState(null)
   // Đóng cảnh báo chưa gắn ai: người đóng chọn cụ liên quan hoặc xác nhận không xác định
   const [noResident, setNoResident] = useState(false)
@@ -715,29 +716,38 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
               <Field data-invalid={(submitted && needsTarget) || undefined}>
                 <FieldLabel>Đang có sự cố mở của người này</FieldLabel>
                 <div className="flex flex-col gap-2" role="group" aria-label="Cùng vụ hay vụ khác">
-                  {linkable.map((i) => (
-                    <Button
-                      key={i.id}
-                      type="button"
-                      variant="outline"
-                      aria-pressed={target === i.id}
-                      className={cn(
-                        'h-auto min-h-11 justify-start rounded-lg px-4 py-2 text-left whitespace-normal',
-                        target === i.id && 'border-2 border-primary',
-                      )}
-                      onClick={() => setTarget(i.id)}
-                    >
-                      Cùng vụ: gắn vào SC-{i.id}
-                      {[
-                        incidentTypes.find((t) => t.id === i.currentTypeId)?.name,
-                        i.content?.discoveredAt && formatDateTime(i.content.discoveredAt),
-                        INCIDENT_STATUS[i.status]?.toLowerCase(),
-                      ]
-                        .filter(Boolean)
-                        .map((part) => `, ${part}`)
-                        .join('')}
+                  {/* Cụ có nhiều sự cố mở: chỉ hiện 3 vụ gần nhất (và vụ đang chọn), còn lại ở "Xem thêm" */}
+                  {[...linkable]
+                    .sort((a, b) => b.id - a.id)
+                    .filter((i, index) => showAllLinks || index < 3 || target === i.id)
+                    .map((i) => (
+                      <Button
+                        key={i.id}
+                        type="button"
+                        variant="outline"
+                        aria-pressed={target === i.id}
+                        className={cn(
+                          'h-auto min-h-11 justify-start rounded-lg px-4 py-2 text-left whitespace-normal',
+                          target === i.id && 'border-2 border-primary',
+                        )}
+                        onClick={() => setTarget(i.id)}
+                      >
+                        Cùng vụ: gắn vào SC-{i.id}
+                        {[
+                          incidentTypes.find((t) => t.id === i.currentTypeId)?.name,
+                          i.content?.discoveredAt && formatDateTime(i.content.discoveredAt),
+                          INCIDENT_STATUS[i.status]?.toLowerCase(),
+                        ]
+                          .filter(Boolean)
+                          .map((part) => `, ${part}`)
+                          .join('')}
+                      </Button>
+                    ))}
+                  {!showAllLinks && linkable.length > 3 && (
+                    <Button type="button" variant="ghost" className="h-11" onClick={() => setShowAllLinks(true)}>
+                      Xem thêm {linkable.length - 3} sự cố khác
                     </Button>
-                  ))}
+                  )}
                   <Button
                     type="button"
                     variant="outline"

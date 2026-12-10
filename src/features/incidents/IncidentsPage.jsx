@@ -502,7 +502,7 @@ function IncidentDetail({ id, name, types, onChanged, onNavigate }) {
   const [state, setState] = useState(null)
   const [linkedAlerts, setLinkedAlerts] = useState([])
   const [followUps, setFollowUps] = useState(null)
-  const { can } = usePermissions()
+  const { can, roles } = usePermissions()
   const [residentStatus, setResidentStatus] = useState(null)
   const [problem, setProblem] = useState(null)
   const [mode, setMode] = useState(null)
@@ -545,6 +545,8 @@ function IncidentDetail({ id, name, types, onChanged, onNavigate }) {
     }
   }, [id])
 
+  if (!state && problem?.status === 404)
+    return <p role="alert">Bạn chưa được phân công cho cụ này trong ca nên chưa xem được sự cố.</p>
   if (!state) return problem ? <ProblemAlert problem={problem} /> : <Skeleton className="h-40 w-full" />
 
   const { incident, progressionTypes } = state
@@ -914,7 +916,13 @@ function IncidentDetail({ id, name, types, onChanged, onNavigate }) {
           <FollowUpBlock
             tasks={followUps}
             open={isOpen(incident)}
-            canAdd={isOpen(incident) && content.residentId != null && can('TASK_CHECKLIST', 'CREATE')}
+            canAdd={
+              isOpen(incident) &&
+              content.residentId != null &&
+              // Bác sĩ (AC-03) giao việc tiếp theo bằng quyền xử lý sự cố (Q-463 sửa 2026-12-10)
+              (can('TASK_CHECKLIST', 'CREATE') ||
+                (roles.includes('AC-03') && can('INCIDENT_EMERGENCY', 'UPDATE')))
+            }
             hospitalized={residentStatus === 'HOSPITALIZED'}
             onAdd={() => setMode('follow-up')}
             onOpenTask={

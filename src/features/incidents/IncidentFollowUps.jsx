@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { getTaskTypes, postCareTasksAdHoc } from '@/api/api005'
+import { request } from '@/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
+import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { StaffSelectField } from '@/common/StaffSelectField'
 import { formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
@@ -25,17 +25,12 @@ const STATUS = {
   COMPLETED_LATE: ['Hoàn thành trễ', 'neutral'],
   NOT_PERFORMED: ['Không thực hiện', 'neutral'],
 }
-const IMPORTANCE = [
-  ['NORMAL', 'Thường'],
-  ['IMPORTANT', 'Quan trọng'],
-  ['MANDATORY', 'Bắt buộc'],
-]
 const ROW_ERROR = {
   RESIDENT_NOT_STAYING: 'Người cao tuổi không đang lưu trú.',
   RESIDENT_ABSENT: 'Người cao tuổi đang vắng mặt ở thời điểm này.',
   OUTSIDE_SHIFT: 'Thời điểm này chưa có ca đã công bố của tầng.',
   INVALID_BASIS: 'Sự cố đã đóng hoặc loại công việc không dùng được cho sự cố.',
-  INVALID_PERFORMER: 'Người thực hiện không trong ca hoặc không đúng vai trò của loại công việc.',
+  INVALID_PERFORMER: 'Người này chưa được phân công cho cụ trong ca đó. Chọn người khác hoặc để trống (việc chung).',
   MISSING_CERTIFICATE: 'Người thực hiện chưa đủ chứng chỉ.',
   DUPLICATE_BASIS: 'Sự cố này đã có một việc ở đúng thời điểm đó.',
 }
@@ -45,8 +40,10 @@ export function FollowUpForm({ incidentId, residentId, onClose, onSaved }) {
   const [typeId, setTypeId] = useState('')
   const [content, setContent] = useState('')
   const [at, setAt] = useState('')
-  const [importance, setImportance] = useState('MANDATORY')
   const [performerId, setPerformerId] = useState('')
+  // Người được phân công cho cụ trong ca chứa giờ đã chọn (null: chưa chọn giờ hoặc đang tải)
+  const [assignedFor, setAssignedFor] = useState({ key: null, ids: null })
+  const assigned = assignedFor.key === at ? assignedFor.ids : null
   const [submitted, setSubmitted] = useState(false)
   const [problem, setProblem] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -61,6 +58,23 @@ export function FollowUpForm({ incidentId, residentId, onClose, onSaved }) {
       live = false
     }
   }, [])
+
+  useEffect(() => {
+    if (!at) return undefined
+    let live = true
+    request('GET', '/care-tasks/ad-hoc/performers', { query: { residentId, plannedAt: vietnamIso(at) } }).then(
+      ({ data }) => {
+        if (!live) return
+        const ids = (data?.staffIds ?? []).map(String)
+        setAssignedFor({ key: at, ids })
+        setPerformerId((current) => (ids.includes(current) ? current : ''))
+      },
+      () => live && setAssignedFor({ key: at, ids: [] }),
+    )
+    return () => {
+      live = false
+    }
+  }, [at, residentId])
 
   const missing = { type: !typeId, content: !content.trim(), at: !at }
 
@@ -79,7 +93,7 @@ export function FollowUpForm({ incidentId, residentId, onClose, onSaved }) {
           basis: { type: 'INCIDENT_FOLLOW_UP', id: incidentId },
           content: content.trim(),
           plannedAt: vietnamIso(at),
-          importance,
+          importance: 'MANDATORY',
           ...(performerId ? { performerId: Number(performerId) } : { shared: true }),
         },
       })
@@ -145,33 +159,24 @@ export function FollowUpForm({ incidentId, residentId, onClose, onSaved }) {
           />
           {submitted && missing.content && <FieldError>Nhập việc cần làm</FieldError>}
         </Field>
-        <div className="grid items-start gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel>Mức quan trọng</FieldLabel>
-            <ToggleGroup
-              variant="outline"
-              value={[importance]}
-              onValueChange={(next) => next[0] && setImportance(next[0])}
-              aria-label="Mức quan trọng"
-              className="flex flex-wrap"
-            >
-              {IMPORTANCE.map(([value, label]) => (
-                <ToggleGroupItem key={value} value={value} className="h-11 px-4">
-                  {label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            <FieldDescription>Việc Bắt buộc quá hạn thì hệ thống tạo cảnh báo.</FieldDescription>
-          </Field>
-          <div className="flex flex-col gap-1.5">
-            <StaffSelectField
-              id="follow-up-performer"
-              label="Người làm (không bắt buộc)"
-              value={performerId}
-              onChange={setPerformerId}
-            />
-            <p className="type-body-sm text-muted-foreground">Không chọn thì là việc chung của tầng.</p>
-          </div>
+        <div className="flex flex-col gap-1.5">
+          <StaffSelectField
+            id="follow-up-performer"
+            label="Người làm (không bắt buộc)"
+            value={performerId}
+            onChange={setPerformerId}
+            onlyIds={assigned ?? []}
+            emptyLabel="Việc chung của tầng"
+          />
+          <p className="type-body-sm text-muted-foreground">
+            {!at
+              ? 'Chọn giờ làm trước, hệ thống sẽ liệt kê người được phân công cho cụ trong ca đó.'
+              : assigned === null
+                ? 'Đang tải người trong ca...'
+                : assigned.length === 0
+                  ? 'Ca này chưa ai được phân công cho cụ, việc sẽ là việc chung của tầng.'
+                  : 'Chỉ hiện người được phân công cho cụ trong ca của giờ đã chọn.'}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" className="h-11" disabled={busy}>

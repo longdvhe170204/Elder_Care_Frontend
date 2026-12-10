@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { postAlertsByIdMarkArrived, request } from '@/api'
 import { Button } from '@/components/ui/button'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -35,6 +35,20 @@ function AttachResident({ alertId, onAttached }) {
   const [picked, setPicked] = useState(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState(null)
+  const [roomResidents, setRoomResidents] = useState([])
+
+  // Nút đặt trong một phòng: gợi ý sẵn các cụ đang ở phòng đó, chọn một lần bấm, khỏi gõ tìm
+  useEffect(() => {
+    if (!open) return undefined
+    let alive = true
+    request('GET', '/alerts/{id}/room-residents', { path: { id: alertId } }).then(
+      ({ data }) => alive && setRoomResidents(Array.isArray(data) ? data : []),
+      () => alive && setRoomResidents([]),
+    )
+    return () => {
+      alive = false
+    }
+  }, [open, alertId])
 
   async function attach() {
     setBusy(true)
@@ -59,6 +73,25 @@ function AttachResident({ alertId, onAttached }) {
   }
   return (
     <section aria-label="Chọn người cao tuổi" className="flex flex-col gap-2">
+      {roomResidents.length > 0 && !picked && (
+        <div role="group" aria-label="Các cụ ở phòng đặt nút" className="flex flex-col gap-2">
+          <p className="type-caption text-muted-foreground">Các cụ ở phòng đặt nút ({roomResidents[0].roomName})</p>
+          <div className="flex flex-wrap gap-2">
+            {roomResidents.map((resident) => (
+              <Button
+                key={resident.id}
+                type="button"
+                variant={picked?.id === resident.id ? 'default' : 'outline'}
+                className="h-11"
+                aria-pressed={picked?.id === resident.id}
+                onClick={() => setPicked(resident)}
+              >
+                {resident.fullName}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
       <ResidentSearch id="alert-attach-resident" picked={picked} onPick={setPicked} />
       <p className="type-caption text-muted-foreground">Gắn rồi thì không đổi được người khác.</p>
       <div className="flex gap-2">

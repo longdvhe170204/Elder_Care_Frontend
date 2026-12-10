@@ -36,6 +36,7 @@ export function FixedButtonsEntry() {
 function FixedButtonsDialog({ onClose }) {
   const [data, setData] = useState(null)
   const [floor, setFloor] = useState('')
+  const [room, setRoom] = useState('')
   const [label, setLabel] = useState('')
   const [added, setAdded] = useState(null)
   const [problem, setProblem] = useState(null)
@@ -67,14 +68,26 @@ function FixedButtonsDialog({ onClose }) {
     }
   }
 
+  const rooms = data?.floors.find((f) => String(f.id) === floor)?.rooms ?? []
+  const roomName = (button) =>
+    button.roomId == null
+      ? null
+      : (data?.floors.flatMap((f) => f.rooms ?? []).find((x) => x.id === button.roomId)?.name ?? 'Phòng')
+
   const add = (event) => {
     event.preventDefault()
     run(async () => {
       const { data } = await request('POST', '/alert-buttons', {
-        body: { floorAreaId: Number(floor), locationLabel: label.trim() },
+        body: {
+          floorAreaId: Number(floor),
+          ...(room ? { roomId: Number(room) } : {}),
+          ...(label.trim() ? { locationLabel: label.trim() } : {}),
+        },
       })
-      setAdded({ ...data, label: label.trim() })
+      const picked = rooms.find((x) => String(x.id) === room)
+      setAdded({ ...data, label: label.trim() || (picked ? picked.name : '') })
       setLabel('')
+      setRoom('')
     })
   }
 
@@ -92,6 +105,7 @@ function FixedButtonsDialog({ onClose }) {
             <div>
               <p className="font-medium">{button.locationLabel}</p>
               <p className="type-body-sm text-muted-foreground">
+                {roomName(button) ? `${roomName(button)} · ` : ''}
                 {button.floorName} · Nút số {button.id} · {button.active ? 'Đang bật' : 'Đã tắt'}
               </p>
             </div>
@@ -129,7 +143,10 @@ function FixedButtonsDialog({ onClose }) {
             id="button-floor"
             className="h-11 rounded-md border bg-background px-3"
             value={floor}
-            onChange={(e) => setFloor(e.target.value)}
+            onChange={(e) => {
+              setFloor(e.target.value)
+              setRoom('')
+            }}
           >
             <option value="">Chọn tầng</option>
             {data?.floors.map((f) => (
@@ -140,12 +157,32 @@ function FixedButtonsDialog({ onClose }) {
           </select>
         </Field>
         <Field>
-          <FieldLabel htmlFor="button-label">Vị trí đặt nút</FieldLabel>
+          <FieldLabel htmlFor="button-room">Phòng đặt nút</FieldLabel>
+          <select
+            id="button-room"
+            className="h-11 rounded-md border bg-background px-3"
+            value={room}
+            disabled={!floor}
+            onChange={(e) => setRoom(e.target.value)}
+          >
+            <option value="">Không ở trong phòng (hành lang, nhà vệ sinh chung...)</option>
+            {rooms.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+          <p className="type-body-sm text-muted-foreground">
+            Chọn phòng thì khi có người bấm, nhân viên chọn được ngay các cụ đang ở phòng đó.
+          </p>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="button-label">{room ? 'Ghi chú vị trí (không bắt buộc)' : 'Vị trí đặt nút'}</FieldLabel>
           <Input
             id="button-label"
             className="h-11"
             maxLength={200}
-            placeholder="Ví dụ: Nhà vệ sinh, Phòng 201"
+            placeholder={room ? 'Để trống thì lấy tên phòng và tầng' : 'Ví dụ: Hành lang, Nhà vệ sinh chung'}
             value={label}
             onChange={(e) => setLabel(e.target.value)}
           />
@@ -154,7 +191,7 @@ function FixedButtonsDialog({ onClose }) {
           <Button type="button" variant="outline" className="h-11" onClick={onClose}>
             Đóng
           </Button>
-          <Button type="submit" className="h-11" disabled={busy || !floor || !label.trim()}>
+          <Button type="submit" className="h-11" disabled={busy || !floor || (!room && !label.trim())}>
             Thêm nút
           </Button>
         </div>
