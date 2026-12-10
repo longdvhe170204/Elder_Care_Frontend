@@ -14,7 +14,7 @@ const PAGE_SIZE = 8
 // Chọn người cao tuổi (tìm qua GET /residents của 001, trong phạm vi của người dùng) cho màn Thuốc khi cần, Đơn thuốc:
 // api-006 liệt kê đơn theo từng người cao tuổi nên màn phải chọn người trước.
 // Hiển thị danh sách 8 người/trang, có phân trang rõ ràng, nút bấm và trạng thái nổi bật.
-export function ResidentPicker({ onPick, selectedId }) {
+export function ResidentPicker({ onPick, selectedId, renderTag }) {
   const [q, setQ] = useState('')
   const [state, setState] = useState({ status: 'loading', items: [] })
   const [page, setPage] = useState(0)
@@ -81,7 +81,6 @@ export function ResidentPicker({ onPick, selectedId }) {
                 <li key={r.id}>
                   <button
                     type="button"
-                    aria-label={`${r.personalInfo.fullName}, ${r.profileCode}`}
                     aria-pressed={isSelected}
                     onClick={() => onPick(r)}
                     className={cn(
@@ -105,12 +104,15 @@ export function ResidentPicker({ onPick, selectedId }) {
                       >
                         {r.personalInfo.fullName}
                       </span>
-                      <span className="text-[11px] font-medium text-slate-400 tabular-nums">{r.profileCode}</span>
+                      <span className="text-[11px] font-medium whitespace-nowrap text-slate-400 tabular-nums">{r.profileCode}</span>
                     </span>
+                    {renderTag?.(r)}
                     {isSelected && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#24496f] px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs dark:bg-sky-600">
+                      <span
+                        title="Đang chọn"
+                        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[#24496f] text-white shadow-xs dark:bg-sky-600"
+                      >
                         <Check className="size-3 stroke-[3]" />
-                        Đang chọn
                       </span>
                     )}
                   </button>

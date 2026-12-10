@@ -94,6 +94,62 @@ describe('AppShell', () => {
     expect(demo.calls('GET', '/me/work-items')).toHaveLength(0)
   })
 
+  // Kiểm thử 2026-12-08: số đã 99+ thì không thấy thông báo mới; lần tải đầu không hiện, lần sau có thông báo mới thì hiện
+  it('thongBaoMoi_hienHopNoi_bamXemMoManThongBao', async () => {
+    const api = mockRoutes()
+    const note = (id, title) => ({ id, title, level: 'MEDIUM', status: 'SENT' })
+    api.on('GET', '/me/notifications', json(200, { unreadCount: 120, unacknowledgedUrgentCount: 0, items: [note(10, 'Cũ')] }))
+    const { onPageChange } = shell({ role: 'FLOOR_MANAGER', session: { accountId: 19, fullName: 'Phan Văn Hùng' } })
+    await waitFor(() => expect(api.calls('GET', '/me/notifications')).toHaveLength(1))
+    expect(screen.queryByRole('status', { name: 'Thông báo mới' })).not.toBeInTheDocument()
+
+    const title = 'Ngô Thị Hà bàn giao 2 việc còn lại, chờ Trưởng tầng duyệt'
+    api.on(
+      'GET',
+      '/me/notifications',
+      json(200, { unreadCount: 121, unacknowledgedUrgentCount: 0, items: [note(11, title), note(10, 'Cũ')] }),
+    )
+    fireEvent.focus(window)
+    const toast = await screen.findByRole('status', { name: 'Thông báo mới' })
+    expect(toast).toHaveTextContent(title)
+    fireEvent.click(within(toast).getByRole('button', { name: 'Xem thông báo' }))
+    expect(onPageChange).toHaveBeenCalledWith('notifications')
+    expect(screen.queryByRole('status', { name: 'Thông báo mới' })).not.toBeInTheDocument()
+  })
+
+  // PER-12: thông báo mới tới qua luồng trực tiếp thì mọi màn tải lại ngay; màn Thông báo tự nghe nên khung không mở thêm
+  it('thongBaoMoiQuaSSE_taiLaiNgayOManKhac_khongMoThemOManThongBao', async () => {
+    const opened = []
+    const listeners = {}
+    class FakeEventSource {
+      constructor(url) {
+        opened.push(url)
+      }
+      addEventListener(name, fn) {
+        listeners[name] = fn
+      }
+      close() {}
+    }
+    vi.stubGlobal('EventSource', FakeEventSource)
+    const api = mockRoutes()
+    api.on('GET', '/me/notifications', json(200, { unreadCount: 1, unacknowledgedUrgentCount: 0, items: [] }))
+    const session = { accountId: 19, fullName: 'Phan Văn Hùng' }
+    shell({ role: 'FLOOR_MANAGER', page: 'residents', session })
+    await waitFor(() => expect(api.calls('GET', '/me/notifications')).toHaveLength(1))
+
+    listeners.notification()
+
+    await waitFor(() => expect(api.calls('GET', '/me/notifications')).toHaveLength(2))
+    expect(opened).toEqual(['/api/v1/notifications/stream?backgroundRefresh=true'])
+    cleanup()
+    opened.length = 0
+
+    shell({ role: 'FLOOR_MANAGER', page: 'notifications', session })
+    await waitFor(() => expect(api.calls('GET', '/me/notifications')).toHaveLength(3))
+    expect(opened).toEqual([])
+    vi.unstubAllGlobals()
+  })
+
   it('đăng nhập thật thì mục Thông báo có số chưa xem; bản mẫu không gọi API', async () => {
     const api = mockRoutes()
     api.on('GET', '/me/notifications', json(200, { unreadCount: 3, unacknowledgedUrgentCount: 0, items: [] }))
@@ -133,15 +189,17 @@ describe('AppShell', () => {
     const group = within(sidebar).getByRole('button', { name: 'Thuốc và sức khỏe' })
 
     expect(group).toHaveAttribute('aria-expanded', 'false')
-    expect(within(sidebar).queryByRole('button', { name: 'Danh mục thuốc' })).toBeNull()
+    expect(within(sidebar).queryByRole('button', { name: 'Lịch đo và ngưỡng' })).toBeNull()
 
     fireEvent.click(group)
     expect(group).toHaveAttribute('aria-expanded', 'true')
-    expect(await within(sidebar).findByRole('button', { name: 'Danh mục thuốc' })).toBeTruthy()
+    expect(await within(sidebar).findByRole('button', { name: 'Lịch đo và ngưỡng' })).toBeTruthy()
+    expect(within(sidebar).queryByRole('button', { name: 'Danh mục sức khỏe' })).toBeNull()
+    expect(within(sidebar).queryByRole('button', { name: 'Danh mục thuốc' })).toBeNull()
 
     fireEvent.click(group)
     expect(group).toHaveAttribute('aria-expanded', 'false')
-    await waitFor(() => expect(within(sidebar).queryByRole('button', { name: 'Danh mục thuốc' })).toBeNull())
+    await waitFor(() => expect(within(sidebar).queryByRole('button', { name: 'Lịch đo và ngưỡng' })).toBeNull())
   })
 
   // Chủ dự án 2026-11-29: khối đầu cố định Tổng quan, Báo cáo, Thông báo; bỏ nhóm ghim "Việc chính", mục ở đúng nhóm
@@ -162,11 +220,11 @@ describe('AppShell', () => {
   })
 
   it('nhóm chứa trang đang mở thì mở sẵn', () => {
-    shell({ page: 'medication-catalog' })
+    shell({ page: 'measurement-schedules' })
     const sidebar = screen.getByRole('navigation', { name: 'Menu chính' })
 
     expect(within(sidebar).getByRole('button', { name: 'Thuốc và sức khỏe' })).toHaveAttribute('aria-expanded', 'true')
-    expect(within(sidebar).getByRole('button', { name: 'Danh mục thuốc' })).toHaveAttribute('aria-current', 'page')
+    expect(within(sidebar).getByRole('button', { name: 'Lịch đo và ngưỡng' })).toHaveAttribute('aria-current', 'page')
     expect(within(sidebar).getByRole('button', { name: 'Chăm sóc hằng ngày' })).toHaveAttribute(
       'aria-expanded',
       'false',

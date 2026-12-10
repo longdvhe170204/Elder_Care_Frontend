@@ -99,6 +99,12 @@ export const getFamilyPortalResidentsByResidentIdHealthBySection = (params) => r
 /** Hợp đồng, phụ lục, đặt cọc, tiến trình kết thúc lưu trú (chỉ người đại diện) (FR-046) */
 export const getFamilyPortalResidentsByResidentIdContract = (params) => request('GET', '/family-portal/residents/{residentId}/contract', params)
 
+/** Hướng dẫn dùng thuốc khi cần viện đã ghi theo lời gia đình và ý kiến của người đại diện (006 Q-512; chỉ người đại diện) */
+export const getFamilyPortalResidentsByResidentIdPrnGuidance = (params) => request('GET', '/family-portal/residents/{residentId}/prn-guidance', params)
+
+/** Người đại diện xác nhận hoặc báo sai hướng dẫn dùng thuốc khi cần (006 Q-512) */
+export const postFamilyPortalResidentsByResidentIdPrnGuidanceByPrescriptionIdDecision = (params) => request('POST', '/family-portal/residents/{residentId}/prn-guidance/{prescriptionId}/decision', params)
+
 /** Tra cứu nhật ký lượt xem sức khỏe (Quản lý viện) (FR-048) */
 export const getHealthViewLogs = (params) => request('GET', '/health-view-logs', params)
 

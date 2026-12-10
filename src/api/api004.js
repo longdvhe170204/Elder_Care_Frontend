@@ -210,9 +210,6 @@ export const postResidencyEndingsByIdCancel = (params) => request('POST', '/resi
 /** Ghi nhận bàn giao người cao tuổi (điều kiện e) (FR-063) */
 export const postResidencyEndingsByIdHandover = (params) => request('POST', '/residency-endings/{id}/handover', params)
 
-/** Lập yêu cầu ngoại lệ cho một điều kiện (a)–(d), (h) (FR-064) */
-export const postResidencyEndingsByIdRequestException = (params) => request('POST', '/residency-endings/{id}/request-exception', params)
-
 /** Bản ghi qua đời (FR-069, BR-M02-21) */
 export const getResidentsByResidentIdDeathRecord = (params) => request('GET', '/residents/{residentId}/death-record', params)
 

@@ -43,7 +43,17 @@ beforeEach(() => {
   api.on(
     'GET',
     '/shift-schedules',
-    json(200, [{ id: 7, month: '2026-11', scopeType: 'FACILITY', status: 'DRAFT', version: 2, shifts: [] }]),
+    json(200, [
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FACILITY',
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: ['edit', 'publish'],
+        shifts: [],
+      },
+    ]),
   )
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -78,7 +88,16 @@ it('FR_037_chiTietCaMoLichSuTyLe_tuApi', async () => {
     'GET',
     '/shift-schedules',
     json(200, [
-      { id: 7, month: '2026-11', scopeType: 'FLOOR', scopeId: 5, status: 'DRAFT', version: 2, shifts: [SHIFT] },
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FLOOR',
+        scopeId: 5,
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: ['edit', 'publish'],
+        shifts: [SHIFT],
+      },
     ]),
   )
   api.on('GET', '/shifts/20', json(200, SHIFT))
@@ -108,13 +127,22 @@ it('FR_025_moPhanCongCuaCa_vaGiaoTruongTangTuLich', async () => {
     'GET',
     '/shift-schedules',
     json(200, [
-      { id: 7, month: '2026-11', scopeType: 'FLOOR', scopeId: 5, status: 'DRAFT', version: 2, shifts: [SHIFT] },
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FLOOR',
+        scopeId: 5,
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: ['edit', 'publish'],
+        shifts: [SHIFT],
+      },
     ]),
   )
   api.on('GET', '/shifts/20', json(200, { ...SHIFT, allowedCommands: ['createAssignment'] }))
   api.on('GET', '/shifts/20/assignments', json(200, []))
   api.on('GET', '/floor-manager-assignments', json(200, []))
-  render(<ShiftsPage initialMonth="2026-11" />)
+  render(<ShiftsPage initialMonth="2026-11" role="NURSING_HOME_MANAGER" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Phân công' }))
   expect(await screen.findByText('Chưa có phân công trong ca.')).toBeVisible()
   fireEvent.keyDown(document, { key: 'Escape' })
@@ -154,6 +182,7 @@ it('FR_014_themCa_guiPhienBan_vaChiXacNhanCanhBaoKhiCoLyDo', async () => {
   )
   render(<ShiftsPage initialMonth="2026-11" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Thêm ca' }))
+  expect(await screen.findByRole('dialog')).toHaveAttribute('data-side', 'center')
   fireEvent.change(screen.getByLabelText('Ngày'), { target: { value: '2026-11-01' } })
   fireEvent.change(screen.getByLabelText('Mẫu ca'), { target: { value: '3' } })
   fireEvent.click(screen.getByLabelText('[Nhân viên kiểm thử]'))
@@ -194,7 +223,17 @@ it('FR_017_phienBanCuBao412_vaChoTaiLaiThayViTuGhiDe', async () => {
   api.on(
     'GET',
     '/shift-schedules',
-    json(200, [{ id: 7, month: '2026-11', scopeType: 'FACILITY', status: 'DRAFT', version: 2, shifts: [SHIFT] }]),
+    json(200, [
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FACILITY',
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: ['edit', 'publish'],
+        shifts: [SHIFT],
+      },
+    ]),
   )
   api.on('GET', '/shifts/20', json(200, SHIFT, { ETag: '"0"' }))
   api.on('PUT', '/shifts/20', problem(412, 'VERSION_MISMATCH', { currentValue: { ...SHIFT, version: 1 } }))
@@ -268,4 +307,67 @@ it('D13_haiTangCungTenOHaiNhaGhiTenNhaDePhanBiet', async () => {
   expect(await screen.findByRole('option', { name: 'Tầng 1 (Nhà A), Đã công bố' })).toBeInTheDocument()
   expect(screen.getByRole('option', { name: 'Tầng 1 (Nhà B), Đã công bố' })).toBeInTheDocument()
   expect(screen.getByRole('option', { name: 'Tầng 2 (Khu B), Đã công bố' })).toBeInTheDocument()
+})
+
+// Quyết định 2026-12-08: lịch tầng do Trưởng tầng được giao lập, công bố; nút theo allowedCommands của lịch
+it('lichTangKhongChoSua_khongHienThemCaImportCongBo_duCoQuyenMaTran', async () => {
+  api.on(
+    'GET',
+    '/shift-schedules',
+    json(200, [
+      {
+        id: 7,
+        month: '2026-11',
+        scopeType: 'FLOOR',
+        scopeId: 5,
+        status: 'DRAFT',
+        version: 2,
+        allowedCommands: [],
+        shifts: [],
+      },
+    ]),
+  )
+  render(<ShiftsPage initialMonth="2026-11" />)
+  expect(await screen.findByRole('option', { name: /Nháp/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Thêm ca' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Import Excel' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Xem trước công bố' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Xuất Excel' })).toBeVisible()
+})
+
+// Q-513: lịch đã công bố của tháng chưa bắt đầu có lệnh import (không có thêm ca); mọi lịch xuất Excel được
+it('Q_513_lichDaCongBoThangSau_hienImportVaXuatExcel', async () => {
+  api.on(
+    'GET',
+    '/shift-schedules',
+    json(200, [
+      {
+        id: 7,
+        month: '2026-12',
+        scopeType: 'FLOOR',
+        scopeId: 5,
+        status: 'PUBLISHED',
+        version: 2,
+        allowedCommands: ['import'],
+        shifts: [],
+      },
+    ]),
+  )
+  api.on('GET', '/shift-schedules/7/export', () => new Response(new Blob(['x']), { status: 200 }))
+  const createObjectURL = vi.fn(() => 'blob:x')
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
+  render(<ShiftsPage initialMonth="2026-12" />)
+  expect(await screen.findByRole('button', { name: 'Import Excel' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Thêm ca' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Xuất Excel' }))
+  await waitFor(() => expect(createObjectURL).toHaveBeenCalled())
+  expect(api.calls('GET', '/shift-schedules/7/export')).toHaveLength(1)
+})
+
+it('Q_512_truongTang_khongCoNutMauCa_vaGiaoTruongTang', async () => {
+  api.on('GET', '/shift-schedules', json(200, []))
+  render(<ShiftsPage initialMonth="2026-11" role="FLOOR_MANAGER" />)
+  expect(await screen.findByRole('button', { name: 'Lập lịch tháng' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Mẫu ca' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Giao Trưởng tầng' })).toBeNull()
 })

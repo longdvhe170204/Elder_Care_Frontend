@@ -12,6 +12,7 @@ export const BASIS = {
   SUPERVISION: 'Giám sát',
   AD_HOC: 'Phát sinh',
   DAILY_ROUTINE: 'Lịch sinh hoạt',
+  CARE_SUPPLEMENT: 'Phụ phí chăm sóc',
 }
 
 export const STATUSES = {
@@ -176,6 +177,7 @@ export function needsOf(resident, shift, tasks, drafts) {
         basis: `${s.type}:${s.id}`,
         kind: BASIS[s.type] || 'Nguồn khác',
         text: s.description,
+        taskTypeId: s.taskTypeId ?? null,
         time: timeOf(s.at),
       })),
   ]

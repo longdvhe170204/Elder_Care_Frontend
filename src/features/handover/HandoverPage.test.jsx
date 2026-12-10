@@ -16,6 +16,15 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
+it('Q476_danhSach_hienBuocTiepTheoVaTrangThaiTungMuc', async () => {
+  bundles = [bundle(['approve'])]
+  render(<HandoverPage />)
+  expect(await screen.findByText('Cần duyệt và chỉ định')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Mở đơn của [Người giao]' }))
+  expect(await screen.findByText('Hỗ trợ ăn')).toBeVisible()
+  expect(screen.getByText('Đến hạn')).toBeVisible()
+})
+
 it('Q476_giao_guiDonChoTruongTang_khongGoiBanGiaoCuoiCa', async () => {
   api.on('POST', '/shifts/30/personal-handover', () => { bundles = [{ ...bundle(['cancel']), mine: true }]; return json(201, bundles[0]) })
   render(<HandoverPage />)
@@ -71,4 +80,16 @@ it('chiTaiCaQuanhHomNay_khongTaiCaThang', async () => {
   // Từ hôm qua: ca đêm bắt đầu hôm trước vẫn có; đến hết hôm nay
   expect([query.get('from'), query.get('to')]).toEqual(['2035-04-01', '2035-04-03'])
   vi.useRealTimers()
+})
+
+// Kiểm thử BF 2026-12-10: nhận xong thì đơn rời danh sách chờ; khung chi tiết đóng lại, không còn mở trống
+it('Q476_nhanXong_dongKhungChiTiet_hienThongBao', async () => {
+  bundles = [{ ...bundle(['receive']), status: 'APPROVED', assignedStaffId: 7, assignedName: '[Điều dưỡng nhận]' }]
+  api.on('POST', '/personal-handovers/1-30-100/receive', () => { bundles = []; return new Response(null, { status: 200 }) })
+  render(<HandoverPage />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Mở đơn của [Người giao]' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Nhận bàn giao' }))
+  expect(await screen.findByText('Đã nhận bàn giao và chuyển trách nhiệm.')).toBeVisible()
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByText('Không có đơn bàn giao đang chờ.')).toBeVisible()
 })

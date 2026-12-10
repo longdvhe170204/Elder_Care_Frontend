@@ -1,4 +1,4 @@
-import { getResidentsById } from '@/api/api001'
+import { getCatalogsByType, getResidentsById } from '@/api/api001'
 import { getResidentsByResidentIdBelongingsFamilyContacts } from '@/api/api013'
 import {
   getMedications,
@@ -13,6 +13,7 @@ import {
   postFamilyMedicationsByIdStopUse,
   postResidentsByResidentIdFamilyMedications,
 } from '@/api/api006'
+import { todayVN } from './doseRound'
 import { residentView } from './doseRoundView'
 
 // Thuốc gia đình gửi (spec 006 US5; FR-040 → FR-046, BR-M07-10, 11, 19, 30): tiếp nhận kèm kiểm tra, xác nhận sử dụng
@@ -52,9 +53,18 @@ export async function loadFamilyMedications(residentId) {
 }
 
 // Tải bổ sung danh mục thuốc và hồ sơ (không chặn danh sách lô thuốc nếu chưa tải xong)
+// Danh mục thuốc: tiếp nhận thuốc mới thêm vào danh mục, tải lại để lần sau nhận ra đơn đang dùng (Q-513)
+export function loadMedicationCatalog() {
+  return getMedications({}).then(
+    ({ data }) => data ?? [],
+    () => [],
+  )
+}
+
 export function loadFamilyMedicationExtras(residentId) {
   return {
-    medications: getMedications({}).then(
+    medications: loadMedicationCatalog(),
+    allergens: getCatalogsByType({ path: { type: 'allergens' } }).then(
       ({ data }) => data ?? [],
       () => [],
     ),
@@ -120,3 +130,46 @@ export const disposeBatch = (id, form, key) =>
       reason: form.reason.trim(),
     },
   })
+
+// Sau khi Bác sĩ xác nhận đối chiếu: tự động gắn các lô Chờ đối chiếu đạt chuẩn & khớp đơn vào sử dụng (Cách B)
+export async function autoBindReadyFamilyBatches(residentId, medications = []) {
+  try {
+    const [batchesRes, prescriptionsRes] = await Promise.all([
+      getResidentsByResidentIdFamilyMedications({ path: { residentId } }),
+      getResidentsByResidentIdPrescriptions({ path: { residentId }, query: { status: ['ACTIVE', 'PENDING_EFFECTIVE'] } }),
+    ])
+    const batches = batchesRes.data ?? []
+    const prescriptions = (prescriptionsRes.data ?? []).filter((p) => p.medicationSource === 'FAMILY_SENT')
+    const today = todayVN()
+    let boundCount = 0
+
+    for (const batch of batches) {
+      if (batch.status !== 'PENDING_RECONCILIATION') continue
+      if (batch.intakeChecks && Object.values(batch.intakeChecks).some((ok) => ok === false)) continue
+      if (batch.expiryDate && batch.expiryDate < today) continue
+
+      const matched = prescriptions.filter((p) => {
+        const med = medications.find((m) => m.id === p.medicationId)
+        const sameMed = batch.medicationId
+          ? batch.medicationId === p.medicationId
+          : Boolean(batch.customName && med?.name && batch.customName.trim().toLowerCase() === med.name.trim().toLowerCase())
+        if (!sameMed) return false
+        if (med?.concentration && batch.concentration && med.concentration.trim().toLowerCase() !== batch.concentration.trim().toLowerCase()) {
+          return false
+        }
+        return true
+      })
+
+      if (matched.length === 0) continue
+      try {
+        await confirmUse(batch, matched, matched.map((p) => p.id), true, crypto.randomUUID())
+        boundCount += 1
+      } catch {
+        // Nếu một lô không đủ điều kiện gắn, giữ nguyên ở Chờ đối chiếu để người dùng kiểm tra thủ công
+      }
+    }
+    return boundCount
+  } catch {
+    return 0
+  }
+}

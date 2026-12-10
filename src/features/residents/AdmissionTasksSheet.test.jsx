@@ -24,7 +24,7 @@ beforeEach(() => {
     '/me/permissions',
     json(200, [
       { function: 'MEDICATION_RECONCILIATION', operation: 'VIEW' },
-      { function: 'MEDICATION_RECONCILIATION', operation: 'CREATE' },
+      { function: 'MEDICATION_RECONCILIATION', operation: 'CONFIRM' },
     ]),
   )
   api.on('GET', '/residents/5', json(200, RESIDENT))

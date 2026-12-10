@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertCircle, Clock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
@@ -11,25 +11,41 @@ import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { hhmm } from './doseRoundView'
+import { measurementLabel, measurementUnit } from './measurements'
+import { getPrnDoctors } from '@/api/api006'
+import { doctorAgreementNeed } from './prnView'
+
+const AGREEMENT_TEXT = {
+  ORDER_REQUIRES: 'Đơn yêu cầu Bác sĩ đồng ý trước mỗi lần dùng.',
+  CONDITION_NOT_MET: 'Chỉ số không đạt điều kiện dùng gia đình đã ghi. Nên hỏi Bác sĩ trước khi dùng.',
+  BOTH: 'Đơn yêu cầu Bác sĩ đồng ý, và chỉ số không đạt điều kiện dùng gia đình đã ghi.',
+}
 
 // Khung và khối thao tác dùng chung cho thuốc khi cần (PRN) giữa PrnPanel và thẻ đơn PRN trong PrescriptionPanel
 // (BR-M07-04, FR-024, FR-025).
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 
-const PRN_REASON_PRESETS = [
-  'Đau đầu nhiều',
-  'Sốt > 38.5°C',
-  'Khó ngủ',
-  'Tăng huyết áp kịch phát',
-  'Đau khớp cấp',
-  'Khó thở nhẹ',
-]
 
 export function PrnForm({ order, now, onSave }) {
   const [time, setTime] = useState(now)
   const [reason, setReason] = useState('')
   const [reaction, setReaction] = useState('')
+  // Chỉ số đơn ghi cần đo trước khi dùng: nhập nếu có, không bắt buộc (Q-514)
+  const [measure, setMeasure] = useState({})
+  // Bác sĩ đồng ý (có mặt hoặc qua điện thoại) nếu có; không chọn thì hệ thống báo Bác sĩ trực xem lại (Q-514)
+  const need = doctorAgreementNeed(order, measure)
+  const [doctorId, setDoctorId] = useState('')
+  const [doctors, setDoctors] = useState([])
+  useEffect(() => {
+    let live = true
+    getPrnDoctors({})
+      .then(({ data }) => live && setDoctors(data ?? []))
+      .catch(() => live && setDoctors([]))
+    return () => {
+      live = false
+    }
+  }, [])
   const [submitted, setSubmitted] = useState(false)
   const [problem, setProblem] = useState(null)
   const [earliest, setEarliest] = useState(null)
@@ -47,7 +63,7 @@ export function PrnForm({ order, now, onSave }) {
     setProblem(null)
     setEarliest(null)
     try {
-      await onSave(order, { time, reason, reaction, key })
+      await onSave(order, { time, reason, reaction, measure, agreedDoctorId: need ? doctorId : '', key })
     } catch (error) {
       setProblem(problemOf(error))
       setEarliest(error?.problem?.earliestAllowedAt ? hhmm(error.problem.earliestAllowedAt) : null)
@@ -63,6 +79,7 @@ export function PrnForm({ order, now, onSave }) {
           <div className="flex flex-col gap-0.5">
             <SheetTitle className="text-base font-bold text-slate-900 dark:text-slate-100">{r.name}</SheetTitle>
             <SheetDescription className="text-xs text-slate-500">
+              {r.profileCode && `Mã hồ sơ ${r.profileCode}, `}
               {order.drug}, {order.dose}, {order.route}
             </SheetDescription>
           </div>
@@ -90,9 +107,10 @@ export function PrnForm({ order, now, onSave }) {
         </Field>
         <Field data-invalid={(submitted && !reason.trim()) || undefined}>
           <FieldLabel htmlFor="prn-reason" className="text-xs font-semibold">Lý do dùng</FieldLabel>
+          {(order.reasonOptions ?? []).length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pb-1">
-            <span className="text-[11px] text-muted-foreground font-medium">Gợi ý nhanh:</span>
-            {PRN_REASON_PRESETS.map((p) => (
+            <span className="text-[11px] text-muted-foreground font-medium">Theo hướng dẫn của gia đình:</span>
+            {order.reasonOptions.map((p) => (
               <button
                 key={p}
                 type="button"
@@ -103,6 +121,7 @@ export function PrnForm({ order, now, onSave }) {
               </button>
             ))}
           </div>
+          )}
           <Textarea
             id="prn-reason"
             rows={2}
@@ -114,6 +133,53 @@ export function PrnForm({ order, now, onSave }) {
           />
           {submitted && !reason.trim() && <FieldError>Nhập lý do dùng thuốc khi cần</FieldError>}
         </Field>
+        {(order.measurements ?? []).length > 0 && (
+          <Field>
+            <FieldLabel className="text-xs font-semibold">Chỉ số đo trước khi dùng (nếu có)</FieldLabel>
+            <div className="flex flex-col gap-2">
+              {order.measurements.map((code) => (
+                <div key={code} className="flex flex-wrap items-center gap-2">
+                  <label htmlFor={`prn-measure-${code}`} className="min-w-28 text-xs">
+                    {measurementLabel(code)}
+                  </label>
+                  <Input
+                    id={`prn-measure-${code}`}
+                    inputMode="decimal"
+                    value={measure[code] ?? ''}
+                    onChange={(e) => setMeasure((m) => ({ ...m, [code]: e.target.value }))}
+                    className="h-10 w-28 rounded-xl text-xs tabular-nums"
+                  />
+                  <span className="text-[11px] text-muted-foreground">{measurementUnit(code)}</span>
+                </div>
+              ))}
+            </div>
+          </Field>
+        )}
+        {need && (
+          <Field>
+            <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+              {AGREEMENT_TEXT[need]}
+            </div>
+            <FieldLabel htmlFor="prn-doctor" className="text-xs font-semibold">Bác sĩ đồng ý cho dùng (nếu có)</FieldLabel>
+            <select
+              id="prn-doctor"
+              value={doctorId}
+              onChange={(e) => setDoctorId(e.target.value)}
+              className="h-10 rounded-xl border bg-background px-3 text-xs"
+            >
+              <option value="">Chọn Bác sĩ</option>
+              {doctors.map((d) => (
+                <option key={d.accountId} value={d.accountId}>
+                  {d.fullName}
+                </option>
+              ))}
+            </select>
+            <FieldDescription className="text-[11px]">
+              Không chọn thì vẫn lưu được, hệ thống báo Bác sĩ trực xem lại. Chọn Bác sĩ thì Bác sĩ đó xác nhận lại; Bác sĩ
+              không kê đơn.
+            </FieldDescription>
+          </Field>
+        )}
         <Field>
           <FieldLabel htmlFor="prn-reaction" className="text-xs font-semibold">Phản ứng sau dùng</FieldLabel>
           <Textarea
@@ -255,7 +321,14 @@ export function PrnStatusSection({ order, canRecord, onRecord, onRecordEffect, c
         </div>
       )}
 
-      {!order.canAdministerNow && (
+      {!order.available && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-900 shadow-xs dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200">
+          <span className="font-bold">Hết thuốc dùng được</span>: không còn lô thuốc gia đình gửi Được sử dụng, còn hạn. Tiếp
+          nhận thêm thuốc ở tab Thuốc gia đình gửi.
+        </div>
+      )}
+
+      {order.available && !order.canAdministerNow && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50/90 p-3 text-xs text-amber-900 shadow-xs dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
           <div className="flex items-center gap-1.5 font-bold text-amber-950 dark:text-amber-100">
             <Clock className="size-4 text-amber-700 shrink-0" />
@@ -304,7 +377,7 @@ export function PrnStatusSection({ order, canRecord, onRecord, onRecordEffect, c
         </div>
       ))}
 
-      {canRecord && order.canAdministerNow && (
+      {canRecord && order.canAdministerNow && order.available && (
         <Button
           size={compact ? 'sm' : undefined}
           className={cn(
@@ -324,13 +397,13 @@ export function PrnActionSheets({ recording, effecting, now, onCloseRecord, onCl
   return (
     <>
       <Sheet open={!!effecting} onOpenChange={(open) => !open && onCloseEffect()}>
-        <SheetContent>
+        <SheetContent side="center" className="sm:max-w-lg">
           {effecting && <EffectForm key={effecting.use.id} order={effecting.order} use={effecting.use} onSave={onSaveEffect} />}
         </SheetContent>
       </Sheet>
 
       <Sheet open={!!recording} onOpenChange={(open) => !open && onCloseRecord()}>
-        <SheetContent>
+        <SheetContent side="center" className="sm:max-w-lg">
           {recording && <PrnForm key={recording.id} order={recording} now={now} onSave={onSaveRecord} />}
         </SheetContent>
       </Sheet>

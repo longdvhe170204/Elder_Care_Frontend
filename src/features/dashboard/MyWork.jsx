@@ -28,6 +28,8 @@ const FLOW_LABELS = {
   FAMILY_STAY: 'Người thân ở lại',
   FEEDBACK: 'Phản hồi',
   INVENTORY_CHECK: 'Kiểm kê đồ gửi',
+  SHIFT_ASSIGNMENT: 'Phân công ca',
+  MEDICATION_RECONCILIATION: 'Đối chiếu thuốc',
 }
 const STEP_LABELS = {
   CONTACTS: 'Ghi người thân',
@@ -53,6 +55,9 @@ const STEP_LABELS = {
   CONFIRM_STAY: 'Xác nhận lượt ở lại',
   HANDLE_FEEDBACK: 'Xử lý phản hồi',
   COUNT_INVENTORY: 'Kiểm kê',
+  ASSIGN_CARE: 'Phân người chăm sóc',
+  CONFIRM_RECONCILIATION: 'Xác nhận phiếu đối chiếu',
+  REVISE_RECONCILIATION: 'Sửa và gửi lại phiếu',
 }
 // Màn mở của các luồng có nguồn việc riêng (000 FR-075b): [màn, tham số theo mã đối tượng]
 const OPEN_PAGES = {
@@ -150,8 +155,21 @@ export function MyWork({ onNavigate, reloadKey }) {
     if (item.flow === 'ADMISSION' && item.steps.length === 1 && item.steps[0] === 'DEPOSIT') {
       const [fullName, profileCode] = item.title.split(' · ')
       setPaymentFor({ id: item.residentId, fullName, profileCode })
-    } else if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
+      // Kiểm thử bán trú 2026-12-09: Bác sĩ xem được lượt đăng ký nên backend trả ADMISSION_APPLICATION, nhưng màn Hồ sơ
+      // tiếp nhận không có trong menu Bác sĩ (bị đẩy về Tổng quan); việc chỉ có Đánh giá đầu vào mở khung Việc tiếp nhận
+    } else if (item.flow === 'ADMISSION' && item.steps.every((s) => s === 'ASSESSMENT')) setTasksFor(item.residentId)
+    else if (item.subject.type === 'ADMISSION_APPLICATION') onNavigate?.('admission-workspace', { id: item.subject.id })
+    // Q-515: phiếu đối chiếu thuốc mở thẳng tab Đối chiếu của người cao tuổi đó
+    else if (item.subject.type === 'MEDICATION_RECONCILIATION')
+      onNavigate?.('medication', { mode: 'reconciliation', residentId: item.residentId })
     else if (item.subject.type === 'APPROVAL_REQUEST') onNavigate?.('approval-requests', { requestId: item.subject.id })
+    // BF-02 bước 1 (kiểm thử 2026-12-07): ca còn người chưa có người chăm sóc mở màn Phân công ca đúng ca, chọn sẵn người
+    // cao tuổi khi chỉ thiếu một người
+    else if (item.subject.type === 'SHIFT')
+      onNavigate?.('care-task-planning', {
+        shiftId: item.subject.id,
+        ...(item.residentId ? { residentId: item.residentId } : {}),
+      })
     else if (OPEN_PAGES[item.subject.type]) {
       const [page, params] = OPEN_PAGES[item.subject.type]
       onNavigate?.(page, params?.(item.subject.id))

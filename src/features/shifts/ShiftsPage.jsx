@@ -4,6 +4,7 @@ import {
   deleteShiftsById,
   getMeShifts,
   getShiftSchedules,
+  getShiftSchedulesByIdExport,
   getShiftSchedulesByIdPublicationPreview,
   getShiftTemplates,
   getShiftsById,
@@ -30,7 +31,9 @@ import { AssignmentPanel } from './AssignmentPanel'
 import { FloorManagerPanel } from './FloorManagerPanel'
 import { StaffingRatioPanel } from './StaffingRatioPanel'
 import { PostPublicationPanel } from './PostPublicationPanel'
+import { ShiftImportPanel } from './ShiftImportPanel'
 import { currentMonth, nextMonth, scopeLabel, STATUSES } from './shiftLabels'
+import { saveScheduleFile } from './scheduleFile'
 
 export function ShiftsPage(props) {
   return (
@@ -40,7 +43,7 @@ export function ShiftsPage(props) {
   )
 }
 
-function ShiftWorkspace({ initialMonth }) {
+function ShiftWorkspace({ initialMonth, role }) {
   const { status, can } = usePermissions()
   const manage = can('SHIFT_SCHEDULE', 'CREATE') || can('SHIFT_SCHEDULE', 'UPDATE') || can('SHIFT_SCHEDULE', 'APPROVE')
   const [month, setMonth] = useState(initialMonth ?? currentMonth())
@@ -112,6 +115,16 @@ function ShiftWorkspace({ initialMonth }) {
   }, [status, manage])
   const schedule = schedules.find((s) => String(s.id) === String(selected)) ?? schedules[0]
   const shifts = manage ? (schedule?.shifts ?? []) : mine
+  async function exportSchedule() {
+    setActionBusy(true)
+    try {
+      await saveScheduleFile(getShiftSchedulesByIdExport, schedule)
+    } catch (error) {
+      setFailure(problemOf(error))
+    } finally {
+      setActionBusy(false)
+    }
+  }
   const done = () => {
     setPanel(null)
     setLoading(true)
@@ -163,6 +176,7 @@ function ShiftWorkspace({ initialMonth }) {
     publish: 'Xem trước công bố',
     assignments: 'Phân công trong ca',
     floorManagers: 'Giao Trưởng tầng',
+    import: 'Import lịch ca từ Excel',
   }
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-4">
@@ -190,12 +204,17 @@ function ShiftWorkspace({ initialMonth }) {
           </Field>
           {manage && (
             <>
-              <Button variant="outline" onClick={() => setPanel({ kind: 'templates' })}>
-                Mẫu ca
-              </Button>
-              <Button variant="outline" onClick={() => setPanel({ kind: 'floorManagers' })}>
-                Giao Trưởng tầng
-              </Button>
+              {/* Q-512: mẫu ca và giao Trưởng tầng chỉ Quản lý viện (backend cũng chặn); Trưởng tầng không thấy hai nút */}
+              {role === 'NURSING_HOME_MANAGER' && (
+                <>
+                  <Button variant="outline" onClick={() => setPanel({ kind: 'templates' })}>
+                    Mẫu ca
+                  </Button>
+                  <Button variant="outline" onClick={() => setPanel({ kind: 'floorManagers' })}>
+                    Giao Trưởng tầng
+                  </Button>
+                </>
+              )}
               {can('SHIFT_SCHEDULE', 'CREATE') && (
                 <Button onClick={() => setPanel({ kind: 'schedule' })}>
                   <Plus aria-hidden="true" />
@@ -226,12 +245,23 @@ function ShiftWorkspace({ initialMonth }) {
               </Choice>
             </div>
             {schedule && <StatusBadge status={STATUSES[schedule.status]} />}
-            {schedule?.status === 'DRAFT' && can('SHIFT_SCHEDULE', 'UPDATE') && (
+            {schedule?.allowedCommands?.includes('edit') && (
               <Button variant="outline" disabled={actionBusy} onClick={() => setPanel({ kind: 'add' })}>
                 Thêm ca
               </Button>
             )}
-            {schedule?.status === 'DRAFT' && can('SHIFT_SCHEDULE', 'APPROVE') && (
+            {/* Q-513: import được lịch Nháp và lịch đã công bố của tháng chưa bắt đầu; xuất Excel mọi lịch xem được */}
+            {schedule?.allowedCommands?.includes('import') && (
+              <Button variant="outline" disabled={actionBusy} onClick={() => setPanel({ kind: 'import' })}>
+                Import Excel
+              </Button>
+            )}
+            {schedule && (
+              <Button variant="outline" disabled={actionBusy} onClick={exportSchedule}>
+                Xuất Excel
+              </Button>
+            )}
+            {schedule?.allowedCommands?.includes('publish') && (
               <Button disabled={actionBusy} onClick={preview}>
                 Xem trước công bố
               </Button>
@@ -325,7 +355,7 @@ function ShiftWorkspace({ initialMonth }) {
         )}
       </section>
       <Sheet open={!!panel} onOpenChange={(open) => !open && setPanel(null)}>
-        <SheetContent className="overflow-x-hidden overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+        <SheetContent side="center" className="overflow-x-hidden overflow-y-auto sm:max-w-2xl">
           <SheetHeader>
             <SheetTitle>{titles[panel?.kind]}</SheetTitle>
             <SheetDescription>
@@ -344,7 +374,18 @@ function ShiftWorkspace({ initialMonth }) {
                 onDone={done}
               />
             )}
-            {panel?.kind === 'schedule' && <ScheduleForm month={month} places={places} onDone={done} />}
+            {panel?.kind === 'import' && schedule && (
+              <ShiftImportPanel
+                key={schedule.id}
+                schedule={schedule}
+                staff={staff}
+                onDone={() => {
+                  setLoading(true)
+                  setRevision((n) => n + 1)
+                }}
+              />
+            )}
+            {panel?.kind === 'schedule' && <ScheduleForm month={month} places={places} role={role} onDone={done} />}
             {panel?.kind === 'assignments' && (
               <AssignmentPanel
                 key={panel.shift.id}

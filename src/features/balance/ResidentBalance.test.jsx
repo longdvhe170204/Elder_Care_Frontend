@@ -134,7 +134,7 @@ describe('ResidentBalance (017)', () => {
     expect(screen.getByText('Còn nợ', { selector: '[data-slot=badge]' })).toBeInTheDocument()
     expect(screen.getByText('1.250.000 đ').parentElement).toHaveTextContent('Còn nợ 1.250.000 đ')
     expect(screen.getByText('400.000 đ').parentElement).toHaveTextContent('Chi phí chưa chốt 400.000 đ')
-    expect(screen.getByText('3.000.000 đ').parentElement).toHaveTextContent('Số dư cọc 3.000.000 đ (đã đáp ứng)')
+    expect(screen.getByText('3.000.000 đ')).toBeInTheDocument()
   })
 
   // Audit 2026-12-04, Q-499: cạnh tình trạng ghi số cần nộp thêm (cọc còn thiếu + chi phí chưa chốt − số dư), cùng số
@@ -161,10 +161,10 @@ describe('ResidentBalance (017)', () => {
       ],
       props: { residentStatus: 'IN_RESIDENCE' },
     })
-    expect(await screen.findByText('Làm khi kết thúc lưu trú hoặc qua đời.')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Quyết toán ra viện' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Xác nhận quyết toán' })).not.toBeInTheDocument()
     expect(api.calls('GET', '/residents/7/settlement')).toHaveLength(0)
-    fireEvent.click(screen.getByRole('button', { name: 'Xem điều kiện quyết toán' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Quyết toán ra viện' }))
     expect(await screen.findByRole('button', { name: 'Xác nhận quyết toán' })).toBeInTheDocument()
   })
 

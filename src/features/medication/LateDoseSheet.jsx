@@ -13,7 +13,7 @@ import { recordLateDose } from './doseRound'
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 
-function LateForm({ dose, now, onSaved, onClose }) {
+function LateForm({ dose, resident, now, onSaved, onClose }) {
   const [kind, setKind] = useState('LATE_ACTUAL')
   const [time, setTime] = useState(now)
   const [reason, setReason] = useState('')
@@ -47,6 +47,12 @@ function LateForm({ dose, now, onSaved, onClose }) {
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <SheetHeader>
         <SheetTitle className="type-title">Ghi đã dùng muộn</SheetTitle>
+        {resident && (
+          <p className="type-label">
+            {resident.name}
+            {resident.profileCode && `, mã hồ sơ ${resident.profileCode}`}
+          </p>
+        )}
         <SheetDescription>
           {dose.drug}, {dose.dose}, giờ {dose.time}. Liều đã Bỏ lỡ; bản ghi Bỏ lỡ vẫn giữ trong lịch sử.
         </SheetDescription>
@@ -90,10 +96,10 @@ function LateForm({ dose, now, onSaved, onClose }) {
   )
 }
 
-export function LateDoseSheet({ dose, now, onSaved, onClose }) {
+export function LateDoseSheet({ dose, resident, now, onSaved, onClose }) {
   return (
     <Sheet open={!!dose} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent>{dose && <LateForm key={dose.id} dose={dose} now={now} onSaved={onSaved} onClose={onClose} />}</SheetContent>
+      <SheetContent side="center" className="sm:max-w-lg">{dose && <LateForm key={dose.id} dose={dose} resident={resident} now={now} onSaved={onSaved} onClose={onClose} />}</SheetContent>
     </Sheet>
   )
 }

@@ -78,7 +78,7 @@ export const putShiftTemplatesById = (params) => request('PUT', '/shift-template
 /** Lịch ca theo tháng, phạm vi (Trưởng tầng tầng được giao; Quản lý viện; nhân viên chỉ ca của mình qua /me/shifts) (FR-012, FR-033, FR-054) */
 export const getShiftSchedules = (params) => request('GET', '/shift-schedules', params)
 
-/** Lập lịch Nháp cho tháng, phạm vi (lịch toàn viện chỉ Quản lý viện) (FR-012, FR-016) */
+/** Lập lịch Nháp cho tháng, phạm vi (lịch toàn viện chỉ Quản lý viện; lịch tầng chỉ Trưởng tầng được giao tầng đó, Trưởng tầng không lập lịch khu vực, Q-511) (FR-012, FR-016) */
 export const postShiftSchedules = (params) => request('POST', '/shift-schedules', params)
 
 /** Tạo ca trong lịch Nháp (từ mẫu; giờ chỉnh riêng được) (FR-012) */
@@ -92,6 +92,18 @@ export const putShiftsById = (params) => request('PUT', '/shifts/{id}', params)
 
 /** Xóa ca (chỉ lịch Nháp; phân công Nháp xóa cùng) (FR-012, FR-025) */
 export const deleteShiftsById = (params) => request('DELETE', '/shifts/{id}', params)
+
+/** Xuất Excel lịch tháng để xem (Q-513, bổ sung 2026-12-10); mọi trạng thái lịch, người quản lý lịch xem được lịch trên phạm vi (FR-012) */
+export const getShiftSchedulesByIdExport = (params) => request('GET', '/shift-schedules/{id}/export', params)
+
+/** Tải file mẫu import lịch ca (.xlsx) của lịch Nháp hoặc lịch đã công bố của tháng chưa bắt đầu (Q-513); nhân viên đủ điều kiện xếp ca, ô điền sẵn ca đang có (bổ sung 2026-12-08) (FR-012) */
+export const getShiftSchedulesByIdImportTemplate = (params) => request('GET', '/shift-schedules/{id}/import/template', params)
+
+/** Tải file lịch ca lên, kiểm tra từng ô như lệnh thêm, sửa ca của lịch Nháp; trả xem trước, không ghi dữ liệu (FR-012, FR-013, FR-014, FR-015) */
+export const postShiftSchedulesByIdImportPreview = (params) => request('POST', '/shift-schedules/{id}/import/preview', params)
+
+/** Gửi lại cùng file để thay lịch theo file trong một lần; còn lỗi, hoặc có cảnh báo mà chưa xác nhận kèm lý do, thì không lưu gì (FR-012, FR-013, FR-014, FR-015) */
+export const postShiftSchedulesByIdImportConfirm = (params) => request('POST', '/shift-schedules/{id}/import/confirm', params)
 
 /** Điều kiện chặn và cảnh báo không chặn trước khi công bố (FR-014, FR-034, FR-010; nghỉ theo ngày của 015) (FR-016) */
 export const getShiftSchedulesByIdPublicationPreview = (params) => request('GET', '/shift-schedules/{id}/publication-preview', params)
@@ -156,7 +168,7 @@ export const getShiftsByIdStaffingRatios = (params) => request('GET', '/shifts/{
 /** Tìm bàn giao của ca trong phạm vi được xem; chưa lập trả 404 (FR-038, FR-047) */
 export const getShiftsByIdHandovers = (params) => request('GET', '/shifts/{id}/handovers', params)
 
-/** Lập bàn giao (Bản nháp) từ mốc CFG-M09-04 trước kết ca; không có mục lập sẵn (FR-038, FR-039, FR-042, BR-M09-06) */
+/** Q-494 - Đã ngừng, lệnh trả 410. Lập bàn giao (Bản nháp) từ mốc CFG-M09-04 trước kết ca; không có mục lập sẵn (FR-038, FR-039, FR-042, BR-M09-06) */
 export const postShiftsByIdHandovers = (params) => request('POST', '/shifts/{id}/handovers', params)
 
 /** Bàn giao việc còn lại giữa ca (Q-467); gói gồm công việc chưa đóng của ca, sự cố, cảnh báo người gọi đang phụ trách; bấm lại thì thay gói cũ */
@@ -165,13 +177,13 @@ export const postShiftsByIdPersonalHandover = (params) => request('POST', '/shif
 /** Hủy gói bàn giao việc còn lại đang chờ của người gọi (Q-467) */
 export const deleteShiftsByIdPersonalHandover = (params) => request('DELETE', '/shifts/{id}/personal-handover', params)
 
-/** Q-476 - Đơn của người giao, đơn chờ Trưởng tầng duyệt và đơn đã chỉ định cho người gọi; ứng viên và lệnh theo quyền */
+/** Q-494 - Đơn của người giao, đơn chờ Trưởng tầng duyệt và đơn đã chỉ định cho người gọi; ứng viên và lệnh theo quyền */
 export const getPersonalHandovers = (params) => request('GET', '/personal-handovers', params)
 
-/** Q-476 - Trưởng tầng duyệt đơn và chỉ định người nhận; chưa chuyển trách nhiệm */
+/** Q-494 - Trưởng tầng duyệt đơn và chỉ định người nhận; chưa chuyển trách nhiệm */
 export const postPersonalHandoversByKeyApprove = (params) => request('POST', '/personal-handovers/{key}/approve', params)
 
-/** Q-476 - Chỉ người được Trưởng tầng chỉ định nhận cả gói sau duyệt; kiểm lại điều kiện, nhận thành công mới chuyển trách nhiệm */
+/** Q-494 - Chỉ người được Trưởng tầng chỉ định nhận cả gói sau duyệt; kiểm lại điều kiện, nhận thành công mới chuyển trách nhiệm */
 export const postPersonalHandoversByKeyReceive = (params) => request('POST', '/personal-handovers/{key}/receive', params)
 
 /** Bàn giao (mục với trạng thái lúc chốt và hiện tại, phát sinh sau khi lập, ý kiến; giới hạn trường FR-047, FR-050) (FR-040, FR-045, FR-047, FR-050) */
@@ -180,28 +192,28 @@ export const getHandoversById = (params) => request('GET', '/handovers/{id}', pa
 /** Danh sách bản ghi nguồn đang mở theo nhóm (a) → (g) để tham khảo; afterPreparation = true chỉ lấy phát sinh sau thời điểm Đã lập (FR-039, FR-045) */
 export const getHandoversByIdSourceRecords = (params) => request('GET', '/handovers/{id}/source-records', params)
 
-/** Thêm mục (Bản nháp; hoặc phần "Phát sinh sau khi lập" khi Đã lập / Có ý kiến) (FR-040, FR-041, FR-051) */
+/** Q-494 - Đã ngừng, lệnh trả 410. Thêm mục (Bản nháp; hoặc phần "Phát sinh sau khi lập" khi Đã lập / Có ý kiến) (FR-040, FR-041, FR-051) */
 export const postHandoversByIdItems = (params) => request('POST', '/handovers/{id}/items', params)
 
-/** Sửa mục, ghi chú, đánh dấu đã xử lý (chỉ Bản nháp) (FR-040) */
+/** Q-494 - Đã ngừng, lệnh trả 410. Sửa mục, ghi chú, đánh dấu đã xử lý (chỉ Bản nháp) (FR-040) */
 export const putHandoversByIdItemsByItemId = (params) => request('PUT', '/handovers/{id}/items/{itemId}', params)
 
-/** Bỏ mục (chỉ Bản nháp; nhóm chỉ số vượt ngưỡng và biến động người cao tuổi không bỏ được, Q-88) (FR-040) */
+/** Q-494 - Đã ngừng, lệnh trả 410. Bỏ mục (chỉ Bản nháp; nhóm chỉ số vượt ngưỡng và biến động người cao tuổi không bỏ được, Q-88) (FR-040) */
 export const deleteHandoversByIdItemsByItemId = (params) => request('DELETE', '/handovers/{id}/items/{itemId}', params)
 
-/** Ghi nhận định chung và theo người cao tuổi (chỉ Bản nháp); nhận định chung có nhắc không ghi thông tin sức khỏe từng người (FR-040, FR-051) */
+/** Q-494 - Đã ngừng, lệnh trả 410. Ghi nhận định chung và theo người cao tuổi (chỉ Bản nháp); nhận định chung có nhắc không ghi thông tin sức khỏe từng người (FR-040, FR-051) */
 export const putHandoversByIdAssessments = (params) => request('PUT', '/handovers/{id}/assessments', params)
 
-/** Hoàn tất bàn giao (chốt nội dung); thiếu ghi chú mục nghiêm trọng 409 CRITICAL_ITEM_NOTE_REQUIRED; bắt buộc trực tuyến (FR-041, FR-042, FR-022, FR-060, BR-M09-06, BR-M09-07) */
+/** Q-494 - Đã ngừng, lệnh trả 410. Hoàn tất bàn giao (chốt nội dung); thiếu ghi chú mục nghiêm trọng 409 CRITICAL_ITEM_NOTE_REQUIRED; bắt buộc trực tuyến (FR-041, FR-042, FR-022, FR-060, BR-M09-06, BR-M09-07) */
 export const postHandoversByIdComplete = (params) => request('POST', '/handovers/{id}/complete', params)
 
-/** Xác nhận bàn giao (người phụ trách ca sau hoặc Trưởng tầng; bắt buộc thuộc đúng ca sau đã xếp) (FR-042, FR-044, FR-060, BR-M09-08, BR-M05-05) */
+/** Q-494 - Đã ngừng, lệnh trả 410. Xác nhận bàn giao (người phụ trách ca sau hoặc Trưởng tầng; bắt buộc thuộc đúng ca sau đã xếp) (FR-042, FR-044, FR-060, BR-M09-08, BR-M05-05) */
 export const postHandoversByIdConfirm = (params) => request('POST', '/handovers/{id}/confirm', params)
 
-/** Gửi ý kiến (nội dung bắt buộc; người gửi đủ quyền và thuộc đúng ca sau đã xếp) (FR-042) */
+/** Q-494 - Đã ngừng, lệnh trả 410. Gửi ý kiến (nội dung bắt buộc; người gửi đủ quyền và thuộc đúng ca sau đã xếp) (FR-042) */
 export const postHandoversByIdComments = (params) => request('POST', '/handovers/{id}/comments', params)
 
-/** Bổ sung và gửi lại (người bàn giao trong phạm vi ca; Trưởng tầng); phản hồi cho từng ý kiến (FR-041, FR-042) */
+/** Q-494 - Đã ngừng, lệnh trả 410. Bổ sung và gửi lại (người bàn giao trong phạm vi ca; Trưởng tầng); phản hồi cho từng ý kiến (FR-041, FR-042) */
 export const postHandoversByIdSupplementAndResubmit = (params) => request('POST', '/handovers/{id}/supplement-and-resubmit', params)
 
 /** Các lần dùng quyền theo nhiệm vụ hoặc thay thế (căn cứ khác "vai trò"), theo tầng và thời gian (Quản lý viện) (FR-056) */

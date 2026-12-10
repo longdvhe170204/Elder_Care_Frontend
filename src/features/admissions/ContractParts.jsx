@@ -20,7 +20,6 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
-import { CARE_INCLUDES } from '@/common/careIncludes'
 import { formatDate } from '@/common/dateTime'
 import { uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
@@ -52,7 +51,8 @@ import { cn } from 'cn'
 import { useBedChangeNames } from './useBedChangeNames'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
 import { useInitialCollected } from './useInitialPayment'
-import { advanceOf, priceOn, usePriceVersions } from './contractPrices'
+import { advanceOf, monthlyOf, priceOn, usePriceVersions } from './contractPrices'
+import { arrivalScheduleLabel } from './arrivalSchedule'
 import { saveBlob } from '@/features/balance/download'
 import { TimeField } from '@/common/TimeField'
 
@@ -285,8 +285,7 @@ export function ContractDetail({
   const residential = ['LONG_TERM_RESIDENTIAL', 'SHORT_TERM_RESIDENTIAL'].includes(contract.residenceType)
   // FR-020a: Hành chính tải bản PDF của hợp đồng Nháp (không chờ duyệt điều khoản) hoặc đã ký
   const printable =
-    canUpdate &&
-    (draft ? !contract.awaitingTermsApproval : ['ACTIVE', 'ENDED', 'TERMINATED'].includes(contract.status))
+    canUpdate && (draft ? !contract.awaitingTermsApproval : ['ACTIVE', 'ENDED', 'TERMINATED'].includes(contract.status))
   // BR-M02-09: hợp đồng hiệu lực tại một ngày = bản gốc + phụ lục đã áp dụng tới ngày đó
   const shown = { ...contract, ...(current?.content ?? {}) }
   const services = shown.services ?? []
@@ -300,7 +299,9 @@ export function ContractDetail({
   const totals = feeTotals(lines)
   // Chi phí ban đầu = khoản cần đặt cọc + ứng trước tháng đầu (chủ dự án chọn 2026-11-29, như form lập; chỉ là số hiển thị)
   // Q-484: ứng trước tháng đầu do 004 tính (GET /contracts/{id}/deposit advanceAmount); chưa đọc được thì tính tạm ở web
-  const advance = deposit?.advanceAmount ?? advanceOf(lines)
+  const advance =
+    deposit?.advanceAmount ??
+    advanceOf(lines, { startDate: shown.startDate, endDate: shown.endDate, schedule: shown.arrivalSchedule })
   const depositRequired = !deposit
     ? null
     : deposit.notRequired || deposit.status === 'NOT_REQUIRED'
@@ -454,6 +455,12 @@ export function ContractDetail({
         <Info label="Thời gian">
           {`Từ ${formatDate(shown.startDate)}${shown.endDate ? ` đến ${formatDate(shown.endDate)}` : ''}`}
         </Info>
+        {/* Kiểm thử bán trú 2026-12-09: lịch đến đã lưu ở hợp đồng nhưng màn xem không hiện, Hành chính không xem lại được */}
+        {shown.residenceType === 'DAY_CARE' && (
+          <Info label="Lịch đến">
+            {shown.arrivalSchedule?.length ? arrivalScheduleLabel(shown.arrivalSchedule) : 'Chưa có lịch đến'}
+          </Info>
+        )}
         <Info label="Mức chăm sóc">{labelOf(CARE_LEVELS, shown.careLevel)}</Info>
         <Info label="Kỳ tính phí lưu trú">{labelOf(BILLING_PERIODS, shown.residencyFeeBillingPeriod)}</Info>
         {contract.roomTypeId && (
@@ -528,7 +535,9 @@ export function ContractDetail({
                 ? ['Thu sau khi hoàn tất hợp đồng']
                 : [
                     collected != null && `đã thu ${money(collected)}`,
-                    collected != null && initialCost != null && (collected >= initialCost ? 'Đã thu đủ' : 'Chưa thu đủ'),
+                    collected != null &&
+                      initialCost != null &&
+                      (collected >= initialCost ? 'Đã thu đủ' : 'Chưa thu đủ'),
                   ]),
             ]
               .filter(Boolean)
@@ -655,10 +664,10 @@ const DAYS = [
 // theo loại phòng, buổi bán trú theo loại lưu trú là tác động kèm lựa chọn (Q-300), không tick tay; chỉ phục hồi, hoạt động,
 // đưa đi khám, tiêm là dịch vụ đi kèm chọn được (gập lại, không bắt buộc), luôn ngoài gói, tính theo lần (chủ dự án bỏ nút
 // "Thuộc gói" 2026-11-27; lưu lại thì mọi dòng gửi inPackage false); suất ăn, người thân ở lại, thuốc, vật phẩm, vật tư
-// đi theo luồng riêng nên không có trong form. Tóm tắt hiện "Ứng trước tháng đầu" (một tháng phí cố định giá tháng) và "Chi
+// đi theo luồng riêng nên không có trong form. Tóm tắt hiện "Ứng trước tháng đầu" (một tháng phí cố định, advanceOf) và "Chi
 // phí ban đầu" = cọc + ứng trước; chỉ là số hiển thị, không chặn tiếp nhận (chủ dự án chọn 2026-11-29).
 // Mục 13, 15, 16 việc để sau BF-01 (chủ dự án chốt 2026-11-30): mức chăm sóc chỉ đọc, là mức hiện hành của người cao tuổi
-// (đánh giá đầu vào đã xác nhận, Q-478), kèm danh sách việc của mức (includedTasks, Q-477); bỏ phần Đặt cọc: mọi hợp đồng
+// (đánh giá đầu vào đã xác nhận, Q-478), không hiện danh sách việc của mức (bỏ 2026-12-08); bỏ phần Đặt cọc: mọi hợp đồng
 // đều đặt cọc, khoản cọc do hệ thống tính khi lưu (Q-479), Tóm tắt hiện contract.depositAmount, chưa lưu hoặc đã đổi thì
 // web tính tạm theo cùng công thức (depositEstimate); tách hai khối "Phụ phí chăm sóc" (mở sẵn khi đánh giá có nhu cầu
 // chăm sóc, không tự chọn) và "Dịch vụ đi kèm" (gập, thêm sau được qua điều chỉnh lưu trú).
@@ -668,6 +677,8 @@ const DAYS = [
 const FORM_ID = 'contract-form'
 // Q-464: phụ phí chăm sóc (sonde, thay băng, khí quản, oxy); bỏ tiêm (viện không khám chữa bệnh)
 const SUPPLEMENT_TYPES = ['CARE_SUPPLEMENT']
+// Q-509: phụ phí chăm sóc là việc kỹ thuật y tế của Điều dưỡng, chỉ chọn được khi mức là Chăm sóc đặc biệt
+export const SUPPLEMENT_LEVEL = 'SPECIAL'
 const EXTRA_TYPES = ['REHABILITATION', 'ACTIVITY', 'MEDICAL_ESCORT']
 const UNIT_OF = { MONTH: 'tháng', DAY: 'ngày', SESSION: 'buổi', OCCURRENCE: 'lần', UNIT: 'đơn vị' }
 // CFG-M02-19 mặc định (Q-479); vai trò không đọc được tham số thì tính tạm theo mặc định
@@ -675,16 +686,12 @@ const DEFAULT_DEPOSIT_MONTHS = 1
 
 // Khoản cọc tạm tính, cùng công thức với backend (Q-479, DepositAmount): số tháng × phí cố định một tháng (phí lưu trú hoặc
 // buổi bán trú, phí chăm sóc theo mức, phụ phí chăm sóc); giá tháng lấy đơn giá, giá ngày × 30 (hợp đồng có ngày kết thúc
-// dưới 30 ngày thì × số ngày), giá buổi × số buổi một tuần theo lịch đến × 4. null khi một dòng chưa xem được đơn giá.
+// dưới 30 ngày thì × số ngày), giá buổi × số buổi một tuần theo lịch đến × 4 (monthlyOf). null khi một dòng chưa xem được
+// đơn giá.
 const DEPOSIT_TYPES = ['CARE', 'RESIDENCY_FEE', 'DAY_CARE_SESSION', 'CARE_SUPPLEMENT']
 function depositEstimate({ lines, months, startDate, endDate, schedule }) {
-  const fixed = lines.filter((l) => DEPOSIT_TYPES.includes(l.type))
-  if (fixed.length === 0 || fixed.some((l) => l.price === undefined)) return null
-  const days =
-    startDate && endDate ? Math.min(30, Math.round((new Date(endDate) - new Date(startDate)) / 86_400_000) + 1) : 30
-  const sessions = schedule.filter((r) => r.dayOfWeek != null).length * 4
-  const units = { MONTH: 1, DAY: days, SESSION: sessions }
-  return months * fixed.reduce((sum, l) => sum + l.price * (units[l.billingPeriod] ?? 0), 0)
+  const monthly = monthlyOf(lines, DEPOSIT_TYPES, { startDate, endDate, schedule })
+  return monthly == null ? null : months * monthly
 }
 
 const priceText = (price, period) =>
@@ -706,8 +713,10 @@ function feeTotals(lines) {
   })
 }
 
-function ContractCostSummary({ lines, deposit, advance, initialCost }) {
-  const totals = feeTotals(lines)
+// pending: chưa có phí lưu trú, buổi bán trú (chưa chọn loại lưu trú, loại phòng, kỳ tính phí) thì không hiện tổng, cọc, ứng
+// trước, chi phí ban đầu: số thiếu phần phí lưu trú dễ bị đọc nhầm là số cuối (kiểm thử BF-01 2026-12-10)
+function ContractCostSummary({ lines, deposit, advance, initialCost, pending }) {
+  const totals = pending ? [] : feeTotals(lines)
   return (
     <section
       aria-labelledby="contract-cost"
@@ -740,19 +749,20 @@ function ContractCostSummary({ lines, deposit, advance, initialCost }) {
           ))}
         </div>
       )}
-      {deposit && (
+      {pending && <p className="type-body-sm border-t pt-3 text-muted-foreground">{pending}</p>}
+      {!pending && deposit && (
         <p className="flex items-baseline justify-between gap-2 border-t pt-3">
           <span className="type-label">Đặt cọc</span>
           <span className="type-body-sm tabular-nums whitespace-nowrap">{deposit}</span>
         </p>
       )}
-      {advance != null && (
+      {!pending && advance != null && (
         <p className="flex items-baseline justify-between gap-2">
           <span className="type-label">Ứng trước tháng đầu</span>
           <span className="type-body-sm tabular-nums whitespace-nowrap">{money(advance)}</span>
         </p>
       )}
-      {initialCost != null && (
+      {!pending && initialCost != null && (
         <p className="flex items-baseline justify-between gap-2 border-t pt-3">
           <span className="type-label">Chi phí ban đầu</span>
           <span className="type-card-title tabular-nums whitespace-nowrap">{money(initialCost)}</span>
@@ -919,7 +929,9 @@ export function ContractSheet({
       : undefined
   const fixedServices = [careService, feeService].filter(Boolean)
   const fixedTypes = ['CARE', 'RESIDENCY_FEE', 'DAY_CARE_SESSION']
-  const supplementServices = services.filter((s) => SUPPLEMENT_TYPES.includes(s.type))
+  // Mức khác Đặc biệt thì không hiện, dòng phụ phí đã chọn ở nháp cũ cũng không gửi khi lưu
+  const supplementServices =
+    level === SUPPLEMENT_LEVEL ? services.filter((s) => SUPPLEMENT_TYPES.includes(s.type)) : []
   // Dịch vụ đi kèm: ba loại của Q-426; hợp đồng nháp cũ có dòng loại khác thì vẫn hiện để bỏ được
   const otherServices = services.filter(
     (s) =>
@@ -937,12 +949,9 @@ export function ContractSheet({
     billingPeriod: s.billingPeriod,
     price: priceOf(s),
   }))
-  const monthlyFixed = fixedServices.filter((s) => s.billingPeriod === 'MONTH')
-  // Một tháng phí cố định giá tháng (chăm sóc theo mức, phí lưu trú hoặc buổi bán trú); phụ phí chăm sóc không gồm
-  const monthlyFixedTotal =
-    monthlyFixed.length > 0 && monthlyFixed.every((s) => priceOf(s) !== undefined)
-      ? monthlyFixed.reduce((sum, s) => sum + priceOf(s), 0)
-      : null
+  // Ứng trước tháng đầu: một tháng phí chăm sóc theo mức và phí lưu trú hoặc buổi bán trú, quy đổi giá ngày, giá buổi như
+  // backend (advanceOf); phụ phí chăm sóc không gồm
+  const monthlyFixedTotal = advanceOf(summaryLines, { startDate, endDate, schedule })
   const snapshot = JSON.stringify([residentId, type, startText, endText, period, [...picked], schedule, roomTypeId])
   const [initialSnapshot] = useState(snapshot)
   const dirty = snapshot !== initialSnapshot
@@ -1016,10 +1025,6 @@ export function ContractSheet({
 
   const pickedOf = (list) => list.filter((s) => picked.has(s.id)).length
   const showSupplements = supplementsOpen ?? (person?.needs?.length > 0 || pickedOf(supplementServices) > 0)
-  const levelTasks = (careService?.includedTasks ?? '')
-    .split(/\r?\n/)
-    .map((t) => t.trim())
-    .filter(Boolean)
 
   // Một khối dịch vụ chọn được (phụ phí chăm sóc, dịch vụ đi kèm): nút gập kèm số đã chọn, mỗi dòng nút Chọn
   function serviceBlock({ id, title, list, open, onToggle, note }) {
@@ -1160,9 +1165,7 @@ export function ContractSheet({
                               className="w-32"
                               value={row.arrivalTime ?? ''}
                               onChange={(v) =>
-                                setSchedule((s) =>
-                                  s.map((r, j) => (j === i ? { ...r, arrivalTime: v } : r)),
-                                )
+                                setSchedule((s) => s.map((r, j) => (j === i ? { ...r, arrivalTime: v } : r)))
                               }
                             />
                             <TimeField
@@ -1170,9 +1173,7 @@ export function ContractSheet({
                               className="w-32"
                               value={row.departureTime ?? ''}
                               onChange={(v) =>
-                                setSchedule((s) =>
-                                  s.map((r, j) => (j === i ? { ...r, departureTime: v } : r)),
-                                )
+                                setSchedule((s) => s.map((r, j) => (j === i ? { ...r, departureTime: v } : r)))
                               }
                             />
                             <Button
@@ -1252,18 +1253,11 @@ export function ContractSheet({
                         ))}
                       </ul>
                     )}
-                    {careService && levelTasks.length > 0 && (
-                      <section aria-label="Việc của mức chăm sóc" className="flex flex-col gap-1">
-                        <span className="type-caption text-muted-foreground">Phí chăm sóc gồm các việc:</span>
-                        <ul className="flex list-disc flex-col pl-5 type-caption text-muted-foreground">
-                          {levelTasks.map((task) => (
-                            <li key={task}>{task}</li>
-                          ))}
-                        </ul>
-                      </section>
-                    )}
-                    {careService && levelTasks.length === 0 && (
-                      <p className="type-caption text-muted-foreground">{`Phí chăm sóc đã gồm: ${CARE_INCLUDES.join('; ').toLowerCase()}.`}</p>
+                    {level && level !== SUPPLEMENT_LEVEL && (
+                      <p className="type-body-sm text-muted-foreground">
+                        Phụ phí chăm sóc (cho ăn qua sonde, thay băng, mở khí quản, oxy…) chỉ chọn được khi mức chăm sóc
+                        là Chăm sóc đặc biệt.
+                      </p>
                     )}
                     {serviceBlock({
                       id: 'contract-supplements',
@@ -1288,6 +1282,13 @@ export function ContractSheet({
                 deposit={depositSummary}
                 advance={monthlyFixedTotal}
                 initialCost={initialCost}
+                pending={
+                  savedDeposit == null && (residential || type === 'DAY_CARE') && !feeService
+                    ? residential
+                      ? 'Chọn loại phòng và kỳ tính phí lưu trú để tính tổng.'
+                      : 'Chọn kỳ tính phí bán trú để tính tổng.'
+                    : null
+                }
               />
             </div>
             {failure && (

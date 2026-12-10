@@ -69,7 +69,7 @@ function CommandForm({ target, onClose, onDone }) {
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent>
+      <SheetContent side="center" className="sm:max-w-md">
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <SheetHeader>
             <SheetTitle className="type-title">

@@ -62,6 +62,9 @@ import {
   changeSteps,
   withCompanions,
   serviceChoices,
+  supplementLevelError,
+  SUPPLEMENT_LEVEL,
+  SUPPLEMENT_LEVEL_HINT,
 } from './changeRequestRules'
 import { CHANGE_TYPE_ICONS, CHANGE_TYPE_TONES } from './changeTypeIcons'
 import { ChangeProgress } from './ChangeProgress'
@@ -812,9 +815,23 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   // Mức chăm sóc mới luôn là mức theo đánh giá (FR-043j), không chọn tay
   const effectiveValue = assessedLevel && !assessmentHidden ? { ...value, careLevel: assessedLevel } : value
   const changeErrors = validateChange({ types: activeTypes, value: effectiveValue, date, contract })
+  // Q-509: mức sau thay đổi; còn phụ phí chăm sóc mà mức không phải Đặc biệt thì báo ở Dịch vụ (hoặc Mức chăm sóc)
+  const levelAfter = activeTypes.includes('CARE_LEVEL') ? effectiveValue.careLevel : contract?.careLevel
+  const supplementError =
+    (activeTypes.includes('SERVICE') || activeTypes.includes('CARE_LEVEL')) &&
+    supplementLevelError(
+      catalog,
+      contract?.services,
+      activeTypes.includes('SERVICE') ? pickedServices : [],
+      levelAfter,
+    )
   const errors = {
     contract: seesContracts ? !contractId && 'Chọn hợp đồng' : !residentId && 'Chọn người cao tuổi',
     ...changeErrors,
+    ...(supplementError &&
+      (activeTypes.includes('SERVICE')
+        ? { services: changeErrors.services || supplementError }
+        : { careLevel: changeErrors.careLevel || supplementError })),
     newRoomTypeId: activeTypes.includes('BED') && knowsRoomTypes && !chosenRoomTypeId && 'Chọn loại phòng mới',
     reason: !reason.trim() && 'Nhập lý do',
   }
@@ -1269,7 +1286,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
               )}
               {(() => {
                 // FR-043k (Q-426): dòng đang có (mọi loại) để bớt; chỉ 4 loại để thêm, nhóm theo loại
-                const { removable, addGroups } = serviceChoices(catalog, contract?.services)
+                const { removable, addGroups } = serviceChoices(catalog, contract?.services, levelAfter)
                 const row = (s) => {
                   const line = lineOf(s.id)
                   const inContract = contractServiceIds.has(s.id)
@@ -1294,6 +1311,9 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
                         <span className="type-caption text-muted-foreground">Đang có trong hợp đồng</span>
                         {removable.map(row)}
                       </div>
+                    )}
+                    {levelAfter && levelAfter !== SUPPLEMENT_LEVEL && (
+                      <span className="type-caption text-muted-foreground">{SUPPLEMENT_LEVEL_HINT}</span>
                     )}
                     {addGroups.map((g) => (
                       <div key={g.type} className="flex flex-col gap-1">

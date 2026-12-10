@@ -26,12 +26,21 @@ export function usePriceVersions(ids) {
   return prices
 }
 
-// Ứng trước tháng đầu: một tháng phí cố định giá tháng (chăm sóc theo mức, phí lưu trú hoặc buổi bán trú), không gồm phụ
-// phí chăm sóc (tính vào bảng chi phí cuối tháng); null khi không có dòng hoặc chưa xem được đơn giá
-const ADVANCE_TYPES = ['CARE', 'RESIDENCY_FEE', 'DAY_CARE_SESSION']
-export function advanceOf(lines) {
-  const monthly = lines.filter((l) => ADVANCE_TYPES.includes(l.type) && l.billingPeriod === 'MONTH')
-  return monthly.length > 0 && monthly.every((l) => l.price !== undefined)
-    ? monthly.reduce((sum, l) => sum + l.price, 0)
-    : null
+// Một tháng phí của các dòng thuộc `types`, quy đổi như backend (DepositAmount.unitsPerMonth): giá tháng lấy đơn giá, giá
+// ngày × 30 (hợp đồng có ngày kết thúc dưới 30 ngày thì × số ngày), giá buổi × số buổi một tuần theo lịch đến × 4. null khi
+// không có dòng hoặc một dòng chưa xem được đơn giá.
+export function monthlyOf(lines, types, { startDate, endDate, schedule = [] } = {}) {
+  const fixed = lines.filter((l) => types.includes(l.type))
+  if (fixed.length === 0 || fixed.some((l) => l.price === undefined)) return null
+  const days =
+    startDate && endDate ? Math.min(30, Math.round((new Date(endDate) - new Date(startDate)) / 86_400_000) + 1) : 30
+  const sessions = schedule.filter((r) => r.dayOfWeek != null).length * 4
+  const units = { MONTH: 1, DAY: days, SESSION: sessions }
+  return fixed.reduce((sum, l) => sum + l.price * (units[l.billingPeriod] ?? 0), 0)
 }
+
+// Ứng trước tháng đầu (Q-484, DepositAmount.advance): một tháng phí chăm sóc theo mức và phí lưu trú hoặc buổi bán trú,
+// không gồm phụ phí chăm sóc (tính vào bảng chi phí cuối tháng). Kiểm thử bán trú 2026-12-09: trước chỉ cộng dòng giá
+// tháng nên hợp đồng bán trú theo buổi thiếu phần buổi, lệch với số Kế toán thu.
+const ADVANCE_TYPES = ['CARE', 'RESIDENCY_FEE', 'DAY_CARE_SESSION']
+export const advanceOf = (lines, contract) => monthlyOf(lines, ADVANCE_TYPES, contract)

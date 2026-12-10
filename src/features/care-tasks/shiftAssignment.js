@@ -6,6 +6,10 @@ export const CAREGIVER = 'CAREGIVER'
 export const NURSE = 'NURSING_STAFF'
 export const CARE_ROLE_LABELS = { [CAREGIVER]: 'Chăm sóc', [NURSE]: 'Điều dưỡng' }
 const LIVE = ['DRAFT', 'SCHEDULED', 'ACTIVE']
+// Còn tính là người phụ trách: chưa kết thúc, hoặc hết giờ tự nhiên (không ghi giờ kết thúc sớm) để ca đã qua vẫn xem được
+const counts = (a) =>
+  LIVE.includes(a.status) ||
+  (a.status === 'ENDED' && (!a.actualEndAt || new Date(a.actualEndAt) >= new Date(a.endsAt)))
 const OPEN_TASKS = ['NOT_YET_DUE', 'DUE', 'OVERDUE']
 
 // Vai trò làm việc: Điều dưỡng hoặc Chăm sóc (việc của vai trò khác tính vào Chăm sóc như lúc giao việc)
@@ -30,7 +34,7 @@ export function residentAssignment(assignments, residentId, role) {
         a.targetId === residentId &&
         a.role === role &&
         a.assignmentKind === 'PRIMARY' &&
-        LIVE.includes(a.status),
+        counts(a),
     ) ?? null
   )
 }
@@ -38,7 +42,7 @@ export function residentAssignment(assignments, residentId, role) {
 // Giờ trực chung: phân công còn hiệu lực của ca không gắn với một người cao tuổi
 export const dutyAssignments = (assignments) =>
   assignments
-    .filter((a) => a.targetType !== 'RESIDENT' && LIVE.includes(a.status))
+    .filter((a) => a.targetType !== 'RESIDENT' && counts(a))
     .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt))
 
 export const minutesBetween = (from, to) => Math.max(0, Math.round((new Date(to) - new Date(from)) / 60_000))
@@ -52,19 +56,34 @@ export function residentWork(resident, shift, tasks, typeById, eating, now = new
   const planEntries = entries.filter((e) => e.planItemId)
   const eatingPlanned = planEntries.some((e) => typeById[e.taskTypeId]?.group === 'EATING_ASSISTANCE')
   const roleOfEntry = (e) => careRole(e.role ?? typeById[e.taskTypeId]?.defaultRole)
+  // Q-475: người chưa có kế hoạch thì mốc sinh hoạt có loại công việc thành việc mặc định (backend lập khi gửi)
+  const routine = (e) => !(resident.planItems ?? []).length && e.basis.startsWith('DAILY_ROUTINE:') && e.taskTypeId
+  // Q-508: việc của phụ phí chăm sóc trong hợp đồng (sonde, thay băng…), cả khi đã có kế hoạch (backend lập khi gửi)
+  const supplement = (e) => e.basis.startsWith('CARE_SUPPLEMENT:') && e.taskTypeId
   const pending = entries
-    .filter((e) => e.state === 'TODO' && (e.planItemId || (e.basis.startsWith('MEAL:') && eating && !eatingPlanned)))
+    .filter(
+      (e) =>
+        e.state === 'TODO' &&
+        (e.planItemId || routine(e) || supplement(e) || (e.basis.startsWith('MEAL:') && eating && !eatingPlanned)),
+    )
     .map((e) => {
-      const typeId = e.planItemId ? e.taskTypeId : eating.id
+      const own = e.planItemId || routine(e) || supplement(e)
+      const typeId = own ? e.taskTypeId : eating.id
       const at = e.plannedAt ?? plannedAtOf(shift, e.time)
       return {
         key: `${e.basis}@${e.time}`,
         at,
         time: e.time,
-        label: e.planItemId ? e.text || typeById[typeId]?.name || 'Việc theo kế hoạch' : `${eating.name}${e.text ? ` · ${e.text}` : ''}`,
-        source: e.planItemId ? 'Kế hoạch chăm sóc' : BASIS.MEAL,
+        label: own ? e.text || typeById[typeId]?.name || 'Việc theo kế hoạch' : `${eating.name}${e.text ? ` · ${e.text}` : ''}`,
+        source: e.planItemId
+          ? 'Kế hoạch chăm sóc'
+          : supplement(e)
+            ? BASIS.CARE_SUPPLEMENT
+            : own
+              ? BASIS.DAILY_ROUTINE
+              : BASIS.MEAL,
         typeId,
-        role: e.planItemId ? roleOfEntry(e) : careRole(eating.defaultRole),
+        role: own ? roleOfEntry(e) : careRole(eating.defaultRole),
         minutes: minutesOf(typeId),
         sent: false,
         past: new Date(at) < now,

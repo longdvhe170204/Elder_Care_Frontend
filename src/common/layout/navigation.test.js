@@ -18,8 +18,8 @@ describe('navForRole', () => {
   })
 
   it('có quyền thật: tài khoản nhiều vai trò thấy mục mà vai trò chính không có', () => {
-    // Vai trò chính Nhân viên chăm sóc nhưng tài khoản có thêm quyền Danh mục thuốc
-    expect(keys(navForRole('CAREGIVER', (fn) => fn === 'MEDICATION_CATALOG'))).toContain('medication-catalog')
+    // Vai trò chính Nhân viên chăm sóc nhưng tài khoản có thêm quyền Ngưỡng cảnh báo
+    expect(keys(navForRole('CAREGIVER', (fn) => fn === 'ALERT_THRESHOLD'))).toContain('measurement-schedules')
   })
 
   // Quyền nạp từ Phụ lục 27 (V002_04) của từng vai trò ở các chức năng mà bốn mục dưới đây dùng
@@ -36,8 +36,8 @@ describe('navForRole', () => {
   const rolesSeeing = (key) =>
     Object.keys(GRANTED).filter((role) => keys(navForRole(role, (fn) => GRANTED[role].includes(fn))).includes(key))
 
-  it('có quyền thật: Danh mục sức khỏe chỉ hiện cho Quản lý viện, Bác sĩ, Điều dưỡng', () => {
-    expect(rolesSeeing('health-catalog')).toEqual(['NURSING_HOME_MANAGER', 'DOCTOR', 'NURSING_STAFF'])
+  it('có quyền thật: Danh mục sức khỏe chỉ hiện cho Quản lý viện, Bác sĩ', () => {
+    expect(rolesSeeing('health-catalog')).toEqual(['NURSING_HOME_MANAGER', 'DOCTOR'])
   })
 
   it('có quyền thật: Giấy phép và khám không hiện cho Hành chính', () => {
@@ -50,6 +50,16 @@ describe('navForRole', () => {
 
   it('có quyền thật: Lịch đo và ngưỡng không hiện cho Nhân viên chăm sóc', () => {
     expect(rolesSeeing('measurement-schedules')).toEqual(['NURSING_HOME_MANAGER', 'FLOOR_MANAGER', 'DOCTOR', 'NURSING_STAFF'])
+  })
+
+  // Chủ dự án 2026-12-08: Quản lý viện có quyền nhưng không thấy 5 mục này ở Chăm sóc hằng ngày
+  it('Quản lý viện không thấy Checklist ca, Công việc quá hạn, Phân công ca, Kế hoạch chăm sóc, Điểm danh bán trú', () => {
+    const hidden = ['care-tasks', 'overdue-care-tasks', 'care-task-planning', 'care-plans', 'day-care-attendance']
+    const manager = keys(navForRole('NURSING_HOME_MANAGER', () => true))
+    expect(manager.filter((k) => hidden.includes(k))).toEqual([])
+    expect(manager).toEqual(expect.arrayContaining(['care-catalogs', 'activity-sessions']))
+    expect(keys(navForRole('NURSING_HOME_MANAGER')).filter((k) => hidden.includes(k))).toEqual([])
+    expect(keys(navForRole('FLOOR_MANAGER', () => true))).toEqual(expect.arrayContaining(hidden))
   })
 
   it('bản mẫu không có backend: lọc theo vai trò', () => {

@@ -25,7 +25,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 async function pickResident() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Trần Thị Mai, HS-0009' }))
+  fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Mai\s*HS-0009/ }))
 }
 
 describe('PrnPanel', () => {
@@ -82,5 +82,41 @@ describe('PrnPanel', () => {
     render(<PrnPanel canRecord now="10:00" onSaved={() => {}} />)
     await pickResident()
     expect(await screen.findByText('Không có quyền thực hiện')).toBeTruthy()
+  })
+  // Q-514: chưa đo, chưa chọn Bác sĩ vẫn lưu được; hệ thống báo Bác sĩ trực (backend)
+  it('Q514_donCanBacSiDongY_khongChonBacSi_vanLuuDuoc', async () => {
+    api.on('GET', '/residents/9/prescriptions', json(200, [{ ...PRN, requiresDoctorAgreement: true, requiredMeasurements: ['BODY_TEMPERATURE'], indication: 'Sốt từ 38.5; đau đầu' }]))
+    api.on('GET', '/prn-doctors', json(200, [{ accountId: 77, fullName: 'BS Lan' }]))
+    api.on('POST', '/prescriptions/7/prn-administrations', json(201, {}))
+    render(<PrnPanel canRecord now="10:00" onSaved={() => {}} />)
+    await pickResident()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi lần dùng' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'đau đầu' }))
+    expect(screen.getByText('Đơn yêu cầu Bác sĩ đồng ý trước mỗi lần dùng.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu lần dùng' }))
+    await waitFor(() => expect(api.calls('POST', '/prescriptions/7/prn-administrations')).toHaveLength(1))
+    const body = JSON.parse(api.calls('POST', '/prescriptions/7/prn-administrations')[0][1].body)
+    expect(body).toMatchObject({ reason: 'đau đầu' })
+    expect(body.agreedDoctorId).toBeUndefined()
+  })
+
+  it('Q512_donCanBacSiDongY_chonBacSi_chiSoTheoDon_guiKemThanLenh', async () => {
+    api.on('GET', '/residents/9/prescriptions', json(200, [{ ...PRN, requiresDoctorAgreement: true, requiredMeasurements: ['BODY_TEMPERATURE'], indication: 'Sốt từ 38.5; đau đầu' }]))
+    api.on('GET', '/prn-doctors', json(200, [{ accountId: 77, fullName: 'BS Lan' }]))
+    api.on('POST', '/prescriptions/7/prn-administrations', json(201, {}))
+    render(<PrnPanel canRecord now="10:00" onSaved={() => {}} />)
+    await pickResident()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi lần dùng' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'đau đầu' }))
+    fireEvent.change(screen.getByLabelText('Nhiệt độ'), { target: { value: '38,9' } })
+    await screen.findByRole('option', { name: 'BS Lan' })
+    fireEvent.change(screen.getByLabelText(/Bác sĩ đồng ý cho dùng/), { target: { value: '77' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu lần dùng' }))
+    await waitFor(() => expect(api.calls('POST', '/prescriptions/7/prn-administrations')).toHaveLength(1))
+    expect(JSON.parse(api.calls('POST', '/prescriptions/7/prn-administrations')[0][1].body)).toMatchObject({
+      reason: 'đau đầu',
+      agreedDoctorId: 77,
+      measurements: [{ code: 'BODY_TEMPERATURE', value: 38.9 }],
+    })
   })
 })

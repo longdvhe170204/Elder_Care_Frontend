@@ -101,7 +101,8 @@ export function AdmissionAccountsStep({ resident, canResident, canFamily }) {
       <ProblemAlert problem={failure} />
 
       <Sheet open={open !== null} onOpenChange={(next) => !next && setOpen(null)}>
-        <SheetContent className="sm:max-w-lg">
+        {/* Mở từ popup Hoàn tất tiếp nhận nên cũng là popup giữa màn (chủ dự án yêu cầu 2026-12-07) */}
+        <SheetContent side="center" className="overflow-y-auto sm:max-w-lg">
           {open?.kind === 'resident' && (
             <CreateResidentAccount resident={resident} onCreated={done('resident')} onClose={() => setOpen(null)} />
           )}

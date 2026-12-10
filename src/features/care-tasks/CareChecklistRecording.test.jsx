@@ -99,3 +99,18 @@ it.each([
   await waitFor(() => expect(saved).toHaveBeenCalled())
   expect(JSON.parse(api.calls('POST', '/care-tasks/5/record')[0][1].body)).toEqual(body)
 })
+
+it('USA_09_khungGhiKetQua_hienMaHoSoCuaNguoiCaoTuoi', async () => {
+  api.on('GET', '/residents/9', json(200, { id: 9, profileCode: 'HS-0009' }))
+  render(
+    <CareChecklistDetail
+      task={{ id: 5, nctId: 9, resident: 'Trần Thị Mai', title: 'Cho uống nước', status: 'Đến hạn', commands: ['record'], raw: { resultType: 'ML', importance: 'NORMAL' } }}
+      reasons={[]}
+      Title={Title}
+      Description={Description}
+      onSaved={saved}
+      onBusy={() => {}}
+    />,
+  )
+  expect(await screen.findByText(/HS-0009/)).toBeTruthy()
+})

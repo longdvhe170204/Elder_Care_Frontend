@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, ChevronDown, HandHelping, LogOut, Menu, Moon, Sun, UserRound, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -11,6 +11,7 @@ import { AssistDialog } from '@/features/alerts/AssistRequest'
 import { cn } from '@/lib/utils'
 import { ACCOUNT_PAGE, ROLES, groupOfPage, navForRole } from './navigation'
 import { ICONS } from './navIcons'
+import { NewNotificationToast } from './NewNotificationToast'
 
 // Dấu lá giống favicon
 export function LeafMark() {
@@ -187,28 +188,54 @@ function useOpenGroups(page) {
 
 // Số thông báo chưa xem cạnh mục "Thông báo" (009 FR-033, unreadCount của GET /me/notifications; chủ dự án yêu cầu
 // 2026-11-21: người duyệt, Hành chính biết có yêu cầu mới). Chỉ khi đăng nhập thật; tải lại mỗi phút, khi quay lại cửa
-// sổ và khi đổi màn (vừa xem thông báo xong).
+// sổ và khi đổi màn (vừa xem thông báo xong). Có thông báo chưa xem mới hơn lần tải trước thì hiện hộp nổi (kiểm thử
+// 2026-12-08), lần tải đầu sau đăng nhập không hiện. Thông báo mới còn tới qua luồng trực tiếp để cảnh báo khẩn hiện
+// ngay ở mọi màn (PER-12); màn Thông báo tự nghe luồng này nên ở đó không mở thêm kết nối.
 const UNREAD_REFRESH_MS = 60_000
+const STREAM_URL = '/api/v1/notifications/stream?backgroundRefresh=true'
+
+// Thông báo chưa xem có id lớn hơn mốc đã biết; lần tải đầu chỉ lấy mốc, không báo.
+function freshSince(items, known) {
+  if (known === null) return []
+  return items.filter((n) => n.id > known).sort((a, b) => b.id - a.id)
+}
 
 function useUnreadCount(enabled, page) {
   const [count, setCount] = useState(0)
+  const [fresh, setFresh] = useState([])
+  const known = useRef(null)
   useEffect(() => {
     if (!enabled) return undefined
     let live = true
-    const load = () =>
-      getMeNotifications({ query: { unread: true } })
-        .then(({ data }) => live && setCount(data?.unreadCount ?? 0))
+    const load = (headers = {}) =>
+      getMeNotifications({ query: { unread: true }, headers })
+        .then(({ data }) => {
+          if (!live) return
+          setCount(data?.unreadCount ?? 0)
+          const items = data?.items ?? []
+          const found = freshSince(items, known.current)
+          if (found.length) setFresh(found)
+          known.current = Math.max(known.current ?? 0, ...items.map((n) => n.id))
+        })
         .catch(() => {})
     load()
-    const timer = setInterval(load, UNREAD_REFRESH_MS)
-    window.addEventListener('focus', load)
+    const reload = () => load()
+    const timer = setInterval(reload, UNREAD_REFRESH_MS)
+    window.addEventListener('focus', reload)
+    const source =
+      page !== 'notifications' && typeof EventSource !== 'undefined'
+        ? new EventSource(STREAM_URL, { withCredentials: true })
+        : null
+    source?.addEventListener('notification', () => load({ 'X-Background-Refresh': 'true' }))
     return () => {
       live = false
       clearInterval(timer)
-      window.removeEventListener('focus', load)
+      window.removeEventListener('focus', reload)
+      source?.close()
     }
   }, [enabled, page])
-  return enabled ? count : 0
+  const dismiss = useCallback(() => setFresh([]), [])
+  return [enabled ? count : 0, enabled ? fresh : [], dismiss]
 }
 
 // Số việc đang chờ bạn cạnh mục "Tổng quan" (000 FR-073, T120; total của GET /me/work-items). Như số thông báo: chỉ khi
@@ -351,7 +378,8 @@ export function AppShell({ role, hasFunction, built, onRoleChange, session, onLo
   const groups = navForRole(role, hasFunction, built)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [openGroups, setGroupOpen] = useOpenGroups(page)
-  const badges = { notifications: useUnreadCount(!!session, page), dashboard: useWorkCount(!!session, page) }
+  const [unread, fresh, dismissFresh] = useUnreadCount(!!session, page)
+  const badges = { notifications: unread, dashboard: useWorkCount(!!session, page) }
   const { can } = usePermissions()
   const assist = !!session && can('EMERGENCY_ASSIST_BUTTON', 'CREATE') && !PAGES_WITH_OWN_ASSIST.includes(page)
   const openAlert = (alertId) => onPageChange('alerts', { alertId })
@@ -467,6 +495,14 @@ export function AppShell({ role, hasFunction, built, onRoleChange, session, onLo
       <main id="main-content" tabIndex={-1} className="min-w-0 px-4 py-6 outline-none md:px-8">
         {children}
       </main>
+      <NewNotificationToast
+        fresh={page === 'notifications' ? [] : fresh}
+        onClose={dismissFresh}
+        onOpen={() => {
+          dismissFresh()
+          onPageChange('notifications')
+        }}
+      />
     </div>
   )
 }

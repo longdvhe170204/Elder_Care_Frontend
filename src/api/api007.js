@@ -147,7 +147,7 @@ export const postIncidentsByIdProgressions = (params) => request('POST', '/incid
 /** Nâng / hạ mức (lý do; hạ từ Khẩn cấp chỉ Bác sĩ; nâng lên Khẩn cấp kích hoạt mục G; hạ khỏi Khẩn cấp dừng nhắc gọi điện) (FR-044, FR-045, BR-M05-22) */
 export const postIncidentsByIdChangeLevel = (params) => request('POST', '/incidents/{id}/change-level', params)
 
-/** Chuyển theo dõi (cần ít nhất một diễn biến đánh giá và một diễn biến xử lý) (FR-045) */
+/** Chuyển theo dõi (cần ít nhất một diễn biến) (FR-045) */
 export const postIncidentsByIdMoveToMonitoring = (params) => request('POST', '/incidents/{id}/move-to-monitoring', params)
 
 /** Mở lại xử lý (lý do bắt buộc) (FR-045) */
@@ -243,11 +243,23 @@ export const postResidentsByResidentIdExaminations = (params) => request('POST',
 /** Người cao tuổi bấm nút SOS; tạo hoặc gộp cảnh báo Khẩn cấp (FR-026, FR-047d, FR-047e, BR-M05-27) */
 export const postSos = (params) => request('POST', '/sos', params)
 
+/** Người liên hệ chính xem vị trí lúc người cao tuổi bấm SOS khi không ở viện (mở từ thông báo) (FR-047d, FR-047h) */
+export const getFamilyPortalSosOutsideById = (params) => request('GET', '/family-portal/sos-outside/{id}', params)
+
 /** Trạng thái cảnh báo SOS đang mở gần nhất của người cao tuổi (FR-047f) */
 export const getSosCurrent = (params) => request('GET', '/sos/current', params)
 
-/** Người cao tuổi chọn nhanh nơi đang ở sau khi bấm (một lần) (FR-047f) */
+/** Số để người cao tuổi gọi (viện, 115, người đại diện); app lưu sẵn trong máy để dùng khi mất mạng (FR-047d) */
+export const getSosContacts = (params) => request('GET', '/sos/contacts', params)
+
+/** Tầng đang hoạt động kèm phòng, và tầng, phòng của giường cụ, để người cao tuổi chọn bằng nút lớn sau khi bấm (không gõ chữ) (FR-047f) */
+export const getSosFloors = (params) => request('GET', '/sos/floors', params)
+
+/** Người cao tuổi chọn nhanh nơi đang ở sau khi bấm (chọn lại được đến khi có người tới, tối đa 5 lần) (FR-047f) */
 export const postSosByIdPlace = (params) => request('POST', '/sos/{id}/place', params)
+
+/** Người cao tuổi bấm nhầm, hủy ngay sau khi gửi (chỉ khi chưa ai tiếp nhận và trong 30 giây) (FR-047d) */
+export const postSosByIdCancel = (params) => request('POST', '/sos/{id}/cancel', params)
 
 /** App người cao tuổi gửi vị trí GPS cho lần bấm SOS (bổ sung 2026-10-22, Q-373) (FR-047h, BR-M05-28) */
 export const postSosByIdLocation = (params) => request('POST', '/sos/{id}/location', params)
@@ -291,7 +303,7 @@ export const getIncidentsByIdCall115Info = (params) => request('GET', '/incident
 /** Ghi lượt bấm "Gọi 115" (sự cố Khẩn cấp) (FR-047k, FR-048b, BR-M05-31) */
 export const postIncidentsByIdCall115 = (params) => request('POST', '/incidents/{id}/call-115', params)
 
-/** Người bấm chọn kết quả gọi (một lần); Đã gọi được thì thêm diễn biến CALL_EMERGENCY vào sự cố liên kết (FR-047k, FR-048b) */
+/** Người bấm chọn kết quả gọi (chọn lại được đến khi có người tới, tối đa 5 lần); Đã gọi được thì thêm diễn biến CALL_EMERGENCY vào sự cố liên kết (FR-047k, FR-048b) */
 export const postCall115AttemptsByIdResult = (params) => request('POST', '/call-115-attempts/{id}/result', params)
 
 /** Thông tin hiện ở màn lệnh Chuyển viện (nguyện vọng khi điều trị, nguyện vọng cuối đời, người liên hệ chính); không gợi ý cơ sở (FR-049) */

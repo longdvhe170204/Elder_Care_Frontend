@@ -62,6 +62,22 @@ describe('MyWork', () => {
     await vi.waitFor(() => expect(api.calls('GET', '/residents/9111').length).toBeGreaterThan(0))
   })
 
+  // Kiểm thử bán trú 2026-12-09: Bác sĩ nhận việc kiểu lượt đăng ký nhưng không vào được màn Hồ sơ tiếp nhận
+  it('viecChiDanhGiaDauVao_kieuLuotDangKy_moKhungViecTiepNhanTaiCho', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, { total: 1, items: [{ ...ITEMS.items[1], subject: { type: 'ADMISSION_APPLICATION', id: 7 } }] }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Mở Trần Văn Thử Nghiệm · NCT-2026-009111' }))
+
+    await vi.waitFor(() => expect(api.calls('GET', '/residents/9111').length).toBeGreaterThan(0))
+    expect(onNavigate).not.toHaveBeenCalledWith('admission-workspace', expect.anything())
+  })
+
   // Trưởng tầng, người không xem được lượt đăng ký: Mở theo bước của việc (giường mở khung phân bổ giường tại chỗ,
   // người thân mở màn Người thân và quyền), không mở khung Việc tiếp nhận của Bác sĩ
   it('doiTuongNguoiCaoTuoi_moTheoBuoc_giuongVaNguoiThan', async () => {
@@ -235,6 +251,62 @@ describe('MyWork', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mở SHIFT_SWAP 8' }))
     expect(onNavigate).toHaveBeenLastCalledWith('shift-swaps', undefined)
     expect(screen.getByRole('group', { name: 'Đổi ca (1)' })).toBeInTheDocument()
+  })
+
+  // Q-515: phiếu đối chiếu chờ Bác sĩ xác nhận hoặc bị trả lại, Mở vào thẳng tab Đối chiếu thuốc của người đó
+  it('Q515_phieuDoiChieu_moThangTabDoiChieuCuaNguoiDo', async () => {
+    const item = (id, steps) => ({
+      flow: 'MEDICATION_RECONCILIATION',
+      subject: { type: 'MEDICATION_RECONCILIATION', id },
+      residentId: 9107,
+      title: `Bùi Văn Long · NCT-2026-009107 #${id}`,
+      steps,
+      since: '2026-12-08T14:47:00Z',
+    })
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 2,
+        items: [item(14, ['CONFIRM_RECONCILIATION']), item(15, ['REVISE_RECONCILIATION'])],
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    const group = await screen.findByRole('group', { name: 'Đối chiếu thuốc (2)' })
+    expect(within(group).getByText('Xác nhận phiếu đối chiếu · chờ từ 08/12/2026')).toBeInTheDocument()
+    expect(within(group).getByText('Sửa và gửi lại phiếu · chờ từ 08/12/2026')).toBeInTheDocument()
+    fireEvent.click(within(group).getByRole('button', { name: 'Mở Bùi Văn Long · NCT-2026-009107 #14' }))
+    expect(onNavigate).toHaveBeenCalledWith('medication', { mode: 'reconciliation', residentId: 9107 })
+  })
+
+  // BF-02 bước 1 (kiểm thử 2026-12-07): ca sắp tới còn người cao tuổi chưa có người chăm sóc là việc của Trưởng tầng;
+  // Mở thì sang màn Phân công ca, chọn sẵn ca đó và người cao tuổi đó
+  it('BF02_caConNguoiChuaPhan_moManPhanCongCaDungCa', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 1,
+        items: [
+          {
+            flow: 'SHIFT_ASSIGNMENT',
+            subject: { type: 'SHIFT', id: 28 },
+            residentId: 9114,
+            title: 'Ca 18:00–07:00 ngày 07/12: 1 người cao tuổi chưa có người chăm sóc',
+            steps: ['ASSIGN_CARE'],
+            since: '2026-12-07T09:00:00Z',
+          },
+        ],
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+    const group = await screen.findByRole('group', { name: 'Phân công ca (1)' })
+    expect(within(group).getByText('Phân người chăm sóc · chờ từ 07/12/2026')).toBeInTheDocument()
+    fireEvent.click(within(group).getByRole('button', { name: /^Mở Ca 18:00–07:00/ }))
+    expect(onNavigate).toHaveBeenLastCalledWith('care-task-planning', { shiftId: 28, residentId: 9114 })
   })
 
   it('khongCoViec_khongCoThongBao_motDong', async () => {

@@ -283,6 +283,20 @@ export function BillingSources({ onChanged = () => {}, preset = null }) {
       )}
       <ProblemDialog problem={failure} />
       {rows?.length === 0 && <p className="type-body-sm">Không có nguồn trong khoảng đã chọn.</p>}
+      {rows?.length > 1 && (
+        <label className="flex items-center gap-3 border-b border-line py-2 type-body-sm font-medium">
+          <input
+            type="checkbox"
+            disabled={pending}
+            checked={rows.every((row) => selected.includes(keyOf(row)))}
+            onChange={(e) => {
+              setSelected(e.target.checked ? rows.map((row) => keyOf(row)) : [])
+              nonce.current = null
+            }}
+          />
+          <span>Chọn tất cả ({rows.length} nguồn)</span>
+        </label>
+      )}
       {rows?.map((row) => (
         <label key={keyOf(row)} className="flex items-center gap-3 border-b border-line py-3 type-body-sm">
           <input

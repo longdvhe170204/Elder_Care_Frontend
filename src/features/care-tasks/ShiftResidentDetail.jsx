@@ -51,7 +51,7 @@ export function ShiftResidentDetail({ row, shift, shiftName, members, staffName,
         onClose()
       }}
     >
-      <SheetContent className="flex w-full flex-col gap-4 overflow-y-auto p-6 sm:max-w-lg">
+      <SheetContent side="center" className="flex flex-col gap-4 overflow-y-auto p-6 sm:max-w-lg">
         {row && (
           <>
             <SheetHeader className="p-0 pr-8">

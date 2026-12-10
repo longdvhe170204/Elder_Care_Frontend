@@ -21,7 +21,8 @@ export function Choice({ label, children, ...props }) {
     </Field>
   )
 }
-export function WarningConfirmation({ warnings, confirmed, onConfirm, reason, onReason }) {
+// withReason=false: màn tự có ô lý do chung (import lịch đã công bố, Q-513), khung cảnh báo chỉ còn ô đã xem
+export function WarningConfirmation({ warnings, confirmed, onConfirm, reason, onReason, withReason = true }) {
   if (!warnings.length) return null
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-attention bg-attention/10 p-4">
@@ -35,16 +36,18 @@ export function WarningConfirmation({ warnings, confirmed, onConfirm, reason, on
         <input type="checkbox" checked={confirmed} onChange={(e) => onConfirm(e.target.checked)} />
         Tôi đã xem các cảnh báo
       </label>
-      <Field>
-        <FieldLabel htmlFor="warning-reason">Lý do</FieldLabel>
-        <Textarea
-          id="warning-reason"
-          required
-          maxLength={2000}
-          value={reason}
-          onChange={(e) => onReason(e.target.value)}
-        />
-      </Field>
+      {withReason && (
+        <Field>
+          <FieldLabel htmlFor="warning-reason">Lý do</FieldLabel>
+          <Textarea
+            id="warning-reason"
+            required
+            maxLength={2000}
+            value={reason}
+            onChange={(e) => onReason(e.target.value)}
+          />
+        </Field>
+      )}
     </div>
   )
 }
