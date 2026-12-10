@@ -105,6 +105,24 @@ describe('NewPrescriptionPanel', () => {
   })
 })
 
+describe('NewPrescriptionPanel – đơn gốc', () => {
+  it('Q520_taiAnhDonGoc_hienCanhBang_vaGuiMaTepKemYLenh', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:don', revokeObjectURL: () => {} }))
+    api.on('POST', '/files', json(201, { fileId: 77 }))
+    api.on('GET', '/files/77', json(200, {}))
+    await open()
+    fill()
+    const file = new File(['%PDF'], 'don.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByLabelText('Tải ảnh hoặc PDF đơn thuốc'), { target: { files: [file] } })
+    expect(await screen.findByTitle('Đơn thuốc gốc')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu đơn mới và dùng ngay' }))
+    await waitFor(() => expect(api.calls('POST', '/residents/9/prescriptions/new-prescription')).toHaveLength(1))
+    const body = JSON.parse(api.calls('POST', '/residents/9/prescriptions/new-prescription')[0][1].body)
+    expect(body.items[0].prescription.prescriber.prescriptionFileId).toBe(77)
+  })
+})
+
 describe('printMedicationList', () => {
   it('Q520_banIn_coMoiThuocDangDung_vaCotYKienBacSiKham', () => {
     const html = medicationListHtml({

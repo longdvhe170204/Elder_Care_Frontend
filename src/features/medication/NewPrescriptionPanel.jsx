@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { FileUp, Plus, Trash2 } from 'lucide-react'
 import { postResidentsByResidentIdPrescriptionsNewPrescription } from '@/api/api006'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ProblemAlert } from '@/common/ProblemAlert'
+import { loadFileUrl, uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { loadPrescriptionBoard } from './prescriptions'
@@ -19,7 +20,17 @@ const emptyLine = () => ({ name: '', strength: '', dose: '1', unit: 'viên', tim
 export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }) {
   const [resident, setResident] = useState(initialResident)
   const [board, setBoard] = useState(null)
-  const [header, setHeader] = useState({ source: SOURCES[0], facility: '', prescriber: '', date: todayVN(), giver: '' })
+  const [header, setHeader] = useState({
+    source: SOURCES[0],
+    facility: '',
+    prescriber: '',
+    date: todayVN(),
+    giver: '',
+    fileId: null,
+  })
+  // Ảnh/PDF đơn gốc: tải lên ngay, xem cạnh bảng thuốc khi nhập; lưu đơn thì gắn vào y lệnh (Q-520)
+  const [doc, setDoc] = useState(null)
+  const [uploading, setUploading] = useState(false)
   const [lines, setLines] = useState([emptyLine()])
   const [prnMarks, setPrnMarks] = useState({})
   const [issues, setIssues] = useState([])
@@ -40,10 +51,30 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
     }
   }, [resident?.id])
 
+  useEffect(() => () => doc?.url && URL.revokeObjectURL(doc.url), [doc])
+
+  async function chooseFile(file) {
+    if (!file) return
+    setUploading(true)
+    setProblem(null)
+    try {
+      const fileId = await uploadFile(file)
+      const url = await loadFileUrl(fileId).catch(() => URL.createObjectURL(file))
+      setDoc({ name: file.name, type: file.type, url })
+      setHeader((h) => ({ ...h, fileId }))
+    } catch (e) {
+      setProblem(problemOf(e))
+    } finally {
+      setUploading(false)
+    }
+  }
+
   function pick(r) {
     setResident(r)
     setBoard(null)
     setLines([emptyLine()])
+    setDoc(null)
+    setHeader((h) => ({ ...h, fileId: null }))
     setPrnMarks({})
     setIssues([])
     setReasons({})
@@ -170,6 +201,23 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
             </label>
           </div>
 
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-medium hover:bg-muted">
+              <FileUp className="size-4" aria-hidden />
+              {uploading ? 'Đang tải lên…' : doc ? 'Đổi ảnh/PDF đơn' : 'Tải ảnh/PDF đơn'}
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png"
+                className="sr-only"
+                aria-label="Tải ảnh hoặc PDF đơn thuốc"
+                disabled={uploading}
+                onChange={(e) => chooseFile(e.target.files?.[0])}
+              />
+            </label>
+            {doc && <span className="type-body-sm text-muted-foreground">Đơn gốc: {doc.name} · lưu kèm y lệnh khi lưu đơn</span>}
+          </div>
+
+          <div className={cn('grid gap-4', doc && 'xl:grid-cols-[minmax(0,1fr)_380px]')}>
           <div className="flex flex-col gap-2">
             <h3 className="type-label">Các thuốc trong đơn ({filled.length})</h3>
             <datalist id="new-rx-catalog">
@@ -243,6 +291,17 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
                 <Plus className="size-4" aria-hidden /> Thêm thuốc trong đơn
               </Button>
             </div>
+          </div>
+          {doc && (
+            <figure className="flex flex-col gap-1">
+              <figcaption className="type-label">Đơn gốc</figcaption>
+              {doc.type === 'application/pdf' ? (
+                <iframe title="Đơn thuốc gốc" src={doc.url} className="h-[480px] w-full rounded-xl border" />
+              ) : (
+                <img src={doc.url} alt="Ảnh đơn thuốc gốc" className="max-h-[480px] w-full rounded-xl border object-contain" />
+              )}
+            </figure>
+          )}
           </div>
 
           {prnOrders.length > 0 && (

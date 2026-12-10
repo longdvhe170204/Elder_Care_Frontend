@@ -88,6 +88,14 @@ describe('PrescriptionPanel', () => {
     expect((await screen.findAllByText('Amlodipin 5mg')).length).toBeGreaterThan(0)
   })
 
+  // Q-520: y lệnh nhập kèm ảnh/PDF đơn gốc có nút xem lại đơn
+  it('Q520_yLenhCoDonGoc_coNutXemDonGoc', async () => {
+    api.on('GET', '/residents/9/prescriptions', json(200, [{ ...ACTIVE, prescriber: { type: 'EXTERNAL', facilityName: 'BV Bạch Mai', prescriptionFileId: 77 } }]))
+    render(<PrescriptionPanel role="NURSING_STAFF" onSaved={() => {}} focus={{ resident: RESIDENT, prescriptionId: 7 }} />)
+    const detail = await lastDialog()
+    expect(within(detail).getByRole('button', { name: 'Xem đơn gốc' })).toBeTruthy()
+  })
+
   it('moTuTiepNhanThuoc_chonSanNguoiVaMoDungDon', async () => {
     render(<PrescriptionPanel role="NURSING_STAFF" onSaved={() => {}} focus={{ resident: RESIDENT, prescriptionId: 7 }} />)
     const detail = await lastDialog()

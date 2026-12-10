@@ -27,6 +27,7 @@ import { recordEffectiveness, recordPrn } from './prnApi'
 import { STATUS_FILTERS, ingredientText } from './prescriptionView'
 import { ResidentPicker } from './ResidentPicker'
 import { printMedicationList } from './printMedicationList'
+import { openFile } from '@/common/files'
 
 // Màn Đơn thuốc (spec 006 User Story 1; FR-004 → FR-017): bố cục Master-Detail 2 cột:
 // - Cột trái: Tìm kiếm, phân trang tối đa 8 người và danh sách người cao tuổi.
@@ -454,6 +455,20 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
                   <span className="text-[11px] text-slate-500">
                     Đã thay bằng y lệnh <strong>{`${p.replacedById} ${p.drug}`}</strong>
                   </span>
+                )}
+                {p.raw?.prescriber?.prescriptionFileId && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 rounded-lg px-2 text-[11px]"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      openFile(p.raw.prescriber.prescriptionFileId).catch(() => {})
+                    }}
+                  >
+                    Xem đơn gốc
+                  </Button>
                 )}
                 {p.tempResumed && (
                   <span className="text-[11px] text-slate-500 italic">

@@ -39,6 +39,7 @@ export function lineToItem(line, header, medications) {
       facilityName: header.facility.trim(),
       prescriberName: header.prescriber.trim(),
       prescribedAt: header.date,
+      ...(header.fileId && { prescriptionFileId: header.fileId }),
     },
     instructionNote: header.source,
   }
