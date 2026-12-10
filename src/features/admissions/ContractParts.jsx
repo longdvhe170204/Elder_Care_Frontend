@@ -21,7 +21,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { formatDate } from '@/common/dateTime'
-import { uploadFile } from '@/common/files'
+import { openFile, uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
 import {
   ADDENDUM_STATUS,
@@ -382,6 +382,16 @@ export function ContractDetail({
     }
   }
 
+  // bản scan đã ký nộp ở lệnh Ghi nhận đã ký: xem lại được khi hợp đồng đã ký (kiểm thử BF-01 2026-12-10)
+  async function viewScan() {
+    setFailure(null)
+    try {
+      await openFile(contract.scanFileId)
+    } catch (e) {
+      setFailure(problemOf(e))
+    }
+  }
+
   function submitReason() {
     setSubmitted(true)
     if (!reason.trim()) return
@@ -602,7 +612,7 @@ export function ContractDetail({
         </Button>
       )}
     </div>
-  ) : allowed.length > 0 || printable ? (
+  ) : allowed.length > 0 || printable || contract.scanFileId ? (
     <div className={cn(footerClass, 'justify-end')}>
       {allowed.includes('cancel') && (
         <Button
@@ -622,6 +632,11 @@ export function ContractDetail({
       {terms.length > 0 && allowed.includes('submit-terms-for-approval') && (
         <Button variant="outline" className="h-11" onClick={() => open('submit-terms-for-approval')}>
           {REASON_COMMANDS['submit-terms-for-approval'][0]}
+        </Button>
+      )}
+      {contract.scanFileId && (
+        <Button variant="outline" className="h-11" onClick={viewScan}>
+          Xem bản scan
         </Button>
       )}
       {printable && (

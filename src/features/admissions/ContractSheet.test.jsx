@@ -987,6 +987,20 @@ describe('ContractDetail', () => {
     await vi.waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled())
   })
 
+  // kiểm thử BF-01 2026-12-10: hợp đồng Hiệu lực xem lại được bản scan đã ký
+  it('hopDongHieuLuc_xemBanScan', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    window.open = vi.fn()
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
+    api.on('GET', '/files/77', json(200, {}))
+    renderDetail({ status: 'ACTIVE', allowedCommands: [], scanFileId: 77 }, { canUpdate: true })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem bản scan' }))
+    await vi.waitFor(() => expect(window.open).toHaveBeenCalledWith('blob:x', '_blank', 'noopener'))
+  })
+
   // Nháp chưa đạt điều kiện ký: backend 409, khung hiện lỗi
   it('taiPdfHopDong_chuaDatDieuKien_hienLoi', async () => {
     api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
