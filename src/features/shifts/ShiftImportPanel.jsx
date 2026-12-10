@@ -7,14 +7,18 @@ import {
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
+import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { formatDate } from '@/common/dateTime'
 import { FileInput } from '@/common/FileInput'
 import { WarningConfirmation } from './ShiftForm'
+import { saveScheduleFile } from './scheduleFile'
 
-// Import lịch ca Nháp: tải mẫu của lịch, xem trước, xác nhận; còn lỗi thì hệ thống không lưu ca nào
+// Import lịch ca: tải mẫu của lịch, xem trước, xác nhận; còn lỗi thì hệ thống không lưu ca nào. Q-513: thay theo file,
+// nhận lịch Nháp và lịch đã công bố của tháng chưa bắt đầu (bắt lý do, nhân viên bị đổi ca nhận thông báo).
 export function ShiftImportPanel({ schedule, staff = [], onDone }) {
+  const live = schedule.status !== 'DRAFT'
   const [file, setFile] = useState(null),
     [preview, setPreview] = useState(null),
     [failure, setFailure] = useState(null),
@@ -27,18 +31,12 @@ export function ShiftImportPanel({ schedule, staff = [], onDone }) {
     ...w,
     description: `${formatDate(w.date)}${w.staffId ? `, ${nameOf(w.staffId)}` : ''}: ${w.description}`,
   }))
-  const needsReason = warnings.length > 0 && (!confirmed || !reason.trim())
+  const needsReason = (warnings.length > 0 && !confirmed) || ((warnings.length > 0 || live) && !reason.trim())
   async function download() {
     setBusy(true)
     setFailure(null)
     try {
-      const { data } = await getShiftSchedulesByIdImportTemplate({ path: { id: schedule.id }, responseType: 'blob' })
-      const url = URL.createObjectURL(data)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `lich-ca-${schedule.month}.xlsx`
-      link.click()
-      URL.revokeObjectURL(url)
+      await saveScheduleFile(getShiftSchedulesByIdImportTemplate, schedule)
     } catch (error) {
       setFailure(problemOf(error))
     } finally {
@@ -52,10 +50,8 @@ export function ShiftImportPanel({ schedule, staff = [], onDone }) {
     setNotice('')
     const form = new FormData()
     form.append('file', file)
-    if (confirm && warnings.length) {
-      form.append('confirmWarnings', 'true')
-      form.append('reason', reason.trim())
-    }
+    if (confirm && warnings.length) form.append('confirmWarnings', 'true')
+    if (confirm && (warnings.length || live)) form.append('reason', reason.trim())
     try {
       const { data } = await (confirm ? postShiftSchedulesByIdImportConfirm : postShiftSchedulesByIdImportPreview)({
         path: { id: schedule.id },
@@ -66,7 +62,7 @@ export function ShiftImportPanel({ schedule, staff = [], onDone }) {
         setPreview(null)
         setFile(null)
         setNotice(
-          `Đã lưu ${data.assignmentCount} lượt xếp ca: ${data.newShiftCount} ca mới, ${data.updatedShiftCount} ca được thêm người.`,
+          `Đã lưu theo file: ${data.newShiftCount} ca mới, ${data.updatedShiftCount} ca sửa, ${data.removedStaffCount} lượt gỡ người, ${data.removedShiftCount} ca ${live ? 'hủy' : 'xóa'}.`,
         )
         onDone?.()
       } else {
@@ -85,8 +81,14 @@ export function ShiftImportPanel({ schedule, staff = [], onDone }) {
     <div className="flex min-w-0 flex-col gap-4 [&_button]:min-h-11">
       <p className="text-muted-foreground">
         File mẫu có sẵn nhân viên đủ điều kiện xếp ca và các ca đang có. Mỗi ô ghi tên mẫu ca; thêm * là người phụ trách
-        ca, # là Bác sĩ trực. Import chỉ thêm: ca đã có được thêm người, không xóa ai.
+        ca, # là Bác sĩ trực. Import thay lịch theo file: ô trống hoặc dòng bỏ đi là gỡ người khỏi ca, ca không còn ai thì
+        {live ? ' bị hủy.' : ' bị xóa.'}
       </p>
+      {live && (
+        <p className="type-body-sm text-attention">
+          Lịch đã công bố: phải ghi lý do; nhân viên bị đổi ca nhận thông báo. Ca mới cần một người phụ trách (*).
+        </p>
+      )}
       <div>
         <Button variant="outline" disabled={busy} onClick={download}>
           Tải file mẫu
@@ -112,7 +114,8 @@ export function ShiftImportPanel({ schedule, staff = [], onDone }) {
         <>
           <p role="status">
             {preview.rowCount} nhân viên · {preview.assignmentCount} lượt xếp ca · {preview.newShiftCount} ca mới,{' '}
-            {preview.updatedShiftCount} ca thêm người ·{' '}
+            {preview.updatedShiftCount} ca sửa · {preview.removedStaffCount} lượt gỡ người ·{' '}
+            {preview.removedShiftCount} ca {live ? 'hủy' : 'xóa'} ·{' '}
             {preview.errors.length ? `${preview.errors.length} lỗi cần sửa` : 'Không có lỗi'}
           </p>
           {preview.errors.length > 0 && (
@@ -131,7 +134,19 @@ export function ShiftImportPanel({ schedule, staff = [], onDone }) {
               onConfirm={setConfirmed}
               reason={reason}
               onReason={setReason}
+              withReason={!live}
             />
+          )}
+          {preview.canConfirm && live && (
+            <Field>
+              <FieldLabel htmlFor="shift-import-reason">Lý do sửa lịch đã công bố *</FieldLabel>
+              <Textarea
+                id="shift-import-reason"
+                maxLength={2000}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </Field>
           )}
         </>
       )}

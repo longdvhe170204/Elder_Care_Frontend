@@ -13,6 +13,9 @@ const PREVIEW = {
   assignmentCount: 3,
   newShiftCount: 2,
   updatedShiftCount: 0,
+  removedStaffCount: 0,
+  removedShiftCount: 0,
+  reasonRequired: false,
   errors: [],
   warnings: [],
   canConfirm: true,
@@ -61,7 +64,14 @@ it('canhBao_canXacNhanVaLyDo_roiGuiCungFile', async () => {
   api.on(
     'POST',
     '/shift-schedules/4/import/confirm',
-    json(201, { assignmentCount: 3, newShiftCount: 2, updatedShiftCount: 0, shiftIds: [1, 2] }),
+    json(201, {
+      assignmentCount: 3,
+      newShiftCount: 2,
+      updatedShiftCount: 0,
+      removedStaffCount: 0,
+      removedShiftCount: 0,
+      shiftIds: [1, 2],
+    }),
   )
   const done = vi.fn()
   render(<ShiftImportPanel schedule={SCHEDULE} staff={[{ id: 9, fullName: '[Điều dưỡng A]' }]} onDone={done} />)
@@ -78,7 +88,40 @@ it('canhBao_canXacNhanVaLyDo_roiGuiCungFile', async () => {
   expect(call.body.get('confirmWarnings')).toBe('true')
   expect(call.body.get('reason')).toBe('Thiếu người ca chiều')
   expect(call.headers['Idempotency-Key']).toBeTruthy()
-  expect(await screen.findByText(/Đã lưu 3 lượt xếp ca: 2 ca mới/)).toBeVisible()
+  expect(await screen.findByText(/Đã lưu theo file: 2 ca mới/)).toBeVisible()
+})
+// Q-513: lịch đã công bố của tháng chưa bắt đầu import thay theo file, bắt lý do dù không có cảnh báo
+it('Q513_lichDaCongBo_batLyDo_hienSoNguoiGoVaCaHuy', async () => {
+  api.on(
+    'POST',
+    '/shift-schedules/4/import/preview',
+    json(200, { ...PREVIEW, removedStaffCount: 3, removedShiftCount: 1, reasonRequired: true }),
+  )
+  api.on(
+    'POST',
+    '/shift-schedules/4/import/confirm',
+    json(201, {
+      assignmentCount: 3,
+      newShiftCount: 2,
+      updatedShiftCount: 1,
+      removedStaffCount: 3,
+      removedShiftCount: 1,
+      shiftIds: [1, 2],
+    }),
+  )
+  render(<ShiftImportPanel schedule={{ ...SCHEDULE, status: 'PUBLISHED' }} />)
+  expect(screen.getByText(/nhân viên bị đổi ca nhận thông báo/)).toBeVisible()
+  await preview()
+  expect(screen.getByText(/3 lượt gỡ người/)).toBeVisible()
+  expect(screen.getByText(/1 ca hủy/)).toBeVisible()
+  const confirm = screen.getByRole('button', { name: 'Xác nhận nhập' })
+  expect(confirm).toBeDisabled()
+  fireEvent.change(screen.getByLabelText(/Lý do sửa lịch đã công bố/), { target: { value: 'Đổi người theo đăng ký nghỉ' } })
+  fireEvent.click(confirm)
+  expect(await screen.findByText(/Đã lưu theo file: 2 ca mới, 1 ca sửa, 3 lượt gỡ người, 1 ca hủy/)).toBeVisible()
+  const call = api.calls('POST', '/shift-schedules/4/import/confirm')[0][1]
+  expect(call.body.get('reason')).toBe('Đổi người theo đăng ký nghỉ')
+  expect(call.body.get('confirmWarnings')).toBeNull()
 })
 it('xacNhan409_hienLaiLoi_khongBaoDaLuu', async () => {
   api.on('POST', '/shift-schedules/4/import/preview', json(200, PREVIEW))

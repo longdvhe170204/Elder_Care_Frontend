@@ -332,6 +332,36 @@ it('lichTangKhongChoSua_khongHienThemCaImportCongBo_duCoQuyenMaTran', async () =
   expect(screen.queryByRole('button', { name: 'Thêm ca' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Import Excel' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Xem trước công bố' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Xuất Excel' })).toBeVisible()
+})
+
+// Q-513: lịch đã công bố của tháng chưa bắt đầu có lệnh import (không có thêm ca); mọi lịch xuất Excel được
+it('Q_513_lichDaCongBoThangSau_hienImportVaXuatExcel', async () => {
+  api.on(
+    'GET',
+    '/shift-schedules',
+    json(200, [
+      {
+        id: 7,
+        month: '2026-12',
+        scopeType: 'FLOOR',
+        scopeId: 5,
+        status: 'PUBLISHED',
+        version: 2,
+        allowedCommands: ['import'],
+        shifts: [],
+      },
+    ]),
+  )
+  api.on('GET', '/shift-schedules/7/export', () => new Response(new Blob(['x']), { status: 200 }))
+  const createObjectURL = vi.fn(() => 'blob:x')
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
+  render(<ShiftsPage initialMonth="2026-12" />)
+  expect(await screen.findByRole('button', { name: 'Import Excel' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Thêm ca' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Xuất Excel' }))
+  await waitFor(() => expect(createObjectURL).toHaveBeenCalled())
+  expect(api.calls('GET', '/shift-schedules/7/export')).toHaveLength(1)
 })
 
 it('Q_512_truongTang_khongCoNutMauCa_vaGiaoTruongTang', async () => {

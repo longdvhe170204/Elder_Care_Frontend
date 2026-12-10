@@ -4,6 +4,7 @@ import {
   deleteShiftsById,
   getMeShifts,
   getShiftSchedules,
+  getShiftSchedulesByIdExport,
   getShiftSchedulesByIdPublicationPreview,
   getShiftTemplates,
   getShiftsById,
@@ -32,6 +33,7 @@ import { StaffingRatioPanel } from './StaffingRatioPanel'
 import { PostPublicationPanel } from './PostPublicationPanel'
 import { ShiftImportPanel } from './ShiftImportPanel'
 import { currentMonth, nextMonth, scopeLabel, STATUSES } from './shiftLabels'
+import { saveScheduleFile } from './scheduleFile'
 
 export function ShiftsPage(props) {
   return (
@@ -113,6 +115,16 @@ function ShiftWorkspace({ initialMonth, role }) {
   }, [status, manage])
   const schedule = schedules.find((s) => String(s.id) === String(selected)) ?? schedules[0]
   const shifts = manage ? (schedule?.shifts ?? []) : mine
+  async function exportSchedule() {
+    setActionBusy(true)
+    try {
+      await saveScheduleFile(getShiftSchedulesByIdExport, schedule)
+    } catch (error) {
+      setFailure(problemOf(error))
+    } finally {
+      setActionBusy(false)
+    }
+  }
   const done = () => {
     setPanel(null)
     setLoading(true)
@@ -238,9 +250,15 @@ function ShiftWorkspace({ initialMonth, role }) {
                 Thêm ca
               </Button>
             )}
-            {schedule?.allowedCommands?.includes('edit') && (
+            {/* Q-513: import được lịch Nháp và lịch đã công bố của tháng chưa bắt đầu; xuất Excel mọi lịch xem được */}
+            {schedule?.allowedCommands?.includes('import') && (
               <Button variant="outline" disabled={actionBusy} onClick={() => setPanel({ kind: 'import' })}>
                 Import Excel
+              </Button>
+            )}
+            {schedule && (
+              <Button variant="outline" disabled={actionBusy} onClick={exportSchedule}>
+                Xuất Excel
               </Button>
             )}
             {schedule?.allowedCommands?.includes('publish') && (

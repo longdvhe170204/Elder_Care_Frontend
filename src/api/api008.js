@@ -78,7 +78,7 @@ export const putShiftTemplatesById = (params) => request('PUT', '/shift-template
 /** Lịch ca theo tháng, phạm vi (Trưởng tầng tầng được giao; Quản lý viện; nhân viên chỉ ca của mình qua /me/shifts) (FR-012, FR-033, FR-054) */
 export const getShiftSchedules = (params) => request('GET', '/shift-schedules', params)
 
-/** Lập lịch Nháp cho tháng, phạm vi (lịch toàn viện chỉ Quản lý viện) (FR-012, FR-016) */
+/** Lập lịch Nháp cho tháng, phạm vi (lịch toàn viện chỉ Quản lý viện; lịch tầng chỉ Trưởng tầng được giao tầng đó, Trưởng tầng không lập lịch khu vực, Q-511) (FR-012, FR-016) */
 export const postShiftSchedules = (params) => request('POST', '/shift-schedules', params)
 
 /** Tạo ca trong lịch Nháp (từ mẫu; giờ chỉnh riêng được) (FR-012) */
@@ -93,13 +93,16 @@ export const putShiftsById = (params) => request('PUT', '/shifts/{id}', params)
 /** Xóa ca (chỉ lịch Nháp; phân công Nháp xóa cùng) (FR-012, FR-025) */
 export const deleteShiftsById = (params) => request('DELETE', '/shifts/{id}', params)
 
-/** Tải file mẫu import lịch ca (.xlsx) của một lịch Nháp; nhân viên đủ điều kiện xếp ca, ô điền sẵn ca đang có (bổ sung 2026-12-08) (FR-012) */
+/** Xuất Excel lịch tháng để xem (Q-513, bổ sung 2026-12-10); mọi trạng thái lịch, người quản lý lịch xem được lịch trên phạm vi (FR-012) */
+export const getShiftSchedulesByIdExport = (params) => request('GET', '/shift-schedules/{id}/export', params)
+
+/** Tải file mẫu import lịch ca (.xlsx) của lịch Nháp hoặc lịch đã công bố của tháng chưa bắt đầu (Q-513); nhân viên đủ điều kiện xếp ca, ô điền sẵn ca đang có (bổ sung 2026-12-08) (FR-012) */
 export const getShiftSchedulesByIdImportTemplate = (params) => request('GET', '/shift-schedules/{id}/import/template', params)
 
 /** Tải file lịch ca lên, kiểm tra từng ô như lệnh thêm, sửa ca của lịch Nháp; trả xem trước, không ghi dữ liệu (FR-012, FR-013, FR-014, FR-015) */
 export const postShiftSchedulesByIdImportPreview = (params) => request('POST', '/shift-schedules/{id}/import/preview', params)
 
-/** Gửi lại cùng file để thêm mọi ca trong một lần; còn lỗi, hoặc có cảnh báo mà chưa xác nhận kèm lý do, thì không lưu gì (FR-012, FR-013, FR-014, FR-015) */
+/** Gửi lại cùng file để thay lịch theo file trong một lần; còn lỗi, hoặc có cảnh báo mà chưa xác nhận kèm lý do, thì không lưu gì (FR-012, FR-013, FR-014, FR-015) */
 export const postShiftSchedulesByIdImportConfirm = (params) => request('POST', '/shift-schedules/{id}/import/confirm', params)
 
 /** Điều kiện chặn và cảnh báo không chặn trước khi công bố (FR-014, FR-034, FR-010; nghỉ theo ngày của 015) (FR-016) */
