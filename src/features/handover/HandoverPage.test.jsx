@@ -81,3 +81,15 @@ it('chiTaiCaQuanhHomNay_khongTaiCaThang', async () => {
   expect([query.get('from'), query.get('to')]).toEqual(['2035-04-01', '2035-04-03'])
   vi.useRealTimers()
 })
+
+// Kiểm thử BF 2026-12-10: nhận xong thì đơn rời danh sách chờ; khung chi tiết đóng lại, không còn mở trống
+it('Q476_nhanXong_dongKhungChiTiet_hienThongBao', async () => {
+  bundles = [{ ...bundle(['receive']), status: 'APPROVED', assignedStaffId: 7, assignedName: '[Điều dưỡng nhận]' }]
+  api.on('POST', '/personal-handovers/1-30-100/receive', () => { bundles = []; return new Response(null, { status: 200 }) })
+  render(<HandoverPage />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Mở đơn của [Người giao]' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Nhận bàn giao' }))
+  expect(await screen.findByText('Đã nhận bàn giao và chuyển trách nhiệm.')).toBeVisible()
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByText('Không có đơn bàn giao đang chờ.')).toBeVisible()
+})

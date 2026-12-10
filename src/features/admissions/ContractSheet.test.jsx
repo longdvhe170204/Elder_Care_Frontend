@@ -439,6 +439,39 @@ describe('ContractSheet', () => {
     expect(within(dialog).queryByLabelText(/^Khoản đặt cọc/)).toBeNull()
   })
 
+  // Kiểm thử BF-01 2026-12-10: chưa chọn loại phòng, kỳ tính phí lưu trú thì chưa có phí lưu trú; tóm tắt không hiện tổng,
+  // cọc, ứng trước, chi phí ban đầu (trước đây hiện 20.000.000 đ rồi hợp đồng ra 46.000.000 đ), chọn đủ thì mới tính
+  it('tomTat_chuaCoPhiLuuTru_khongHienTong', async () => {
+    assessed('BASIC')
+    api.on(
+      'GET',
+      '/services',
+      json(200, [
+        { id: 31, type: 'CARE', name: 'Chăm sóc cơ bản', careLevelCode: 'BASIC', billingPeriod: 'MONTH', status: 'ACTIVE' },
+        { id: 41, type: 'RESIDENCY_FEE', name: 'Phí phòng đôi', roomTypeId: 1, billingPeriod: 'MONTH', status: 'ACTIVE' },
+      ]),
+    )
+    api.on('GET', '/room-types', json(200, ROOM_TYPES))
+    const price = (unitPrice) => json(200, [{ id: 1, unitPrice, effectiveFrom: '2026-01-01' }])
+    api.on('GET', '/services/31/price-versions', price(5_000_000))
+    api.on('GET', '/services/41/price-versions', price(6_000_000))
+    const dialog = await openNew()
+
+    pick(dialog, 'Nội trú dài hạn')
+    setStart(dialog, '20/11/2026')
+    await pickRoom(dialog, 'Phòng đôi')
+    const summary = within(dialog).getByRole('region', { name: 'Tóm tắt chi phí' })
+    expect(await within(summary).findByText('5.000.000 đ/tháng')).toBeInTheDocument()
+    expect(within(summary).getByText('Chọn loại phòng và kỳ tính phí lưu trú để tính tổng.')).toBeInTheDocument()
+    for (const label of ['Mỗi tháng', 'Đặt cọc', 'Ứng trước tháng đầu', 'Chi phí ban đầu'])
+      expect(within(summary).queryByText(label)).toBeNull()
+
+    pick(dialog, 'Theo tháng')
+    const row = (label) => within(summary).getByText(label).parentElement
+    await vi.waitFor(() => expect(row('Chi phí ban đầu')).toHaveTextContent('22.000.000 đ'))
+    expect(within(summary).queryByText('Chọn loại phòng và kỳ tính phí lưu trú để tính tổng.')).toBeNull()
+  })
+
   // Tóm tắt cộng phí cố định (lưu trú, chăm sóc theo mức, phụ phí chăm sóc, buổi bán trú) theo kỳ của dòng: "Mỗi tháng",
   // "Mỗi ngày"; dịch vụ đi kèm tính theo lần chỉ hiện đơn giá, không cộng (chủ dự án duyệt 2026-11-29)
   it('tomTat_congPhiCoDinhTheoKy_khongCongDichVuDiKem', async () => {

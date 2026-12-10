@@ -713,8 +713,10 @@ function feeTotals(lines) {
   })
 }
 
-function ContractCostSummary({ lines, deposit, advance, initialCost }) {
-  const totals = feeTotals(lines)
+// pending: chưa có phí lưu trú, buổi bán trú (chưa chọn loại lưu trú, loại phòng, kỳ tính phí) thì không hiện tổng, cọc, ứng
+// trước, chi phí ban đầu: số thiếu phần phí lưu trú dễ bị đọc nhầm là số cuối (kiểm thử BF-01 2026-12-10)
+function ContractCostSummary({ lines, deposit, advance, initialCost, pending }) {
+  const totals = pending ? [] : feeTotals(lines)
   return (
     <section
       aria-labelledby="contract-cost"
@@ -747,19 +749,20 @@ function ContractCostSummary({ lines, deposit, advance, initialCost }) {
           ))}
         </div>
       )}
-      {deposit && (
+      {pending && <p className="type-body-sm border-t pt-3 text-muted-foreground">{pending}</p>}
+      {!pending && deposit && (
         <p className="flex items-baseline justify-between gap-2 border-t pt-3">
           <span className="type-label">Đặt cọc</span>
           <span className="type-body-sm tabular-nums whitespace-nowrap">{deposit}</span>
         </p>
       )}
-      {advance != null && (
+      {!pending && advance != null && (
         <p className="flex items-baseline justify-between gap-2">
           <span className="type-label">Ứng trước tháng đầu</span>
           <span className="type-body-sm tabular-nums whitespace-nowrap">{money(advance)}</span>
         </p>
       )}
-      {initialCost != null && (
+      {!pending && initialCost != null && (
         <p className="flex items-baseline justify-between gap-2 border-t pt-3">
           <span className="type-label">Chi phí ban đầu</span>
           <span className="type-card-title tabular-nums whitespace-nowrap">{money(initialCost)}</span>
@@ -1279,6 +1282,13 @@ export function ContractSheet({
                 deposit={depositSummary}
                 advance={monthlyFixedTotal}
                 initialCost={initialCost}
+                pending={
+                  savedDeposit == null && (residential || type === 'DAY_CARE') && !feeService
+                    ? residential
+                      ? 'Chọn loại phòng và kỳ tính phí lưu trú để tính tổng.'
+                      : 'Chọn kỳ tính phí bán trú để tính tổng.'
+                    : null
+                }
               />
             </div>
             {failure && (
