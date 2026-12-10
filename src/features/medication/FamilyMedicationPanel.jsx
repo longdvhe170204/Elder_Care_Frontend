@@ -108,7 +108,11 @@ function BatchStatusBadge({ batch: b }) {
 // Cột "Dùng cho đơn": tóm tắt đơn lô đang cấp thuốc (loại, liều, giờ) thay cho số đơn trần; bấm số đơn mở đơn đó
 // ở tab Đơn thuốc. Đơn đã ngừng không có trong danh sách đã tải thì chỉ hiện số đơn.
 function BoundOrders({ batch, prescriptions, onOpenOrder }) {
-  const ids = batch.boundPrescriptionIds ?? []
+  // Q-520: chỉ hiện thuốc còn dùng (thuốc đã ngừng, thay thế không còn cấp từ lô này)
+  const ids = (batch.boundPrescriptionIds ?? []).filter((pid) => {
+    const p = prescriptions.find((x) => x.id === pid)
+    return !p || !['DISCONTINUED', 'EXPIRED'].includes(p.status)
+  })
   if (ids.length === 0) return <span className="text-slate-500">Chưa gắn đơn</span>
   return (
     <span className="flex flex-col gap-1.5">
@@ -1333,7 +1337,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
                   </span>
                 </div>
                 <span className="text-xs text-slate-500">
-                  Thuốc do người thân/gia đình gửi vào viện (kiểm tra tiếp nhận & đối chiếu)
+                  Thuốc do người thân/gia đình gửi vào viện
                 </span>
               </div>
             </div>

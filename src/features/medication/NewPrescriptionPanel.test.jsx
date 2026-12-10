@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { NewPrescriptionPanel } from './NewPrescriptionPanel'
 import { medicationListHtml } from './printMedicationList'
+import { lineToItem } from './newPrescription'
 
 // Q-520: nhập đơn thuốc mới thay phiếu đối chiếu (api-006 POST /residents/{id}/prescriptions/new-prescription)
 
@@ -120,6 +121,16 @@ describe('NewPrescriptionPanel – đơn gốc', () => {
     await waitFor(() => expect(api.calls('POST', '/residents/9/prescriptions/new-prescription')).toHaveLength(1))
     const body = JSON.parse(api.calls('POST', '/residents/9/prescriptions/new-prescription')[0][1].body)
     expect(body.items[0].prescription.prescriber.prescriptionFileId).toBe(77)
+  })
+})
+
+describe('lineToItem', () => {
+  it('Q520_khacHamLuongVoiDanhMuc_guiDungHamLuongDaNhap', () => {
+    const header = { facility: 'BV', prescriber: 'BS', date: '2026-12-11', source: 'Đơn thuốc khám ngoài' }
+    const catalog = [{ id: 5, name: 'Atorvastatin', concentration: '20 mg', active: true }]
+    const line = { name: 'Atorvastatin', strength: '10 mg', dose: '1', unit: 'viên', times: '21:00', qty: '', expiry: '' }
+    expect(lineToItem(line, header, catalog).prescription).toMatchObject({ customMedicationName: 'Atorvastatin', customConcentration: '10 mg' })
+    expect(lineToItem({ ...line, strength: '20 mg' }, header, catalog).prescription.medicationId).toBe(5)
   })
 })
 

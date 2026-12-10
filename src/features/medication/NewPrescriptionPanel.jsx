@@ -21,7 +21,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
   const [resident, setResident] = useState(initialResident)
   const [board, setBoard] = useState(null)
   const [header, setHeader] = useState({
-    source: SOURCES[0],
+    source: null,
     facility: '',
     prescriber: '',
     date: todayVN(),
@@ -44,7 +44,10 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
     if (!resident?.id) return
     let live = true
     loadPrescriptionBoard(resident.id)
-      .then((b) => live && setBoard(b))
+      .then((b) => {
+        if (!live) return
+        setBoard(b)
+      })
       .catch((e) => live && setProblem(problemOf(e)))
     return () => {
       live = false
@@ -83,7 +86,14 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
     key.current = crypto.randomUUID()
   }
 
-  const residentName = resident?.personalInfo?.fullName ?? resident?.name ?? `người cao tuổi mã ${resident?.id}`
+  const residentName =
+    resident?.personalInfo?.fullName ??
+    resident?.name ??
+    (board?.resident?.profileCode ? board.resident.name : null) ??
+    `người cao tuổi mã ${resident?.id}`
+  // Cụ đang làm thủ tục vào viện: mặc định là thuốc đang dùng khi vào viện (BF-01 bước 12)
+  const admission = board?.resident?.status === 'ADMISSION_IN_PROGRESS'
+  const source = header.source ?? (board?.resident?.status === 'ADMISSION_IN_PROGRESS' ? SOURCES[2] : SOURCES[0])
   const orders = board?.prescriptions ?? []
   const medications = board?.medications ?? []
   const prnOrders = orders.filter((o) => o.type === 'PRN' && OPEN.includes(o.statusCode))
@@ -119,7 +129,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
     setProblem(null)
     try {
       const items = filled.map((l, idx) => {
-        const item = lineToItem(l, header, medications)
+        const item = lineToItem(l, { ...header, source }, medications)
         const confirms = issues
           .filter((i) => i.lineNumber === idx + 1)
           .map((i) => ({ issueCode: i.issueCode, reason: reasons[`${i.lineNumber}:${i.issueCode}`].trim() }))
@@ -133,10 +143,10 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
       })
       const created = (data ?? []).map((p) => p.id).join(', ')
       onSaved?.(
-        `Đã lưu đơn mới cho ${residentName}: thuốc ${created} dùng từ bây giờ.` +
+        `Đã lưu đơn mới cho ${residentName}: thuốc ${created} ${admission ? 'chờ Hoàn tất tiếp nhận mới dùng' : 'dùng từ bây giờ'}.` +
           (stopping.length ? ` Đã ngừng: ${stopping.map((o) => `${o.id} ${o.drug}`).join(', ')}.` : ''),
       )
-      onDone?.(resident)
+      onDone?.({ ...resident, profileCode: board?.resident?.profileCode, personalInfo: { fullName: residentName } })
     } catch (error) {
       if (error?.problem?.errorCode === 'ISSUES_REQUIRE_CONFIRMATION') {
         setIssues(error.problem.issues ?? [])
@@ -175,7 +185,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
               Loại giấy *
               <select
                 className="h-9 rounded-lg border bg-background px-2 text-sm text-foreground"
-                value={header.source}
+                value={source}
                 onChange={(e) => setHeader((h) => ({ ...h, source: e.target.value }))}
               >
                 {SOURCES.map((s) => (

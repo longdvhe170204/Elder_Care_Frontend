@@ -17,8 +17,13 @@ export function ordersToStop(orders, prnMarks) {
 }
 
 export function lineToItem(line, header, medications) {
+  // Cùng tên và cùng hàm lượng mới lấy thuốc của danh mục; khác hàm lượng thì gửi đúng hàm lượng đã nhập (thuốc mới)
+  const norm = (v) => (v ?? '').trim().toLowerCase().replace(/\s+/g, '')
   const med = medications.find(
-    (m) => m.name?.trim().toLowerCase() === line.name.trim().toLowerCase() && m.active !== false,
+    (m) =>
+      m.active !== false &&
+      norm(m.name) === norm(line.name) &&
+      (!line.strength.trim() || norm(m.concentration) === norm(line.strength)),
   )
   const prescription = {
     ...(med

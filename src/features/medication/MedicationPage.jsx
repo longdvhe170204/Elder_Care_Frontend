@@ -545,7 +545,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
             : mode === 'orders'
               ? 'Xem và quản lý đơn thuốc đang hiệu lực, tạm dừng hoặc chờ đối chiếu.'
               : mode === 'family'
-                ? 'Tiếp nhận, kiểm tra tiêu chí và gắn lô thuốc từ bên ngoài (nhập viện, ra viện, gia đình gửi) vào đơn.'
+                ? 'Lô thuốc gia đình gửi: gửi thêm thuốc đang dùng, thuốc dùng khi cần; báo sắp hết, hoàn trả, hủy.'
                 : mode === 'history'
                   ? 'Theo dõi lịch sử trạng thái và kết quả phát thuốc theo ngày.'
                   : canRecord
