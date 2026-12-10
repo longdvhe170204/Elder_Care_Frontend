@@ -19,4 +19,12 @@ describe('waitingPrnBatches', () => {
     expect(waitingPrnBatches(lots, orders, '2026-12-10').map((b) => b.id)).toEqual([6])
     expect(waitingPrnBatches(lots, null, '2026-12-10')).toEqual([])
   })
+
+  it('Q520_loGiuHoVìThuocDaNgung_khongPhaiLoChoLapDon', () => {
+    const lots = [
+      { id: 1, hasPrescription: false, status: 'HOLD_ONLY', expiryDate: '2030-01-01', boundPrescriptionIds: [37] },
+      { id: 2, hasPrescription: false, status: 'HOLD_ONLY', expiryDate: '2030-01-01', boundPrescriptionIds: [] },
+    ]
+    expect(waitingPrnBatches(lots, [], '2026-12-10').map((b) => b.id)).toEqual([2])
+  })
 })
