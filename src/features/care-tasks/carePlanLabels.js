@@ -109,7 +109,10 @@ export function frequencyText(item) {
       return { main: `${item.timesPerDay ?? '?'} lần/ngày`, sub: times }
     case 'DAYS_OF_WEEK':
       return {
-        main: (item.weekdays ?? []).map((day) => WEEKDAY[day]).join(', ') || 'Theo ngày trong tuần',
+        main:
+          (item.weekdays ?? []).length === 7
+            ? 'Hằng ngày'
+            : (item.weekdays ?? []).map((day) => WEEKDAY[day]).join(', ') || 'Theo ngày trong tuần',
         sub: times || hhmm(item.startsAt) || 'Trong ca',
       }
     case 'ONCE_PER_SHIFT':
