@@ -20,7 +20,7 @@ import { residentView } from './doseRoundView'
 // gắn đơn nguồn gia đình gửi, giữ hộ, hoàn trả, hủy kèm người chứng kiến. Không theo dõi số lượng còn (Q-393).
 
 export const STATUS = {
-  PENDING_RECONCILIATION: 'Chờ đối chiếu',
+  PENDING_RECONCILIATION: 'Chờ gắn thuốc',
   IN_USE: 'Được sử dụng',
   HOLD_ONLY: 'Chỉ giữ hộ',
   DEPLETED: 'Đã dùng hết',

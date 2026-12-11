@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 import { todayVN } from './doseRound'
 import { IssueConfirmations } from './IssueConfirmations'
 import { MEASUREMENTS } from './measurements'
-import { checkPrescription, createPrescription, createPrescriptionBatch, idempotencyKeys } from './prescriptions'
+import { checkPrescription, createPrescription, createPrescriptionBatch, idempotencyKeys, waitingPrnBatches } from './prescriptions'
 import { DAY_LABELS, newPrescriptionBody, parseSlots } from './prescriptionView'
 
 // Khung Nhập đơn thuốc (spec 006 User Story 1; FR-004 → FR-008): chọn thuốc từ danh mục, kiểm tra trùng hoạt chất và
@@ -84,10 +84,10 @@ function findInitialMed(usable, medicationName, medicationId) {
   )
 }
 
-const isFailedBatch = (b) => b?.intakeChecks && Object.values(b.intakeChecks).some((ok) => ok === false)
 
 function PrescriptionForm({
   onOpenChange,
+  cabinetBatches,
   residentId,
   resident,
   medications = [],
@@ -133,7 +133,7 @@ function PrescriptionForm({
   })
   const [check, setCheck] = useState(null)
   const [familyContacts, setFamilyContacts] = useState([])
-  const [familyBatches, setFamilyBatches] = useState(null)
+  const [familyBatches, setFamilyBatches] = useState(cabinetBatches ?? null)
   const [showKnownList, setShowKnownList] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [problem, setProblem] = useState(null)
@@ -153,24 +153,19 @@ function PrescriptionForm({
         })
         .catch(() => live && setFamilyContacts([]))
     }
-    if (header.prescriberType === 'FAMILY' || header.prescriberType === 'INTERNAL') {
+    // Tủ thuốc khi cần chỉ gồm lô chờ lập đơn (Q-512); màn Đơn thuốc truyền sẵn danh sách đã tính theo đơn hiện có
+    if (!cabinetBatches && (header.prescriberType === 'FAMILY' || header.prescriberType === 'INTERNAL')) {
       getResidentsByResidentIdFamilyMedications({ path: { residentId } })
         .then(({ data }) => {
           if (!live) return
-          const readyPrn = (data ?? []).filter(
-            (b) =>
-              ['PENDING_RECONCILIATION', 'IN_USE', 'HOLD_ONLY'].includes(b.status) &&
-              !b.hasPrescription &&
-              !isFailedBatch(b),
-          )
-          setFamilyBatches(readyPrn)
+          setFamilyBatches(waitingPrnBatches(data))
         })
         .catch(() => live && setFamilyBatches(null))
     }
     return () => {
       live = false
     }
-  }, [header.prescriberType, residentId])
+  }, [header.prescriberType, residentId, cabinetBatches])
 
   const set = (patch) => setHeader((h) => ({ ...h, ...patch }))
   const setLine = (idx, patch) => setLines((all) => all.map((l, i) => (i === idx ? { ...l, ...patch } : l)))

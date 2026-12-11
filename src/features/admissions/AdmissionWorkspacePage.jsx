@@ -8,6 +8,7 @@ import {
   getResidentsByIdInitialHealthRecord,
   getResidentsByResidentIdCarePlans,
   getResidentsByResidentIdMedicationReconciliations,
+  getResidentsByResidentIdPrescriptions,
   getResidentsByResidentIdResidenceRegistrations,
 } from '@/api'
 import { Button } from '@/components/ui/button'
@@ -36,7 +37,7 @@ import { ContractDetail, ContractSheet } from './ContractParts'
 import { ConsentRecordSheet } from '../consents/ConsentRecordSheet'
 import { InitialHealthSheet } from '../residents/InitialHealthSheet'
 import { WishTab } from '../wishes/WishTab'
-import { admissionProgress, pickAdmissionReconciliation, pickCarePlan, pickRegistration } from './admissionProgress'
+import { admissionMedication, admissionProgress, pickCarePlan, pickRegistration } from './admissionProgress'
 import { bedText, roomTypeMismatch, useAllocatedBed } from './useAllocatedBed'
 import { useInitialPayment } from './useInitialPayment'
 import { PaymentSheet } from '../balance/PaymentSheet'
@@ -75,7 +76,7 @@ function useWorkspace(id) {
         const unreadable = () => ({ data: undefined })
         const admitted = application.status === 'ADMITTED'
         const residentId = application.residentId
-        const [conditions, resident, contracts, health, reconciliations, registrations, carePlans] = await Promise.all([
+        const [conditions, resident, contracts, health, reconciliations, registrations, carePlans, orders] = await Promise.all([
           open ? getAdmissionApplicationsByIdAdmissionConditions({ path: { id } }) : { data: null },
           getResidentsById({ path: { id: application.residentId } }),
           // Không tải được hợp đồng thì báo ở bước Hợp đồng, không coi như chưa có hợp đồng (audit 2026-11-18)
@@ -91,6 +92,7 @@ function useWorkspace(id) {
             ? getResidentsByResidentIdResidenceRegistrations({ path: { residentId } }).catch(unreadable)
             : unreadable(),
           admitted ? getResidentsByResidentIdCarePlans({ path: { residentId } }).catch(unreadable) : unreadable(),
+          getResidentsByResidentIdPrescriptions({ path: { residentId } }).catch(unreadable),
         ])
         if (cancelled) return
         const openContracts = (contracts.data ?? [])
@@ -111,7 +113,7 @@ function useWorkspace(id) {
               : health.failed
                 ? undefined
                 : !!health.data,
-          reconciliation: pickAdmissionReconciliation(reconciliations.data),
+          reconciliation: admissionMedication(reconciliations.data, orders.data),
           registration: pickRegistration(registrations.data),
           carePlan: pickCarePlan(carePlans.data),
         })

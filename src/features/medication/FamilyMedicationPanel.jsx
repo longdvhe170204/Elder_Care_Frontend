@@ -19,11 +19,10 @@ import { todayVN } from './doseRound'
 import { IssueConfirmations } from './IssueConfirmations'
 import { MEASUREMENTS } from './measurements'
 import { PrescriptionSheet } from './PrescriptionSheet'
-import { prescriptionView } from './prescriptionView'
+import { boundOrderSummary, prescriptionView } from './prescriptionView'
 import {
   CHECKS,
   DISPOSE_KIND,
-  EXTRA_CHECKS,
   STATUS,
   confirmUse,
   disposeBatch,
@@ -50,7 +49,6 @@ const CONCENTRATION_PRESETS = ['5 mg', '10 mg', '20 mg', '40 mg', '100 mg', '250
 const UNIT_PRESETS = ['viên', 'gói', 'ống', 'lọ', 'chai', 'tuýp', 'ml', 'giọt']
 const DOSAGE_FORM_PRESETS = ['Viên nén', 'Viên nang', 'Viên sủi', 'Gói bột', 'Siro', 'Dung dịch', 'Thuốc nhỏ', 'Kem bôi', 'Miếng dán']
 const ROUTE_PRESETS = ['Uống', 'Ngậm', 'Bôi ngoài', 'Nhỏ mắt', 'Nhỏ tai', 'Xịt / Hít', 'Đặt', 'Tiêm dưới da']
-const SLOT_PRESETS = { 1: '08:00', 2: '08:00, 20:00', 3: '08:00, 14:00, 20:00', 4: '06:00, 12:00, 18:00, 22:00' }
 const PACKAGING_PRESETS = ['Nguyên vẹn, rõ nhãn mác', 'Nguyên vẹn', 'Bao bì có vết rách nhẹ', 'Mất nhãn']
 const RELATIONSHIP_PRESETS = ['Con', 'Cháu', 'Vợ/Chồng', 'Anh/Chị/Em', 'Người giám hộ', 'Người quen']
 
@@ -107,22 +105,60 @@ function BatchStatusBadge({ batch: b }) {
   )
 }
 
+// Cột "Dùng cho đơn": tóm tắt đơn lô đang cấp thuốc (loại, liều, giờ) thay cho số đơn trần; bấm số đơn mở đơn đó
+// ở tab Đơn thuốc. Đơn đã ngừng không có trong danh sách đã tải thì chỉ hiện số đơn.
+function BoundOrders({ batch, prescriptions, onOpenOrder }) {
+  // Q-520: chỉ hiện thuốc còn dùng (thuốc đã ngừng, thay thế không còn cấp từ lô này)
+  const ids = (batch.boundPrescriptionIds ?? []).filter((pid) => {
+    const p = prescriptions.find((x) => x.id === pid)
+    return p && !['DISCONTINUED', 'EXPIRED'].includes(p.status)
+  })
+  if (ids.length === 0) return <span className="text-slate-500">Chưa gắn thuốc</span>
+  return (
+    <span className="flex flex-col gap-1.5">
+      {ids.map((pid) => {
+        const p = prescriptions.find((x) => x.id === pid)
+        return (
+          <span key={pid} className="flex flex-col">
+            {p && <span className="font-semibold text-slate-800 dark:text-slate-200">{boundOrderSummary(p, batch.unit)}</span>}
+            {onOpenOrder ? (
+              <button
+                type="button"
+                aria-label={`Mở thuốc ${pid} ${nameOf(batch)}`}
+                className="w-fit text-[11px] tabular-nums text-sky-700 underline-offset-2 hover:underline dark:text-sky-400"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onOpenOrder(pid)
+                }}
+              >
+                {`${pid} ${nameOf(batch)} ›`}
+              </button>
+            ) : (
+              <span className="text-[11px] tabular-nums text-slate-500">{`${pid} ${nameOf(batch)}`}</span>
+            )}
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
 // Bảng lô thuốc gia đình gửi (mẫu Danh sách và khung chi tiết): đủ thông tin của thẻ cũ, lệnh ở khung chi tiết
 // compact: khung chi tiết đang mở ở màn rộng, chỉ giữ Thuốc (dòng phụ số lượng, hạn, loại) và Trạng thái
-function BatchTable({ rows, medications, selectedId, onOpen, compact = false }) {
+function BatchTable({ rows, medications, prescriptions = [], selectedId, onOpen, onOpenOrder, compact = false }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <Table>
         <TableHeader>
           <TableRow>
+            <TableHead className="w-12">Số</TableHead>
             <TableHead>Thuốc</TableHead>
             {!compact && (
               <>
                 <TableHead>Lúc nhận</TableHead>
                 <TableHead>Hạn dùng</TableHead>
                 <TableHead>Loại</TableHead>
-                <TableHead>Kiểm tra tiếp nhận</TableHead>
-                <TableHead>Đơn đang gắn</TableHead>
+                <TableHead>Dùng cho thuốc</TableHead>
               </>
             )}
             <TableHead>Trạng thái</TableHead>
@@ -138,6 +174,7 @@ function BatchTable({ rows, medications, selectedId, onOpen, compact = false }) 
                 className={cn('cursor-pointer align-top', selectedId === b.id && 'bg-sky-50/70 dark:bg-sky-950/30')}
                 onClick={() => onOpen(b)}
               >
+                <TableCell className="text-xs tabular-nums text-slate-600">{b.id}</TableCell>
                 <TableCell className="min-w-40">
                   <button
                     type="button"
@@ -154,7 +191,7 @@ function BatchTable({ rows, medications, selectedId, onOpen, compact = false }) 
                   </span>
                   {compact && (
                     <span className="block text-[11px] tabular-nums text-slate-600 dark:text-slate-400">
-                      {`${b.quantity} ${b.unit} · hạn ${b.expiryDate} · ${b.hasPrescription ? 'Định kỳ / Theo toa' : 'Dùng khi cần'}`}
+                      {`${b.quantity} ${b.unit} · hạn ${b.expiryDate} · ${b.hasPrescription ? 'Theo đơn' : 'Dùng khi cần'}`}
                     </span>
                   )}
                 </TableCell>
@@ -165,19 +202,10 @@ function BatchTable({ rows, medications, selectedId, onOpen, compact = false }) 
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-xs tabular-nums">{b.expiryDate}</TableCell>
                 <TableCell className="whitespace-nowrap text-xs">
-                  {b.hasPrescription ? 'Định kỳ / Theo toa' : 'Dùng khi cần'}
+                  {b.hasPrescription ? 'Theo đơn' : 'Dùng khi cần'}
                 </TableCell>
-                <TableCell className="text-xs">
-                  {!b.intakeChecks ? (
-                    <span className="text-slate-500">Chưa kiểm tra</span>
-                  ) : failed(b) ? (
-                    <span className="font-semibold text-amber-800 dark:text-amber-300">Có mục không đạt</span>
-                  ) : (
-                    <span className="font-semibold text-emerald-800 dark:text-emerald-300">Đạt</span>
-                  )}
-                </TableCell>
-                <TableCell className="whitespace-nowrap text-xs tabular-nums">
-                  {b.boundPrescriptionIds?.length > 0 ? b.boundPrescriptionIds.map((pid) => `#${pid}`).join(', ') : '—'}
+                <TableCell className="min-w-44 text-xs">
+                  <BoundOrders batch={b} prescriptions={prescriptions} onOpenOrder={onOpenOrder && ((pid) => onOpenOrder(b, pid))} />
                 </TableCell>
                   </>
                 )}
@@ -281,15 +309,8 @@ function ReceiveForm({
   }, [residentId])
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
 
-  const allChecksPass =
-    form.labelOk &&
-    form.expiryOk &&
-    form.packagingOk &&
-    form.nameOk &&
-    form.ingredientOk &&
-    form.concentrationOk &&
-    form.dosageFormOk &&
-    form.storageOk
+  // Q-520: bỏ kiểm 8 tiêu chí khi nhận thuốc (kiểm ngoài hệ thống)
+  const allChecksPass = true
 
   // Gia đình gửi thêm thuốc của đơn đang dùng (cùng thuốc, cùng hàm lượng): lô tự gắn vào đơn đó (PRN; định kỳ theo
   // Q-513), không cần đối chiếu lại
@@ -303,21 +324,11 @@ function ReceiveForm({
         return norm(med?.name) === norm(form.customName) && norm(med?.concentration) === norm(form.concentration)
       })
     : null
-  const willSendReconcile = form.hasPrescription && allChecksPass && form.sendToReconcile && !matchingOrder
-  // Q-517: cụ chưa có đơn nào đang dùng (ngoài đơn cùng toa vừa lập ở thuốc trước) thì không có gì để đối chiếu: lệnh
-  // tiếp nhận lập đơn theo toa, lô dùng được ngay. Backend quyết định (đang có phiếu đối chiếu thì lô vẫn vào phiếu)
-  const sameToa = (p) =>
-    p.prescriber?.type === 'EXTERNAL' &&
-    norm(p.prescriber?.facilityName) === norm(form.facilityName) &&
-    norm(p.prescriber?.prescriberName) === norm(form.prescriberName) &&
-    p.prescriber?.prescribedAt === form.prescribedAt
-  // Hồ sơ Đang tiếp nhận: lô vào phiếu "Mới tiếp nhận" gửi Bác sĩ (BF-01 bước 12, Q-518), không lập đơn ngay
-  const directToa =
-    willSendReconcile &&
-    !canAdmission &&
-    prescriptions
-      .filter((p) => ['ACTIVE', 'PENDING_EFFECTIVE', 'SUSPENDED'].includes(p.status))
-      .every((p) => p.status !== 'SUSPENDED' && sameToa(p))
+  // Q-513: lô khớp đơn đang dùng tự gắn vào đơn đó; toa tái khám đổi liều thì dùng "Đối chiếu toa ngoài" (Thay đổi liều)
+  // Q-520: không còn phiếu đối chiếu; thuốc theo đơn chưa có thuốc khớp thì nhập ở tab "Nhận đơn thuốc mới"
+  const willSendReconcile = false
+  const needsNewRx = form.hasPrescription && !matchingOrder
+  // Q-519 (thay ngoại lệ Q-517): thuốc theo toa chưa có đơn luôn gửi Bác sĩ đối chiếu, kể cả khi cụ chưa có đơn nào
   const willCreatePrn = !form.hasPrescription && allChecksPass && !matchingOrder && form.makePrnOrder
   const prnMissing =
     willCreatePrn &&
@@ -327,7 +338,7 @@ function ReceiveForm({
       !(Number(form.prnMax24h) >= 1) ||
       (form.prnThreshold.trim() !== '' && !Number.isFinite(Number(form.prnThreshold.replace(',', '.')))))
   const prnReasonMissing =
-    (willCreatePrn || directToa) && (prnCheck?.issues ?? []).some((i) => !prnReasons[i.issueCode]?.trim())
+    willCreatePrn && (prnCheck?.issues ?? []).some((i) => !prnReasons[i.issueCode]?.trim())
   const parsedSlots = splitSlots(form.timedSlots)
   const reconMissing =
     willSendReconcile &&
@@ -350,7 +361,8 @@ function ReceiveForm({
     !form.deliverer.trim() ||
     reconMissing ||
     prnMissing ||
-    prnReasonMissing
+    prnReasonMissing ||
+    needsNewRx
 
   function handleNameChange(val) {
     const trimmed = val.trim().toLowerCase()
@@ -430,12 +442,6 @@ function ReceiveForm({
             }),
           },
         }),
-        intakeChecks: {
-          labelOk: form.labelOk,
-          expiryOk: form.expiryOk,
-          packagingOk: form.packagingOk && form.ingredientOk && form.concentrationOk && form.dosageFormOk && form.storageOk,
-          nameOk: form.nameOk,
-        },
         ...(willSendReconcile && {
           // Q-518: loại phiếu do backend chọn theo hồ sơ (Đang tiếp nhận: phiếu "Mới tiếp nhận"; còn lại: đối chiếu toa mới)
           reconciliationOrder: {
@@ -475,10 +481,8 @@ function ReceiveForm({
       // POST tiếp nhận trả 201 không có nội dung (api-006): câu báo theo điều form đã biết, backend làm cùng quy tắc
       await receiveBatch(residentId, body, key.current)
       const doneMessage =
-        directToa
-          ? `Đã tiếp nhận ${form.customName.trim()} và lập đơn theo toa cho ${resident}: dùng được ngay, không cần đối chiếu.`
-          : matchingOrder && allChecksPass
-          ? `Đã tiếp nhận ${form.customName.trim()} và gắn vào đơn ${form.hasPrescription ? 'định kỳ' : 'dùng khi cần'} đang dùng của ${resident}.`
+          matchingOrder && allChecksPass
+          ? `Đã tiếp nhận ${form.customName.trim()} và gắn vào thuốc ${form.hasPrescription ? 'theo đơn' : 'dùng khi cần'} đang dùng của ${resident}.`
           : willCreatePrn
             ? `Đã tiếp nhận ${form.customName.trim()} và lập đơn dùng khi cần cho ${resident}: dùng được ngay.`
           : willSendReconcile && canAdmission
@@ -687,28 +691,18 @@ function ReceiveForm({
               onChange={() => set({ hasPrescription: true })}
             />
             <span>
-              <strong className="block text-slate-900 dark:text-slate-100">2. Thuốc định kỳ / Theo toa</strong>
-              <span className="text-muted-foreground">Thuốc uống hằng ngày kèm toa bác sĩ. Cụ chưa có đơn nào thì ghi đơn theo toa, dùng được ngay; đang có đơn thì gửi Bác sĩ đối chiếu.</span>
+              <strong className="block text-slate-900 dark:text-slate-100">2. Gửi thêm thuốc đang dùng (theo đơn)</strong>
+              <span className="text-muted-foreground">Cùng thuốc, cùng hàm lượng với thuốc đang dùng: lô gắn ngay. Có đơn thuốc mới thì nhập ở tab Nhận đơn thuốc mới.</span>
             </span>
           </label>
           {matchingOrder && allChecksPass && (
             <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-2 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
-              Cụ đang có đơn {form.hasPrescription ? 'định kỳ' : 'dùng khi cần'} #{matchingOrder.id} cho thuốc này: lô sẽ gắn
-              vào đơn và <strong>Được sử dụng</strong> ngay, không cần gửi đối chiếu.
+              Cụ đang dùng thuốc {matchingOrder.id} {form.customName.trim()} ({form.hasPrescription ? 'theo đơn' : 'dùng khi cần'}): lô
+              gắn vào thuốc đó và <strong>Được sử dụng</strong> ngay.
             </div>
           )}
         </fieldset>
 
-        <fieldset className="flex flex-col gap-1.5 rounded-lg border p-3">
-          <legend className="px-1 type-label">Kiểm tra khi tiếp nhận (Đạt = chọn)</legend>
-          {[...CHECKS, ...EXTRA_CHECKS].map(([field, label]) => (
-            <label key={field} className="flex cursor-pointer items-center gap-2 type-body-sm">
-              <input type="checkbox" checked={form[field]} onChange={(e) => set({ [field]: e.target.checked })} />
-              {label} đạt
-            </label>
-          ))}
-          <FieldDescription>Nếu có mục Không đạt hoặc sai hàm lượng, thuốc chỉ được giữ hộ, hoàn trả hoặc hủy.</FieldDescription>
-        </fieldset>
 
         {!form.hasPrescription && allChecksPass && !matchingOrder && (
           <fieldset className="flex flex-col gap-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3 dark:border-emerald-900 dark:bg-emerald-950/20">
@@ -802,99 +796,17 @@ function ReceiveForm({
           </fieldset>
         )}
 
-        {form.hasPrescription && allChecksPass && !matchingOrder && (
-          <fieldset className="flex flex-col gap-3 rounded-lg border border-sky-200 bg-sky-50/40 p-3 dark:border-sky-900 dark:bg-sky-950/20">
-            <legend className="px-1 type-label text-sky-950 dark:text-sky-100">
-              {directToa ? 'Đơn theo toa' : 'Đơn thuốc & gửi Bác sĩ đối chiếu (Hướng 1)'}
-            </legend>
-            {willSendReconcile && canAdmission && (
-              <div className="rounded-lg border border-sky-200 bg-sky-50/80 px-2.5 py-2 text-xs text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200">
-                Cụ đang làm thủ tục vào viện: thuốc vào phiếu đối chiếu khi vào viện, Bác sĩ xem và xác nhận. Điều dưỡng không
-                phải mở phiếu.
-              </div>
-            )}
-            {directToa && (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-2 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
-                Cụ chưa có đơn thuốc nào đang dùng nên không cần đối chiếu: ghi đơn theo toa, lưu là lô{' '}
-                <strong>Được sử dụng</strong> ngay.
-              </div>
-            )}
-            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
-              <input
-                type="checkbox"
-                checked={form.sendToReconcile}
-                onChange={(e) => set({ sendToReconcile: e.target.checked })}
-              />
-              {directToa ? 'Lập đơn theo toa ngay khi tiếp nhận' : 'Gửi kèm toa tới Bác sĩ đối chiếu ngay sau khi tiếp nhận'}
-            </label>
-            {form.sendToReconcile && (
-              <div className="flex flex-col gap-2.5">
-                <div className="grid grid-cols-2 gap-2.5">
-                  {text('fm-prescribed-at', 'Ngày kê toa *', 'prescribedAt', { type: 'date' })}
-                  {text('fm-facility', 'Cơ sở kê đơn *', 'facilityName', { placeholder: 'BV Bạch Mai / PK…' })}
-                  {text('fm-prescriber', 'Bác sĩ kê *', 'prescriberName', { placeholder: 'BS. Nguyễn Văn A' })}
-                  {text('fm-dosage', `Liều mỗi lần (${form.unit || 'viên'}) *`, 'dosage', { inputMode: 'decimal', placeholder: '1' })}
-                  <Field>
-                    <FieldLabel htmlFor="fm-freq">Số lần / ngày</FieldLabel>
-                    <select
-                      id="fm-freq"
-                      value={form.frequencyPerDay}
-                      onChange={(e) => {
-                        const n = e.target.value
-                        set({ frequencyPerDay: n, timedSlots: SLOT_PRESETS[n] ?? form.timedSlots })
-                      }}
-                      className={select}
-                    >
-                      <option value="1">1 lần/ngày</option>
-                      <option value="2">2 lần/ngày</option>
-                      <option value="3">3 lần/ngày</option>
-                      <option value="4">4 lần/ngày</option>
-                    </select>
-                  </Field>
-                </div>
-                <Field data-invalid={(submitted && (parsedSlots.length === 0 || parsedSlots.some((s) => !VALID_SLOT.test(s))) && true) || undefined}>
-                  <FieldLabel htmlFor="fm-slots">Khung giờ uống * (cách nhau dấu phẩy)</FieldLabel>
-                  <Input
-                    id="fm-slots"
-                    value={form.timedSlots}
-                    onChange={(e) => set({ timedSlots: e.target.value })}
-                    placeholder="08:00, 20:00"
-                    className="h-10"
-                  />
-                </Field>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {text('fm-started', 'Áp dụng từ ngày *', 'startedDate', { type: 'date' })}
-                  <Field>
-                    <FieldLabel htmlFor="fm-ended">Đến ngày (không bắt buộc)</FieldLabel>
-                    <Input id="fm-ended" type="date" value={form.endedAt} onChange={(e) => set({ endedAt: e.target.value })} className="h-11" />
-                  </Field>
-                </div>
-                <Field>
-                  <FieldLabel htmlFor="fm-nurse-note">{directToa ? 'Hướng dẫn thêm của toa (nếu có)' : 'Ghi chú gửi Bác sĩ (nếu có)'}</FieldLabel>
-                  <Textarea
-                    id="fm-nurse-note"
-                    rows={2}
-                    value={form.nurseNote}
-                    onChange={(e) => set({ nurseNote: e.target.value })}
-                    placeholder="Ghi nhận tình trạng thuốc hoặc lưu ý từ gia đình…"
-                  />
-                </Field>
-                {directToa && (
-                  <IssueConfirmations
-                    check={prnCheck}
-                    reasons={prnReasons}
-                    onReason={(code, reason) => setPrnReasons((r) => ({ ...r, [code]: reason }))}
-                  />
-                )}
-              </div>
-            )}
-          </fieldset>
+        {needsNewRx && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+            Cụ chưa dùng thuốc nào cùng tên, cùng hàm lượng. Thuốc theo đơn mới (đơn khám, giấy ra viện) nhập cả đơn ở tab{' '}
+            <strong>Nhận đơn thuốc mới</strong> (Q-520).
+          </div>
         )}
 
         {submitted && missing && (
           <FieldError>
-            {reconMissing
-              ? 'Nhập đủ thông tin toa thuốc (cơ sở kê, bác sĩ kê, ngày kê, liều, khung giờ HH:mm hợp lệ, ngày bắt đầu).'
+            {needsNewRx
+              ? 'Thuốc theo đơn chưa có trong Thuốc của cụ: nhập ở tab Nhận đơn thuốc mới.'
               : prnMissing
                 ? 'Nhập đủ hướng dẫn dùng: dùng khi nào, liều mỗi lần, số giờ cách nhau, số lần tối đa trong 24 giờ.'
                 : prnReasonMissing
@@ -911,7 +823,7 @@ function ReceiveForm({
           Lưu và tiếp nhận thuốc khác
         </Button>
         <Button type="submit" className="h-11" disabled={saving}>
-          {directToa ? 'Tiếp nhận & đưa vào sử dụng' : willSendReconcile ? 'Tiếp nhận & Gửi bác sĩ đối chiếu' : 'Lưu tiếp nhận'}
+          Lưu tiếp nhận
         </Button>
       </SheetFooter>
     </form>
@@ -1039,7 +951,7 @@ function ActionForm({ action, batch, residentId, prescriptions, medications, onD
                       v.dose && `Liều ${v.dose}`,
                       v.indication,
                       v.status,
-                      `Đơn #${p.id}`,
+                      `Thuốc ${p.id}`,
                     ]
                       .filter(Boolean)
                       .join(' · ')
@@ -1136,7 +1048,7 @@ function ActionForm({ action, batch, residentId, prescriptions, medications, onD
   )
 }
 
-export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile }) {
+export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, onOpenOrder }) {
   const isDoctor = role === 'DOCTOR'
   const canDecide = canRecord || isDoctor
   const [resident, setResident] = useState(null)
@@ -1214,7 +1126,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
             <span className="mt-0.5">
               {b.hasPrescription ? (
                 <Badge variant="outline" className="rounded-full border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300">
-                  Định kỳ / Theo toa
+                  Theo đơn
                 </Badge>
               ) : (
                 <Badge variant="outline" className="rounded-full border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-200">
@@ -1256,14 +1168,14 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
             )}
           </div>
 
-          {b.boundPrescriptionIds?.length > 0 && (
-            <div className="text-xs text-slate-600 dark:text-slate-300">
-              Đang gắn đơn:{' '}
-              <strong className="tabular-nums">
-                {b.boundPrescriptionIds.map((pid) => `#${pid}`).join(', ')}
-              </strong>
-            </div>
-          )}
+          <div className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-300">
+            <span>Dùng cho đơn:</span>
+            <BoundOrders
+              batch={b}
+              prescriptions={data?.prescriptions ?? []}
+              onOpenOrder={onOpenOrder && ((pid) => onOpenOrder(resident, pid))}
+            />
+          </div>
 
           {b.witness && (
             <div className="text-xs text-slate-500">
@@ -1299,7 +1211,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
               >
                 <span>
                   {b.hasPrescription ? (
-                    <>Thuốc định kỳ / theo toa: đang chờ Bác sĩ xác nhận đối chiếu để áp dụng ngay.</>
+                    <>Thuốc theo đơn chưa gắn thuốc nào: nhập đơn ở tab Nhận đơn thuốc mới, hoặc Xác nhận sử dụng cho thuốc cụ đang dùng.</>
                   ) : (
                     <>Chưa có đơn dùng khi cần: bấm Lập đơn dùng khi cần để ghi hướng dẫn của gia đình.</>
                   )}
@@ -1425,7 +1337,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
                   </span>
                 </div>
                 <span className="text-xs text-slate-500">
-                  Thuốc do người thân/gia đình gửi vào viện (kiểm tra tiếp nhận & đối chiếu)
+                  Thuốc do người thân/gia đình gửi vào viện
                 </span>
               </div>
             </div>
@@ -1487,7 +1399,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
             renderDetail={({ Title, Description }) =>
               selectedBatch && (
                 <div className="flex flex-col gap-3">
-                  <Title className="sr-only">{`Lô #${selectedBatch.id} · ${nameOf(selectedBatch, extras.medications)}`}</Title>
+                  <Title className="sr-only">{`Lô ${selectedBatch.id} · ${nameOf(selectedBatch, extras.medications)}`}</Title>
                   <Description className="sr-only">Thuốc gia đình gửi</Description>
                   {renderBatchCard(selectedBatch)}
                 </div>
@@ -1496,6 +1408,8 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile })
           >
             <BatchTable
               rows={data.batches}
+              prescriptions={data.prescriptions ?? []}
+              onOpenOrder={onOpenOrder && ((_, pid) => onOpenOrder(resident, pid))}
               medications={extras.medications}
               selectedId={selectedBatch?.id}
               onOpen={(b) => setSelectedBatchId(b.id)}

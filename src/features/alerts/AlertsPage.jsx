@@ -150,10 +150,10 @@ function AlertRow({ alert, name, busy, onReceive, onStart, onOpen, onReconcile }
           <Button
             variant="outline"
             className="h-11"
-            aria-label={`Mở đối chiếu thuốc của ${name}`}
+            aria-label={`Nhận đơn thuốc mới của ${name}`}
             onClick={() => onReconcile(alert)}
           >
-            Mở đối chiếu
+            Nhận đơn mới
           </Button>
         )}
         {commands.includes('receive') && (
@@ -1349,7 +1349,7 @@ export function AlertsPage({ onNavigate, alertId = null } = {}) {
                     onOpen={(x) => open(x.id)}
                     onReconcile={
                       onNavigate &&
-                      ((x) => onNavigate('medication', { mode: 'reconciliation', residentId: x.residentId }))
+                      ((x) => onNavigate('medication', { mode: 'newrx', residentId: x.residentId }))
                     }
                   />
                 ))}
