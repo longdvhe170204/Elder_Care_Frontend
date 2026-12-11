@@ -281,6 +281,34 @@ describe('MyWork', () => {
     expect(onNavigate).toHaveBeenCalledWith('medication', { mode: 'reconciliation', residentId: 9107 })
   })
 
+  // 2026-12-11: người cao tuổi trong hàng chờ "Cần lập hoặc sửa kế hoạch" là việc của Bác sĩ, Mở vào thẳng kế hoạch của người đó
+  it('BF06_keHoachChamSocCanXemLai_moThangKeHoachCuaNguoiDo', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 1,
+        items: [
+          {
+            flow: 'CARE_PLAN_REVIEW',
+            subject: { type: 'CARE_PLAN', id: 9109 },
+            residentId: 9109,
+            title: 'Nguyễn Văn Sơn · NCT-2026-009109',
+            steps: ['REVIEW_CARE_PLAN'],
+            since: '2026-12-09T18:45:00Z',
+          },
+        ],
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    const group = await screen.findByRole('group', { name: 'Kế hoạch chăm sóc (1)' })
+    expect(within(group).getByText('Lập hoặc sửa kế hoạch chăm sóc · chờ từ 10/12/2026')).toBeInTheDocument()
+    fireEvent.click(within(group).getByRole('button', { name: 'Mở Nguyễn Văn Sơn · NCT-2026-009109' }))
+    expect(onNavigate).toHaveBeenCalledWith('care-plans', { residentId: 9109 })
+  })
+
   // BF-02 bước 1 (kiểm thử 2026-12-07): ca sắp tới còn người cao tuổi chưa có người chăm sóc là việc của Trưởng tầng;
   // Mở thì sang màn Phân công ca, chọn sẵn ca đó và người cao tuổi đó
   it('BF02_caConNguoiChuaPhan_moManPhanCongCaDungCa', async () => {

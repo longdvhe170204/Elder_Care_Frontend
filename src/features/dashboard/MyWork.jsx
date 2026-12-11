@@ -30,6 +30,7 @@ const FLOW_LABELS = {
   INVENTORY_CHECK: 'Kiểm kê đồ gửi',
   SHIFT_ASSIGNMENT: 'Phân công ca',
   MEDICATION_RECONCILIATION: 'Đối chiếu thuốc',
+  CARE_PLAN_REVIEW: 'Kế hoạch chăm sóc',
 }
 const STEP_LABELS = {
   CONTACTS: 'Ghi người thân',
@@ -58,6 +59,7 @@ const STEP_LABELS = {
   ASSIGN_CARE: 'Phân người chăm sóc',
   CONFIRM_RECONCILIATION: 'Xác nhận phiếu đối chiếu',
   REVISE_RECONCILIATION: 'Sửa và gửi lại phiếu',
+  REVIEW_CARE_PLAN: 'Lập hoặc sửa kế hoạch chăm sóc',
 }
 // Màn mở của các luồng có nguồn việc riêng (000 FR-075b): [màn, tham số theo mã đối tượng]
 const OPEN_PAGES = {
@@ -162,6 +164,8 @@ export function MyWork({ onNavigate, reloadKey }) {
     // Q-515: phiếu đối chiếu thuốc mở thẳng tab Đối chiếu của người cao tuổi đó
     else if (item.subject.type === 'MEDICATION_RECONCILIATION')
       onNavigate?.('medication', { mode: 'reconciliation', residentId: item.residentId })
+    // 2026-12-11: người cao tuổi trong hàng chờ "Cần lập hoặc sửa kế hoạch" mở thẳng kế hoạch của người đó
+    else if (item.subject.type === 'CARE_PLAN') onNavigate?.('care-plans', { residentId: item.subject.id })
     else if (item.subject.type === 'APPROVAL_REQUEST') onNavigate?.('approval-requests', { requestId: item.subject.id })
     // BF-02 bước 1 (kiểm thử 2026-12-07): ca còn người chưa có người chăm sóc mở màn Phân công ca đúng ca, chọn sẵn người
     // cao tuổi khi chỉ thiếu một người
