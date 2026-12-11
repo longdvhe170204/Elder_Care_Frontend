@@ -39,6 +39,9 @@ function FixedButtonsDialog({ onClose }) {
   const [room, setRoom] = useState('')
   const [label, setLabel] = useState('')
   const [added, setAdded] = useState(null)
+  // Nút đang đổi phòng (id) và phòng đang chọn ('' là không ở trong phòng)
+  const [editing, setEditing] = useState(null)
+  const [editRoom, setEditRoom] = useState('')
   const [problem, setProblem] = useState(null)
   const [busy, setBusy] = useState(false)
 
@@ -74,6 +77,21 @@ function FixedButtonsDialog({ onClose }) {
       ? null
       : (data?.floors.flatMap((f) => f.rooms ?? []).find((x) => x.id === button.roomId)?.name ?? 'Phòng')
 
+  const startEdit = (button) => {
+    setEditing(button.id)
+    setEditRoom(button.roomId == null ? '' : String(button.roomId))
+  }
+
+  const saveRoom = (button) =>
+    run(async () => {
+      await request('PUT', '/alert-buttons/{id}/room', {
+        path: { id: button.id },
+        // Chọn phòng thì để máy chủ tự ghi vị trí theo tên phòng; bỏ phòng thì giữ vị trí cũ
+        body: editRoom ? { roomId: Number(editRoom) } : { locationLabel: button.locationLabel },
+      })
+      setEditing(null)
+    })
+
   const add = (event) => {
     event.preventDefault()
     run(async () => {
@@ -101,28 +119,66 @@ function FixedButtonsDialog({ onClose }) {
       {data && data.buttons.length === 0 && <p className="text-muted-foreground">Chưa có nút nào.</p>}
       <ul className="flex flex-col gap-2">
         {data?.buttons.map((button) => (
-          <li key={button.id} className="flex items-center justify-between gap-3 rounded-md border p-3">
-            <div>
-              <p className="font-medium">{button.locationLabel}</p>
-              <p className="type-body-sm text-muted-foreground">
-                {roomName(button) ? `${roomName(button)} · ` : ''}
-                {button.floorName} · Nút số {button.id} · {button.active ? 'Đang bật' : 'Đã tắt'}
-              </p>
+          <li key={button.id} className="flex flex-col gap-3 rounded-md border p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="font-medium">{button.locationLabel}</p>
+                <p className="type-body-sm text-muted-foreground">
+                  {roomName(button) ? `${roomName(button)} · ` : ''}
+                  {button.floorName} · Nút số {button.id} · {button.active ? 'Đang bật' : 'Đã tắt'}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button variant="outline" disabled={busy} onClick={() => startEdit(button)}>
+                  Đổi phòng
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() =>
+                    run(() =>
+                      request('PUT', '/alert-buttons/{id}', {
+                        path: { id: button.id },
+                        body: { active: !button.active },
+                      }),
+                    )
+                  }
+                >
+                  {button.active ? 'Tắt' : 'Bật'}
+                </Button>
+              </div>
             </div>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() =>
-                run(() =>
-                  request('PUT', '/alert-buttons/{id}', {
-                    path: { id: button.id },
-                    body: { active: !button.active },
-                  }),
-                )
-              }
-            >
-              {button.active ? 'Tắt' : 'Bật'}
-            </Button>
+            {editing === button.id && (
+              <div className="flex flex-col gap-2 border-t pt-3">
+                <label htmlFor={`edit-room-${button.id}`} className="type-body-sm font-medium">
+                  Phòng đặt nút số {button.id}
+                </label>
+                <select
+                  id={`edit-room-${button.id}`}
+                  className="h-11 rounded-md border bg-background px-3"
+                  value={editRoom}
+                  onChange={(e) => setEditRoom(e.target.value)}
+                >
+                  <option value="">Không ở trong phòng (hành lang, nhà vệ sinh chung...)</option>
+                  {(data?.floors.find((f) => f.id === button.floorAreaId)?.rooms ?? []).map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="type-body-sm text-muted-foreground">
+                  Đổi phòng không cần nạp lại khóa cho thiết bị. Khóa nút giữ nguyên.
+                </p>
+                <div className="flex gap-2">
+                  <Button disabled={busy} onClick={() => saveRoom(button)}>
+                    Lưu phòng
+                  </Button>
+                  <Button variant="ghost" disabled={busy} onClick={() => setEditing(null)}>
+                    Thôi
+                  </Button>
+                </div>
+              </div>
+            )}
           </li>
         ))}
       </ul>
