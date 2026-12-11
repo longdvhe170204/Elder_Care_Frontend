@@ -40,6 +40,12 @@ const setStart = (scope, value) =>
 // Mức chăm sóc hiện hành của người cao tuổi (đánh giá đầu vào đã xác nhận)
 const assessed = (level) => api.on('GET', '/residents/5', json(200, { id: 5, currentCareLevel: level, careNeeds: [] }))
 const save = (scope) => pick(scope, 'Lưu hợp đồng nháp')
+// Bán trú: điền một dòng lịch đến (thứ, giờ đến, giờ về)
+const fillArrival = (scope, i, day, from = '07:30', to = '16:30') => {
+  fireEvent.change(within(scope).getByLabelText(`Thứ trong tuần dòng ${i}`), { target: { value: String(day) } })
+  fireEvent.change(within(scope).getByLabelText(`Giờ đến dòng ${i}`), { target: { value: from } })
+  fireEvent.change(within(scope).getByLabelText(`Giờ về dòng ${i}`), { target: { value: to } })
+}
 
 describe('ContractSheet', () => {
   it('mở cho một người cao tuổi: một trang ba phần, chỉ hiện họ tên, không có ô chọn, không báo thiếu người cao tuổi', async () => {
@@ -333,6 +339,8 @@ describe('ContractSheet', () => {
     const fixed = await within(dialog).findByRole('list', { name: 'Theo mức chăm sóc, loại phòng' })
     expect(within(fixed).getByText('Bán trú theo tháng')).toBeInTheDocument()
     expect(within(fixed).queryByText('Bán trú theo buổi')).toBeNull()
+    pick(dialog, 'Thêm ngày đến')
+    fillArrival(dialog, 1, 2)
     save(dialog)
     await vi.waitFor(() => expect(api.calls('POST', '/contracts')).toHaveLength(1))
     const body = JSON.parse(api.calls('POST', '/contracts')[0][1].body)
@@ -363,6 +371,19 @@ describe('ContractSheet', () => {
     pick(dialog, 'Theo buổi')
     const fixed = await within(dialog).findByRole('list', { name: 'Theo mức chăm sóc, loại phòng' })
     expect(within(fixed).getByText('Bán trú theo buổi')).toBeInTheDocument()
+
+    // Kiểm thử 2026-12-11: chưa có lịch đến thì không lưu được
+    save(dialog)
+    expect(await within(dialog).findByText('Bán trú cần ít nhất một ngày đến trong tuần')).toBeInTheDocument()
+    pick(dialog, 'Thêm ngày đến')
+    expect(await within(dialog).findByText('Chọn thứ cho mỗi dòng lịch đến')).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('Thứ trong tuần dòng 1'), { target: { value: '2' } })
+    expect(await within(dialog).findByText('Nhập giờ đến, giờ về cho mỗi dòng lịch đến')).toBeInTheDocument()
+    fillArrival(dialog, 1, 2, '16:30', '07:30')
+    expect(await within(dialog).findByText('Giờ về phải sau giờ đến trong cùng một ngày')).toBeInTheDocument()
+    expect(api.calls('POST', '/contracts')).toHaveLength(0)
+
+    fillArrival(dialog, 1, 2)
     save(dialog)
     await vi.waitFor(() => expect(api.calls('POST', '/contracts')).toHaveLength(1))
     const body = JSON.parse(api.calls('POST', '/contracts')[0][1].body)
@@ -371,7 +392,7 @@ describe('ContractSheet', () => {
       { serviceId: 61, inPackage: false },
     ])
     expect(body).not.toHaveProperty('roomTypeId')
-    expect(body.arrivalSchedule).toEqual([])
+    expect(body.arrivalSchedule).toEqual([{ dayOfWeek: 2, arrivalTime: '07:30', departureTime: '16:30' }])
   })
 
   // Tóm tắt chi phí theo đơn giá hiện hành; Q-479: khoản cọc tạm tính 1 tháng phí cố định (chăm sóc + phí lưu trú), dịch vụ

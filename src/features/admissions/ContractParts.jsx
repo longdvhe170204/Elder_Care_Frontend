@@ -921,6 +921,19 @@ export function ContractSheet({
     level: !!residentId && !level && 'Cần đánh giá đầu vào trước khi lập hợp đồng',
     roomType: residential && !roomTypeId && 'Chọn loại phòng',
     period: type && !period && 'Chọn kỳ tính phí lưu trú',
+    // FR-019: hợp đồng bán trú cần ít nhất một ngày đến; dòng nào cũng đủ thứ, giờ đến, giờ về
+    schedule:
+      type === 'DAY_CARE' &&
+      (schedule.length === 0
+        ? 'Bán trú cần ít nhất một ngày đến trong tuần'
+        : schedule.some((r) => !r.dayOfWeek)
+          ? 'Chọn thứ cho mỗi dòng lịch đến'
+          : schedule.some((r) => !r.arrivalTime || !r.departureTime)
+            ? 'Nhập giờ đến, giờ về cho mỗi dòng lịch đến'
+            : schedule.some((r) => r.departureTime <= r.arrivalTime)
+              ? 'Giờ về phải sau giờ đến trong cùng một ngày'
+              : new Set(schedule.map((r) => r.dayOfWeek)).size < schedule.length &&
+                'Mỗi thứ chỉ chọn một lần'),
   }
   const shown = (key) => (submitted ? errors[key] || null : null)
 
@@ -1154,8 +1167,10 @@ export function ContractSheet({
                       />
                     </div>
                     {type === 'DAY_CARE' && (
-                      <Field>
-                        <FieldLabel>Lịch đến theo tuần</FieldLabel>
+                      <Field data-invalid={!!shown('schedule') || undefined}>
+                        <FieldLabel>
+                          Lịch đến theo tuần <Required />
+                        </FieldLabel>
                         {schedule.map((row, i) => (
                           <div key={i} className="flex flex-wrap items-center gap-2">
                             <select
@@ -1209,6 +1224,7 @@ export function ContractSheet({
                         >
                           Thêm ngày đến
                         </Button>
+                        {shown('schedule') && <FieldError>{shown('schedule')}</FieldError>}
                       </Field>
                     )}
                   </Section>
