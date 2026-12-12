@@ -10,6 +10,7 @@ import { CareField } from './CareField'
 import { WhoLine } from './TaskCard'
 import { sourceText, timeText } from './taskText'
 import { CareResultForm } from './CareResultForm'
+import { TaskRemeasure } from '../vital-signs/TaskRemeasure'
 
 // Mã hồ sơ để đối chiếu đúng người trước khi ghi (USA-09); thẻ người cao tuổi của api-005 không có mã nên đọc từ hồ sơ.
 // Giữ kèm id để không hiện mã của người trước khi đổi sang việc khác.
@@ -89,9 +90,13 @@ export function CareChecklistDetail({ task, reasons, Title, Description, onSaved
         {task.assignee && <p className="type-body-sm text-muted-foreground">Phụ trách: {task.assignee}</p>}
       </div>
       <ProblemAlert problem={failure} />
+      {task.awaitingRemeasure && !readOnly && task.nctId && (
+        <TaskRemeasure residentId={task.nctId} taskId={task.id} onSaved={onSaved} />
+      )}
       {can('record') && !notPerformed && (
         <CareResultForm
           type={task.raw.resultType}
+          vitalSignType={task.raw.vitalSignType}
           importance={task.raw.importance}
           windowFrom={task.raw.windowFrom}
           serverClock={serverClock}
