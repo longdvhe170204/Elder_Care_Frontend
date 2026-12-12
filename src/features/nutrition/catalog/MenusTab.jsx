@@ -127,9 +127,18 @@ function MenuContentSheet({ menu, etag, meals, dishes, editable, onClose, onSave
   function remove(row) {
     setRows((r) => r.filter((x) => x !== row))
   }
+  // Chép món của ngày liền trước sang ngày này (lệnh của người lập, không tự điền); ô đã có món đó thì không thêm lại
+  function copyDay(from, to) {
+    setRows((r) => [
+      ...r,
+      ...r
+        .filter((x) => x.date === from && !r.some((y) => y.date === to && y.mealId === x.mealId && y.dishId === x.dishId))
+        .map((x) => ({ date: to, mealId: x.mealId, dishId: x.dishId })),
+    ])
+  }
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-3xl">
+      <SheetContent className="overflow-y-auto p-6 data-[side=right]:w-full data-[side=right]:sm:max-w-6xl">
         <SheetTitle className="type-title">{`Nội dung thực đơn tuần ${formatDate(menu.weekStart)}`}</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           {editable
@@ -147,13 +156,25 @@ function MenuContentSheet({ menu, etag, meals, dishes, editable, onClose, onSave
               </TableRow>
             </TableHeader>
             <TableBody>
-              {days.map((date) => (
+              {days.map((date, day) => (
                 <TableRow key={date}>
-                  <TableHead scope="row" className="whitespace-nowrap">
+                  <TableHead scope="row" className="align-top whitespace-nowrap">
                     {weekdayLabel(date)}
+                    {editable && day > 0 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="mt-1 -ml-2 block"
+                        aria-label={`Chép món ngày trước sang ${weekdayLabel(date)}`}
+                        disabled={!rows.some((r) => r.date === days[day - 1])}
+                        onClick={() => copyDay(days[day - 1], date)}
+                      >
+                        Chép ngày trước
+                      </Button>
+                    )}
                   </TableHead>
                   {meals.map((m) => (
-                    <TableCell key={m.id} className="min-w-44 align-top whitespace-normal">
+                    <TableCell key={m.id} className="min-w-36 align-top whitespace-normal">
                       <ul className="flex flex-col gap-2">
                         {cellDishes({ dishes: rows }, date, m.id).map((row, i) => (
                           <li key={i} className="flex flex-col gap-1">

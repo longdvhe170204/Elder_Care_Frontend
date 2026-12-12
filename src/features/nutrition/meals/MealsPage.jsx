@@ -29,6 +29,8 @@ export function MealsPage({ role, initialDate = todayInVietnam() }) {
   const { status, can } = usePermissions()
   const [date, setDate] = useState(initialDate)
   const [tab, setTab] = useState(null)
+  // Bữa đang làm, giữ chung cho ba tab để không phải chọn lại
+  const [mealId, setMealId] = useState(null)
   const [detail, setDetail] = useState(null)
   const [announcement, setAnnouncement] = useState('')
   const meals = useLoad(() => getDailyMeals({ query: { date } }).then((r) => r.data), [date])
@@ -78,7 +80,10 @@ export function MealsPage({ role, initialDate = todayInVietnam() }) {
   const data = shared.data ?? { floors: [], diets: [], dishes: [], residents: [], allergens: [] }
   const props = {
     openedKey: detail?.key,
-    open: (key, label, render) => setDetail({ key, label, render }),
+    open: (key, label, render) => {
+      if (key.startsWith('day-')) setMealId(Number(key.slice(4)))
+      setDetail({ key, label, render })
+    },
     announce: (message) => {
       setAnnouncement(message)
       meals.reload()
@@ -107,6 +112,7 @@ export function MealsPage({ role, initialDate = todayInVietnam() }) {
               onChange={(e) => {
                 if (!e.target.value) return
                 setDate(e.target.value)
+                setMealId(null)
                 setDetail(null)
               }}
             />
@@ -147,6 +153,21 @@ export function MealsPage({ role, initialDate = todayInVietnam() }) {
               meals={meals.data}
               floors={data.floors}
               can={{ kitchen: can_.kitchen, receiver: can_.receiver }}
+              mealId={mealId}
+              onMeal={setMealId}
+              extra={
+                can_.receiver && !can_.count
+                  ? { residents: data.residents, close: () => setDetail(null) }
+                  : undefined
+              }
+              onSample={
+                can_.samples
+                  ? () => {
+                      setTab('samples')
+                      setDetail(null)
+                    }
+                  : undefined
+              }
               {...props}
             />
           )}
@@ -156,6 +177,8 @@ export function MealsPage({ role, initialDate = todayInVietnam() }) {
               dishes={data.dishes}
               kitchen={can('MEAL_PREPARATION', 'CREATE')}
               announce={props.announce}
+              mealId={mealId}
+              onMeal={setMealId}
             />
           )}
         </>

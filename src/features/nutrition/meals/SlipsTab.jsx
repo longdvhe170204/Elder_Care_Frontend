@@ -27,6 +27,20 @@ import {
   slipCommands,
   slipGroupName,
 } from '../nutritionView'
+import { ExtraPortionForm } from './DayTab'
+
+// Lệnh làm ngay trên dòng của bảng, không phải mở phiếu; lệnh cần nhập nội dung thì làm trong chi tiết.
+const ROW_COMMANDS = ['mark-prepared', 'deliver', 'receive']
+
+// Giao bị chặn vì bữa chưa lưu mẫu (BR-M08-15): có nút sang thẳng tab Lưu mẫu
+function SampleShortcut({ failure, onSample }) {
+  if (!onSample || !failure?.unmetConditions?.some((c) => c.code === 'SAMPLE_NOT_RETAINED')) return null
+  return (
+    <Button variant="outline" className="h-11 self-start" onClick={onSample}>
+      Ghi lưu mẫu
+    </Button>
+  )
+}
 
 // Phiếu bữa ăn (011 FR-044 → FR-048b, BR-M08-09 → 12; Q-445): mỗi tầng/khu và phiếu nhân viên ghi các món của bữa và
 // tổng suất, không có tên, dị ứng (SC-008). Bếp chuẩn bị, giao; người nhận tại tầng nhận, báo sai lệch, xử lý suất giữ.
@@ -69,7 +83,7 @@ function HeldRow({ portion, can, onChanged }) {
   )
 }
 
-function SlipDetail({ slip, floors, can, onChanged, Title, Description }) {
+function SlipDetail({ slip, floors, can, onChanged, onSample, Title, Description }) {
   const [mode, setMode] = useState(null)
   const [content, setContent] = useState('')
   const [resolution, setResolution] = useState('')
@@ -146,6 +160,7 @@ function SlipDetail({ slip, floors, can, onChanged, Title, Description }) {
         </section>
       )}
       <ProblemAlert problem={failure} />
+      <SampleShortcut failure={failure} onSample={onSample} />
       {mode && (
         <div className="flex flex-col gap-3 border-t pt-4">
           {mode === 'resolve-discrepancy' && (
@@ -267,10 +282,10 @@ function Supplement({ supplement, can, onChanged }) {
   )
 }
 
-export function SlipsTab({ meals, floors, can, openedKey, open, announce }) {
+export function SlipsTab({ meals, floors, can, openedKey, open, announce, mealId, onMeal, onSample, extra }) {
   const closed = meals.filter((m) => m.closed)
-  const [dailyMealId, setDailyMealId] = useState(closed[0]?.dailyMealId ?? null)
-  const selected = closed.some((m) => m.dailyMealId === dailyMealId) ? dailyMealId : (closed[0]?.dailyMealId ?? null)
+  const selected = closed.some((m) => m.dailyMealId === mealId) ? mealId : (closed[0]?.dailyMealId ?? null)
+  const row = useCommand()
   const slips = useLoad(
     () => (selected ? getMealSlips({ query: { dailyMealId: selected } }).then((r) => r.data) : Promise.resolve([])),
     [selected],
@@ -281,16 +296,40 @@ export function SlipsTab({ meals, floors, can, openedKey, open, announce }) {
     slips.reload()
   }
 
+  async function rowCommand(s, cmd) {
+    if (await row.run(postMealSlipsByIdByCommand, { path: { id: s.id, command: cmd }, body: {} }))
+      changed(`${SLIP_COMMAND[cmd]} ${slipGroupName(s, floors)}: xong`)
+  }
+
+  // Người nhận tại tầng không có tab "Bữa trong ngày" yêu cầu suất bổ sung từ đây (FR-040)
+  function openExtra(meal) {
+    // Người chăm sóc không đọc được danh mục tầng/khu: lấy tầng từ chính các phiếu họ được xem
+    const receiving = floors.length
+      ? floors
+      : (slips.data ?? [])
+          .filter((x) => x.group !== 'STAFF')
+          .map((x) => ({ id: x.floorAreaId, name: slipGroupName(x, floors) }))
+    open(`extra-${meal.dailyMealId}`, 'Yêu cầu suất bổ sung', ({ Title, Description }) => (
+      <div className="flex flex-col gap-4">
+        <Title className="type-title">{meal.mealName}</Title>
+        <Description className="type-body-sm text-muted-foreground">Bếp xác nhận rồi giao phần bổ sung.</Description>
+        <ExtraPortionForm
+          meal={meal}
+          floors={receiving}
+          residents={extra.residents}
+          onClose={extra.close}
+          onDone={(message) => {
+            extra.close()
+            changed(message)
+          }}
+        />
+      </div>
+    ))
+  }
+
   function openSlip(s) {
     open(`slip-${s.id}`, 'Chi tiết phiếu', (titles) => (
-      <SlipDetail
-        key={s.id}
-        slip={s}
-        floors={floors}
-        can={can}
-        onChanged={changed}
-        {...titles}
-      />
+      <SlipDetail key={s.id} slip={s} floors={floors} can={can} onChanged={changed} onSample={onSample} {...titles} />
     ))
   }
 
@@ -308,22 +347,38 @@ export function SlipsTab({ meals, floors, can, openedKey, open, announce }) {
     )
   return (
     <div className="flex flex-col gap-4">
-      <Field className="max-w-sm">
-        <FieldLabel htmlFor="slip-meal">Bữa</FieldLabel>
-        <select
-          id="slip-meal"
-          className={SELECT}
-          value={selected ?? ''}
-          onChange={(e) => setDailyMealId(Number(e.target.value))}
-        >
-          {closed.map((m) => (
-            <option key={m.dailyMealId} value={m.dailyMealId}>
-              {m.mealName}
-            </option>
-          ))}
-        </select>
-      </Field>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <Field className="max-w-sm">
+          <FieldLabel htmlFor="slip-meal">Bữa</FieldLabel>
+          <select
+            id="slip-meal"
+            className={SELECT}
+            value={selected ?? ''}
+            onChange={(e) => {
+              row.setFailure(null)
+              onMeal(Number(e.target.value))
+            }}
+          >
+            {closed.map((m) => (
+              <option key={m.dailyMealId} value={m.dailyMealId}>
+                {m.mealName}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {extra && (
+          <Button
+            variant="outline"
+            className="h-11"
+            onClick={() => openExtra(closed.find((m) => m.dailyMealId === selected))}
+          >
+            Yêu cầu suất bổ sung…
+          </Button>
+        )}
+      </div>
       <ProblemAlert problem={slips.failure} />
+      <ProblemAlert problem={row.failure} />
+      <SampleShortcut failure={row.failure} onSample={onSample} />
       {slips.data === null ? (
         !slips.failure && <Skeleton className="h-24 w-full" />
       ) : slips.data.length === 0 ? (
@@ -339,7 +394,8 @@ export function SlipsTab({ meals, floors, can, openedKey, open, announce }) {
                 <TableHead className="pl-4">Phiếu</TableHead>
                 <TableHead>Tổng suất</TableHead>
                 <TableHead>Suất giữ</TableHead>
-                <TableHead className="pr-4">Trạng thái</TableHead>
+                <TableHead>Trạng thái</TableHead>
+                <TableHead className="pr-4 text-right">Thao tác</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -357,8 +413,24 @@ export function SlipsTab({ meals, floors, can, openedKey, open, announce }) {
                   </TableCell>
                   <TableCell className="tabular-nums">{s.portionCount}</TableCell>
                   <TableCell className="tabular-nums">{s.heldPortionCount ?? 0}</TableCell>
-                  <TableCell className="pr-4">
+                  <TableCell>
                     <StatusBadge status={label(SLIP_STATUS, s.status)} />
+                  </TableCell>
+                  <TableCell className="pr-4 text-right">
+                    {slipCommands(s, can)
+                      .filter((cmd) => ROW_COMMANDS.includes(cmd))
+                      .map((cmd) => (
+                        <Button
+                          key={cmd}
+                          variant="outline"
+                          className="h-11"
+                          disabled={row.busy}
+                          aria-label={`${SLIP_COMMAND[cmd]}, ${slipGroupName(s, floors)}`}
+                          onClick={() => rowCommand(s, cmd)}
+                        >
+                          {SLIP_COMMAND[cmd]}
+                        </Button>
+                      ))}
                   </TableCell>
                 </TableRow>
               ))}

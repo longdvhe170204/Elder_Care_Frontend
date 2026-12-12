@@ -125,10 +125,9 @@ function SampleForm({ dailyMealId, view, dishes, kitchen, onChanged }) {
   )
 }
 
-export function SamplesTab({ meals, dishes = [], kitchen, announce }) {
+export function SamplesTab({ meals, dishes = [], kitchen, announce, mealId, onMeal }) {
   const closed = meals.filter((m) => m.closed)
-  const [dailyMealId, setDailyMealId] = useState(null)
-  const selected = closed.some((m) => m.dailyMealId === dailyMealId) ? dailyMealId : (closed[0]?.dailyMealId ?? null)
+  const selected = closed.some((m) => m.dailyMealId === mealId) ? mealId : (closed[0]?.dailyMealId ?? null)
   const view = useLoad(
     () =>
       selected
@@ -155,7 +154,7 @@ export function SamplesTab({ meals, dishes = [], kitchen, announce }) {
           id="sample-meal"
           className={SELECT}
           value={selected ?? ''}
-          onChange={(e) => setDailyMealId(Number(e.target.value))}
+          onChange={(e) => onMeal(Number(e.target.value))}
         >
           {closed.map((m) => (
             <option key={m.dailyMealId} value={m.dailyMealId}>
