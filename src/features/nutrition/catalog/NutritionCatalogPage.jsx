@@ -53,7 +53,7 @@ export function NutritionCatalogPage({ today = todayInVietnam() }) {
 
   const current = tabs.some(([k]) => k === tab) ? tab : tabs[0][0]
   const kitchen = can('DISH_MENU', 'CREATE')
-  const manager = can('DISH_MENU', 'APPROVE')
+  const approver = can('DISH_MENU', 'APPROVE')
   const data = shared.data ?? { diets: [], dishes: [], meals: [], allergens: [] }
   const activeMeals = data.meals.filter((m) => m.status === 'ACTIVE')
   const props = {
@@ -92,7 +92,7 @@ export function NutritionCatalogPage({ today = todayInVietnam() }) {
           meals={activeMeals}
           dishes={data.dishes}
           kitchen={kitchen}
-          manager={manager}
+          approver={approver}
           {...props}
         />
       )}

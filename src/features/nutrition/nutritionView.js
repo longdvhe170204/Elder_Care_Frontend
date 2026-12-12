@@ -107,13 +107,13 @@ export const DISH_COMMAND = {
 // Lệnh cần lý do (FR-004a: ngừng hiệu lực)
 export const DISH_REASON_COMMANDS = new Set(['deactivate'])
 
-// Lệnh trên thực đơn (FR-029, Q-445): Bếp gửi duyệt, rút lại, hủy; Quản lý viện công bố hoặc trả lại.
-export function menuCommands(menu, { kitchen, manager }) {
+// Lệnh trên thực đơn (FR-029, Q-521): Bếp gửi duyệt, rút lại, hủy; Bác sĩ công bố hoặc trả lại (Q-521).
+export function menuCommands(menu, { kitchen, approver }) {
   const s = menu.status
   const out = []
   if (kitchen && s === 'DRAFT') out.push('submit', 'cancel')
   if (kitchen && s === 'PENDING_PUBLICATION') out.push('withdraw')
-  if (manager && s === 'PENDING_PUBLICATION') out.push('publish', 'return')
+  if (approver && s === 'PENDING_PUBLICATION') out.push('publish', 'return')
   return out
 }
 
