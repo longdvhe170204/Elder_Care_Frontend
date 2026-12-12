@@ -69,7 +69,6 @@ function ResidentSearch({ onPick }) {
               <Button
                 variant="outline"
                 className="h-11 gap-2"
-                aria-label={`${r.personalInfo.fullName}, ${r.profileCode}`}
                 onClick={() => {
                   onPick({ residentId: r.id, fullName: r.personalInfo.fullName })
                   setState({ status: 'idle', items: [] })

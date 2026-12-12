@@ -225,7 +225,6 @@ export function ResidentListPage({ role, onNavigate = () => {}, residentId = nul
                       {/* Nút tên để mở hồ sơ bằng bàn phím; bấm chuột vào cả dòng cũng mở */}
                       <button
                         type="button"
-                        aria-label={`${p.personalInfo.fullName}, ${p.profileCode}`}
                         aria-pressed={p.id === selectedId}
                         onClick={(e) => {
                           e.stopPropagation()

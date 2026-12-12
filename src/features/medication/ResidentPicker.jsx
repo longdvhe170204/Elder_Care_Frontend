@@ -81,7 +81,6 @@ export function ResidentPicker({ onPick, selectedId, renderTag }) {
                 <li key={r.id}>
                   <button
                     type="button"
-                    aria-label={`${r.personalInfo.fullName}, ${r.profileCode}`}
                     aria-pressed={isSelected}
                     onClick={() => onPick(r)}
                     className={cn(

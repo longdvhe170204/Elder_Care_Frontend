@@ -1,4 +1,3 @@
-import { useId } from 'react'
 import { Info, Siren, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -32,7 +31,6 @@ export function ResidentChoices({ residents, query, onQuery, onPick }) {
             key={r.id}
             type="button"
             variant="outline"
-            aria-label={`${r.name}, ${r.code}`}
             className="h-auto min-h-16 justify-start gap-3 rounded-lg bg-card px-4 py-3 text-left whitespace-normal"
             onClick={() => onPick(r.id)}
           >
@@ -72,7 +70,6 @@ const LEVEL_STYLE = {
 // đậm cùng màu và aria-pressed. Mức là độ khẩn của việc xử lý, khác trạng thái xử lý. suggested: mức mặc định của loại
 // (danh mục M05.INCIDENT_TYPE), ô đó có nhãn "Gợi ý". stacked: xếp dọc ở cột hẹp.
 export function LevelChoices({ value, onChange, suggested = null, stacked = false }) {
-  const id = useId()
   return (
     <div className={cn('grid gap-3', !stacked && 'sm:grid-cols-3')} role="group" aria-label="Mức">
       {LEVEL_ORDER.map((level) => {
@@ -82,8 +79,6 @@ export function LevelChoices({ value, onChange, suggested = null, stacked = fals
             key={level}
             type="button"
             variant="outline"
-            aria-label={LEVEL_LABEL[level]}
-            aria-describedby={`${id}-${level}`}
             aria-pressed={value === level}
             className={cn(
               'h-auto min-h-14 flex-col items-start justify-start gap-1 rounded-lg bg-card px-3 py-2.5 text-left whitespace-normal',
@@ -99,7 +94,7 @@ export function LevelChoices({ value, onChange, suggested = null, stacked = fals
                 <span className="rounded bg-primary px-1.5 py-0.5 type-caption text-primary-foreground">Gợi ý</span>
               )}
             </span>
-            <span id={`${id}-${level}`} className="type-body-sm font-normal text-muted-foreground">
+            <span className="type-body-sm font-normal text-muted-foreground">
               {hint}
             </span>
           </Button>

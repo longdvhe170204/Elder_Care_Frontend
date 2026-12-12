@@ -54,10 +54,10 @@ function formOf(info) {
 }
 
 // Ô trống thì không hiện (rà soát cho Bác sĩ 2026-11-26)
-function Row({ label, children }) {
+function Row({ label, children, className = '' }) {
   if (!children) return null
   return (
-    <div className="flex flex-col">
+    <div className={`flex flex-col ${className}`}>
       <dt className="type-caption text-muted-foreground">{label}</dt>
       <dd className="type-body-sm">{children}</dd>
     </div>
@@ -596,9 +596,9 @@ export function ResidentDetail({ residentId, onChanged, Title = 'h2', Descriptio
               ]
                 .filter(([, value]) => value)
                 .map(([label, value]) => (
-                  <div key={label} className="col-span-2">
-                    <Row label={label}>{value}</Row>
-                  </div>
+                  <Row key={label} label={label} className="col-span-2">
+                    {value}
+                  </Row>
                 ))}
             </dl>
             {hidden.length > 0 && (

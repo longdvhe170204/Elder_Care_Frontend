@@ -43,14 +43,20 @@ export function pickCarePlan(list) {
   const live = list.filter((p) => ['EFFECTIVE', 'PENDING_EFFECT'].includes(p.status))
   return latest(live.length ? live : list.filter((p) => ['DRAFT', 'PENDING_APPROVAL'].includes(p.status)))
 }
-// Bước Đối chiếu thuốc theo phiếu "tiếp nhận" (dùng chung với khung Việc tiếp nhận của Bác sĩ); undefined là không đọc được
-export function reconciliationStatus(r) {
-  if (r === undefined) return UNREADABLE
-  if (!r) return { state: 'pending' }
-  if (r.status === 'CONFIRMED')
-    return { state: 'done', detail: r.items?.length ? `${r.items.length} thuốc` : 'Không dùng thuốc' }
-  const base = r.status === 'PENDING_CONFIRMATION' ? 'Chờ xác nhận' : 'Đang lập'
-  return { state: 'pending', detail: base + dueText(r.deadlineAt), urgent: !!r.overdue }
+// Q-520: bước "Nhập thuốc đang dùng" (BF-01 bước 12) xong khi cụ đã có thuốc (nhập bằng lệnh Nhập đơn thuốc mới), hoặc có
+// phiếu đối chiếu "tiếp nhận" cũ đã xác nhận. prescriptions, reconciliations undefined là không đọc được
+export function admissionMedication(reconciliations, prescriptions) {
+  if (reconciliations === undefined && prescriptions === undefined) return undefined
+  const orders = (prescriptions ?? []).filter((p) => !['DISCONTINUED', 'EXPIRED'].includes(p.status)).length
+  return { orders, ticket: pickAdmissionReconciliation(reconciliations ?? []) }
+}
+
+// Dùng chung với khung Việc tiếp nhận của Bác sĩ; undefined là không đọc được
+export function reconciliationStatus(m) {
+  if (m === undefined) return UNREADABLE
+  if (m?.orders > 0) return { state: 'done', detail: `${m.orders} thuốc` }
+  if (m?.ticket?.status === 'CONFIRMED') return { state: 'done', detail: 'Đã đối chiếu (phiếu cũ)' }
+  return { state: 'pending', detail: 'Chưa nhập thuốc đang dùng' }
 }
 
 const hasCommand = (ctx, ...commands) => commands.some((c) => ctx.residentCommands.includes(c))
@@ -177,16 +183,17 @@ export const PHASES = [
         // BF-01 bước 12 (Q-411, Q-461): người có thuốc và người không mang thuốc đều cần phiếu "tiếp nhận" được xác nhận;
         // không chặn Hoàn tất tiếp nhận, chưa xác nhận thì hạn đối chiếu tính từ lúc hoàn tất (Q-57, BR-M07-09)
         key: 'reconciliation',
-        label: 'Đối chiếu thuốc',
-        page: ['medication', 'Mở đối chiếu thuốc', 'resident'],
-        params: { mode: 'reconciliation' },
+        label: 'Nhập thuốc đang dùng',
+        page: ['medication', 'Nhận đơn thuốc mới', 'resident'],
+        params: { mode: 'newrx' },
         track: (ctx, lot) => {
           if (lot.closed && !lot.admitted) return { state: 'closed' }
           return reconciliationStatus(ctx.reconciliation)
         },
         // Q-518: phiếu "tiếp nhận" chỉ Bác sĩ lập và xác nhận; Điều dưỡng chỉ tiếp nhận thuốc (lô theo toa tự vào phiếu)
-        mine: (ctx) => !!ctx.can?.('MEDICATION_RECONCILIATION', 'CONFIRM'),
-        who: () => 'Bác sĩ',
+        mine: (ctx) =>
+          !!(ctx.can?.('MEDICATION_RECONCILIATION', 'CREATE') || ctx.can?.('MEDICATION_RECONCILIATION', 'CONFIRM')),
+        who: () => 'Bác sĩ, Điều dưỡng',
       },
     ],
   },

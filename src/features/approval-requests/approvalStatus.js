@@ -61,6 +61,18 @@ export function typeLabel(type, content) {
   return TYPE_LABELS[type] ?? type
 }
 
+const MONEY = new Intl.NumberFormat('vi-VN')
+
+// Góp ý demo BF-10 (2026-11-29): nội dung giao dịch số dư (api-017 NewBalanceTransaction) bằng tiếng Việt; số tiền ghi
+// dương (hoàn ghi âm vào sổ), người cao tuổi đã hiện ở trên. Demo BF-16 (2026-12-04): điều chỉnh có thể tăng hoặc giảm số
+// dư nên ghi dấu và chiều, người duyệt không phải mở sổ giao dịch mới biết
+export function amountText({ type, amount }) {
+  if (typeof amount !== 'number') return null
+  const money = `${MONEY.format(Math.abs(amount))} đồng`
+  if (type !== 'ADJUSTMENT') return money
+  return amount < 0 ? `−${money} (giảm số dư)` : `+${money} (tăng số dư)`
+}
+
 export function actorLabel(actor) {
   if (!actor) return ''
   if (actor.type === 'SCHEDULER') return 'Bộ lập lịch hệ thống'

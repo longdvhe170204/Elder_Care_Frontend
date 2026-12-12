@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Calendar, CalendarPlus, Clock, FileText, Pause, Play, Plus, RefreshCw, ShieldAlert, XCircle } from 'lucide-react'
+import { Calendar, CalendarPlus, Clock, FileText, Pause, Play, Plus, Printer, RefreshCw, ShieldAlert, XCircle } from 'lucide-react'
 import { getCatalogsByType } from '@/api/api001'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -22,10 +22,12 @@ import { PrnActionSheets, PrnStatusSection } from './PrnActions'
 import { PrnDoctorQueue } from './PrnDoctorQueue'
 import { PrnOverview } from './PrnOverview'
 import { measurementWithCondition } from './measurements'
-import { loadPrescriptionBoard } from './prescriptions'
+import { loadPrescriptionBoard, loadWaitingPrnBatches } from './prescriptions'
 import { recordEffectiveness, recordPrn } from './prnApi'
 import { STATUS_FILTERS, ingredientText } from './prescriptionView'
 import { ResidentPicker } from './ResidentPicker'
+import { printMedicationList } from './printMedicationList'
+import { openFile } from '@/common/files'
 
 // Màn Đơn thuốc (spec 006 User Story 1; FR-004 → FR-017): bố cục Master-Detail 2 cột:
 // - Cột trái: Tìm kiếm, phân trang tối đa 8 người và danh sách người cao tuổi.
@@ -167,8 +169,7 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
                     {p.drug}
                   </button>
                   <span className="block text-[11px] tabular-nums text-slate-500">
-                    Đơn #{p.id}
-                    {p.prescriptionGroupId && ` · Toa #${p.prescriptionGroupId.slice(0, 8)}`}
+                    Thuốc {p.id}
                   </span>
                   {compact && (
                     <span className="block text-[11px] text-slate-600 dark:text-slate-400">
@@ -207,7 +208,7 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
                 )}
                 <TableCell className="text-xs">
                   <PrescriptionStatusBadge status={p.status} />
-                  {p.awaitingReconciliation && <span className="mt-1 block font-semibold text-amber-700">Chờ đối chiếu thuốc</span>}
+                  {p.awaitingReconciliation && <span className="mt-1 block font-semibold text-amber-700">Chờ nhập đơn mới</span>}
                   {note && <span className="mt-1 block text-slate-600 dark:text-slate-400">{note}</span>}
                 </TableCell>
                 {!compact && (
@@ -235,16 +236,18 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
   )
 }
 
-export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', now, onSaved, onReconcile }) {
+export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', now, onSaved, focus }) {
   const isDoctor = role === 'DOCTOR'
 
-  const [resident, setResident] = useState(null)
+  const [resident, setResident] = useState(focus?.resident ?? null)
   const [board, setBoard] = useState(null)
   const [problem, setProblem] = useState(null)
   const [statusFilter, setStatusFilter] = useState('Tất cả')
   const [typeFilter, setTypeFilter] = useState('ALL')
   const [page, setPage] = useState(1)
-  const [selectedId, setSelectedId] = useState(null)
+  const [selectedId, setSelectedId] = useState(focus?.prescriptionId ?? null)
+  // Q-512: lô dùng khi cần chờ lập đơn (gia đình hướng dẫn sau lúc tiếp nhận); không có thì ẩn nút "Lập đơn dùng khi cần"
+  const [waitingLots, setWaitingLots] = useState([])
   const wide = useWide()
   const [creating, setCreating] = useState(false)
   const [changing, setChanging] = useState(null)
@@ -285,6 +288,33 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
     setSelectedId(null)
     load(r.id)
   }
+
+  // Đến từ cột "Dùng cho đơn" của tab Tiếp nhận thuốc: panel mới gắn với người cao tuổi, đơn chọn sẵn (state ban đầu), tải đơn
+  useEffect(() => {
+    if (!focus) return undefined
+    let cancelled = false
+    loadPrescriptionBoard(focus.resident.id)
+      .then((b) => !cancelled && setBoard(b))
+      .catch((error) => !cancelled && setProblem(problemOf(error)))
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (!resident || !board) return undefined
+    let live = true
+    loadWaitingPrnBatches(
+      resident.id,
+      (board.prescriptions ?? []).map((p) => ({ id: p.id, status: p.statusCode })),
+    )
+      .then((lots) => live && setWaitingLots(lots))
+      .catch(() => live && setWaitingLots([]))
+    return () => {
+      live = false
+    }
+  }, [resident, board])
 
   async function saved(message) {
     onSaved?.(message)
@@ -343,7 +373,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
                 </span>
               )}
               <span className="text-xs text-slate-500 tabular-nums font-medium">
-                Đơn #{p.id} · {p.typeLabel}
+                Thuốc {p.id} · {p.typeLabel}
               </span>
             </div>
             <PrescriptionStatusBadge status={p.status} />
@@ -418,13 +448,27 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 {p.replacesId && (
                   <Badge variant="secondary" className="w-fit rounded-lg px-2 py-0.5 text-[11px] bg-slate-100 text-slate-700 font-semibold dark:bg-slate-800 dark:text-slate-300">
-                    Thay thế đơn #{p.replacesId}
+                    {`Thay thuốc ${p.replacesId} ${p.drug}`}
                   </Badge>
                 )}
                 {p.replacedById && (
                   <span className="text-[11px] text-slate-500">
-                    Đã thay thế bởi đơn <strong>#{p.replacedById}</strong>
+                    Đã thay bằng thuốc <strong>{`${p.replacedById} ${p.drug}`}</strong>
                   </span>
+                )}
+                {p.raw?.prescriber?.prescriptionFileId && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 rounded-lg px-2 text-[11px]"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      openFile(p.raw.prescriber.prescriptionFileId).catch(() => {})
+                    }}
+                  >
+                    Xem đơn gốc
+                  </Button>
                 )}
                 {p.tempResumed && (
                   <span className="text-[11px] text-slate-500 italic">
@@ -613,22 +657,30 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
                   <option value="PRN">Loại: Khi cần (PRN)</option>
                 </select>
               )}
-              {(isDoctor || canRecord) && board && (
+              {(isDoctor || canRecord) && board && waitingLots.length > 0 && (
                 <Button
                   onClick={() => setCreating(true)}
                   className="h-9.5 gap-2 rounded-xl bg-[#24496f] hover:bg-[#193552] text-white px-4 text-xs font-bold shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5"
                 >
                   <Plus className="size-4" aria-hidden="true" />
-                  Lập đơn dùng khi cần
+                  {`Lập đơn dùng khi cần (${waitingLots.length} lô chờ)`}
                 </Button>
               )}
-              {board && onReconcile && (
+              {board && (
                 <Button
                   variant="outline"
-                  onClick={() => onReconcile(resident)}
+                  onClick={() =>
+                    printMedicationList({
+                      residentName,
+                      profileCode: resident.profileCode,
+                      allergies: (board.resident?.allergies ?? []).map((x) => x.name ?? x.label ?? String(x)),
+                      prescriptions: board.prescriptions,
+                    })
+                  }
                   className="h-9.5 gap-2 rounded-xl border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100 px-4 text-xs font-bold shadow-xs"
                 >
-                  Đối chiếu toa ngoài
+                  <Printer className="size-4" aria-hidden="true" />
+                  In danh sách thuốc mang đi khám
                 </Button>
               )}
             </div>
@@ -636,21 +688,12 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
         )}
 
         {/* Cảnh báo đơn chờ đối chiếu thuốc */}
-        {awaiting > 0 && onReconcile && (
-          <div className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-amber-900/50 dark:bg-amber-950/40">
-            <div className="flex items-center gap-2.5">
-              <ShieldAlert className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
-              <p className="text-xs font-semibold text-amber-950 dark:text-amber-200">
-                {`${awaiting} đơn của ${residentName} đang tạm dừng chờ đối chiếu thuốc; liều chỉ chạy lại khi phiếu được xác nhận.`}
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              className="h-9 shrink-0 rounded-xl border border-amber-400 bg-white px-3.5 text-xs font-bold text-amber-950 shadow-xs hover:bg-amber-100 dark:bg-slate-900 dark:border-amber-800 dark:text-amber-200"
-              onClick={() => onReconcile(resident)}
-            >
-              {`Mở đối chiếu thuốc của ${residentName}`}
-            </Button>
+        {awaiting > 0 && (
+          <div className="flex items-center gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-4 shadow-xs dark:border-amber-900/50 dark:bg-amber-950/40">
+            <ShieldAlert className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <p className="text-xs font-semibold text-amber-950 dark:text-amber-200">
+              {`${awaiting} thuốc của ${residentName} đang tạm dừng (trở về từ bệnh viện): nhập giấy ra viện ở tab Nhận đơn thuốc mới, hoặc Tiếp tục thuốc có căn cứ.`}
+            </p>
           </div>
         )}
 
@@ -694,7 +737,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
             renderDetail={({ Title, Description }) =>
               selected && (
                 <div className="flex flex-col gap-3">
-                  <Title className="sr-only">{`Đơn #${selected.id} · ${selected.drug}`}</Title>
+                  <Title className="sr-only">{`Thuốc ${selected.id} · ${selected.drug}`}</Title>
                   <Description className="sr-only">{selected.typeLabel}</Description>
                   {renderCard(selected)}
                 </div>
@@ -753,6 +796,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
           allergenMap={allergenMap}
           isDoctor={isDoctor}
           prefill={{ prescriberType: 'FAMILY', prescriptionType: 'PRN' }}
+          cabinetBatches={waitingLots}
           onSaved={saved}
         />
       )}

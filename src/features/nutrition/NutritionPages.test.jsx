@@ -51,7 +51,7 @@ it('Dinh dưỡng chỉ hiện tab theo quyền; bếp thấy nút tạo thực 
   expect(screen.queryByText('Loại đồ ăn cấm')).toBeNull()
 })
 
-it('Thực đơn: Quản lý viện công bố từ danh sách chờ duyệt thì khung chi tiết cập nhật trạng thái', async () => {
+it('Thực đơn: Bác sĩ công bố từ danh sách chờ duyệt thì khung chi tiết cập nhật trạng thái', async () => {
   permissions([
     ['DISH_MENU', 'VIEW'],
     ['DISH_MENU', 'APPROVE'],

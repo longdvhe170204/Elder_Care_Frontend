@@ -189,6 +189,8 @@ export function ChargesPage({
   function changed(message) {
     setAnnouncement(message)
     setRevision((value) => value + 1)
+    // Lập khoản của tháng chưa có kỳ thì máy chủ tạo kỳ mới: đọc lại để ô Kỳ chi phí có ngay kỳ đó
+    setPeriodRevision((value) => value + 1)
   }
   // Q-486: Quản lý viện duyệt và chốt nhiều bảng Chờ chốt; Hành chính kiểm tra khoản nháp và gửi chốt nhiều bảng Đang mở.
   // Người dùng tự chọn bảng.

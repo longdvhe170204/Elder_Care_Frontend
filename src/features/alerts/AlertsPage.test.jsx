@@ -185,7 +185,7 @@ describe('AlertsPage', () => {
     // Lệnh ít dùng nằm trong Thêm thao tác ở thanh chân khung
     fireEvent.click(await screen.findByRole('button', { name: 'Thêm thao tác' }))
     fireEvent.click(screen.getByRole('button', { name: 'Đổi mức' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Nhẹ' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Nhẹ/ }))
     fireEvent.change(screen.getByLabelText('Lý do đổi mức'), { target: { value: 'Đã đo lại' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu mức mới' }))
     expect(await screen.findByText(/Đã đổi mức sang nhẹ/)).toBeTruthy()
@@ -511,7 +511,8 @@ describe('AlertsPage', () => {
     expect(within(cards[0]).getByText('Đã đóng')).toBeTruthy()
   })
 
-  it('006_T078_canhBaoChuaDoiChieu_coNutMoDoiChieuDungNguoi', async () => {
+  // Q-520: cảnh báo "chưa đối chiếu" cũ dẫn sang Nhận đơn thuốc mới đúng người
+  it('006_T078_canhBaoChuaDoiChieu_coNutNhanDonMoiDungNguoi', async () => {
     api.on(
       'GET',
       '/alerts',
@@ -519,10 +520,10 @@ describe('AlertsPage', () => {
     )
     const onNavigate = vi.fn()
     render(<AlertsPage role="NURSING_STAFF" onNavigate={onNavigate} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Mở đối chiếu thuốc của Trần Thị Mai' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Nhận đơn thuốc mới của Trần Thị Mai' }))
     // Chỉ mã người cao tuổi đi vào URL, không có họ tên
-    expect(onNavigate).toHaveBeenCalledWith('medication', { mode: 'reconciliation', residentId: 9 })
-    expect(screen.getAllByRole('button', { name: /Mở đối chiếu thuốc/ })).toHaveLength(1)
+    expect(onNavigate).toHaveBeenCalledWith('medication', { mode: 'newrx', residentId: 9 })
+    expect(screen.getAllByRole('button', { name: /Nhận đơn thuốc mới/ })).toHaveLength(1)
   })
 
   // Đề xuất 2026-11-23 (A duyệt qua Đức Anh): người nhận khác bấm "Tôi đến giúp", người tiếp nhận vẫn lo chính

@@ -1,4 +1,5 @@
 import { getCatalogsByType, getResidentsById } from '@/api/api001'
+import { getResidentsByResidentIdBelongingsFamilyContacts } from '@/api/api013'
 import {
   getMedications,
   getResidentsByResidentIdFamilyMedications,
@@ -19,7 +20,7 @@ import { residentView } from './doseRoundView'
 // gắn đơn nguồn gia đình gửi, giữ hộ, hoàn trả, hủy kèm người chứng kiến. Không theo dõi số lượng còn (Q-393).
 
 export const STATUS = {
-  PENDING_RECONCILIATION: 'Chờ đối chiếu',
+  PENDING_RECONCILIATION: 'Chờ gắn thuốc',
   IN_USE: 'Được sử dụng',
   HOLD_ONLY: 'Chỉ giữ hộ',
   DEPLETED: 'Đã dùng hết',
@@ -99,14 +100,18 @@ export const markDepleted = (id, key) => postFamilyMedicationsByIdMarkDepleted({
 export const notifyRunningLow = (id, note, key) =>
   postFamilyMedicationsByIdNotifyRunningLow({ path: { id }, headers: headers(key), body: { ...(note?.trim() && { note: note.trim() }) } })
 
-// Hoàn trả cả lô: số đếm thực tế, người nhận, người chứng kiến (BR-M07-19, BR-M07-30)
+// Người thân để chọn người nhận khi hoàn trả: cùng nguồn với Đồ gửi (điều dưỡng đọc được)
+export const loadRecipientContacts = (residentId) =>
+  getResidentsByResidentIdBelongingsFamilyContacts({ path: { residentId } }).then(({ data }) => data ?? [])
+
+// Hoàn trả cả lô: số đếm thực tế, người nhận (người thân đã chọn), người chứng kiến (BR-M07-19, BR-M07-30)
 export const returnBatch = (id, form, key) =>
   postFamilyMedicationsByIdReturn({
     path: { id },
     headers: headers(key),
     body: {
       quantity: Number(form.quantity),
-      recipient: { type: 'FAMILY_MEMBER', fullName: form.recipient.trim(), ...(form.relationship.trim() && { relationship: form.relationship.trim() }) },
+      recipient: { type: 'FAMILY_MEMBER', id: form.recipient.familyMemberId, fullName: form.recipient.fullName },
       returnedAt: new Date().toISOString(),
       witness: form.witness.trim(),
     },

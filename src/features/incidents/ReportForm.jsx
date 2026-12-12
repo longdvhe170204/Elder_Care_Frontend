@@ -96,7 +96,6 @@ function ResidentPicker({ residents, currentFloorId, onPick }) {
             key={r.id}
             type="button"
             variant="outline"
-            aria-label={`${r.name}, ${r.code}`}
             className="h-auto min-h-14 justify-start gap-3 rounded-lg bg-card px-3 py-2 text-left whitespace-normal"
             onClick={() => onPick(r)}
           >

@@ -354,7 +354,7 @@ function DishSwapForm({ menu, meals, dishes, onClose, onDone }) {
   )
 }
 
-function MenuDetail({ summary, meals, dishes, kitchen, manager, onChanged, Title, Description }) {
+function MenuDetail({ summary, meals, dishes, kitchen, approver, onChanged, Title, Description }) {
   const detail = useLoad(() => getMenusById({ path: { id: summary.id } }), [summary.id, summary.version])
   const [sheet, setSheet] = useState(null)
   const [mode, setMode] = useState(null)
@@ -364,7 +364,7 @@ function MenuDetail({ summary, meals, dishes, kitchen, manager, onChanged, Title
 
   const menu = detail.data?.data
   const status = menu?.status ?? summary.status
-  const commands = menuCommands({ status }, { kitchen, manager })
+  const commands = menuCommands({ status }, { kitchen, approver })
   const nameOf = (list) => (id) => list.find((x) => x.id === id)?.name ?? `mã ${id}`
 
   async function command(cmd) {
@@ -422,7 +422,7 @@ function MenuDetail({ summary, meals, dishes, kitchen, manager, onChanged, Title
         <Button variant="outline" className="h-11" disabled={!menu} onClick={() => setSheet('content')}>
           {kitchen && status === 'DRAFT' ? 'Sửa nội dung' : 'Xem nội dung'}
         </Button>
-        {(kitchen || manager) && status !== 'CANCELLED' && (
+        {(kitchen || approver) && status !== 'CANCELLED' && (
           <Button variant="outline" className="h-11" onClick={() => setSheet('planning')}>
             Số suất và dị ứng
           </Button>
@@ -566,10 +566,10 @@ function CreateMenuSheet({ weekStart, onClose, onDone }) {
   )
 }
 
-export function MenusTab({ today, meals, dishes, kitchen, manager, openedKey, open, announce }) {
+export function MenusTab({ today, meals, dishes, kitchen, approver, openedKey, open, announce }) {
   const [week, setWeek] = useState(mondayOf(today))
-  // Quản lý viện mở mặc định danh sách thực đơn tuần được gửi tới (FR-029)
-  const [pending, setPending] = useState(manager && !kitchen)
+  // Bác sĩ (người duyệt) mở mặc định danh sách thực đơn tuần được gửi tới (FR-029)
+  const [pending, setPending] = useState(approver && !kitchen)
   const [creating, setCreating] = useState(false)
   const menus = useLoad(
     () =>
@@ -590,7 +590,7 @@ export function MenusTab({ today, meals, dishes, kitchen, manager, openedKey, op
         meals={meals}
         dishes={dishes}
         kitchen={kitchen}
-        manager={manager}
+        approver={approver}
         onChanged={changed}
         {...titles}
       />
@@ -606,7 +606,7 @@ export function MenusTab({ today, meals, dishes, kitchen, manager, openedKey, op
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        {manager && (
+        {approver && (
           <Button variant={pending ? 'default' : 'outline'} className="h-11" aria-pressed={pending} onClick={() => setPending(!pending)}>
             Chờ duyệt
           </Button>
@@ -647,7 +647,7 @@ export function MenusTab({ today, meals, dishes, kitchen, manager, openedKey, op
         <p className="type-body-sm text-muted-foreground">
           {pending
             ? 'Không có thực đơn nào chờ duyệt.'
-            : 'Tuần này chưa có thực đơn. Nhân viên bếp tạo thực đơn tuần rồi gửi Quản lý viện duyệt.'}
+            : 'Tuần này chưa có thực đơn. Nhân viên bếp tạo thực đơn tuần rồi gửi Bác sĩ duyệt.'}
         </p>
       ) : (
         <Card className="py-0">

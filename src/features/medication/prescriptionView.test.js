@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  boundOrderSummary,
   changeDosageBody,
   issueText,
   newPrescriptionBody,
@@ -144,5 +145,19 @@ describe('changeDosageBody', () => {
     const view = (p) => prescriptionView({ prescription: p, medication })
     expect(view({ ...prescription, status: 'SUSPENDED', suspensionReason: 'RECONCILIATION_PENDING' }).awaitingReconciliation).toBe(true)
     expect(view({ ...prescription, status: 'SUSPENDED', suspensionReason: 'ORDER' }).awaitingReconciliation).toBe(false)
+  })
+})
+
+// Cột "Dùng cho đơn" của tab Tiếp nhận thuốc: tóm tắt đơn thay cho số đơn trần
+describe('boundOrderSummary', () => {
+  it('dinhKy_hienLieuDonViVaGio', () => {
+    expect(boundOrderSummary(prescription, 'viên')).toBe('Định kỳ · 1 viên · 08:00, 20:00')
+  })
+  it('khiCan_hienToiDaSoLanTrong24Gio', () => {
+    const prn = { ...prescription, prescriptionType: 'PRN', frequency: null, minIntervalMinutes: 240, maxDosesPer24h: 3 }
+    expect(boundOrderSummary(prn, 'viên')).toBe('Khi cần · 1 viên · tối đa 3 lần/24 giờ')
+  })
+  it('khongConHieuLuc_kemTrangThai', () => {
+    expect(boundOrderSummary({ ...prescription, status: 'SUSPENDED' }, 'viên')).toBe('Định kỳ · 1 viên · 08:00, 20:00 · Tạm dừng')
   })
 })

@@ -50,7 +50,7 @@ function PhotoSlot({ caption, className }) {
         className="flex aspect-[3/2] flex-col items-center justify-center gap-2 rounded-2xl bg-landing-photo p-6 text-center"
       >
         <ImageIcon className="size-6 text-muted-foreground" aria-hidden="true" />
-        <span className="max-w-[28ch] type-body-sm text-muted-foreground">Chờ ảnh thực tế được phép sử dụng</span>
+        <span className="max-w-[28ch] type-body-sm text-foreground">Chờ ảnh thực tế được phép sử dụng</span>
       </div>
       <figcaption className="pt-2 type-body-sm">{caption}</figcaption>
     </figure>

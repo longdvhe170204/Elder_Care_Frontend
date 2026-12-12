@@ -270,17 +270,12 @@ describe('EndingsPage', () => {
     const sheet = await screen.findByRole('dialog')
     expect(within(sheet).queryByRole('group', { name: 'Trường hợp kết thúc' })).not.toBeInTheDocument()
     expect(await within(sheet).findByText(/Hợp đồng hết hạn ngày 30\/11\/2026/)).toBeInTheDocument()
-    expect(within(sheet).getByText(/Kết thúc khi hết hạn hợp đồng/)).toBeInTheDocument()
+    // Góp ý demo BF-10 (2026-12-08): popup giữa màn; dưới ô ngày chỉ ghi ngày hết hạn, không giải thích cách tính phí
+    expect(sheet).toHaveAttribute('data-side', 'center')
 
     fireEvent.change(within(sheet).getByLabelText('Ngày kết thúc dự kiến'), { target: { value: '20/11/2026' } })
-    // Góp ý demo BF-10 (2026-12-06, Q-505): chấm dứt trước hạn thu đủ tháng cuối (phạt vi phạm), phạt theo % tiền cọc vẫn có
-    const hint = within(sheet).getByText(/Chấm dứt trước hạn hợp đồng/)
-    expect(hint).toHaveTextContent('thu đủ giá tháng của tháng cuối')
-    expect(hint).toHaveTextContent('% tiền cọc')
-    // Tự demo 2026-12-07: ngắn ngày giá ngày, bán trú không thu đủ tháng (15.7)
-    expect(hint).toHaveTextContent('ngắn ngày giá tháng thu đủ gói, giá ngày tính đến ngày kết thúc')
-    expect(hint).toHaveTextContent('bán trú tính theo buổi')
-    expect(hint).not.toHaveTextContent('tính theo số ngày ở')
+    expect(within(sheet).getByText('Hợp đồng hết hạn ngày 30/11/2026.')).toBeInTheDocument()
+    expect(within(sheet).queryByText(/Chấm dứt trước hạn|tháng cuối/)).not.toBeInTheDocument()
     fireEvent.click(within(sheet).getByRole('button', { name: 'Lập hồ sơ' }))
 
     await waitFor(() => expect(api.calls('POST', '/residency-endings')).toHaveLength(1))

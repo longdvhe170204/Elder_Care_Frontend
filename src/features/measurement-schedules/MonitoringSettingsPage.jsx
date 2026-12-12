@@ -647,7 +647,6 @@ export function MonitoringSettingsPage({ role }) {
                   key={r.id}
                   variant={resident?.id === r.id ? 'default' : 'outline'}
                   aria-pressed={resident?.id === r.id}
-                  aria-label={`${r.name}, ${r.code}`}
                   className="h-11 gap-2"
                   onClick={() => setResident(r)}
                 >

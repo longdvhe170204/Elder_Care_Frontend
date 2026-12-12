@@ -17,7 +17,8 @@ import {
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { PopupContent } from '@/common/PopupContent'
 import { ProblemDialog } from '@/common/ProblemDialog'
 import { SuggestField } from '@/common/SuggestField'
 import { StatusBadge } from '@/common/StatusBadge'
@@ -612,7 +613,7 @@ export function CreateEndingSheet({ request = null, onClose, onDone }) {
 
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 sm:max-w-lg">
+      <PopupContent size="sm">
         <SheetTitle>Lập hồ sơ kết thúc lưu trú</SheetTitle>
         <SheetDescription>
           Mỗi người tối đa một hồ sơ chưa ở trạng thái cuối; bảng kỳ cuối nháp được tạo cùng lúc.
@@ -639,10 +640,7 @@ export function CreateEndingSheet({ request = null, onClose, onDone }) {
             {shown('date') && <FieldError>{shown('date')}</FieldError>}
             {residentId && (
               <p className="type-caption text-muted-foreground">
-                {contractEnd ? `Hợp đồng hết hạn ngày ${formatDate(contractEnd)}. ` : 'Hợp đồng không có ngày hết hạn. '}
-                {contractCase === 'CONTRACT_EXPIRED' && 'Kết thúc khi hết hạn hợp đồng: tháng cuối tính theo số ngày ở.'}
-                {contractCase === 'CONTRACT_TERMINATION' &&
-                  'Chấm dứt trước hạn hợp đồng: nội trú dài hạn thu đủ giá tháng của tháng cuối, coi như phạt vi phạm; ngắn ngày giá tháng thu đủ gói, giá ngày tính đến ngày kết thúc; bán trú tính theo buổi; phạt thêm theo % tiền cọc (nếu hợp đồng có) lập trên bảng kỳ cuối.'}
+                {contractEnd ? `Hợp đồng hết hạn ngày ${formatDate(contractEnd)}.` : 'Hợp đồng không có ngày hết hạn.'}
               </p>
             )}
           </Field>
@@ -668,7 +666,7 @@ export function CreateEndingSheet({ request = null, onClose, onDone }) {
             Lập hồ sơ
           </Button>
         </div>
-      </SheetContent>
+      </PopupContent>
     </Sheet>
   )
 }

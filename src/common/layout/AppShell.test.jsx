@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { json, mockRoutes } from '@/test/fetchRoutes'
+import { request } from '@/api'
 import { PermissionsProvider } from '@/common/permissions/permissions'
 import { AppShell } from './AppShell'
 
@@ -94,6 +95,20 @@ describe('AppShell', () => {
     expect(demo.calls('GET', '/me/work-items')).toHaveLength(0)
   })
 
+  // Q-515: làm xong hoặc trả lại một việc ngay trên màn đang mở thì số việc chờ cập nhật luôn, không chờ một phút
+  it('lenhGhiThanhCong_taiLaiSoViecChoBanNgay', async () => {
+    const api = mockRoutes()
+    api.on('GET', '/me/notifications', json(200, { unreadCount: 0, unacknowledgedUrgentCount: 0, items: [] }))
+    api.on('GET', '/me/work-items', json(200, { total: 1, items: [] }))
+    api.on('POST', '/medication-reconciliations/4/return', json(200, {}))
+    shell({ role: 'NURSING_HOME_MANAGER', session: { accountId: 1, fullName: 'Nguyễn Minh Quân' } })
+    expect((await screen.findAllByRole('button', { name: 'Tổng quan, 1 việc chờ bạn' })).length).toBeGreaterThan(0)
+
+    api.on('GET', '/me/work-items', json(200, { total: 0, items: [] }))
+    await request('POST', '/medication-reconciliations/{id}/return', { path: { id: 4 }, body: { reason: 'x' } })
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: /việc chờ bạn/ })).toHaveLength(0))
+  })
+
   // Kiểm thử 2026-12-08: số đã 99+ thì không thấy thông báo mới; lần tải đầu không hiện, lần sau có thông báo mới thì hiện
   it('thongBaoMoi_hienHopNoi_bamXemMoManThongBao', async () => {
     const api = mockRoutes()
@@ -115,6 +130,39 @@ describe('AppShell', () => {
     fireEvent.click(within(toast).getByRole('button', { name: 'Xem thông báo' }))
     expect(onPageChange).toHaveBeenCalledWith('notifications')
     expect(screen.queryByRole('status', { name: 'Thông báo mới' })).not.toBeInTheDocument()
+  })
+
+  // PER-12: thông báo mới tới qua luồng trực tiếp thì mọi màn tải lại ngay; màn Thông báo tự nghe nên khung không mở thêm
+  it('thongBaoMoiQuaSSE_taiLaiNgayOManKhac_khongMoThemOManThongBao', async () => {
+    const opened = []
+    const listeners = {}
+    class FakeEventSource {
+      constructor(url) {
+        opened.push(url)
+      }
+      addEventListener(name, fn) {
+        listeners[name] = fn
+      }
+      close() {}
+    }
+    vi.stubGlobal('EventSource', FakeEventSource)
+    const api = mockRoutes()
+    api.on('GET', '/me/notifications', json(200, { unreadCount: 1, unacknowledgedUrgentCount: 0, items: [] }))
+    const session = { accountId: 19, fullName: 'Phan Văn Hùng' }
+    shell({ role: 'FLOOR_MANAGER', page: 'residents', session })
+    await waitFor(() => expect(api.calls('GET', '/me/notifications')).toHaveLength(1))
+
+    listeners.notification()
+
+    await waitFor(() => expect(api.calls('GET', '/me/notifications')).toHaveLength(2))
+    expect(opened).toEqual(['/api/v1/notifications/stream?backgroundRefresh=true'])
+    cleanup()
+    opened.length = 0
+
+    shell({ role: 'FLOOR_MANAGER', page: 'notifications', session })
+    await waitFor(() => expect(api.calls('GET', '/me/notifications')).toHaveLength(3))
+    expect(opened).toEqual([])
+    vi.unstubAllGlobals()
   })
 
   it('đăng nhập thật thì mục Thông báo có số chưa xem; bản mẫu không gọi API', async () => {
