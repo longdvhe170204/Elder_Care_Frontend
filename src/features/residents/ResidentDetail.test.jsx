@@ -66,6 +66,24 @@ describe('ResidentDetail', () => {
     expect(await within(popup).findByText('Đồng ý: Nguyễn Văn An')).toBeInTheDocument()
   })
 
+  // 007 T018: phần Chỉ số theo quyền xem, mở popup giữa màn (chủ dự án 2026-12-12)
+  it('UC_17_phanChiSo_moPopupGiuaMan', async () => {
+    routes()
+    api.on('GET', '/me/permissions', json(200, [{ function: 'VITAL_SIGN', operation: 'VIEW' }]))
+    render(
+      <PermissionsProvider>
+        <Sheet open>
+          <SheetContent>
+            <ResidentDetail residentId={7} onChanged={() => {}} Title={SheetTitle} Description={SheetDescription} />
+          </SheetContent>
+        </Sheet>
+      </PermissionsProvider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Chỉ số' }))
+    const title = await screen.findByText('Chỉ số: Nguyễn Văn An')
+    expect(title.closest('[role="dialog"]')).toHaveAttribute('data-side', 'center')
+  })
+
   it('FR_050a_hoSo_baSiGhiDauNguyKichKhiChuaCoSuCo', async () => {
     routes({ view: profile({ status: 'IN_RESIDENCE' }) })
     api.on('GET', '/me/permissions', json(200, [{ function: 'CRITICAL_SIGN', operation: 'CREATE' }]))

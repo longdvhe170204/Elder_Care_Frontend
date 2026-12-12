@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { getResultValues } from '@/api'
+import { getVitalSignCatalog } from '@/api/api007'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -19,7 +20,11 @@ const NUMERIC = {
 }
 
 // FR-038: chọn form bằng snapshot của công việc; danh mục hiện hành chỉ cung cấp lựa chọn mã.
-export function CareResultForm({ type, busy, failure, importance, windowFrom, serverClock, onSubmit }) {
+export function CareResultForm({ type, vitalSignType, busy, failure, importance, windowFrom, serverClock, onSubmit }) {
+  // Chỉ số nhiều thành phần (huyết áp) thì nhập từng thành phần, gửi jsonValue (api-005)
+  const [indicator, setIndicator] = useState(null)
+  const [components, setComponents] = useState({})
+  const parts = indicator?.components?.length > 1 ? indicator.components : null
   const completionId = useId()
   const [completionTime, setCompletionTime] = useState('now')
   const [timeError, setTimeError] = useState(null)
@@ -53,6 +58,20 @@ export function CareResultForm({ type, busy, failure, importance, windowFrom, se
       active = false
     }
   }, [type])
+  useEffect(() => {
+    if (type !== 'MEASURED_VALUE' || !vitalSignType) return
+    let active = true
+    getVitalSignCatalog()
+      .then(({ data }) => {
+        if (active) setIndicator(data.find((i) => i.code === vitalSignType) ?? null)
+      })
+      .catch((error) => {
+        if (active) setCatalogError(problemOf(error))
+      })
+    return () => {
+      active = false
+    }
+  }, [type, vitalSignType])
   if (
     !['EATING', 'ML', 'MEASURED_VALUE', 'MOVEMENT', 'SLEEP', 'MOOD', 'BEHAVIOR', 'ITEM_QUANTITY', 'PERFORMED'].includes(
       type,
@@ -88,8 +107,10 @@ export function CareResultForm({ type, busy, failure, importance, windowFrom, se
         return
       }
     }
+    const filled = (v) => v !== undefined && v !== '' && Number.isFinite(Number(v))
     if (
-      (NUMERIC[type] && (numeric === '' || !Number.isFinite(Number(numeric)))) ||
+      (parts && !parts.every((c) => filled(components[c.code]))) ||
+      (!parts && NUMERIC[type] && !filled(numeric)) ||
       (needsCode && !code) ||
       (type === 'BEHAVIOR' && (!occurred || (occurred === 'yes' && !description.trim())))
     ) {
@@ -97,7 +118,8 @@ export function CareResultForm({ type, busy, failure, importance, windowFrom, se
       return
     }
     onSubmit({
-      ...(NUMERIC[type] && { numericValue: Number(numeric) }),
+      ...(!parts && NUMERIC[type] && { numericValue: Number(numeric) }),
+      ...(parts && { jsonValue: Object.fromEntries(parts.map((c) => [c.code, Number(components[c.code])])) }),
       ...(needsCode && type !== 'BEHAVIOR' && { codeValue: code }),
       ...(type === 'BEHAVIOR' && {
         jsonValue: { occurred: occurred === 'yes', ...(occurred === 'yes' && { behaviorCode: code, description }) },
@@ -111,7 +133,17 @@ export function CareResultForm({ type, busy, failure, importance, windowFrom, se
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <ProblemAlert problem={catalogError} />
-      {NUMERIC[type] && (
+      {parts?.map((c) => (
+        <CareField
+          key={c.code}
+          label={`${c.name} (${indicator.unit})`}
+          type="number"
+          value={components[c.code] ?? ''}
+          onChange={(v) => setComponents((all) => ({ ...all, [c.code]: v }))}
+          disabled={busy}
+        />
+      ))}
+      {!parts && NUMERIC[type] && (
         <CareField
           label={NUMERIC[type]}
           type="number"

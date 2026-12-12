@@ -1,3 +1,4 @@
+import { json, mockRoutes } from '@/test/fetchRoutes'
 import { expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { CareResultForm } from './CareResultForm'
@@ -72,4 +73,33 @@ it('FR_034_dangLuuKhongNhanThemLenhVaGiuLyDoBatBuoc', () => {
   expect(button).toBeDisabled()
   fireEvent.submit(button.closest('form'))
   expect(submit).not.toHaveBeenCalled()
+})
+
+// api-005 2026-12-12: chỉ số nhiều thành phần nhập từng thành phần, gửi jsonValue
+it('FR_034_huyetApNhapTungThanhPhanVaGuiJsonValue', async () => {
+  const api = mockRoutes()
+  api.on(
+    'GET',
+    '/vital-sign-catalog',
+    json(200, [
+      {
+        code: 'BLOOD_PRESSURE',
+        unit: 'mmHg',
+        components: [
+          { code: 'SYSTOLIC', name: 'Tâm thu' },
+          { code: 'DIASTOLIC', name: 'Tâm trương' },
+        ],
+      },
+    ]),
+  )
+  const submit = vi.fn()
+  render(<CareResultForm type="MEASURED_VALUE" vitalSignType="BLOOD_PRESSURE" importance="NORMAL" onSubmit={submit} />)
+  fireEvent.change(await screen.findByLabelText('Tâm thu (mmHg)'), { target: { value: '120' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu kết quả' }))
+  expect(submit).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('Tâm trương (mmHg)'), { target: { value: '80' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu kết quả' }))
+  expect(submit).toHaveBeenCalledWith({ jsonValue: { SYSTOLIC: 120, DIASTOLIC: 80 } })
+  expect(screen.queryByLabelText('Giá trị đo')).not.toBeInTheDocument()
+  vi.unstubAllGlobals()
 })
