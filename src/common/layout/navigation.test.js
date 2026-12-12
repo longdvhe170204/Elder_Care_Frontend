@@ -13,6 +13,8 @@ describe('navForRole', () => {
       'notifications',
       'care-tasks',
       'medication',
+      // Người nhận tại tầng: quyền nhận phiếu theo ca, không có ở /me/permissions
+      'meals',
       'approval-requests',
     ])
   })
@@ -106,7 +108,7 @@ describe('navForRole', () => {
   it('có quyền thật: nhóm không có chức năng nào được cấp thì ẩn', () => {
     const labels = navForRole('NURSING_STAFF', (fn) => fn === 'MEDICATION_ADMINISTRATION').map((g) => g.label)
 
-    expect(labels).toEqual([null, 'Thuốc và sức khỏe', 'Quản trị'])
+    expect(labels).toEqual([null, 'Thuốc và sức khỏe', 'Dinh dưỡng, bữa ăn', 'Quản trị'])
   })
 
   // Chủ dự án 2026-11-29: khối đầu cố định chỉ Tổng quan, Báo cáo, Thông báo; bỏ nhóm ghim "Việc chính", mục về đúng

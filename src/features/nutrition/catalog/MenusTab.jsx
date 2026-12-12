@@ -33,7 +33,7 @@ import {
 } from '../nutritionView'
 
 // Thực đơn tuần chung của viện (011 FR-024 → FR-031, BR-M08-08; Q-445): bếp lập nội dung ở Nháp (mỗi ngày, bữa một danh
-// sách món), xem số suất dự kiến và số người theo dị ứng, gửi duyệt; Quản lý viện công bố hoặc trả lại. Sau công bố bếp
+// sách món), xem số suất dự kiến và số người theo dị ứng, gửi duyệt; Bác sĩ công bố hoặc trả lại. Sau công bố bếp
 // đổi món có lý do. Không kiểm tra độ phủ, lặp món, dị ứng.
 
 // Số suất dự kiến và số người cao tuổi theo loại dị ứng mỗi ngày, bữa (FR-025a): không tên, phòng, tầng.
@@ -226,9 +226,10 @@ function MenuContentSheet({ menu, etag, meals, dishes, editable, onClose, onSave
   )
 }
 
-function DishSwapForm({ menu, meals, dishes, onClose, onDone }) {
+function DishSwapForm({ menu, today, meals, dishes, onClose, onDone }) {
   const [form, setForm] = useState({
-    date: menu.weekStart,
+    // Không đổi món bữa đã qua: mở sẵn hôm nay khi đang trong tuần của thực đơn
+    date: weekDays(menu.weekStart).includes(today) ? today : menu.weekStart,
     mealId: meals[0]?.id ?? '',
     oldDishId: '',
     newDishId: '',
@@ -261,7 +262,7 @@ function DishSwapForm({ menu, meals, dishes, onClose, onDone }) {
       <SheetContent className="overflow-y-auto p-6 sm:max-w-2xl">
         <SheetTitle className="type-title">Đổi món</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
-          Thay, thêm hoặc bớt món của một bữa; bữa đã chốt suất thì tạo phát sinh tới bếp; Quản lý viện được báo (FR-031).
+          Thay, thêm hoặc bớt món của một bữa; bữa đã chốt suất thì tạo phát sinh tới bếp; Bác sĩ được báo (FR-031).
         </SheetDescription>
         <FieldGroup className="mt-4">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -354,7 +355,7 @@ function DishSwapForm({ menu, meals, dishes, onClose, onDone }) {
   )
 }
 
-function MenuDetail({ summary, meals, dishes, kitchen, approver, onChanged, Title, Description }) {
+function MenuDetail({ summary, today, meals, dishes, kitchen, approver, onChanged, Title, Description }) {
   const detail = useLoad(() => getMenusById({ path: { id: summary.id } }), [summary.id, summary.version])
   const [sheet, setSheet] = useState(null)
   const [mode, setMode] = useState(null)
@@ -492,6 +493,7 @@ function MenuDetail({ summary, meals, dishes, kitchen, approver, onChanged, Titl
       {sheet === 'swap' && menu && (
         <DishSwapForm
           menu={menu}
+          today={today}
           meals={meals}
           dishes={dishes}
           onClose={() => setSheet(null)}
@@ -587,6 +589,7 @@ export function MenusTab({ today, meals, dishes, kitchen, approver, openedKey, o
       <MenuDetail
         key={m.id}
         summary={m}
+        today={today}
         meals={meals}
         dishes={dishes}
         kitchen={kitchen}
@@ -607,9 +610,14 @@ export function MenusTab({ today, meals, dishes, kitchen, approver, openedKey, o
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         {approver && (
-          <Button variant={pending ? 'default' : 'outline'} className="h-11" aria-pressed={pending} onClick={() => setPending(!pending)}>
-            Chờ duyệt
-          </Button>
+          <>
+            <Button variant={pending ? 'default' : 'outline'} className="h-11" aria-pressed={pending} onClick={() => setPending(true)}>
+              Chờ duyệt
+            </Button>
+            <Button variant={pending ? 'outline' : 'default'} className="h-11" aria-pressed={!pending} onClick={() => setPending(false)}>
+              Theo tuần
+            </Button>
+          </>
         )}
         {!pending && (
           <>

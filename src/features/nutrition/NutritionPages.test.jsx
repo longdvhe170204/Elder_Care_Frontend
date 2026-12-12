@@ -186,3 +186,56 @@ it('Lưu mẫu: đổi sang bữa có món rồi bỏ tick một món, mọi mó
     { dishId: 2, retained: false, notRetainedReason: 'Hết hộp' },
   ])
 })
+
+it('Suất ăn: người nhận tại tầng (quyền theo ca, không có ở /me/permissions) thấy phiếu và nhận được', async () => {
+  permissions([])
+  api.on(
+    'GET',
+    '/daily-meals',
+    json(200, [{ dailyMealId: 9, mealId: 1, mealName: 'Bữa trưa', date: '2026-11-08', closed: true }]),
+  )
+  api.on(
+    'GET',
+    '/meal-slips',
+    json(200, [
+      { id: 7, group: 'FLOOR', floorArea: 'Tầng 1', meal: 'Bữa trưa', dishes: [], portionCount: 4, status: 'DELIVERED' },
+    ]),
+  )
+  api.on('POST', '/meal-slips/7/receive', json(200, {}))
+  render(
+    <PermissionsProvider>
+      <MealsPage role="CAREGIVER" initialDate="2026-11-08" />
+    </PermissionsProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Tầng 1' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Nhận phiếu' }))
+  await waitFor(() => expect(api.calls('POST', '/meal-slips/7/receive')).toHaveLength(1))
+})
+
+it('Lưu mẫu: bữa không có món từ thực đơn thì bếp tự chọn món đã nấu', async () => {
+  permissions([
+    ['MEAL_PREPARATION', 'VIEW'],
+    ['MEAL_PREPARATION', 'CREATE'],
+  ])
+  api.on(
+    'GET',
+    '/daily-meals',
+    json(200, [{ dailyMealId: 9, mealId: 1, mealName: 'Bữa trưa', date: '2026-11-08', closed: true }]),
+  )
+  api.on('GET', '/nutrition/dishes', json(200, [{ id: 3, name: 'Cháo gà', status: 'ACTIVE' }]))
+  api.on('GET', '/daily-meals/9/retained-samples', json(200, { sample: null, dishes: [] }))
+  api.on('POST', '/daily-meals/9/retained-samples', json(201, {}))
+  render(
+    <PermissionsProvider>
+      <MealsPage initialDate="2026-11-08" />
+    </PermissionsProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Lưu mẫu' }))
+  await screen.findByRole('option', { name: 'Cháo gà' })
+  fireEvent.change(screen.getByLabelText('Thêm món đã nấu'), { target: { value: '3' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Ghi lưu mẫu' }))
+  await waitFor(() => expect(api.calls('POST', '/daily-meals/9/retained-samples')).toHaveLength(1))
+  expect(JSON.parse(api.calls('POST', '/daily-meals/9/retained-samples')[0][1].body).dishes).toEqual([
+    { dishId: 3, retained: true },
+  ])
+})

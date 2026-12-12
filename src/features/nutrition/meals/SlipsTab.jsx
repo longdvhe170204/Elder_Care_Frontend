@@ -108,7 +108,11 @@ function SlipDetail({ slip, floors, can, onChanged, Title, Description }) {
         <StatusBadge status={label(SLIP_STATUS, slip.status)} />
         <Title className="type-title">{`Phiếu ${slip.meal}, ${slipGroupName(slip, floors)}`}</Title>
         <Description className="type-body-sm text-muted-foreground">
-          {(slip.flags ?? []).map((f) => label(CLOSING_FLAG, f)).join(', ') ||
+          {/* Thực đơn công bố hoặc đổi món sau lúc chốt thì phiếu đã có món: bỏ dấu "chưa có thực đơn" */}
+          {(slip.flags ?? [])
+            .filter((f) => f !== 'NO_MENU' || !slip.dishes?.length)
+            .map((f) => label(CLOSING_FLAG, f))
+            .join(', ') ||
             (slip.group === 'STAFF' ? 'Suất của Quản lý viện, nhân viên trong ca' : 'Phiếu bữa ăn của tầng/khu')}
         </Description>
       </div>
@@ -323,7 +327,10 @@ export function SlipsTab({ meals, floors, can, openedKey, open, announce }) {
       {slips.data === null ? (
         !slips.failure && <Skeleton className="h-24 w-full" />
       ) : slips.data.length === 0 ? (
-        <p className="type-body-sm text-muted-foreground">Không có phiếu nào của bữa này trong phạm vi của bạn.</p>
+        <p className="type-body-sm text-muted-foreground">
+          Không có phiếu nào của bữa này trong phạm vi của bạn.
+          {can.receiver && ' Phiếu của tầng chỉ hiện với người nhận tại tầng trong ca đang diễn ra.'}
+        </p>
       ) : (
         <Card className="py-0">
           <Table aria-label="Phiếu bữa ăn">
