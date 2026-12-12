@@ -53,7 +53,7 @@ function ClosingTable({ result, floors }) {
   )
 }
 
-function ExtraPortionForm({ meal, floors, residents, onClose, onDone }) {
+export function ExtraPortionForm({ meal, floors, residents, onClose, onDone }) {
   const [form, setForm] = useState({ residentId: '', floorAreaId: '', reason: '' })
   const [submitted, setSubmitted] = useState(false)
   const { busy, failure, run } = useCommand()
