@@ -2,18 +2,22 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getContracts, getResidentsById } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DetailLayout } from '@/common/DetailLayout'
+import { FilterBar } from '@/common/FilterBar'
 import { PageHeader } from '@/common/PageHeader'
 import { PermissionDeniedState } from '@/common/PageState'
+import { Pager } from '@/common/Pager'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate } from '@/common/dateTime'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
-import { CONTRACT_STATUS, RESIDENCE_TYPES, labelOf } from './admissionLabels'
+import { CONTRACT_STATUS, RESIDENCE_TYPES, labelOf, plain } from './admissionLabels'
 import { ContractDetail, ContractSheet } from './ContractParts'
 
 // Hợp đồng (004 T038; US3, US4, FR-019 → FR-031): bảng hợp đồng lọc theo trạng thái kèm số đếm, khung chi tiết có lệnh theo
@@ -26,6 +30,9 @@ const FILTERS = [
   ['DONE', 'Đã xong', ['ENDED', 'TERMINATED', 'CANCELLED']],
 ]
 
+// Mỗi trang 10 hợp đồng như màn Điều chỉnh hợp đồng
+const PAGE_SIZE = 10
+
 // contractId: mở từ thông báo nhắc hợp đồng sắp hết hạn, quá hạn (demo 2026-11-25), chọn sẵn bộ lọc và mở chi tiết
 export function ContractsPage({ contractId = null } = {}) {
   const { can } = usePermissions()
@@ -36,6 +43,8 @@ export function ContractsPage({ contractId = null } = {}) {
   const [sheet, setSheet] = useState(null)
   const [announcement, setAnnouncement] = useState('')
   const [names, setNames] = useState({})
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(0)
   const requested = useRef(new Set())
 
   const loadNames = useCallback((rows) => {
@@ -73,7 +82,13 @@ export function ContractsPage({ contractId = null } = {}) {
 
   const nameOf = (c) => names[c.residentId] ?? `Người cao tuổi mã ${c.residentId}`
   const statusesOf = (key) => FILTERS.find(([k]) => k === key)[2]
-  const rows = (contracts ?? []).filter((c) => statusesOf(filter).includes(c.status))
+  // Ô tìm khớp họ tên người cao tuổi (không phân biệt dấu, hoa thường) hoặc mã hợp đồng, trong nhóm đang chọn
+  const term = plain(query.trim())
+  const inGroup = (contracts ?? []).filter((c) => statusesOf(filter).includes(c.status))
+  const rows = inGroup.filter((c) => !term || plain(nameOf(c)).includes(term) || plain(c.contractNumber).includes(term))
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const shownPage = Math.min(page, pages - 1)
+  const pageRows = rows.slice(shownPage * PAGE_SIZE, (shownPage + 1) * PAGE_SIZE)
   const current = (contracts ?? []).find((c) => c.id === opened)
 
   function changed(message) {
@@ -125,7 +140,7 @@ export function ContractsPage({ contractId = null } = {}) {
         variant="filter"
         size="lg"
         value={[filter]}
-        onValueChange={(n) => n[0] && setFilter(n[0])}
+        onValueChange={(n) => n[0] && (setPage(0), setFilter(n[0]))}
         aria-label="Lọc hợp đồng theo trạng thái"
       >
         {FILTERS.map(([key, label, statuses]) => (
@@ -134,6 +149,18 @@ export function ContractsPage({ contractId = null } = {}) {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
+      <FilterBar>
+        <Field>
+          <FieldLabel htmlFor="contract-search">Tìm hợp đồng</FieldLabel>
+          <Input
+            id="contract-search"
+            type="search"
+            value={query}
+            onChange={(e) => (setPage(0), setQuery(e.target.value))}
+            placeholder="Họ tên người cao tuổi hoặc mã hợp đồng"
+          />
+        </Field>
+      </FilterBar>
       <p role="status" className="empty:hidden type-body-sm">
         {announcement}
       </p>
@@ -141,7 +168,11 @@ export function ContractsPage({ contractId = null } = {}) {
       {contracts === null ? (
         <Skeleton className="h-24 w-full" />
       ) : rows.length === 0 ? (
-        !failure && <p className="type-body-sm text-muted-foreground">Không có hợp đồng nào trong nhóm này.</p>
+        !failure && (
+          <p className="type-body-sm text-muted-foreground">
+            {inGroup.length > 0 ? 'Không có hợp đồng nào khớp ô tìm.' : 'Không có hợp đồng nào trong nhóm này.'}
+          </p>
+        )
       ) : (
         <Card className="py-0">
           <Table aria-label="Hợp đồng">
@@ -154,7 +185,7 @@ export function ContractsPage({ contractId = null } = {}) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((c) => (
+              {pageRows.map((c) => (
                 <TableRow key={c.id} className={c.id === opened ? 'bg-accent/40' : undefined}>
                   <TableCell className="whitespace-normal pl-4">
                     <button
@@ -183,6 +214,7 @@ export function ContractsPage({ contractId = null } = {}) {
           </Table>
         </Card>
       )}
+      <Pager page={shownPage} pages={pages} setPage={setPage} label="Trang hợp đồng" />
     </DetailLayout>
   )
 }

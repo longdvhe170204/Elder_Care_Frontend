@@ -274,6 +274,47 @@ describe('ContractsPage', () => {
     renderPage()
     expect(await screen.findByText(/Bạn không có quyền xem/)).toBeInTheDocument()
   })
+
+  // Ô tìm theo họ tên (không phân biệt dấu) hoặc mã hợp đồng, lọc trong nhóm trạng thái đang chọn
+  it('timHopDong_theoTenKhongDau_hoacMaHopDong', async () => {
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Lê Văn Hải' })).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Tìm hợp đồng'), { target: { value: 'nguyen thi lan' } })
+    expect(screen.getByRole('button', { name: 'Nguyễn Thị Lan' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Lê Văn Hải' })).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Tìm hợp đồng'), { target: { value: 'HD-032' } })
+    expect(screen.getByRole('button', { name: 'Lê Văn Hải' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Nguyễn Thị Lan' })).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Tìm hợp đồng'), { target: { value: 'không có ai' } })
+    expect(screen.getByText('Không có hợp đồng nào khớp ô tìm.')).toBeInTheDocument()
+  })
+
+  // Mỗi trang 10 hợp đồng; đổi nhóm hoặc ô tìm thì về trang đầu
+  it('phanTrang_10HopDongMotTrang', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      ...ACTIVE,
+      id: 100 + i,
+      residentId: 7,
+      contractNumber: `HD-1${String(i).padStart(2, '0')}`,
+    }))
+    api.on('GET', '/contracts', json(200, many))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Hiệu lực 12' }))
+    expect(await screen.findByText('HD-100')).toBeInTheDocument()
+    expect(screen.getByText('Trang 1/2')).toBeInTheDocument()
+    expect(screen.queryByText('HD-110')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sau' }))
+    expect(screen.getByText('Trang 2/2')).toBeInTheDocument()
+    expect(screen.getByText('HD-110')).toBeInTheDocument()
+    expect(screen.queryByText('HD-100')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Tìm hợp đồng'), { target: { value: 'HD-1' } })
+    expect(screen.getByText('Trang 1/2')).toBeInTheDocument()
+  })
 })
 
 // Demo 2026-11-25: mở từ thông báo nhắc hợp đồng sắp hết hạn, quá hạn: chọn sẵn bộ lọc và mở chi tiết hợp đồng đó
