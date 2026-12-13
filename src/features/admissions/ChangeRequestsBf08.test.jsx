@@ -213,12 +213,9 @@ describe('BF-08 sửa đổi', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ghi nhận phụ lục đã ký' }))
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByRole('option', { name: 'Trần Văn Nam' })
+    // Chỉ có một người đại diện thì chọn sẵn người đó (góp ý test BF-08 2026-12-13)
+    await waitFor(() => expect(within(dialog).getByLabelText('Người đại diện ký')).toHaveValue('44'))
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu ghi nhận' }))
-    expect(await within(dialog).findByText('Chọn người đại diện đã ký')).toBeInTheDocument()
-    expect(api.calls('POST', '/residency-change-requests/12/addendum-signature')).toHaveLength(0)
-
-    fireEvent.change(within(dialog).getByLabelText('Người đại diện ký'), { target: { value: '44' } })
     fireEvent.change(within(dialog).getByLabelText('Người ký phía viện'), { target: { value: '7' } })
     fireEvent.change(within(dialog).getByLabelText('Bản scan phụ lục đã ký'), {
       target: { files: [new File(['x'], 'phu-luc.pdf', { type: 'application/pdf' })] },

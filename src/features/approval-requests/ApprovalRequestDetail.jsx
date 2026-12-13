@@ -3,6 +3,7 @@ import {
   ApiError,
   getApprovalRequestsById,
   getAuditLogsEntitiesByEntityTypeByEntityId,
+  getResidencyChangeRequestsById,
   postApprovalRequestsByIdApprove,
   postApprovalRequestsByIdCancel,
   postApprovalRequestsByIdReject,
@@ -25,6 +26,7 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { problemOf } from '@/common/problem'
 import { formatDate, formatDateTime } from '@/common/dateTime'
+import { ResidentOpinions } from '@/features/admissions/ChangeActions'
 import { ChangeContent } from '@/features/admissions/ChangeParts'
 import { DisposalContent } from '@/features/belongings/DisposalContent'
 import {
@@ -56,7 +58,33 @@ function valueText(value) {
   return String(value)
 }
 
-function EffectiveLine({ request }) {
+// Yêu cầu điều chỉnh hợp đồng đọc thêm bản của api-004 (tên người ghi xác nhận, trạng thái phụ lục); không đọc được thì
+// dùng nội dung thô của api-000 như trước
+function useResidencyChange(request) {
+  const [change, setChange] = useState(null)
+  const residency = request?.type === 'M02.RESIDENCY_CHANGE'
+  useEffect(() => {
+    let live = true
+    if (!residency) return
+    getResidencyChangeRequestsById({ path: { id: request.id } })
+      .then(({ data }) => live && setChange(data ?? null))
+      .catch(() => live && setChange(null))
+    return () => {
+      live = false
+    }
+  }, [residency, request?.id, request?.status])
+  return residency ? change : null
+}
+
+function EffectiveLine({ request, change }) {
+  // Duyệt xong phụ lục còn chờ người đại diện ký thì chưa thể có hiệu lực (BF-08 bước 3a)
+  if (request.status === 'APPROVED' && change?.addendum?.status === 'PENDING_SIGNATURE') {
+    return (
+      <p className="font-medium">
+        {`Chờ ký phụ lục; dự kiến hiệu lực ngày ${formatDate(request.requestedEffectiveDate)}`}
+      </p>
+    )
+  }
   if (request.status === 'APPLIED' && request.actualEffectiveDate) {
     return (
       <p className="font-medium">
@@ -136,6 +164,7 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(null)
   const subject = useRequestSubject(state.request?.content)
+  const change = useResidencyChange(state.request)
 
   // Tải lại sau 409/412 giữ nguyên khung, không hiện trạng thái đang tải
   const load = useCallback(
@@ -246,7 +275,7 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
           <StatusBadge status={statusLabel(request.status)} />
         </div>
         <Description className="type-body-sm tabular-nums text-muted-foreground">{request.displayCode}</Description>
-        <EffectiveLine request={request} />
+        <EffectiveLine request={request} change={change} />
         {request.closingReason && <p className="text-foreground">{`Lý do đóng: ${request.closingReason}`}</p>}
       </div>
 
@@ -294,10 +323,15 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
       {request.type === 'M02.RESIDENCY_CHANGE' ? (
         <div className="flex flex-col gap-4">
           <ChangeContent
-            content={{ ...request.content, residentId: subject?.residentId ?? request.content?.residentId }}
+            content={{
+              ...(change ?? request.content),
+              residentId: subject?.residentId ?? change?.residentId ?? request.content?.residentId,
+            }}
             compact
             boxed
           />
+          {/* Người duyệt cần thấy ý kiến của chính người cao tuổi (BF-08 bước 1c, BR-M01-15); chỉ xem */}
+          <ResidentOpinions request={{ approvalRequestId: request.id, status: request.status }} canRecord={false} />
           {onNavigate && (
             <Button
               variant="outline"

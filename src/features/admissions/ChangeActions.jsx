@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import {
   getResidencyChangeRequestsByIdResidentOpinions,
@@ -65,6 +65,14 @@ function useRepresentatives(residentId) {
 
 export function RepresentativeSelect({ id, residentId, value, onChange, error, label = 'Người đại diện' }) {
   const list = useRepresentatives(residentId)
+  // Chỉ có một người đại diện thì chọn sẵn người đó; người dùng vẫn đổi được về trống
+  const only = list?.length === 1 ? list[0].id : null
+  const prefilled = useRef(false)
+  useEffect(() => {
+    if (only == null || prefilled.current) return
+    prefilled.current = true
+    if (value == null) onChange(only)
+  }, [only, value, onChange])
   return (
     <Field data-invalid={!!error || undefined}>
       <FieldLabel htmlFor={id} className="font-semibold text-foreground">
