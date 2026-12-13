@@ -33,7 +33,6 @@ import { CreateRightChangeRequestSheet } from './right-change-requests/CreateRig
 import { RightChangeRequestDetail } from './right-change-requests/RightChangeRequestDetail'
 import { RightChangeRequestTable } from './right-change-requests/RightChangeRequestTable'
 import { VisitPickupWishes } from './right-change-requests/VisitPickupWishes'
-import { PopupSide } from '@/common/popupSide'
 import { describeRequest } from './right-change-requests/requestLabels'
 
 // Hồ sơ người thân và quan hệ của một người cao tuổi (012 T013; US1, FR-001 → FR-012; Phụ lục 27 dòng "Hồ sơ, quan hệ,
@@ -432,16 +431,14 @@ export function FamilyMembersPage({ residentId = null, openAdd = false } = {}) {
             )}
           </section>
           {wishes && can(WISHES, 'VIEW') && (
-            <PopupSide.Provider value="center">
-              <VisitPickupWishes
-                residentId={resident.id}
-                residentName={resident.name}
-                wishes={wishes}
-                relationships={relationships ?? []}
-                canCreate={can(WISHES, 'CREATE')}
-                onChanged={changed}
-              />
-            </PopupSide.Provider>
+            <VisitPickupWishes
+              residentId={resident.id}
+              residentName={resident.name}
+              wishes={wishes}
+              relationships={relationships ?? []}
+              canCreate={can(WISHES, 'CREATE')}
+              onChanged={changed}
+            />
           )}
           {sheet === 'add' && (
             <AddRelationshipSheet

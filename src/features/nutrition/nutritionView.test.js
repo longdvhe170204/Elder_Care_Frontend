@@ -19,11 +19,11 @@ it('lệnh món theo trạng thái, chỉ của bếp (FR-004a, Q-445)', () => {
   expect(dishCommands({ status: 'CANCELLED' }, { kitchen: true })).toEqual([])
 })
 
-it('lệnh thực đơn: bếp gửi duyệt, Quản lý viện công bố hoặc trả lại (FR-029, Q-445)', () => {
+it('lệnh thực đơn: bếp gửi duyệt, Bác sĩ công bố hoặc trả lại (FR-029, Q-521)', () => {
   expect(menuCommands({ status: 'DRAFT' }, { kitchen: true })).toEqual(['submit', 'cancel'])
   expect(menuCommands({ status: 'PENDING_PUBLICATION' }, { kitchen: true })).toEqual(['withdraw'])
-  expect(menuCommands({ status: 'PENDING_PUBLICATION' }, { manager: true })).toEqual(['publish', 'return'])
-  expect(menuCommands({ status: 'PUBLISHED' }, { kitchen: true, manager: true })).toEqual([])
+  expect(menuCommands({ status: 'PENDING_PUBLICATION' }, { approver: true })).toEqual(['publish', 'return'])
+  expect(menuCommands({ status: 'PUBLISHED' }, { kitchen: true, approver: true })).toEqual([])
 })
 
 it('lệnh phiếu tách phía bếp và phía tầng (FR-047, FR-048)', () => {

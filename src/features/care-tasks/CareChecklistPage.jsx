@@ -225,11 +225,9 @@ export function CareChecklistPage({ shiftId: initialShiftId, taskId = null, role
         }
       }}
       label="Chi tiết công việc"
+      popup="lg"
       renderDetail={({ Title, Description }) =>
         selected && (
-          <>
-            {detailLoading && <p role="status">Đang tải chi tiết công việc…</p>}
-            <ProblemAlert problem={detailFailure} />
             <CareChecklistDetail
               key={selected.id}
               task={selected}
@@ -240,9 +238,16 @@ export function CareChecklistPage({ shiftId: initialShiftId, taskId = null, role
               readOnly={stale || detailLoading || Boolean(detailFailure)}
               onSaved={saved}
               onBusy={setBusy}
-            />
-            <FollowingAlerts key={`following-${selected.nctId}`} alertIds={followingIds[selected.nctId]} />
-          </>
+              twoPane
+              notice={
+                <>
+                  {detailLoading && <p role="status">Đang tải chi tiết công việc…</p>}
+                  <ProblemAlert problem={detailFailure} />
+                </>
+              }
+            >
+              <FollowingAlerts key={`following-${selected.nctId}`} alertIds={followingIds[selected.nctId]} />
+            </CareChecklistDetail>
         )
       }
     >

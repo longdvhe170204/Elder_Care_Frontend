@@ -102,7 +102,7 @@ function AdmissionForm({ resident, admission, onDone }) {
 export function CompleteAdmissionSheet({ resident, admission, open, onOpenChange, onDone }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent>
+      <SheetContent className="sm:max-w-lg">
         {open && <AdmissionForm resident={resident} admission={admission} onDone={onDone} />}
       </SheetContent>
     </Sheet>

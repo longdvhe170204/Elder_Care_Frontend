@@ -14,6 +14,7 @@ export const SOURCE_PAGES = {
   'M02.CONTRACT_OVERDUE': ['contracts', 'contractId', 'Mở hợp đồng'],
   // Demo 2026-11-26 (E): luồng kết thúc lưu trú; phần tử thứ tư là tham số thêm của màn đích
   'M15.APPROVAL_REQUEST': ['approval-requests', 'requestId', 'Mở yêu cầu phê duyệt'],
+  'M08.MENU': ['nutrition', 'menuId', 'Mở thực đơn'],
   'M11.BALANCE': ['balance', 'residentId', 'Mở số dư của người cao tuổi', { focus: 'resident' }],
   'M11.COST_STATEMENT': ['charges', 'statementId', 'Mở bảng chi phí'],
   'M02.RESIDENCY_ENDING': ['residency-endings', 'endingId', 'Mở hồ sơ kết thúc lưu trú'],

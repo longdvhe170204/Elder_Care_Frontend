@@ -30,6 +30,7 @@ const FLOW_LABELS = {
   INVENTORY_CHECK: 'Kiểm kê đồ gửi',
   SHIFT_ASSIGNMENT: 'Phân công ca',
   MEDICATION_RECONCILIATION: 'Đối chiếu thuốc',
+  WEEKLY_MENU: 'Thực đơn tuần',
   CARE_PLAN_REVIEW: 'Kế hoạch chăm sóc',
 }
 const STEP_LABELS = {
@@ -59,6 +60,7 @@ const STEP_LABELS = {
   ASSIGN_CARE: 'Phân người chăm sóc',
   CONFIRM_RECONCILIATION: 'Xác nhận phiếu đối chiếu',
   REVISE_RECONCILIATION: 'Sửa và gửi lại phiếu',
+  PUBLISH_MENU: 'Công bố hoặc trả lại',
   REVIEW_CARE_PLAN: 'Lập hoặc sửa kế hoạch chăm sóc',
 }
 // Màn mở của các luồng có nguồn việc riêng (000 FR-075b): [màn, tham số theo mã đối tượng]
@@ -71,6 +73,7 @@ const OPEN_PAGES = {
   FAMILY_STAY: ['family-stays'],
   FEEDBACK: ['feedback'],
   INVENTORY_CHECK: ['belongings', (id) => ({ tab: 'inventory', checkId: id })],
+  WEEKLY_MENU: ['nutrition'],
 }
 
 function WorkRow({ item, title = item.title, detail, onOpen }) {

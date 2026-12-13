@@ -139,7 +139,7 @@ export function StructureForm({ target, data, onSaved, onClose }) {
         </SheetTitle>
         <SheetDescription>Thay đổi được ghi nhật ký. Dữ liệu có tham chiếu lịch sử được giữ lại.</SheetDescription>
       </SheetHeader>
-      <form onSubmit={submit} className="flex flex-col gap-4 overflow-y-auto px-4 pb-6 type-body-sm">
+      <form onSubmit={submit} className="grid content-start items-start gap-4 overflow-y-auto px-4 pb-6 type-body-sm md:grid-cols-2">
         {loading ? (
           <p aria-busy="true">Đang tải dữ liệu…</p>
         ) : (
@@ -306,7 +306,7 @@ export function StructureForm({ target, data, onSaved, onClose }) {
             </>
           )}
         </ProblemAlert>
-        <div className="flex justify-end gap-2 border-t pt-4">
+        <div className="col-span-full flex justify-end gap-2 border-t pt-4">
           <Button type="button" variant="outline" onClick={onClose}>
             Đóng
           </Button>

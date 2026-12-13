@@ -471,7 +471,7 @@ export function AssessmentSheet({
             </SheetDescription>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-3">
             {state === 'loading' && (
               <div aria-busy="true" className="flex flex-col gap-2">
                 <span className="sr-only">Đang tải phiếu đánh giá</span>
@@ -481,16 +481,16 @@ export function AssessmentSheet({
             )}
             {state === 'error' && <ProblemAlert problem={failure} />}
             {state === 'ready' && (
-              <div className="grid gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <div className="grid gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
                 <form
                   id={FORM_ID}
                   onSubmit={save}
                   noValidate
                   aria-busy={busy || undefined}
-                  className="flex flex-col gap-5"
+                  className="flex flex-col gap-2"
                 >
-                  <fieldset className="flex flex-col gap-4" data-invalid={!!fieldErrors.comment || undefined}>
-                    <legend className="type-label mb-3">
+                  <fieldset className="grid items-start gap-x-3 gap-y-1.5 md:grid-cols-2" data-invalid={!!fieldErrors.comment || undefined}>
+                    <legend className="type-label mb-2">
                       Nhận xét đánh giá
                       <span aria-hidden="true" className="text-destructive">
                         {' '}
@@ -522,18 +522,19 @@ export function AssessmentSheet({
                         </Field>
                       )
                     })}
+                    <Field>
+                      <ChoiceTray
+                        id="assessment-care-note"
+                        label="Lưu ý chăm sóc hiện trên thẻ"
+                        options={CARE_NOTES}
+                        multiple
+                        value={form.careNote}
+                        onChange={set('careNote')}
+                        placeholder="Bấm để chọn hoặc gõ"
+                      />
+                    </Field>
                     {fieldErrors.comment && <FieldError>{fieldErrors.comment}</FieldError>}
                   </fieldset>
-
-                  <ChoiceTray
-                    id="assessment-care-note"
-                    label="Lưu ý chăm sóc hiện trên thẻ"
-                    options={CARE_NOTES}
-                    multiple
-                    value={form.careNote}
-                    onChange={set('careNote')}
-                    placeholder="Bấm để chọn hoặc gõ"
-                  />
 
                   <Field data-invalid={!!fieldErrors.careLevel || undefined}>
                     <FieldLabel id="assessment-level-label">

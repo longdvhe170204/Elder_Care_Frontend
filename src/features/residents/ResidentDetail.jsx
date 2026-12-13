@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { PopupSide } from '@/common/popupSide'
 import { ApiError, getResidentsById, getResidentsByIdLinkedProfiles, postResidentsByIdUpdatePersonalInfo } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -21,7 +20,9 @@ import { StatusTab } from '../status/StatusTab'
 import { CriticalCareSection } from '../critical-care/CriticalCareSection'
 import { FINAL_STATUSES } from '../wishes/wishLabels'
 import { WishTab } from '../wishes/WishTab'
+import { usePermissions } from '@/common/permissions/permissions'
 import { HealthTab } from './HealthTab'
+import { VitalSignTab } from '../vital-signs/VitalSignTab'
 import { GENDER_LABELS, ID_DOCUMENT_LABELS, STATUS_LABELS } from './residentLabels'
 import { VN_PHONE, normalizePhone } from './vnPhone'
 
@@ -104,6 +105,7 @@ function ResidentPhoto({ id, name, photoFileId }) {
 
 const PARTS = [
   { value: 'health', label: 'Sức khỏe' },
+  { value: 'vitals', label: 'Chỉ số' },
   { value: 'assessment', label: 'Đánh giá' },
   { value: 'status', label: 'Trạng thái' },
   { value: 'consent', label: 'Đồng ý' },
@@ -121,6 +123,7 @@ function PartContent({ part, residentId, profile, onChanged }) {
         allowedCommands={allowedCommands}
       />
     )
+  if (part === 'vitals') return <VitalSignTab residentId={residentId} open={!FINAL_STATUSES.includes(profile.status)} />
   if (part === 'assessment')
     return (
       <>
@@ -212,9 +215,7 @@ export function ResidentPartSheet({ residentId, part, onClose, onChanged }) {
         </SheetHeader>
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-6">
           <ProblemAlert problem={failure} />
-          <PopupSide.Provider value="center">
-            {profile && <PartContent part={part} residentId={residentId} profile={profile} onChanged={changed} />}
-          </PopupSide.Provider>
+          {profile && <PartContent part={part} residentId={residentId} profile={profile} onChanged={changed} />}
         </div>
       </SheetContent>
     </Sheet>
@@ -222,6 +223,7 @@ export function ResidentPartSheet({ residentId, part, onClose, onChanged }) {
 }
 
 export function ResidentDetail({ residentId, onChanged, Title = 'h2', Description = 'p', inline = false }) {
+  const { can } = usePermissions()
   const [profile, setProfile] = useState(null)
   const [etag, setEtag] = useState(null)
   const [linked, setLinked] = useState([])
@@ -340,7 +342,11 @@ export function ResidentDetail({ residentId, onChanged, Title = 'h2', Descriptio
   // Vai trò không được xem phần sức khỏe (backend bỏ activeHealthItems) thì không có phần Sức khỏe (US2; FR-008), trừ
   // Hành chính được ghi phần tự khai khi Đang tiếp nhận (BR-M01-17, 001 T106): backend trả lệnh ghi trong allowedCommands
   const writesHealth = ['WRITE_INITIAL_HEALTH_RECORD', 'RECORD_HEALTH_ITEM'].some((c) => allowedCommands.includes(c))
-  const parts = PARTS.filter((p) => p.value !== 'health' || !hidden.includes('activeHealthItems') || writesHealth)
+  const parts = PARTS.filter(
+    (p) =>
+      (p.value !== 'health' || !hidden.includes('activeHealthItems') || writesHealth) &&
+      (p.value !== 'vitals' || can('VITAL_SIGN', 'VIEW')),
+  )
   const allergies = (profile?.activeHealthItems ?? [])
     .filter((item) => item.type === 'ALLERGY' && item.status !== 'EXCLUDED')
     .map((item) => item.allergen?.name ?? item.freeText)
@@ -637,12 +643,12 @@ export function ResidentDetail({ residentId, onChanged, Title = 'h2', Descriptio
                   if (!open) load()
                 }}
               >
-                <SheetContent className="sm:max-w-3xl">
+                                <SheetContent className={part === 'health' || part === 'vitals' ? 'sm:max-w-5xl' : 'sm:max-w-3xl'}>
                   <SheetHeader className="pt-6">
                     <SheetTitle className="type-title">{`${partLabel}: ${info.fullName}`}</SheetTitle>
                     <SheetDescription>{profile.profileCode}</SheetDescription>
                   </SheetHeader>
-                  <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-6">{partBody}</div>
+                  <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-4">{partBody}</div>
                 </SheetContent>
               </Sheet>
 
