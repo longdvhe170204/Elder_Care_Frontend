@@ -31,7 +31,7 @@ function Line({ label, value }) {
   )
 }
 
-function OperatorInfo({ info }) {
+function OperatorInfo({ info, reportedPlace }) {
   const resident = info.resident
   const person = resident
     ? [resident.fullName, resident.age != null && `${resident.age} tuổi`, GENDER[resident.gender]]
@@ -40,16 +40,27 @@ function OperatorInfo({ info }) {
     : null
   const place = [info.floor, info.roomOrPlace].filter(Boolean).join(', ')
   const hidden = (info.hiddenFields ?? []).map((f) => HIDDEN[f] ?? f)
+  // "Nơi" là giường của cụ (hoặc chỗ đặt nút); chỗ cụ tự báo và GPS hiện thêm để người gọi chọn đọc đúng nơi
+  const gps = info.location
+  const coordinates =
+    gps?.latitude != null && gps?.longitude != null
+      ? [
+          `${Number(gps.latitude).toFixed(5)}, ${Number(gps.longitude).toFixed(5)}`,
+          gps.accuracyMeters != null && `sai số khoảng ${Math.round(gps.accuracyMeters)} m`,
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : null
   return (
     <dl className="grid gap-3 sm:grid-cols-2">
       <Line label="Viện" value={[info.facility?.name, info.facility?.address].filter(Boolean).join(', ')} />
       <Line label="Điện thoại viện" value={info.facility?.phone} />
-      <Line label="Nơi" value={place} />
+      {reportedPlace && <Line label="Cụ báo đang ở" value={reportedPlace} />}
+      <Line label={reportedPlace ? 'Phòng của cụ' : 'Nơi'} value={place} />
+      {coordinates && <Line label="Vị trí GPS" value={coordinates} />}
       <Line label="Người cao tuổi" value={person} />
       {info.allergies && <Line label="Dị ứng" value={info.allergies.join(', ') || 'Chưa ghi nhận'} />}
-      {info.chronicConditions && (
-        <Line label="Bệnh nền" value={info.chronicConditions.join(', ') || 'Chưa ghi nhận'} />
-      )}
+      {info.chronicConditions && <Line label="Bệnh nền" value={info.chronicConditions.join(', ') || 'Chưa ghi nhận'} />}
       {hidden.length > 0 && (
         <p className="type-body-sm text-muted-foreground sm:col-span-2">
           Bạn không được xem {hidden.join(', ')}; người có quyền xem sức khỏe đọc phần này cho tổng đài.
@@ -60,7 +71,13 @@ function OperatorInfo({ info }) {
 }
 
 // triggerEvent: nút gọi nằm ở nơi khác (ô Gọi 115 đầu hồ sơ sự cố) phát sự kiện này; khối không vẽ nút gọi riêng
-export function Call115Panel({ subject = 'alerts', id, dial = (href) => window.location.assign(href), triggerEvent = null }) {
+export function Call115Panel({
+  subject = 'alerts',
+  id,
+  dial = (href) => window.location.assign(href),
+  triggerEvent = null,
+  reportedPlace = null,
+}) {
   const api = SOURCES[subject]
   const [pressKey] = useState(() => crypto.randomUUID())
   const [info, setInfo] = useState(null)
@@ -140,7 +157,7 @@ export function Call115Panel({ subject = 'alerts', id, dial = (href) => window.l
       {info && (
         <div className="flex flex-col gap-2 rounded-lg bg-muted/60 p-3">
           <span className="type-caption text-muted-foreground uppercase">Đọc cho tổng đài</span>
-          <OperatorInfo info={info} />
+          <OperatorInfo info={info} reportedPlace={reportedPlace} />
         </div>
       )}
       {attempt && !result && (

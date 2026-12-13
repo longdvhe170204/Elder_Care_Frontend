@@ -1,3 +1,4 @@
+import { request } from '@/api'
 import { getResidents, getResidentsById } from '@/api/api001'
 import {
   getAlerts,
@@ -35,6 +36,16 @@ export async function loadAlertBoard(options) {
   ids.forEach((id, i) => {
     if (profiles[i].status === 'fulfilled') names[id] = residentName(profiles[i].value.data)
   })
+  // Người đến giúp không phụ trách cụ: không đọc được hồ sơ, lấy tên qua chính cảnh báo (FR-044a)
+  await Promise.allSettled(
+    ids
+      .filter((id) => !names[id])
+      .map(async (id) => {
+        const alert = data.find((a) => a.residentId === id)
+        const found = await request('GET', '/alerts/{id}/resident', { path: { id: alert.id }, ...quiet(options) })
+        if (found.data?.fullName) names[id] = found.data.fullName
+      }),
+  )
   return { alerts: data, names }
 }
 

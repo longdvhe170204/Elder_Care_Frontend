@@ -24,6 +24,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('EmergencyCardPanel', () => {
+  it('FR_048_benhVienMongMuon_hienDeThamKhao', async () => {
+    api.on(
+      'GET',
+      '/incidents/11/transfer-out/info',
+      json(200, { treatmentWish: { preferredHospitals: [{ name: 'Bệnh viện Bạch Mai' }] } }),
+    )
+    render(<EmergencyCardPanel incidentId={11} />)
+    expect(await screen.findByText('Bệnh viện Bạch Mai')).toBeTruthy()
+    expect(screen.getByText('Cụ muốn đến (tham khảo, không bắt buộc)')).toBeTruthy()
+  })
+
   it('FR_048a_nguyenVongHieuLuc_hienLuaChon_bamXacNhan_guiLenhRoiBaoDaXacNhan', async () => {
     api.on('POST', '/incidents/11/confirm-wish-check', json(201, {}))
     render(<EmergencyCardPanel incidentId={11} />)
@@ -35,6 +46,24 @@ describe('EmergencyCardPanel', () => {
     expect(new Headers(init.headers).get('Idempotency-Key')).toBeTruthy()
     expect(await screen.findByText('Đã xác nhận đối chiếu nguyện vọng')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Xác nhận đã đối chiếu nguyện vọng' })).toBeNull()
+  })
+
+  it('FR_048_hienNguoiCanLienHeTruoc_gioChup_vaMucKhongTaiDuoc', async () => {
+    api.on(
+      'GET',
+      '/incidents/11/emergency-card',
+      json(200, {
+        ...CARD,
+        allergies: null,
+        endOfLifeWish: { ...CARD.endOfLifeWish, firstContact: 'Trần Văn Bình (con)' },
+        unavailable: ['allergies'],
+        snapshotAt: '2026-12-05T09:22:31Z',
+      }),
+    )
+    render(<EmergencyCardPanel incidentId={11} />)
+    expect(await screen.findByText(/Liên hệ trước: Trần Văn Bình/)).toBeTruthy()
+    expect(screen.getByText(/Thông tin chụp lúc .*2026/)).toBeTruthy()
+    expect(screen.getByText(/Không tải được: dị ứng/)).toBeTruthy()
   })
 
   it('FR_048_chuaCoNguyenVong_baoChuaCo_khongCoNutXacNhan', async () => {
