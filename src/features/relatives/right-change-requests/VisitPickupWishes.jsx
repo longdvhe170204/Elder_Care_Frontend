@@ -1,5 +1,4 @@
-import { useContext, useState } from 'react'
-import { PopupSide } from '@/common/popupSide'
+import { useState } from 'react'
 import { postResidentsByResidentIdVisitPickupWishes } from '@/api'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -54,7 +53,6 @@ function WishLine({ wish, relationships }) {
 // Dùng lại ở màn Phản hồi khi gắn mong muốn vào phản hồi Mong muốn (012 T072): nguồn đặt sẵn "Người cao tuổi nói"
 export function RecordWishSheet({ residentId, residentName, relationships, defaultSource = '', onClose, onDone }) {
   // Màn Người thân mở các form bằng popup giữa màn (chủ dự án yêu cầu 2026-12-07); màn khác giữ khung phải
-  const side = useContext(PopupSide)
   const active = relationships.filter((r) => r.status === 'ACTIVE')
   const [key] = useState(() => crypto.randomUUID())
   const [person, setPerson] = useState('')
@@ -107,7 +105,7 @@ export function RecordWishSheet({ residentId, residentName, relationships, defau
 
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <PopupContent size="md" side={side}>
+      <PopupContent size="md">
         <SheetTitle className="type-title">Ghi mong muốn mới</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           Mong muốn của {residentName} về người đến thăm, người đón. Mong muốn trước đó về cùng người, cùng việc chuyển

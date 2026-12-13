@@ -3,6 +3,7 @@ import { getResidentsById, postCareTasksByIdClaim, postCareTasksByIdNotPerform, 
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { CareNote, ChoiceNote } from '@/common/CareNotes'
+import { TwoPane } from '@/common/TwoPane'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { problemOf } from '@/common/problem'
@@ -27,12 +28,23 @@ function ProfileCodeLine({ residentId }) {
     }
   }, [residentId])
   if (loaded?.residentId !== residentId) return null
-  return (
-    <p className="type-label tabular-nums">{loaded.code ? `Mã hồ sơ ${loaded.code}` : 'Chưa đọc được mã hồ sơ'}</p>
-  )
+  return <p className="type-label tabular-nums">{loaded.code ? `Mã hồ sơ ${loaded.code}` : 'Chưa đọc được mã hồ sơ'}</p>
 }
 
-export function CareChecklistDetail({ task, reasons, Title, Description, onSaved, onBusy, readOnly, serverClock }) {
+// twoPane (popup lg): trái là thông tin công việc và phần theo dõi (children), phải là thông báo (notice) và form ghi
+export function CareChecklistDetail({
+  task,
+  reasons,
+  Title,
+  Description,
+  onSaved,
+  onBusy,
+  readOnly,
+  serverClock,
+  twoPane,
+  notice,
+  children,
+}) {
   const [notPerformed, setNotPerformed] = useState(false)
   const [reasonId, setReasonId] = useState('')
   const [note, setNote] = useState('')
@@ -72,23 +84,26 @@ export function CareChecklistDetail({ task, reasons, Title, Description, onSaved
     }
   }
   const can = (command) => !readOnly && task.commands.includes(command)
-  return (
+  const info = (
+    <div className="flex flex-col gap-3">
+      <StatusBadge status={task.status} />
+      <Title className="type-title">{task.title}</Title>
+      {task.taskType && <p className="type-body-sm text-muted-foreground">Loại công việc: {task.taskType}</p>}
+      <Description className="type-body-sm text-muted-foreground">
+        {timeText(task)}, {sourceText(task)}
+      </Description>
+      <WhoLine task={task} />
+      {task.nctId && <ProfileCodeLine residentId={task.nctId} />}
+      {task.content && <p>{task.content}</p>}
+      {task.awaitingRemeasure && <p className="text-warning-foreground">Chờ xác nhận đo lại</p>}
+      <ChoiceNote choices={task.riskChoices} />
+      <CareNote note={task.careNote} />
+      {task.assignee && <p className="type-body-sm text-muted-foreground">Phụ trách: {task.assignee}</p>}
+    </div>
+  )
+  const work = (
     <>
-      <div className="flex flex-col gap-3">
-        <StatusBadge status={task.status} />
-        <Title className="type-title">{task.title}</Title>
-        {task.taskType && <p className="type-body-sm text-muted-foreground">Loại công việc: {task.taskType}</p>}
-        <Description className="type-body-sm text-muted-foreground">
-          {timeText(task)}, {sourceText(task)}
-        </Description>
-        <WhoLine task={task} />
-        {task.nctId && <ProfileCodeLine residentId={task.nctId} />}
-        {task.content && <p>{task.content}</p>}
-        {task.awaitingRemeasure && <p className="text-warning-foreground">Chờ xác nhận đo lại</p>}
-        <ChoiceNote choices={task.riskChoices} />
-        <CareNote note={task.careNote} />
-        {task.assignee && <p className="type-body-sm text-muted-foreground">Phụ trách: {task.assignee}</p>}
-      </div>
+      {notice}
       <ProblemAlert problem={failure} />
       {task.awaitingRemeasure && !readOnly && task.nctId && (
         <TaskRemeasure residentId={task.nctId} taskId={task.id} onSaved={onSaved} />
@@ -159,6 +174,26 @@ export function CareChecklistDetail({ task, reasons, Title, Description, onSaved
         </div>
       )}
       {busy && <p role="status">Đang lưu…</p>}
+    </>
+  )
+  if (twoPane)
+    return (
+      <TwoPane
+        side={
+          <>
+            {info}
+            {children}
+          </>
+        }
+      >
+        {work}
+      </TwoPane>
+    )
+  return (
+    <>
+      {info}
+      {work}
+      {children}
     </>
   )
 }

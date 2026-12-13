@@ -31,20 +31,24 @@ function FollowingAlert({ id }) {
   }, [id])
   if (problem) return <ProblemAlert problem={problem} />
   if (!alert) return <Skeleton className="h-20 w-full" />
+  // Gập lại để popup công việc vừa màn; bấm tên để xem các lần theo dõi và ghi thêm
   return (
-    <AlertFollowUps
-      alert={alert}
-      title={`Đang theo dõi: ${typeLabel(alert.type)}`}
-      canRecord={(alert.allowedCommands ?? []).includes('follow-up')}
-      onRecorded={reload}
-    />
+    <details>
+      <summary className="flex min-h-11 cursor-pointer items-center type-label">{`Đang theo dõi: ${typeLabel(alert.type)}`}</summary>
+      <AlertFollowUps
+        alert={alert}
+        title="Các lần theo dõi"
+        canRecord={(alert.allowedCommands ?? []).includes('follow-up')}
+        onRecorded={reload}
+      />
+    </details>
   )
 }
 
 export function FollowingAlerts({ alertIds }) {
   if (!alertIds?.length) return null
   return (
-    <div className="flex flex-col gap-4 border-t pt-4">
+    <div className="flex flex-col gap-1 border-t pt-2">
       {alertIds.map((id) => (
         <FollowingAlert key={id} id={id} />
       ))}

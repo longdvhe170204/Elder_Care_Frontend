@@ -273,27 +273,29 @@ function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn, onHandof
     minutes(entry.time) > minutes(dose.to ?? windowOf(dose.time).to)
   const warnings = checkMeasurementWarnings(dose, entry.measure)
   return (
-    <fieldset className="flex flex-col gap-3.5 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+    <fieldset className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <legend className="sr-only">
         {dose.drug}, {dose.dose}
       </legend>
-      <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-800/40">
-        <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
-          {dose.drug} — <span className="text-[#24496f] dark:text-sky-300">{dose.dose}</span> ({dose.route})
-        </span>
-        <DoseTags dose={dose} />
-        {dose.postponed && (
-          <span className="type-caption text-amber-700 font-medium">Đã hoãn: {dose.postponedReason}. Hoãn không đổi mốc Bỏ lỡ.</span>
-        )}
+      <div className="grid items-center gap-3 md:grid-cols-2">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+          <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            {dose.drug} — <span className="text-[#24496f] dark:text-sky-300">{dose.dose}</span> ({dose.route})
+          </span>
+          <DoseTags dose={dose} />
+          {dose.postponed && (
+            <span className="type-caption text-amber-700 font-medium">Đã hoãn: {dose.postponedReason}. Hoãn không đổi mốc Bỏ lỡ.</span>
+          )}
+        </div>
+        <ReceiptBar dose={dose} onReceive={onReceive} onReturn={onReturn} onHandoff={onHandoff} />
       </div>
-      <ReceiptBar dose={dose} onReceive={onReceive} onReturn={onReturn} onHandoff={onHandoff} />
       {errors.receipt && <FieldError>{errors.receipt}</FieldError>}
       {!dose.locked && (
       <ToggleGroup
         variant="outline"
         value={entry.result ? [entry.result] : []}
         onValueChange={(n) => onChange({ result: n[0] ?? '' })}
-        className="grid w-full grid-cols-2"
+        className="grid w-full grid-cols-2 md:grid-cols-5"
         aria-label={`Kết quả liều ${dose.drug}`}
       >
         {resultsFor(dose).map((r) => (
@@ -305,152 +307,156 @@ function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn, onHandof
       )}
 
       {entry.result === 'Đã dùng' && (
-        <>
-          {/* FR-044, Q-393: hiện các lô Được sử dụng kèm hạn, không chọn lô, không đề xuất lô (Q-307) */}
-          {dose.source === 'Gia đình gửi' && (
-            <Field>
-              <FieldLabel>Lô thuốc gia đình gửi được sử dụng</FieldLabel>
-              <ul className="flex flex-col gap-1">
-                {dose.lots.map((l) => (
-                  <li key={l.code} className="flex justify-between rounded-md border px-3 py-2">
-                    <span className="type-label">{l.code}</span>
-                    <span
-                      className={cn('type-caption', l.expired ? 'text-warning-foreground' : 'text-muted-foreground')}
-                    >
-                      Hạn {l.expiry}
-                      {l.expired && ', hết hạn dùng'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <FieldDescription>Xác nhận liều không chọn lô và không trừ số lượng.</FieldDescription>
+        <div className="grid items-start gap-x-5 gap-y-3 md:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-3">
+            <Field data-invalid={(errors.time && true) || undefined}>
+              <FieldLabel htmlFor={`time-${dose.id}`}>Thời điểm dùng</FieldLabel>
+              <Input
+                id={`time-${dose.id}`}
+                inputMode="numeric"
+                value={entry.time}
+                onChange={(e) => onChange({ time: e.target.value })}
+                aria-invalid={(errors.time && true) || undefined}
+                className="h-11 w-32 tabular-nums"
+              />
+              {errors.time ? (
+                <FieldError>{errors.time}</FieldError>
+              ) : (
+                <FieldDescription>
+                  {late ? 'Sau cửa sổ: liều được ghi "đã dùng muộn" kèm giờ thực tế.' : 'Giờ 24h, không sau thời điểm ghi.'}
+                </FieldDescription>
+              )}
             </Field>
-          )}
-          <Field data-invalid={(errors.time && true) || undefined}>
-            <FieldLabel htmlFor={`time-${dose.id}`}>Thời điểm dùng</FieldLabel>
-            <Input
-              id={`time-${dose.id}`}
-              inputMode="numeric"
-              value={entry.time}
-              onChange={(e) => onChange({ time: e.target.value })}
-              aria-invalid={(errors.time && true) || undefined}
-              className="h-11 w-32 tabular-nums"
-            />
-            {errors.time ? (
-              <FieldError>{errors.time}</FieldError>
-            ) : (
-              <FieldDescription>
-                {late ? 'Sau cửa sổ: liều được ghi "đã dùng muộn" kèm giờ thực tế.' : 'Giờ 24h, không sau thời điểm ghi.'}
-              </FieldDescription>
+            {(dose.measurements ?? []).length > 0 && (
+              <Field data-invalid={(errors.measure && true) || undefined}>
+                <FieldLabel>Chỉ số đo trước khi dùng (nếu có)</FieldLabel>
+                <div className="flex flex-col gap-2">
+                  {dose.measurements.map((code) => (
+                    <div key={code} className="flex flex-wrap items-center gap-2">
+                      <label htmlFor={`measure-${dose.id}-${code}`} className="min-w-36 type-body-sm">
+                        {measurementLabel(code)}
+                      </label>
+                      <Input
+                        id={`measure-${dose.id}-${code}`}
+                        inputMode="decimal"
+                        value={entry.measure?.[code] ?? ''}
+                        onChange={(e) => onChange({ measure: { ...entry.measure, [code]: e.target.value } })}
+                        aria-invalid={(errors.measure && true) || undefined}
+                        className="h-11 w-28 shrink-0 tabular-nums"
+                      />
+                      <span className="type-caption text-muted-foreground">{measurementUnit(code)}</span>
+                      {thresholdNote(code, dose.measurementConditions) && (
+                        <span className="basis-full type-caption text-muted-foreground">
+                          {thresholdNote(code, dose.measurementConditions)}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                {errors.measure ? (
+                  <FieldError>{errors.measure}</FieldError>
+                ) : (
+                  <FieldDescription>
+                    Đơn yêu cầu đo trước khi dùng. Hệ thống không quyết định dùng hay không theo chỉ số; cần thì hoãn và báo Bác sĩ.
+                  </FieldDescription>
+                )}
+              </Field>
             )}
-          </Field>
-          {(dose.measurements ?? []).length > 0 && (
-            <Field data-invalid={(errors.measure && true) || undefined}>
-              <FieldLabel>Chỉ số đo trước khi dùng (nếu có)</FieldLabel>
+            {warnings.length > 0 && (
               <div className="flex flex-col gap-2">
-                {dose.measurements.map((code) => (
-                  <div key={code} className="flex flex-wrap items-center gap-2">
-                    <label htmlFor={`measure-${dose.id}-${code}`} className="min-w-36 type-body-sm">
-                      {measurementLabel(code)}
-                    </label>
-                    <Input
-                      id={`measure-${dose.id}-${code}`}
-                      inputMode="decimal"
-                      value={entry.measure?.[code] ?? ''}
-                      onChange={(e) => onChange({ measure: { ...entry.measure, [code]: e.target.value } })}
-                      aria-invalid={(errors.measure && true) || undefined}
-                      className="h-11 w-28 shrink-0 tabular-nums"
-                    />
-                    <span className="type-caption text-muted-foreground">{measurementUnit(code)}</span>
-                    {thresholdNote(code, dose.measurementConditions) && (
-                      <span className="basis-full type-caption text-muted-foreground">
-                        {thresholdNote(code, dose.measurementConditions)}
-                      </span>
+                {warnings.map((w) => (
+                  <div
+                    key={w.code}
+                    className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                  >
+                    <div className="flex items-start gap-2">
+                      <span className="text-sm">⚠️</span>
+                      <div className="flex flex-col gap-0.5">
+                        <span className="font-bold">
+                          Cảnh báo an toàn: {w.name} ({w.val} {w.unit}) bất thường
+                        </span>
+                        <span className="text-[11px] leading-relaxed">
+                          Khoảng an toàn: {w.min != null ? w.min : '—'} - {w.max != null ? w.max : '—'} {w.unit}. {w.instruction}
+                        </span>
+                      </div>
+                    </div>
+                    {entry.result !== 'Tạm giữ 1 liều' && (
+                      <div className="flex justify-end pt-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-7 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shadow-xs"
+                          onClick={() =>
+                            onChange({
+                              result: 'Tạm giữ 1 liều',
+                              reason: `Chỉ số ${w.name} bất thường: ${w.val} ${w.unit} (ngưỡng an toàn ${w.min ?? ''}-${w.max ?? ''} ${w.unit})`,
+                            })
+                          }
+                        >
+                          Chọn "Tạm giữ 1 liều" ngay
+                        </Button>
+                      </div>
                     )}
                   </div>
                 ))}
               </div>
-              {errors.measure ? (
-                <FieldError>{errors.measure}</FieldError>
-              ) : (
-                <FieldDescription>
-                  Đơn yêu cầu đo trước khi dùng. Hệ thống không quyết định dùng hay không theo chỉ số; cần thì hoãn và báo Bác sĩ.
-                </FieldDescription>
-              )}
-            </Field>
-          )}
-          {warnings.length > 0 && (
-            <div className="flex flex-col gap-2">
-              {warnings.map((w) => (
-                <div
-                  key={w.code}
-                  className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-                >
-                  <div className="flex items-start gap-2">
-                    <span className="text-sm">⚠️</span>
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-bold">
-                        Cảnh báo an toàn: {w.name} ({w.val} {w.unit}) bất thường
-                      </span>
-                      <span className="text-[11px] leading-relaxed">
-                        Khoảng an toàn: {w.min != null ? w.min : '—'} - {w.max != null ? w.max : '—'} {w.unit}. {w.instruction}
-                      </span>
-                    </div>
-                  </div>
-                  {entry.result !== 'Tạm giữ 1 liều' && (
-                    <div className="flex justify-end pt-1">
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="h-7 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shadow-xs"
-                        onClick={() =>
-                          onChange({
-                            result: 'Tạm giữ 1 liều',
-                            reason: `Chỉ số ${w.name} bất thường: ${w.val} ${w.unit} (ngưỡng an toàn ${w.min ?? ''}-${w.max ?? ''} ${w.unit})`,
-                          })
-                        }
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-3">
+            {/* FR-044, Q-393: hiện các lô Được sử dụng kèm hạn, không chọn lô, không đề xuất lô (Q-307) */}
+            {dose.source === 'Gia đình gửi' && (
+              <Field>
+                <FieldLabel>Lô thuốc gia đình gửi được sử dụng</FieldLabel>
+                <ul className="flex flex-wrap gap-2">
+                  {dose.lots.map((l) => (
+                    <li key={l.code} className="flex items-center gap-3 rounded-md border px-3 py-1.5">
+                      <span className="type-label">{l.code}</span>
+                      <span
+                        className={cn('type-caption', l.expired ? 'text-warning-foreground' : 'text-muted-foreground')}
                       >
-                        Chọn "Tạm giữ 1 liều" ngay
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          <Field>
-            <FieldLabel htmlFor={`incident-${dose.id}`}>Phân loại sự cố / phản ứng (nếu có)</FieldLabel>
-            <select
-              id={`incident-${dose.id}`}
-              value={entry.incidentType ?? ''}
-              onChange={(e) => onChange({ incidentType: e.target.value })}
-              className="h-10 rounded-md border bg-background px-3 text-sm"
-            >
-              <option value="">Không có sự cố</option>
-              <option value="Phản ứng bất lợi">Phản ứng bất lợi</option>
-              <option value="Nhầm thuốc">Nhầm thuốc</option>
-              <option value="Nhầm liều">Nhầm liều</option>
-              <option value="Nhầm thời điểm">Nhầm thời điểm</option>
-              <option value="Khác">Sự cố khác</option>
-            </select>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`reaction-${dose.id}`}>Phản ứng sau dùng / Chi tiết sự cố</FieldLabel>
-            <Textarea
-              id={`reaction-${dose.id}`}
-              rows={2}
-              value={entry.reaction}
-              onChange={(e) =>
-                onChange({
-                  reaction: entry.incidentType && !e.target.value.startsWith('[') ? e.target.value : e.target.value,
-                })
-              }
-            />
-            <FieldDescription>
-              Không bắt buộc. Có ghi phản ứng thì hệ thống tạo cảnh báo cho người phụ trách.
-            </FieldDescription>
-          </Field>
-        </>
+                        Hạn {l.expiry}
+                        {l.expired && ', hết hạn dùng'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <FieldDescription>Xác nhận liều không chọn lô và không trừ số lượng.</FieldDescription>
+              </Field>
+            )}
+            <Field>
+              <FieldLabel htmlFor={`incident-${dose.id}`}>Phân loại sự cố / phản ứng (nếu có)</FieldLabel>
+              <select
+                id={`incident-${dose.id}`}
+                value={entry.incidentType ?? ''}
+                onChange={(e) => onChange({ incidentType: e.target.value })}
+                className="h-10 rounded-md border bg-background px-3 text-sm"
+              >
+                <option value="">Không có sự cố</option>
+                <option value="Phản ứng bất lợi">Phản ứng bất lợi</option>
+                <option value="Nhầm thuốc">Nhầm thuốc</option>
+                <option value="Nhầm liều">Nhầm liều</option>
+                <option value="Nhầm thời điểm">Nhầm thời điểm</option>
+                <option value="Khác">Sự cố khác</option>
+              </select>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`reaction-${dose.id}`}>Phản ứng sau dùng / Chi tiết sự cố</FieldLabel>
+              <Textarea
+                id={`reaction-${dose.id}`}
+                rows={2}
+                value={entry.reaction}
+                onChange={(e) =>
+                  onChange({
+                    reaction: entry.incidentType && !e.target.value.startsWith('[') ? e.target.value : e.target.value,
+                  })
+                }
+              />
+              <FieldDescription>
+                Không bắt buộc. Có ghi phản ứng thì hệ thống tạo cảnh báo cho người phụ trách.
+              </FieldDescription>
+            </Field>
+          </div>
+        </div>
       )}
 
       {(entry.result === 'Từ chối' ||
@@ -537,11 +543,11 @@ function SheetBody({ group, now, problem, onSave, onReceive, onReturn, onHandoff
 
   return (
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
-      <SheetHeader className="gap-3 pt-6">
+      <SheetHeader className="gap-2 pt-4 pb-2">
         {/* Ảnh nhận diện để xác định đúng người trước khi cho dùng (DESIGN.md mục 2) */}
         <div className="flex items-center gap-3">
           <div className="flex shrink-0 flex-col items-center gap-1">
-            <ResidentAvatar name={r.name} code={r.code} initials={r.initials} className="size-16 type-title" />
+            <ResidentAvatar name={r.name} code={r.code} initials={r.initials} className="size-12 type-title" />
             {!r.photo && <span className="type-caption text-muted-foreground">Chưa có ảnh</span>}
           </div>
           <div className="flex flex-col gap-0.5">
@@ -578,7 +584,7 @@ function SheetBody({ group, now, problem, onSave, onReceive, onReturn, onHandoff
           <p className="type-body-sm">Không còn liều nào chờ ghi trong giờ này. Đóng khung và xem trạng thái trên thẻ.</p>
         )}
       </div>
-      <SheetFooter>
+      <SheetFooter className="pt-1 pb-3">
         {/* Lỗi lệnh nằm cạnh nút để thấy được dù đang cuộn ở đâu (DESIGN.md 7.4, PER-09) */}
         <ProblemAlert problem={problem} />
         {open.length > 0 && (
@@ -594,7 +600,7 @@ function SheetBody({ group, now, problem, onSave, onReceive, onReturn, onHandoff
 export function DoseSheet({ group, now, problem, onOpenChange, onSave, onReceive, onReturn, onHandoff }) {
   return (
     <Sheet open={!!group} onOpenChange={onOpenChange}>
-      <SheetContent side="center" className="sm:max-w-lg">{group && <SheetBody key={group.key} group={group} now={now} problem={problem} onSave={onSave} onReceive={onReceive} onReturn={onReturn} onHandoff={onHandoff} />}</SheetContent>
+      <SheetContent side="center" className="sm:max-w-5xl">{group && <SheetBody key={group.key} group={group} now={now} problem={problem} onSave={onSave} onReceive={onReceive} onReturn={onReturn} onHandoff={onHandoff} />}</SheetContent>
     </Sheet>
   )
 }

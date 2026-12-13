@@ -74,7 +74,7 @@ function HistoryBody({ group, current, history, canRecord }) {
 export function OpinionHistorySheet({ group, current, history, canRecord, onOpenChange }) {
   return (
     <Sheet open={!!group} onOpenChange={onOpenChange}>
-      <SheetContent>
+      <SheetContent className="sm:max-w-lg">
         {group && <HistoryBody key={group} group={group} current={current} history={history} canRecord={canRecord} />}
       </SheetContent>
     </Sheet>

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { PopupSide } from '@/common/popupSide'
 import { ApiError, getResidentsById, getResidentsByIdLinkedProfiles, postResidentsByIdUpdatePersonalInfo } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -216,9 +215,7 @@ export function ResidentPartSheet({ residentId, part, onClose, onChanged }) {
         </SheetHeader>
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-6">
           <ProblemAlert problem={failure} />
-          <PopupSide.Provider value="center">
-            {profile && <PartContent part={part} residentId={residentId} profile={profile} onChanged={changed} />}
-          </PopupSide.Provider>
+          {profile && <PartContent part={part} residentId={residentId} profile={profile} onChanged={changed} />}
         </div>
       </SheetContent>
     </Sheet>
@@ -646,13 +643,12 @@ export function ResidentDetail({ residentId, onChanged, Title = 'h2', Descriptio
                   if (!open) load()
                 }}
               >
-                {/* Chỉ số mở popup giữa màn (chủ dự án 2026-12-12), các phần khác giữ khung phải */}
-                <SheetContent side={part === 'vitals' ? 'center' : 'right'} className="sm:max-w-3xl">
+                                <SheetContent className={part === 'health' || part === 'vitals' ? 'sm:max-w-5xl' : 'sm:max-w-3xl'}>
                   <SheetHeader className="pt-6">
                     <SheetTitle className="type-title">{`${partLabel}: ${info.fullName}`}</SheetTitle>
                     <SheetDescription>{profile.profileCode}</SheetDescription>
                   </SheetHeader>
-                  <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-6">{partBody}</div>
+                  <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-4">{partBody}</div>
                 </SheetContent>
               </Sheet>
 

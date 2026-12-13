@@ -16,7 +16,6 @@ import { CommandSheet } from './CommandSheet'
 import { hhmm } from './doseRoundView'
 import { PrescriptionSheet } from './PrescriptionSheet'
 import { DetailLayout } from '@/common/DetailLayout'
-import { useWide } from '@/common/useWide'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { PrnActionSheets, PrnStatusSection } from './PrnActions'
 import { PrnDoctorQueue } from './PrnDoctorQueue'
@@ -121,28 +120,21 @@ function prnRowNote(order) {
   return null
 }
 
-// compact: khung chi tiết đang mở ở màn rộng, bảng chỉ giữ Thuốc (dòng phụ liều, giờ) và Trạng thái; phần còn lại ở khung
-function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onRecord, compact = false }) {
+function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onRecord }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead>Thuốc</TableHead>
-            {!compact && (
-              <>
-                <TableHead>Loại</TableHead>
-                <TableHead>Liều, giờ dùng</TableHead>
-                <TableHead>Dùng khi, chỉ định</TableHead>
-                <TableHead>Đã dùng 24 giờ</TableHead>
-              </>
-            )}
+            <TableHead>Loại</TableHead>
+            <TableHead>Liều, giờ dùng</TableHead>
+            <TableHead>Dùng khi, chỉ định</TableHead>
+            <TableHead>Đã dùng 24 giờ</TableHead>
             <TableHead>Trạng thái</TableHead>
-            {!compact && (
-              <TableHead>
-                <span className="sr-only">Thao tác</span>
-              </TableHead>
-            )}
+            <TableHead>
+              <span className="sr-only">Thao tác</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -171,16 +163,7 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
                   <span className="block text-[11px] tabular-nums text-slate-500">
                     Thuốc {p.id}
                   </span>
-                  {compact && (
-                    <span className="block text-[11px] text-slate-600 dark:text-slate-400">
-                      {[p.typeLabel, `${p.dose} · ${p.route}`, p.frequencyText?.replace('Các mốc giờ:', '').trim()]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  )}
                 </TableCell>
-                {!compact && (
-                  <>
                 <TableCell className="whitespace-nowrap text-xs">{p.typeLabel}</TableCell>
                 <TableCell className="text-xs">
                   <span className="font-semibold text-slate-900 dark:text-slate-100">
@@ -204,14 +187,11 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
                     <span className="text-slate-400">—</span>
                   )}
                 </TableCell>
-                  </>
-                )}
                 <TableCell className="text-xs">
                   <PrescriptionStatusBadge status={p.status} />
                   {p.awaitingReconciliation && <span className="mt-1 block font-semibold text-amber-700">Chờ nhập đơn mới</span>}
                   {note && <span className="mt-1 block text-slate-600 dark:text-slate-400">{note}</span>}
                 </TableCell>
-                {!compact && (
                 <TableCell className="text-right">
                   {canRecord && order?.canAdministerNow && order.available && (
                     <Button
@@ -226,7 +206,6 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
                     </Button>
                   )}
                 </TableCell>
-                )}
               </TableRow>
             )
           })}
@@ -248,7 +227,6 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
   const [selectedId, setSelectedId] = useState(focus?.prescriptionId ?? null)
   // Q-512: lô dùng khi cần chờ lập đơn (gia đình hướng dẫn sau lúc tiếp nhận); không có thì ẩn nút "Lập đơn dùng khi cần"
   const [waitingLots, setWaitingLots] = useState([])
-  const wide = useWide()
   const [creating, setCreating] = useState(false)
   const [changing, setChanging] = useState(null)
   const [commanding, setCommanding] = useState(null)
@@ -751,7 +729,6 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
               canRecord={canRecord}
               onOpen={(p) => setSelectedId(p.id)}
               onRecord={setRecordingPrn}
-              compact={wide && Boolean(selected)}
             />
             {totalPages > 1 && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white px-4 py-2.5 text-xs shadow-xs dark:border-slate-800 dark:bg-slate-900">

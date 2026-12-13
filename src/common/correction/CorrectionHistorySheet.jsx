@@ -1,5 +1,4 @@
-import { useCallback, useContext, useEffect, useState } from 'react'
-import { PopupSide } from '@/common/popupSide'
+import { useCallback, useEffect, useState } from 'react'
 import { getCorrectionsByRecordTypeByOriginalRecordId } from '@/api'
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -180,10 +179,9 @@ export function CorrectionHistorySheet({
   onChanged,
 }) {
   // Mở từ popup giữa màn (bước tiếp nhận) thì cũng là popup giữa màn
-  const side = useContext(PopupSide)
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side={side} className={side === 'center' ? 'overflow-y-auto sm:max-w-2xl' : undefined}>
+      <SheetContent className="sm:max-w-2xl">
         {open && (
           <SheetBody
             key={`${recordType}/${recordId}`}

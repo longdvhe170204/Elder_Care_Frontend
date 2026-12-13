@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { DateTimeField } from '@/common/DateTimeField'
+import { Pager } from '@/common/Pager'
 import { usePermissions } from '@/common/permissions/permissions'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
@@ -24,7 +25,7 @@ import { LEVEL_LABELS, parseValues, recordLabels, valueText } from './vitalSignV
 // /vital-sign-records/{id}/remeasure). Ghi ngoài lịch, đo lại giá trị nguy hiểm ngay tại chỗ, xem lịch sử mới nhất
 // trước. Người đo bỏ trống giờ thì backend lấy giờ ghi. Bản ghi không sửa, xóa (FR-019).
 
-const PAGE = 20
+const PAGE = 8
 
 function ValueInputs({ indicator, values, errors, onChange }) {
   return (indicator?.components ?? []).map((c) => (
@@ -162,7 +163,7 @@ export function RecordForm({ residentId, catalog, pending, onSaved, onCancel }) 
 }
 
 function History({ records, catalog, onRemeasure }) {
-  const [shown, setShown] = useState(PAGE)
+  const [page, setPage] = useState(0)
   if (records.length === 0)
     return (
       <Empty>
@@ -173,8 +174,10 @@ function History({ records, catalog, onRemeasure }) {
       </Empty>
     )
   const sorted = [...records].sort((a, b) => b.measuredAt.localeCompare(a.measuredAt))
+  const pages = Math.ceil(sorted.length / PAGE)
+  const current = Math.min(page, pages - 1)
   return (
-    <>
+    <div className="flex min-w-0 flex-col gap-3">
       <Table>
         <TableHeader>
           <TableRow>
@@ -186,7 +189,7 @@ function History({ records, catalog, onRemeasure }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {sorted.slice(0, shown).map((r) => {
+          {sorted.slice(current * PAGE, (current + 1) * PAGE).map((r) => {
             const indicator = catalog.find((i) => i.id === r.indicatorId)
             return (
               <TableRow key={r.id}>
@@ -228,12 +231,8 @@ function History({ records, catalog, onRemeasure }) {
           })}
         </TableBody>
       </Table>
-      {sorted.length > shown && (
-        <Button type="button" variant="outline" className="h-11 self-start" onClick={() => setShown(shown + PAGE)}>
-          Xem thêm
-        </Button>
-      )}
-    </>
+      <Pager page={current} pages={pages} setPage={setPage} label="Trang lịch sử chỉ số" />
+    </div>
   )
 }
 
@@ -294,6 +293,10 @@ export function VitalSignTab({ residentId, open = true }) {
           Ghi chỉ số
         </Button>
       )}
+      <p role="status" className="type-body-sm empty:hidden">
+        {message}
+      </p>
+      <div className={adding || pending ? 'grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]' : 'flex flex-col'}>
       {(adding || pending) && (
         <RecordForm
           key={pending?.id ?? 'new'}
@@ -307,9 +310,6 @@ export function VitalSignTab({ residentId, open = true }) {
           }}
         />
       )}
-      <p role="status" className="type-body-sm empty:hidden">
-        {message}
-      </p>
       <History
         records={data.records}
         catalog={data.catalog}
@@ -323,6 +323,7 @@ export function VitalSignTab({ residentId, open = true }) {
             : null
         }
       />
+      </div>
     </div>
   )
 }
