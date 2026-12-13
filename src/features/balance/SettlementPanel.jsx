@@ -28,7 +28,7 @@ import { FileInput } from '@/common/FileInput'
 // Quyết toán của một người cao tuổi (017 T033; FR-022, FR-034, FR-037, BR-M11-22, DBR-38): hai điều kiện kết thúc lưu
 // trú kèm lý do, lệnh Xác nhận quyết toán (mỗi lần tạo một phiên bản bảng PDF, phiên bản mới nhất là hiện hành), tải
 // PDF đúng phiên bản, đính kèm bản ký của người đại diện (một lần cho phiên bản hiện hành). Không có ngoại lệ
-// (Q-519): mọi ý phải đạt mới xác nhận được.
+// (Q-522): mọi ý phải đạt mới xác nhận được.
 
 const CONDITION_LABELS = {
   END_H_SETTLEMENT: 'Bảng kỳ cuối đã chốt và trừ, số dư và số dư cọc bằng 0',

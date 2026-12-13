@@ -5,7 +5,7 @@ import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { PermissionsProvider } from '@/common/permissions/permissions'
 import { DeathsPage } from './DeathsPage'
 
-// 004 T065, T109 (US8; FR-068 → FR-072, FR-071a, BR-M02-21, Q-519): bản ghi qua đời, nguyên nhân bị ẩn với Hành chính, Kế
+// 004 T065, T109 (US8; FR-068 → FR-072, FR-071a, BR-M02-21, Q-522): bản ghi qua đời, nguyên nhân bị ẩn với Hành chính, Kế
 // toán, bổ sung nguyên nhân bằng đính chính, danh sách việc bắt buộc sau qua đời; mục quyết toán không có ngoại lệ.
 
 let api
@@ -102,7 +102,7 @@ describe('DeathsPage', () => {
     })
   })
 
-  it('Q_519_mucQuyetToanChuaXong_khongCoNutNgoaiLe', async () => {
+  it('Q_522_mucQuyetToanChuaXong_khongCoNutNgoaiLe', async () => {
     renderPage()
     await chooseResident()
     expect(await screen.findByText('Còn nợ 2.000.000 đ')).toBeInTheDocument()

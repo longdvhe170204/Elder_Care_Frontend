@@ -78,7 +78,7 @@ describe('SettlementPanel (017)', () => {
     expect(await screen.findByText('Số dư cọc còn 3.000.000 đ')).toBeInTheDocument()
     expect(screen.getByText('Còn 2 giao dịch Chờ duyệt')).toBeInTheDocument()
     expect(screen.getAllByText('Chưa đạt')).toHaveLength(2)
-    // Không có ngoại lệ (demo 2026-11-25, Q-519 cho cả qua đời): không ghi điều kiện miễn được hay không
+    // Không có ngoại lệ (demo 2026-11-25, Q-522 cho cả qua đời): không ghi điều kiện miễn được hay không
     expect(screen.queryByText(/miễn được/i)).not.toBeInTheDocument()
   })
 

@@ -18,7 +18,7 @@ import { problemOf } from '@/common/problem'
 import { POST_DEATH_ITEMS, POST_DEATH_STATUS, newKey } from './admissionLabels'
 import { Info, ReasonField, ResidentSelect } from './FormParts'
 
-// Qua đời (004 T065, T109; US8, FR-068 → FR-072, FR-071a, BR-M02-21, Q-519): bản ghi qua đời (nguyên nhân bị ẩn với Hành chính,
+// Qua đời (004 T065, T109; US8, FR-068 → FR-072, FR-071a, BR-M02-21, Q-522): bản ghi qua đời (nguyên nhân bị ẩn với Hành chính,
 // Kế toán), đính chính, danh sách việc bắt buộc sau qua đời (mục quyết toán không có ngoại lệ). Lệnh Ghi nhận
 // qua đời là lệnh của 001 ở tab Trạng thái của hồ sơ.
 
