@@ -321,15 +321,18 @@ export function supplementLevelError(catalog, contractLines, changes, level) {
     : null
 }
 
-// Dịch vụ trên form: dòng đang có trong hợp đồng (mọi loại) để bớt; dịch vụ Hiệu lực chưa có, thuộc 4 loại, để thêm,
+// Dịch vụ trên form: dòng đang có trong hợp đồng (trừ phí chăm sóc, phí lưu trú) để bớt; dịch vụ Hiệu lực chưa có, thuộc 4 loại, để thêm,
 // nhóm theo loại (phụ phí chăm sóc chỉ khi mức sau thay đổi là Đặc biệt). Dòng hợp đồng không còn trong danh mục thì hiện
 // mã.
+const NOT_REMOVABLE_TYPES = new Set(['CARE', 'RESIDENCY_FEE'])
+
 export function serviceChoices(catalog, contractLines, level) {
   const byId = new Map((catalog ?? []).map((s) => [s.id, s]))
   const inContract = new Set((contractLines ?? []).map((l) => l.serviceId))
-  const removable = (contractLines ?? []).map(
-    (l) => byId.get(l.serviceId) ?? { id: l.serviceId, name: `Dịch vụ mã ${l.serviceId}` },
-  )
+  // Không bớt được phí chăm sóc (đổi qua Mức chăm sóc, Q-492) và phí lưu trú (luôn thu, Q-464 (8); D chốt 2026-12-14)
+  const removable = (contractLines ?? [])
+    .map((l) => byId.get(l.serviceId) ?? { id: l.serviceId, name: `Dịch vụ mã ${l.serviceId}` })
+    .filter((s) => !NOT_REMOVABLE_TYPES.has(s.type))
   const addGroups = REGISTRABLE_SERVICE_GROUPS.filter(([type]) => type !== 'CARE_SUPPLEMENT' || level === SUPPLEMENT_LEVEL).map(([type, label]) => ({
     type,
     label,

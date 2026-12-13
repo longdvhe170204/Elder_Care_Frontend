@@ -1285,7 +1285,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
                 </ul>
               )}
               {(() => {
-                // FR-043k (Q-426): dòng đang có (mọi loại) để bớt; chỉ 4 loại để thêm, nhóm theo loại
+                // FR-043k (Q-426): dòng đang có để bớt (trừ phí chăm sóc, phí lưu trú); chỉ 4 loại để thêm, nhóm theo loại
                 const { removable, addGroups } = serviceChoices(catalog, contract?.services, levelAfter)
                 const row = (s) => {
                   const line = lineOf(s.id)
