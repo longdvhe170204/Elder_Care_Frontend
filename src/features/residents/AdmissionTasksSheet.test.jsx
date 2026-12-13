@@ -30,6 +30,7 @@ beforeEach(() => {
   api.on('GET', '/residents/5', json(200, RESIDENT))
   api.on('GET', '/residents/5/assessments', json(200, []))
   api.on('GET', '/residents/5/medication-reconciliations', json(200, []))
+  api.on('GET', '/residents/5/prescriptions', json(200, []))
 })
 
 function renderSheet(onNavigate = vi.fn()) {
@@ -49,7 +50,7 @@ describe('AdmissionTasksSheet', () => {
     const items = within(list).getAllByRole('listitem')
     expect(items.map((i) => i.getAttribute('aria-label'))).toEqual([
       'Đánh giá đầu vào và mức chăm sóc',
-      'Đối chiếu thuốc',
+      'Nhập thuốc đang dùng',
     ])
     expect(screen.queryByText(/Hồ sơ sức khỏe ban đầu/)).toBeNull()
     expect(screen.queryByText(/kiểm chứng/i)).toBeNull()
@@ -65,37 +66,29 @@ describe('AdmissionTasksSheet', () => {
     expect(dialog.getAttribute('data-side')).toBe('center')
   })
 
-  it('BF_01_doiChieuThuoc_theoPhieuTiepNhan_moManPhatThuoc', async () => {
-    api.on(
-      'GET',
-      '/residents/5/medication-reconciliations',
-      json(200, [{ id: 2, reason: 'ADMISSION', status: 'OPEN', items: [] }]),
-    )
+  it('Q520_nhapThuocDangDung_chuaCoYLenh_moNhanDonMoi', async () => {
     const onNavigate = renderSheet()
 
-    const row = await screen.findByRole('listitem', { name: 'Đối chiếu thuốc' })
-    expect(within(row).getByText('Đang lập')).toBeInTheDocument()
-    fireEvent.click(within(row).getByRole('button', { name: 'Mở đối chiếu thuốc' }))
-    expect(onNavigate).toHaveBeenCalledWith('medication', { residentId: 5, mode: 'reconciliation' })
+    const row = await screen.findByRole('listitem', { name: 'Nhập thuốc đang dùng' })
+    expect(within(row).getByText('Chưa nhập thuốc đang dùng')).toBeInTheDocument()
+    fireEvent.click(within(row).getByRole('button', { name: 'Nhận đơn thuốc mới' }))
+    expect(onNavigate).toHaveBeenCalledWith('medication', { residentId: 5, mode: 'newrx' })
   })
 
-  it('BF_01_doiChieuThuoc_daXacNhan_xong', async () => {
-    api.on(
-      'GET',
-      '/residents/5/medication-reconciliations',
-      json(200, [{ id: 2, reason: 'ADMISSION', status: 'CONFIRMED', items: [{}] }]),
-    )
+  it('Q520_nhapThuocDangDung_daCoYLenh_xong', async () => {
+    api.on('GET', '/residents/5/prescriptions', json(200, [{ id: 2, status: 'ACTIVE' }]))
     renderSheet()
 
-    const row = await screen.findByRole('listitem', { name: 'Đối chiếu thuốc' })
+    const row = await screen.findByRole('listitem', { name: 'Nhập thuốc đang dùng' })
     expect(within(row).getByText('Xong')).toBeInTheDocument()
   })
 
-  it('doiChieuThuoc_khongCoQuyenXem', async () => {
+  it('nhapThuocDangDung_khongCoQuyenXem', async () => {
     api.on('GET', '/residents/5/medication-reconciliations', problem(403, 'PERMISSION_DENIED'))
+    api.on('GET', '/residents/5/prescriptions', problem(403, 'PERMISSION_DENIED'))
     renderSheet()
 
-    const row = await screen.findByRole('listitem', { name: 'Đối chiếu thuốc' })
+    const row = await screen.findByRole('listitem', { name: 'Nhập thuốc đang dùng' })
     expect(within(row).getByText('Không có quyền xem')).toBeInTheDocument()
   })
 })

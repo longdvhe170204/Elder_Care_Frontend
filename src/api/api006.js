@@ -30,6 +30,9 @@ export const postResidentsByResidentIdPrescriptionsBatch = (params) => request('
 /** Xem trước kết quả kiểm tra trùng hoạt chất và dị ứng (không ghi) (FR-007, FR-008) */
 export const postResidentsByResidentIdPrescriptionsCheck = (params) => request('POST', '/residents/{residentId}/prescriptions/check', params)
 
+/** Nhập đơn thuốc mới (Q-520) (FR-004, FR-007, FR-036, FR-040) */
+export const postResidentsByResidentIdPrescriptionsNewPrescription = (params) => request('POST', '/residents/{residentId}/prescriptions/new-prescription', params)
+
 /** Xem đơn, kèm vấn đề đã xác nhận, căn cứ, lô gắn, allowedCommands[] (FR-004, FR-013, FR-016a) */
 export const getPrescriptionsById = (params) => request('GET', '/prescriptions/{id}', params)
 

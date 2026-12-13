@@ -72,12 +72,25 @@ export const CLOSING_FLAG = {
 // Trạng thái suất giữ trên phiếu của tầng (FR-040a)
 export const HELD_STATUS = { HELD: 'Đang giữ', SERVED: 'Đã phục vụ', DISCARDED: 'Đã hủy bỏ' }
 
+// changeType của phát sinh là sự kiện gây ra (PortionClosingService), không chỉ là thêm, bớt
 export const ADJUSTMENT_CHANGE = {
   ADDED: 'Thêm suất',
   REMOVED: 'Bớt suất',
   MOVED_OUT: 'Chuyển đi',
   MOVED_IN: 'Chuyển đến',
   PORTION_CHANGED: 'Đổi suất',
+  EXTRA_PORTION_REQUEST: 'Suất bổ sung',
+  ABSENCE: 'Vắng mặt',
+  DAY_CARE_ATTENDANCE: 'Điểm danh bán trú',
+  DAY_CARE_CLOSURE: 'Nghỉ bán trú',
+  FAMILY_STAY: 'Người thân ở lại',
+  STATUS_CHANGE: 'Đổi trạng thái lưu trú',
+  BED_TRANSFER: 'Chuyển giường',
+  SHIFT_CHANGED: 'Đổi ca',
+  TRIP: 'Chuyến đi',
+  DISH_SWAP: 'Đổi món',
+  NOT_RETURNED_AS_EXPECTED: 'Chưa trở về đúng dự kiến',
+  HELD_PORTION_SERVED: 'Phục vụ suất giữ',
 }
 
 export const MISSING_DATA = {
@@ -107,13 +120,13 @@ export const DISH_COMMAND = {
 // Lệnh cần lý do (FR-004a: ngừng hiệu lực)
 export const DISH_REASON_COMMANDS = new Set(['deactivate'])
 
-// Lệnh trên thực đơn (FR-029, Q-445): Bếp gửi duyệt, rút lại, hủy; Quản lý viện công bố hoặc trả lại.
-export function menuCommands(menu, { kitchen, manager }) {
+// Lệnh trên thực đơn (FR-029, Q-521): Bếp gửi duyệt, rút lại, hủy; Bác sĩ công bố hoặc trả lại (Q-521).
+export function menuCommands(menu, { kitchen, approver }) {
   const s = menu.status
   const out = []
   if (kitchen && s === 'DRAFT') out.push('submit', 'cancel')
   if (kitchen && s === 'PENDING_PUBLICATION') out.push('withdraw')
-  if (manager && s === 'PENDING_PUBLICATION') out.push('publish', 'return')
+  if (approver && s === 'PENDING_PUBLICATION') out.push('publish', 'return')
   return out
 }
 

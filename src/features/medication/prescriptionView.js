@@ -49,6 +49,24 @@ export function ingredientText(allergenIds, allergenMap) {
   return allergenIds.map((id) => allergenMap.get(id)).filter(Boolean).join(', ')
 }
 
+// Tóm tắt một đơn cho cột "Dùng cho đơn" của tab Tiếp nhận thuốc: loại, liều mỗi lần, giờ (hoặc giới hạn khi cần);
+// đơn không còn Hiệu lực thì kèm trạng thái. unit: đơn vị của lô (viên, gói…).
+export function boundOrderSummary(p, unit) {
+  const dose = [number(p.dosage), unit].filter(Boolean).join(' ')
+  const f = p.frequency
+  const when =
+    p.prescriptionType === 'PRN'
+      ? `tối đa ${p.maxDosesPer24h} lần/24 giờ`
+      : f?.type === 'EVERY_N_HOURS'
+        ? `mỗi ${f.everyNHours} giờ`
+        : f?.type === 'DAYS_OF_WEEK'
+          ? `${(f.daysOfWeek ?? []).map((d) => DAY_LABELS[d]).join(', ')}: ${[...(f.timedSlots ?? [])].sort().join(', ')}`
+          : [...(f?.timedSlots ?? [])].sort().join(', ')
+  const type = p.prescriptionType === 'PRN' ? 'Khi cần' : 'Định kỳ'
+  const status = p.status !== 'ACTIVE' && STATUS[p.status]
+  return [type, dose, when, status].filter(Boolean).join(' · ')
+}
+
 export function prescriptionView({ prescription: p, medication }) {
   return {
     id: p.id,

@@ -257,11 +257,11 @@ export function CreateResident({ onCreated, onClose, onOpenProfile, onDirtyChang
           onSubmit={submit}
           noValidate
           aria-busy={saving || undefined}
-          className="flex min-h-0 flex-1 flex-col divide-y overflow-y-auto px-6"
+          className="grid min-h-0 flex-1 content-start items-start gap-x-8 overflow-y-auto px-6 md:grid-cols-2"
         >
-          <div className="py-6">
-            <FieldSet>
-              <FieldLegend className="type-label mb-4">01 · Thông tin định danh</FieldLegend>
+          <div className="md:col-start-1 md:row-start-1 py-3">
+            <FieldSet className="gap-3">
+              <FieldLegend className="type-label mb-2">01 · Thông tin định danh</FieldLegend>
               <Field data-invalid={!!errors.idDocumentNumber || undefined}>
                 <FieldLabel htmlFor="resident-doc-number">
                   Số căn cước <Required />
@@ -312,9 +312,9 @@ export function CreateResident({ onCreated, onClose, onOpenProfile, onDirtyChang
             </FieldSet>
           </div>
 
-          <div className="py-6">
-            <FieldSet disabled={locked} className="disabled:opacity-60">
-              <FieldLegend className="type-label mb-4">02 · Thông tin cơ bản</FieldLegend>
+          <div className="md:col-start-1 md:row-start-2 py-3">
+            <FieldSet disabled={locked} className="gap-3 disabled:opacity-60">
+              <FieldLegend className="type-label mb-2">02 · Thông tin cơ bản</FieldLegend>
               <Field data-invalid={!!errors.fullName || undefined}>
                 <FieldLabel htmlFor="resident-name">
                   Họ và tên <Required />
@@ -332,7 +332,7 @@ export function CreateResident({ onCreated, onClose, onOpenProfile, onDirtyChang
                 />
                 {errors.fullName && <FieldError id="fullName-error">{errors.fullName}</FieldError>}
               </Field>
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <Field data-invalid={!!errors.dateOfBirth || undefined}>
                   <FieldLabel htmlFor="resident-dob">
                     Ngày sinh <Required />
@@ -383,31 +383,33 @@ export function CreateResident({ onCreated, onClose, onOpenProfile, onDirtyChang
             </FieldSet>
           </div>
 
-          <div className="py-6">
-            <FieldSet disabled={locked} className="disabled:opacity-60">
-              <FieldLegend className="type-label mb-4">03 · Thông tin liên hệ</FieldLegend>
-              <Field>
-                <FieldLabel htmlFor="resident-province">Tỉnh/Thành phố</FieldLabel>
-                <SearchSelect
-                  id="resident-province"
-                  options={provinceOptions}
-                  value={form.provinceCode}
-                  onChange={(provinceCode) => setForm((current) => ({ ...current, provinceCode, wardCode: '' }))}
-                  disabled={locked}
-                  placeholder={units.length ? 'Chọn hoặc tìm Tỉnh/Thành phố' : 'Đang tải danh mục…'}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="resident-ward">Phường/Xã</FieldLabel>
-                <SearchSelect
-                  id="resident-ward"
-                  options={wardOptions}
-                  value={form.wardCode}
-                  onChange={(wardCode) => setForm((current) => ({ ...current, wardCode }))}
-                  disabled={locked || !province}
-                  placeholder={province ? 'Chọn hoặc tìm Phường/Xã' : 'Chọn Tỉnh/Thành phố trước'}
-                />
-              </Field>
+          <div className="md:col-start-2 md:row-span-3 md:row-start-1 py-3">
+            <FieldSet disabled={locked} className="gap-3 disabled:opacity-60">
+              <FieldLegend className="type-label mb-2">03 · Thông tin liên hệ</FieldLegend>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field>
+                  <FieldLabel htmlFor="resident-province">Tỉnh/Thành phố</FieldLabel>
+                  <SearchSelect
+                    id="resident-province"
+                    options={provinceOptions}
+                    value={form.provinceCode}
+                    onChange={(provinceCode) => setForm((current) => ({ ...current, provinceCode, wardCode: '' }))}
+                    disabled={locked}
+                    placeholder={units.length ? 'Chọn hoặc tìm Tỉnh/Thành phố' : 'Đang tải danh mục…'}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="resident-ward">Phường/Xã</FieldLabel>
+                  <SearchSelect
+                    id="resident-ward"
+                    options={wardOptions}
+                    value={form.wardCode}
+                    onChange={(wardCode) => setForm((current) => ({ ...current, wardCode }))}
+                    disabled={locked || !province}
+                    placeholder={province ? 'Chọn hoặc tìm Phường/Xã' : 'Chọn Tỉnh/Thành phố trước'}
+                  />
+                </Field>
+              </div>
               <Field data-invalid={!!errors.address || undefined}>
                 <FieldLabel htmlFor="resident-address">Địa chỉ chi tiết</FieldLabel>
                 <Input
@@ -448,8 +450,8 @@ export function CreateResident({ onCreated, onClose, onOpenProfile, onDirtyChang
             </FieldSet>
           </div>
 
-          <div className="py-6">
-            <FieldSet disabled={locked} className="disabled:opacity-60">
+          <div className="md:col-start-1 md:row-start-3 py-3">
+            <FieldSet disabled={locked} className="gap-3 disabled:opacity-60">
               <Field>
                 <FieldLabel htmlFor="resident-notes">Ghi chú</FieldLabel>
                 <Textarea
@@ -464,7 +466,7 @@ export function CreateResident({ onCreated, onClose, onOpenProfile, onDirtyChang
           </div>
 
           {failure && (
-            <div className="py-6">
+            <div className="col-span-full py-3">
               <ProblemAlert problem={failure} />
             </div>
           )}

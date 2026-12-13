@@ -894,7 +894,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   return (
     <DialogShell
       icon={FilePlus2}
-      maxWidth="sm:max-w-2xl"
+      maxWidth="sm:max-w-5xl"
       onClose={onClose}
       title={editing ? 'Sửa yêu cầu điều chỉnh hợp đồng' : 'Lập yêu cầu điều chỉnh hợp đồng'}
       description={
@@ -917,9 +917,9 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        <SectionCard title="Đối tượng áp dụng">
-          <FieldGroup>
+      <div className="grid items-start gap-3 md:grid-cols-2">
+        <SectionCard title="Đối tượng áp dụng" className="p-3">
+          <FieldGroup className="gap-3">
           {!seesContracts && (
             <Field data-invalid={!!shown('contract') || undefined}>
               <FieldLabel htmlFor="change-resident" className={REQUIRED}>
@@ -1066,12 +1066,12 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
           </FieldGroup>
         </SectionCard>
 
-        <SectionCard title="Nội dung điều chỉnh">
+        <SectionCard title="Nội dung điều chỉnh" className="md:col-start-2 md:row-span-2 md:row-start-1">
           <FieldGroup>
           {seesContracts && (
             <Field data-invalid={!!shown('types') || undefined}>
               <FieldLabel className={REQUIRED}>Loại thay đổi</FieldLabel>
-              <div className="flex flex-col gap-1">
+              <div className="grid items-start gap-1 sm:grid-cols-2">
                 {CHANGE_TYPES.map(([code, text]) => {
                   const resultType = (types.includes('RESIDENCE_TYPE') && value.residenceType) || contract?.residenceType
                   const blockedReason =
@@ -1388,8 +1388,8 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
           </FieldGroup>
         </SectionCard>
 
-        <SectionCard title="Thời gian & Lý do">
-          <FieldGroup>
+        <SectionCard title="Thời gian & Lý do" className="gap-2 p-3 md:col-start-1">
+          <FieldGroup className="gap-3">
           <Field data-invalid={!!shown('date') || undefined}>
             <FieldLabel htmlFor="change-date" className={REQUIRED}>
               Ngày hiệu lực mong muốn
@@ -1414,7 +1414,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
             </FieldDescription>
             {shown('date') && <FieldError>{shown('date')}</FieldError>}
           </Field>
-          <ReasonField id="change-reason" value={reason} onChange={setReason} error={shown('reason')} showCount />
+          <ReasonField id="change-reason" rows={2} value={reason} onChange={setReason} error={shown('reason')} showCount />
 
           {editing && seesContracts && hadConfirmation && (
             <p className="type-body-sm text-destructive">
@@ -1423,7 +1423,9 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
           )}
           </FieldGroup>
         </SectionCard>
-        <ProblemAlert problem={failure} />
+        <div className="col-span-full">
+          <ProblemAlert problem={failure} />
+        </div>
       </div>
     </DialogShell>
   )

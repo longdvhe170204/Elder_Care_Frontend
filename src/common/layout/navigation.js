@@ -242,6 +242,8 @@ export const NAV_GROUPS = [
         icon: 'Utensils',
         functions: ['MEAL_COUNT_TICKET', 'MEAL_PREPARATION', 'MEAL_RECEIPT', 'SPECIAL_MEAL_SERVICE'],
         roles: [QL, TT, BS, DD, CS, BEP],
+        // Người nhận tại tầng được nhận phiếu theo ca (chú thích 15), quyền này không có ở /me/permissions
+        alsoFor: [DD, CS],
       },
     ],
   },
@@ -474,6 +476,7 @@ export function canSee(item, role, hasFunction = null, built = null) {
   if (!hasFunction) return item.roles.includes(role)
   if (item.hiddenFor?.includes(role)) return false
   if (item.byRole && !item.roles.includes(role)) return false
+  if (item.alsoFor?.includes(role)) return true
   return item.functions ? item.functions.some(hasFunction) : role !== 'FAMILY_MEMBER'
 }
 

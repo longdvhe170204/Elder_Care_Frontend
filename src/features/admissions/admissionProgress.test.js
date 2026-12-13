@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
+import { admissionMedication,
   admissionProgress,
   pickAdmissionReconciliation,
   pickCarePlan,
@@ -218,38 +218,28 @@ describe('admissionProgress', () => {
     expect([cancelled.consent.state, cancelled.health.state, cancelled.wishes.state]).toEqual(Array(3).fill('closed'))
   })
 
-  // BF-01 bước 12 (Q-411, Q-461): người có thuốc và người không mang thuốc đều cần phiếu đối chiếu "tiếp nhận" được xác
-  // nhận; phiếu không có dòng là không dùng thuốc. Không đọc được phiếu (Phụ lục 27: Hành chính "—") thì "Không có quyền xem"
-  it('BF_01_doiChieuThuoc_theoPhieuTiepNhan', () => {
-    const doctor = (fn, op) => fn === 'MEDICATION_RECONCILIATION' && ['CREATE', 'CONFIRM'].includes(op)
+  // Q-520: bước 12 "Nhập thuốc đang dùng" xong khi cụ đã có thuốc, hoặc có phiếu đối chiếu "tiếp nhận" cũ đã xác nhận.
+  // Không đọc được cả phiếu lẫn thuốc thì "Không có quyền xem"
+  it('Q520_nhapThuocDangDung_theoYLenh', () => {
+    const nurse = (fn, op) => fn === 'MEDICATION_RECONCILIATION' && op === 'CREATE'
     const at = (reconciliation, extra = {}) =>
       admissionProgress(input({ reconciliation, ...extra })).steps.reconciliation
 
-    const twoDrugs = at({ status: 'CONFIRMED', items: [{}, {}] })
-    expect([twoDrugs.state, twoDrugs.detail]).toEqual(['done', '2 thuốc'])
-    expect(at({ status: 'CONFIRMED', items: [] }).detail).toBe('Không dùng thuốc')
+    const two = at(admissionMedication([], [{ status: 'ACTIVE' }, { status: 'PENDING_EFFECTIVE' }, { status: 'DISCONTINUED' }]))
+    expect([two.state, two.detail]).toEqual(['done', '2 thuốc'])
+    expect(at(admissionMedication([{ reason: 'ADMISSION', status: 'CONFIRMED', items: [] }], [])).state).toBe('done')
 
-    const pending = at({ status: 'PENDING_CONFIRMATION', items: [] }, { can: doctor })
+    const pending = at(admissionMedication([], []), { can: nurse })
     expect([pending.state, pending.view, pending.who, pending.detail]).toEqual([
       'optional',
       'mine',
-      'Bác sĩ',
-      'Chờ xác nhận',
+      'Bác sĩ, Điều dưỡng',
+      'Chưa nhập thuốc đang dùng',
     ])
-    const overdue = at({ status: 'OPEN', items: [], deadlineAt: '2026-11-30T03:00:00Z', overdue: true })
-    expect([overdue.view, overdue.who, overdue.detail, overdue.urgent]).toEqual([
-      'wait',
-      // Q-518: phiếu tiếp nhận chỉ Bác sĩ lập và xác nhận
-      'Bác sĩ',
-      'Đang lập · hạn 30/11/2026 10:00',
-      true,
-    ])
-    expect(at(null).state).toBe('optional')
-    expect(at(null).required).toBe(false)
+    expect(at(admissionMedication(undefined, [])).detail).toBe('Chưa nhập thuốc đang dùng')
 
-    const hidden = at(undefined)
+    const hidden = at(admissionMedication(undefined, undefined))
     expect([hidden.state, hidden.closedLabel]).toEqual(['closed', 'Không có quyền xem'])
-    expect(at({ status: 'OPEN', items: [] }, { closed: true, conditions: null }).state).toBe('closed')
   })
 
   // BF-01 bước 15a, 16 sau Hoàn tất tiếp nhận: khai báo cư trú (chỉ nội trú) và kế hoạch chăm sóc theo bản ghi thật; lượt

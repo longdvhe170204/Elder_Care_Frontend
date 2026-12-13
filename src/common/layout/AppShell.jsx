@@ -3,7 +3,7 @@ import { ArrowLeftRight, ChevronDown, HandHelping, LogOut, Menu, Moon, Sun, User
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
-import { getMeNotifications, getMeWorkItems } from '@/api'
+import { getMeNotifications, getMeWorkItems, onResponse } from '@/api'
 import { usePermissions } from '@/common/permissions/permissions'
 import { hasBothPortals } from '@/common/session'
 import { applyTheme, readTheme } from '@/common/theme'
@@ -239,7 +239,8 @@ function useUnreadCount(enabled, page) {
 }
 
 // Số việc đang chờ bạn cạnh mục "Tổng quan" (000 FR-073, T120; total của GET /me/work-items). Như số thông báo: chỉ khi
-// đăng nhập thật, tải lại mỗi phút, khi quay lại cửa sổ và khi đổi màn (vừa làm xong một việc).
+// đăng nhập thật, tải lại mỗi phút, khi quay lại cửa sổ, khi đổi màn và ngay sau mỗi lệnh ghi thành công (vừa làm xong
+// hoặc vừa giao một việc ngay trên màn đang mở, ví dụ trả lại, gửi lại phiếu đối chiếu).
 function useWorkCount(enabled, page) {
   const [count, setCount] = useState(0)
   useEffect(() => {
@@ -252,10 +253,14 @@ function useWorkCount(enabled, page) {
     load()
     const timer = setInterval(load, UNREAD_REFRESH_MS)
     window.addEventListener('focus', load)
+    const stop = onResponse(({ method, status, background }) => {
+      if (method && method !== 'GET' && status < 400 && !background) load()
+    })
     return () => {
       live = false
       clearInterval(timer)
       window.removeEventListener('focus', load)
+      stop()
     }
   }, [enabled, page])
   return enabled ? count : 0

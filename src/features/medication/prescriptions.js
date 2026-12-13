@@ -2,6 +2,7 @@ import { getResidentsById } from '@/api/api001'
 import {
   getMedications,
   getPrescriptionsByIdPrnAdministrations,
+  getResidentsByResidentIdFamilyMedications,
   getResidentsByResidentIdPrescriptions,
   postPrescriptionsByIdChangeDosage,
   postPrescriptionsByIdDiscontinue,
@@ -13,12 +14,30 @@ import {
   postResidentsByResidentIdPrescriptionsBatch,
   postResidentsByResidentIdPrescriptionsCheck,
 } from '@/api/api006'
+import { todayVN } from './doseRound'
 import { residentView } from './doseRoundView'
 import { prescriptionView } from './prescriptionView'
 import { prnOrderView } from './prnView'
 
 // Đọc và ghi đơn thuốc qua client sinh từ hợp đồng (api-006 prescription, medications; api-001 Profile). Danh mục
 // hoặc hồ sơ không đọc được thì màn ghi "chưa có", không chặn danh sách đơn; đơn lỗi thì ném lỗi cho màn.
+
+const LIVE_ORDER = ['ACTIVE', 'PENDING_EFFECTIVE', 'SUSPENDED']
+
+// Lô dùng khi cần gia đình gửi đang chờ lập đơn (Q-512: gia đình hướng dẫn sau lúc tiếp nhận, hoặc đơn cũ đã ngừng):
+// không theo toa, đạt kiểm tra, còn hạn, chưa gắn đơn nào còn hiệu lực. Không có danh sách đơn thì lô đang dùng không tính.
+export function waitingPrnBatches(batches, prescriptions = null, today = todayVN()) {
+  return (batches ?? []).filter((b) => {
+    if (b.hasPrescription) return false
+    if (b.intakeChecks && Object.values(b.intakeChecks).some((ok) => ok === false)) return false
+    if (b.expiryDate && b.expiryDate < today) return false
+    if (b.status === 'PENDING_RECONCILIATION') return true
+    // Q-520: lô Chỉ giữ hộ vì thuốc của nó đã ngừng (bác sĩ khám bảo bỏ) là lô chờ hoàn trả, không phải lô chờ lập đơn
+    if (b.status === 'HOLD_ONLY') return (b.boundPrescriptionIds ?? []).length === 0
+    if (b.status !== 'IN_USE' || !prescriptions) return false
+    return !(b.boundPrescriptionIds ?? []).some((id) => prescriptions.some((p) => p.id === id && LIVE_ORDER.includes(p.status)))
+  })
+}
 
 export async function loadPrescriptionBoard(residentId, now = new Date()) {
   const [prescriptions, catalog, profile] = await Promise.allSettled([
@@ -58,6 +77,12 @@ export async function loadPrescriptionBoard(residentId, now = new Date()) {
     ),
     prnOrders,
   }
+}
+
+// Lô chờ lập đơn của người cao tuổi; orders là đơn hiện có ({ id, status } theo mã trạng thái của api-006)
+export async function loadWaitingPrnBatches(residentId, orders) {
+  const { data } = await getResidentsByResidentIdFamilyMedications({ path: { residentId } })
+  return waitingPrnBatches(data, orders)
 }
 
 export async function checkPrescription(residentId, body) {

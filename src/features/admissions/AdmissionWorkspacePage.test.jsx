@@ -73,7 +73,7 @@ beforeEach(() => {
   api.on('GET', '/residents/5/initial-health-record', json(200, { residentId: 5 }))
   api.on('GET', '/contracts', json(200, []))
   // Bước theo module khác (đối chiếu thuốc, khai báo cư trú, kế hoạch chăm sóc): mặc định không có quyền xem
-  for (const path of ['medication-reconciliations', 'residence-registrations', 'care-plans'])
+  for (const path of ['medication-reconciliations', 'prescriptions', 'residence-registrations', 'care-plans'])
     api.on('GET', `/residents/5/${path}`, problem(403, 'PERMISSION_DENIED'))
 })
 
@@ -124,7 +124,7 @@ describe('AdmissionWorkspacePage', () => {
       'Phân bổ giường',
       'Hợp đồng',
       'Thu tiền ban đầu',
-      'Đối chiếu thuốc',
+      'Nhập thuốc đang dùng',
       'Khai báo cư trú',
       'Kế hoạch chăm sóc',
     ])
@@ -570,14 +570,14 @@ describe('AdmissionWorkspacePage', () => {
     await heading()
 
     const steps = screen.getByRole('list', { name: 'Các bước tiếp nhận' })
-    const reconciliation = step(steps, 'Đối chiếu thuốc')
-    expect(within(reconciliation).getByText('Đang lập · hạn 01/01/2026 10:00')).toHaveClass('text-destructive')
+    const reconciliation = step(steps, 'Nhập thuốc đang dùng')
+    expect(within(reconciliation).getByText('Chưa nhập thuốc đang dùng')).toBeInTheDocument()
     expect(within(step(steps, 'Khai báo cư trú')).getByText('Xong')).toBeInTheDocument()
     expect(within(step(steps, 'Kế hoạch chăm sóc')).getByText('Chờ duyệt')).toBeInTheDocument()
     expect(within(step(steps, 'Kế hoạch chăm sóc')).getByText('Chưa làm')).toBeInTheDocument()
 
-    fireEvent.click(within(reconciliation).getByRole('button', { name: 'Mở đối chiếu thuốc' }))
-    expect(onNavigate).toHaveBeenCalledWith('medication', { residentId: 5, mode: 'reconciliation' })
+    fireEvent.click(within(reconciliation).getByRole('button', { name: 'Nhận đơn thuốc mới' }))
+    expect(onNavigate).toHaveBeenCalledWith('medication', { residentId: 5, mode: 'newrx' })
   })
 
   // Bước Phân bổ giường chỉ có nút khi điều kiện Chưa đạt; đã có giường thì ghi giường; bỏ link Danh sách chờ ở dòng bước
