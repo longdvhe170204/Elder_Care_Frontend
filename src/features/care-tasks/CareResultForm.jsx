@@ -131,7 +131,11 @@ export function CareResultForm({ type, vitalSignType, busy, failure, importance,
     })
   }
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+    <form
+      onSubmit={submit}
+      className="grid items-start gap-3 md:grid-cols-2 [&>button]:col-span-full [&>fieldset]:col-span-full [&>p]:col-span-full [&>[role=alert]]:col-span-full"
+      noValidate
+    >
       <ProblemAlert problem={catalogError} />
       {parts?.map((c) => (
         <CareField
@@ -216,18 +220,20 @@ export function CareResultForm({ type, vitalSignType, busy, failure, importance,
         </fieldset>
       )}
       {(!simple || completionTime === 'earlier') && (
-        <CareField
-          label="Thời điểm thực hiện"
-          type="datetime-local"
-          value={performedAt}
-          required={simple}
-          error={timeError}
-          onChange={(value) => {
-            setPerformedAt(value)
-            setTimeError(null)
-          }}
-          disabled={busy}
-        />
+        <div className="col-span-full">
+          <CareField
+            label="Thời điểm thực hiện"
+            type="datetime-local"
+            value={performedAt}
+            required={simple}
+            error={timeError}
+            onChange={(value) => {
+              setPerformedAt(value)
+              setTimeError(null)
+            }}
+            disabled={busy}
+          />
+        </div>
       )}
       <p className="type-body-sm text-muted-foreground">
         {simple
@@ -239,6 +245,7 @@ export function CareResultForm({ type, vitalSignType, busy, failure, importance,
       <CareField
         label="Ghi chú kết quả"
         type="textarea"
+        compactTextarea
         maxLength={2000}
         value={note}
         onChange={setNote}
@@ -248,6 +255,7 @@ export function CareResultForm({ type, vitalSignType, busy, failure, importance,
         <CareField
           label="Lý do hoàn thành trễ (nếu có)"
           type="textarea"
+          compactTextarea
           maxLength={2000}
           value={reason}
           onChange={setReason}

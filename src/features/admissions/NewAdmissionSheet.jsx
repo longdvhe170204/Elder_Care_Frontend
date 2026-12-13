@@ -178,7 +178,7 @@ export function NewAdmissionSheet({
 
   return (
     <Sheet open onOpenChange={(next) => !next && requestClose()}>
-      <SheetContent side="center" className="gap-0 p-0 sm:max-w-3xl">
+      <SheetContent side="center" className={`gap-0 p-0 ${stage === 'create' ? 'sm:max-w-5xl' : 'sm:max-w-3xl'}`}>
         {body}
       </SheetContent>
       <DiscardChangesDialog

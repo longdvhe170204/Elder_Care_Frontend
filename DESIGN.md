@@ -1,5 +1,5 @@
 ---
-| 6.61.0 | 2026-12-13 | Chủ dự án yêu cầu: mọi khung chi tiết và `Sheet` của web mở bằng popup giữa màn thay khung bên phải; bỏ khung cố định 420px, bảng không còn chế độ rút gọn |
+| 6.61.0 | 2026-12-13 | Chủ dự án yêu cầu: mọi khung chi tiết và `Sheet` của web mở bằng popup giữa màn thay khung bên phải; bỏ khung cố định 420px, bảng không còn chế độ rút gọn; phiếu công việc, chỉ số, sức khỏe, đánh giá, sửa phòng xếp hai cột để vừa 1366×768 |
 name: Elder_Care
 version: 6.61.0
 status: Đã duyệt (chủ dự án, 2026-10-16; mục 2.2 duyệt 2026-10-18; mục 15 duyệt 2026-10-18; mục 15.6 duyệt 2026-10-19; 6.0.0 hướng "Dòng thời gian ca" duyệt 2026-10-28)

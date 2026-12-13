@@ -643,12 +643,12 @@ export function ResidentDetail({ residentId, onChanged, Title = 'h2', Descriptio
                   if (!open) load()
                 }}
               >
-                                <SheetContent className="sm:max-w-3xl">
+                                <SheetContent className={part === 'health' || part === 'vitals' ? 'sm:max-w-5xl' : 'sm:max-w-3xl'}>
                   <SheetHeader className="pt-6">
                     <SheetTitle className="type-title">{`${partLabel}: ${info.fullName}`}</SheetTitle>
                     <SheetDescription>{profile.profileCode}</SheetDescription>
                   </SheetHeader>
-                  <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-6">{partBody}</div>
+                  <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-4">{partBody}</div>
                 </SheetContent>
               </Sheet>
 

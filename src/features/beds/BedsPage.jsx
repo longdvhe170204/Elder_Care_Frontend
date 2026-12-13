@@ -350,7 +350,7 @@ export function BedsPage() {
         </section>
       )}
       <Sheet open={Boolean(opened)} onOpenChange={(value) => !value && setOpened(null)}>
-        <SheetContent className="flex flex-col gap-4">
+        <SheetContent className="flex flex-col gap-4 sm:max-w-3xl">
           {opened && (
             <StructureForm
               key={`${opened.kind}:${opened.id ?? 'new'}:${opened.action}`}
