@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { CorrectionBadge } from './CorrectionBadge'
 import { CorrectionHistorySheet } from './CorrectionHistorySheet'
-import { PopupSide } from '@/common/popupSide'
 
 // 000 T106: component đính chính dùng chung (FR-028, FR-029, SC-007; hợp đồng api-000 /corrections).
 
@@ -354,21 +353,13 @@ describe('CorrectionHistorySheet – tạo đính chính', () => {
   })
 })
 
-describe('CorrectionHistorySheet trong popup', () => {
-  // Chủ dự án 2026-12-07: mở từ popup của bước tiếp nhận thì lịch sử đính chính cũng là popup giữa màn
-  it('trongPopupTiepNhan_moGiuaMan_ngoaiPopupVanBenPhai', () => {
+describe('CorrectionHistorySheet', () => {
+  it('lichSuDinhChinh_moPopupGiuaMan', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(() => new Promise(() => {})),
     )
-    const { unmount } = render(<CorrectionHistorySheet {...RECORD} fields={FIELDS} open onOpenChange={() => {}} />)
-    expect(screen.getByRole('dialog')).toHaveAttribute('data-side', 'right')
-    unmount()
-    render(
-      <PopupSide.Provider value="center">
-        <CorrectionHistorySheet {...RECORD} fields={FIELDS} open onOpenChange={() => {}} />
-      </PopupSide.Provider>,
-    )
+    render(<CorrectionHistorySheet {...RECORD} fields={FIELDS} open onOpenChange={() => {}} />)
     expect(screen.getByRole('dialog')).toHaveAttribute('data-side', 'center')
   })
 })

@@ -529,16 +529,14 @@ describe('FamilyMedicationPanel', () => {
   })
 
   // Gia đình mang nhiều thuốc một lượt: lưu từng thuốc, form giữ người giao và thông tin toa, xóa phần của thuốc
-  // Màn rộng: mở khung chi tiết thì bảng lô gọn (Thuốc kèm dòng phụ số lượng, hạn; Trạng thái), không phải kéo ngang
-  it('BF_07_bangLoThuoc_moKhungManRong_bangGon', async () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+  // Chi tiết mở trong popup che danh sách nên bảng lô giữ đủ cột (DESIGN.md 6.61.0)
+  it('BF_07_bangLoThuoc_moPopupChiTiet_bangGiuDuCot', async () => {
     await open()
     const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent)
     expect(headers()).toContain('Hạn dùng')
     fireEvent.click(screen.getByRole('button', { name: 'Vitamin C' }))
-    await screen.findByRole('complementary', { name: 'Chi tiết lô thuốc' })
-    expect(headers()).toEqual(['Số', 'Thuốc', 'Trạng thái'])
-    expect(within(screen.getByRole('table')).getByText(/10 viên · hạn 2030-01-01/)).toBeTruthy()
+    await screen.findByRole('dialog')
+    expect(screen.getByRole('table', { hidden: true }).textContent).toContain('Hạn dùng')
   })
 
   it('BF_07_bangLoThuoc_bamDongMoKhungChiTietCoLenh', async () => {

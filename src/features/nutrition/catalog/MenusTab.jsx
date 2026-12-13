@@ -138,7 +138,7 @@ function MenuContentSheet({ menu, etag, meals, dishes, editable, onClose, onSave
   }
   return (
     <Sheet open onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="overflow-y-auto p-6 data-[side=right]:w-full data-[side=right]:sm:max-w-6xl">
+      <SheetContent className="overflow-y-auto p-6 sm:max-w-6xl">
         <SheetTitle className="type-title">{`Nội dung thực đơn tuần ${formatDate(menu.weekStart)}`}</SheetTitle>
         <SheetDescription className="type-body-sm text-muted-foreground">
           {editable
