@@ -3,7 +3,6 @@ import {
   getResidentsByResidentIdDeathRecord,
   getResidentsByResidentIdPostDeathTasks,
   postDeathRecordsByIdCorrect,
-  postResidentsByResidentIdPostDeathTasksRequestSettlementException,
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -19,8 +18,8 @@ import { problemOf } from '@/common/problem'
 import { POST_DEATH_ITEMS, POST_DEATH_STATUS, newKey } from './admissionLabels'
 import { Info, ReasonField, ResidentSelect } from './FormParts'
 
-// Qua đời (004 T065, T109; US8, FR-068 → FR-072, FR-071a, BR-M02-21, Q-387): bản ghi qua đời (nguyên nhân bị ẩn với Hành chính,
-// Kế toán), đính chính, danh sách việc bắt buộc sau qua đời và ngoại lệ cho mục quyết toán số dư, tiền cọc. Lệnh Ghi nhận
+// Qua đời (004 T065, T109; US8, FR-068 → FR-072, FR-071a, BR-M02-21, Q-522): bản ghi qua đời (nguyên nhân bị ẩn với Hành chính,
+// Kế toán), đính chính, danh sách việc bắt buộc sau qua đời (mục quyết toán không có ngoại lệ). Lệnh Ghi nhận
 // qua đời là lệnh của 001 ở tab Trạng thái của hồ sơ.
 
 function CorrectForm({ record, onDone, onCancel }) {
@@ -89,55 +88,6 @@ function CorrectForm({ record, onDone, onCancel }) {
   )
 }
 
-function SettlementException({ residentId, onDone, onCancel }) {
-  const [reason, setReason] = useState('')
-  const [submitted, setSubmitted] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState(null)
-
-  async function save() {
-    setSubmitted(true)
-    if (!reason.trim()) return
-    setBusy(true)
-    setFailure(null)
-    try {
-      await postResidentsByResidentIdPostDeathTasksRequestSettlementException({
-        path: { residentId },
-        headers: newKey(),
-        body: { reason: reason.trim() },
-      })
-      onDone('Đã gửi yêu cầu ngoại lệ mục quyết toán, chờ Quản lý viện duyệt')
-    } catch (e) {
-      setFailure(problemOf(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-3 border-t pt-4">
-      <p className="type-body-sm text-muted-foreground">
-        Chỉ thay ba ý về tiền; Kế toán vẫn phải xác nhận quyết toán. Mục khác không có ngoại lệ.
-      </p>
-      <ReasonField
-        id="settlement-reason"
-        value={reason}
-        onChange={setReason}
-        error={submitted && !reason.trim() ? 'Nhập lý do' : null}
-      />
-      <ProblemAlert problem={failure} />
-      <div className="flex justify-end gap-2">
-        <Button variant="ghost" className="h-11" onClick={onCancel}>
-          Đóng
-        </Button>
-        <Button className="h-11" disabled={busy} onClick={save}>
-          Gửi yêu cầu ngoại lệ
-        </Button>
-      </div>
-    </div>
-  )
-}
-
 export function DeathsPage() {
   const { can } = usePermissions()
   const [residentId, setResidentId] = useState('')
@@ -165,7 +115,6 @@ export function DeathsPage() {
 
   if (failure?.status === 403) return <PermissionDeniedState label="Qua đời" />
 
-  const settlement = tasks?.items.find((i) => i.code === 'SETTLEMENT')
   const causeHidden = record?.hiddenFields?.includes('cause')
 
   function changed(message) {
@@ -241,16 +190,6 @@ export function DeathsPage() {
           </ul>
           {tasks.closedAt && (
             <p className="type-body-sm">{`Hồ sơ lưu trú đã đóng lúc ${formatDateTime(tasks.closedAt)}.`}</p>
-          )}
-          {settlement?.status === 'NOT_COMPLETED' && can('RESIDENCY_END_DEATH', 'CREATE') && mode === null && (
-            <div className="flex justify-end">
-              <Button variant="outline" className="h-11" onClick={() => setMode('exception')}>
-                Xin ngoại lệ mục quyết toán…
-              </Button>
-            </div>
-          )}
-          {mode === 'exception' && (
-            <SettlementException residentId={Number(residentId)} onCancel={() => setMode(null)} onDone={changed} />
           )}
         </Card>
       )}

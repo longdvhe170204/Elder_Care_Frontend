@@ -69,7 +69,7 @@ function setup({ perms = ACCOUNTANT, balance = BALANCE, props = {} } = {}) {
   api.on('GET', '/me/permissions', json(200, perms))
   api.on('GET', '/residents/7/balance', json(200, balance))
   api.on('GET', '/residents/7/balance-transactions', json(200, TRANSACTIONS))
-  api.on('GET', '/residents/7/settlement', json(200, { conditions: [], hasException: false, versions: [] }))
+  api.on('GET', '/residents/7/settlement', json(200, { conditions: [], versions: [] }))
   api.on('GET', '/residents/7/payment-notices', json(200, []))
   render(
     <PermissionsProvider>
