@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getResidencyChangeRequestsById, getResidentsById } from '@/api'
+import { getContractsById, getResidencyChangeRequestsById, getResidentsById } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -13,6 +13,7 @@ import { ADDENDUM_STATUS, addendumNoText } from './changeRequestRules'
 export function AddendumPrint({ id, onNavigate = () => {} }) {
   const [request, setRequest] = useState(null)
   const [residentName, setResidentName] = useState('')
+  const [contractNumber, setContractNumber] = useState('')
   const [failure, setFailure] = useState(null)
 
   useEffect(() => {
@@ -25,6 +26,10 @@ export function AddendumPrint({ id, onNavigate = () => {} }) {
         if (data.residentId)
           getResidentsById({ path: { id: data.residentId } })
             .then(({ data: r }) => live && setResidentName(r.personalInfo?.fullName ?? ''))
+            .catch(() => {})
+        if (data.contractId)
+          getContractsById({ path: { id: data.contractId } })
+            .then(({ data: c }) => live && setContractNumber(c.contractNumber ?? ''))
             .catch(() => {})
       })
       .catch((e) => live && setFailure(problemOf(e)))
@@ -50,7 +55,7 @@ export function AddendumPrint({ id, onNavigate = () => {} }) {
       <article className="flex flex-col gap-4 rounded-2xl border bg-card p-6 print:border-0 print:p-0">
         <header className="flex flex-col gap-1 text-center">
           <h1 className="type-title">{`${addendumNoText(addendum?.addendumNo)} hợp đồng dịch vụ chăm sóc`}</h1>
-          <p className="type-body-sm">{`Hợp đồng mã ${request.contractId}`}</p>
+          <p className="type-body-sm">{`Hợp đồng số ${contractNumber || request.contractId}`}</p>
           {addendum && (
             <p className="type-caption text-muted-foreground print:hidden">
               {`Trạng thái: ${ADDENDUM_STATUS[addendum.status] ?? addendum.status}`}
@@ -58,7 +63,11 @@ export function AddendumPrint({ id, onNavigate = () => {} }) {
           )}
         </header>
         <p className="type-body">{`Người cao tuổi: ${residentName || `mã ${request.residentId}`}`}</p>
-        <ChangeContent content={{ ...request, representativeConfirmation: null }} headingClassName="type-card-title" />
+        <ChangeContent
+          content={{ ...request, representativeConfirmation: null }}
+          headingClassName="type-card-title"
+          variant="cards"
+        />
         <p className="type-body">
           {`Ngày hiệu lực dự kiến: ${formatDate(addendum?.effectiveDate ?? request.requestedEffectiveDate)}. Ký muộn hơn ngày này thì phụ lục có hiệu lực từ ngày ký.`}
         </p>

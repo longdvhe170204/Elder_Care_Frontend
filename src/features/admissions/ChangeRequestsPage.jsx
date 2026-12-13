@@ -190,7 +190,7 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
       <PageHeader
         icon={FileSignature}
         title="Điều chỉnh hợp đồng"
-        subtitle="Đổi loại lưu trú, mức chăm sóc, dịch vụ, thời hạn, giường hoặc lịch đến của hợp đồng đang hiệu lực."
+        subtitle="Đổi loại lưu trú, mức chăm sóc, dịch vụ, thời hạn, loại phòng hoặc lịch đến của hợp đồng đang hiệu lực."
       />
       {sheet && (
         <ChangeRequestSheet

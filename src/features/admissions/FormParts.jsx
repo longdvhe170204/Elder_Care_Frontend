@@ -51,7 +51,17 @@ export function Info({ label, children }) {
 }
 
 // options: danh sách lựa chọn nhanh (ChoiceTray, một lựa chọn kèm "Khác"); không truyền thì là ô gõ tự do như cũ
-export function ReasonField({ id, value, onChange, error, label = 'Lý do', showCount = false, options, rows = showCount ? 4 : 2 }) {
+export function ReasonField({
+  id,
+  value,
+  onChange,
+  error,
+  label = 'Lý do',
+  showCount = false,
+  options,
+  rows = showCount ? 4 : 2,
+  required = false,
+}) {
   if (options)
     return (
       <Field data-invalid={!!error || undefined}>
@@ -61,7 +71,10 @@ export function ReasonField({ id, value, onChange, error, label = 'Lý do', show
     )
   return (
     <Field data-invalid={!!error || undefined}>
-      <FieldLabel htmlFor={id} className="font-semibold text-foreground">
+      <FieldLabel
+        htmlFor={id}
+        className={`font-semibold text-foreground${required ? " after:ml-1 after:text-destructive after:content-['*']" : ''}`}
+      >
         {label}
       </FieldLabel>
       <Textarea

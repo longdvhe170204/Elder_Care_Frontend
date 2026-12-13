@@ -1414,7 +1414,15 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
             </FieldDescription>
             {shown('date') && <FieldError>{shown('date')}</FieldError>}
           </Field>
-          <ReasonField id="change-reason" rows={2} value={reason} onChange={setReason} error={shown('reason')} showCount />
+          <ReasonField
+            id="change-reason"
+            rows={2}
+            value={reason}
+            onChange={setReason}
+            error={shown('reason')}
+            showCount
+            required
+          />
 
           {editing && seesContracts && hadConfirmation && (
             <p className="type-body-sm text-destructive">

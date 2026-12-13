@@ -93,6 +93,44 @@ describe('ApprovalInbox', () => {
   })
 
   // Demo 2026-11-26: mở từ thông báo (Xử lý) thì hiện ngay chi tiết yêu cầu đó
+  // Góp ý test BF-08 (2026-12-13): người duyệt thấy ý kiến người cao tuổi, tên người ghi xác nhận; phụ lục chưa ký thì
+  // ghi Chờ ký phụ lục, không ghi Chờ hiệu lực
+  it('dieuChinhHopDong_hienYKienNguoiCaoTuoi_tenNguoiGhi_choKyPhuLuc', async () => {
+    const content = {
+      contractId: 9,
+      changeTypes: ['DURATION'],
+      previousValue: { endDate: '2027-12-31' },
+      newValue: { endDate: '2028-06-30' },
+      representativeConfirmation: { method: 'PHONE', confirmedOn: '2026-12-13', recordedBy: 81 },
+    }
+    const approved = request({ type: 'M02.RESIDENCY_CHANGE', status: 'APPROVED', content, allowedCommands: [] })
+    api.on('GET', isList('AWAITING_MY_APPROVAL'), json(200, { items: [approved], nextCursor: null }))
+    api.on(
+      'GET',
+      '/residency-change-requests/7',
+      json(200, {
+        ...content,
+        approvalRequestId: 7,
+        status: 'APPROVED',
+        representativeConfirmation: { ...content.representativeConfirmation, recordedBy: 'Bùi Thị Hạnh' },
+        addendum: { id: 3, addendumNo: 2, status: 'PENDING_SIGNATURE', effectiveDate: '2026-12-14' },
+      }),
+    )
+    api.on(
+      'GET',
+      '/residency-change-requests/7/resident-opinions',
+      json(200, [{ id: 1, opinion: 'DISAGREE', source: 'RESIDENT', recordedAt: '2026-12-13T02:00:00Z' }]),
+    )
+    const panel = await openDetail(approved)
+
+    expect(await within(panel).findByText(/Chờ ký phụ lục; dự kiến hiệu lực ngày/)).toBeInTheDocument()
+    expect(within(panel).queryByText(/^Chờ hiệu lực ngày/)).not.toBeInTheDocument()
+    expect(await within(panel).findByText(/Bùi Thị Hạnh/)).toBeInTheDocument()
+    const opinions = within(panel).getByRole('region', { name: 'Ý kiến người cao tuổi' })
+    expect(await within(opinions).findByText('Không đồng ý')).toBeInTheDocument()
+    expect(within(opinions).queryByRole('button', { name: /Ghi ý kiến/ })).not.toBeInTheDocument()
+  })
+
   it('moTuThongBao_hienNgayChiTietYeuCau', async () => {
     api.on('GET', isList('AWAITING_MY_APPROVAL'), json(200, PAGE))
     api.on('GET', '/approval-requests/7', json(200, request(), { ETag: '"1"' }))

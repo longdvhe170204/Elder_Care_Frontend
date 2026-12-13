@@ -266,7 +266,8 @@ export function changeSteps(r) {
   const currentIndex = currentKey === null ? keys.length : keys.indexOf(currentKey)
   const steps = keys.map((key, i) => ({
     key,
-    label: STEP_LABELS[key],
+    // Còn Nháp thì việc tiếp theo là Hành chính gửi duyệt, chưa tới lượt Quản lý viện duyệt
+    label: key === 'approve' && r.status === 'DRAFT' ? 'Gửi duyệt' : STEP_LABELS[key],
     state: i < currentIndex ? 'done' : i === currentIndex ? (r.status === 'APPLY_FAILED' ? 'failed' : 'current') : 'todo',
   }))
   return {
