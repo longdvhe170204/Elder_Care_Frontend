@@ -310,7 +310,7 @@ export function CarePlanItemsForm({ items, taskTypes, busy, onSave, requireChang
                   options={typeOptions}
                   value={row.taskTypeId == null || row.taskTypeId === '' ? '' : String(row.taskTypeId)}
                   onChange={(value) => value && selectType(index, value)}
-                  placeholder="Gõ để tìm, ví dụ: huyết áp"
+                  placeholder="Gõ để tìm, ví dụ: tắm"
                   emptyText="Không có loại phù hợp. Chọn “Việc khác” rồi ghi rõ ở Nội dung."
                   disabled={busy}
                   invalid={Boolean(errorOf(index, 'taskTypeId'))}
