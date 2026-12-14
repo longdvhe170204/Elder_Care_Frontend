@@ -83,7 +83,7 @@ it('FR_036_lichNhapHienCanhBaoTyLeNgayTrenDongCa', async () => {
   expect(await screen.findByText('Dưới ngưỡng phục vụ')).toBeVisible()
 })
 
-it('FR_037_chiTietCaMoLichSuTyLe_tuApi', async () => {
+it('chiTietCa_anDieuChinhCaVaTyLePhucVu', async () => {
   api.on(
     'GET',
     '/shift-schedules',
@@ -118,8 +118,9 @@ it('FR_037_chiTietCaMoLichSuTyLe_tuApi', async () => {
   )
   render(<ShiftsPage initialMonth="2026-11" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Chi tiết' }))
-  expect(await screen.findByRole('region', { name: 'Tỷ lệ phục vụ' })).toBeVisible()
-  expect(await screen.findByText('Dưới ngưỡng phục vụ')).toBeVisible()
+  expect(await screen.findByText('Nhân viên cùng ca')).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'Tỷ lệ phục vụ' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Điều chỉnh ca' })).not.toBeInTheDocument()
 })
 
 it('FR_025_moPhanCongCuaCa_vaGiaoTruongTangTuLich', async () => {

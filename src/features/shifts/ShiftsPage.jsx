@@ -29,8 +29,6 @@ import { ShiftForm, Choice } from './ShiftForm'
 import { PublicationForm, ScheduleForm, TemplateForm } from './ScheduleForms'
 import { AssignmentPanel } from './AssignmentPanel'
 import { FloorManagerPanel } from './FloorManagerPanel'
-import { StaffingRatioPanel } from './StaffingRatioPanel'
-import { PostPublicationPanel } from './PostPublicationPanel'
 import { ShiftImportPanel } from './ShiftImportPanel'
 import { currentMonth, nextMonth, scopeLabel, STATUSES } from './shiftLabels'
 import { saveScheduleFile } from './scheduleFile'
@@ -457,8 +455,7 @@ function ShiftWorkspace({ initialMonth, role }) {
                     {panel.shift.leadStaffId === m.staffId && ' · Phụ trách ca'}
                   </p>
                 ))}
-                <PostPublicationPanel shift={panel.shift} staff={staff} scopeId={schedule?.scopeId} onDone={done} />
-                {schedule?.scopeType !== 'FACILITY' && <StaffingRatioPanel shiftId={panel.shift.id} />}
+                {/* Chủ dự án 2026-12-15: ẩn Điều chỉnh ca (PostPublicationPanel) và Tỷ lệ phục vụ (StaffingRatioPanel) khỏi chi tiết ca */}
               </div>
             )}
           </div>
