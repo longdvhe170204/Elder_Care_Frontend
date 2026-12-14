@@ -152,7 +152,6 @@ export function SignatureSheet({ request, etag, onClose, onDone }) {
   return (
     <DialogShell
       title={`Ghi nhận ${addendumNoText(request.addendum?.addendumNo).toLowerCase()} đã ký`}
-      description="Ngày hiệu lực thực tế là ngày muộn nhất trong ngày mong muốn, ngày duyệt và ngày ký; không tính lùi."
       onClose={onClose}
       footer={
         <>

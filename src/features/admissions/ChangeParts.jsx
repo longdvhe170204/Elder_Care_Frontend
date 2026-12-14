@@ -645,7 +645,7 @@ const ARRIVAL_ROW = { dayOfWeek: 1, arrivalTime: '07:30', departureTime: '17:00'
 const REQUIRED = "font-semibold text-foreground after:ml-1 after:text-destructive after:content-['*']"
 const LABEL = 'font-semibold text-foreground'
 
-export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
+export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
   const editing = !!request
   const [contracts, setContracts] = useState([])
   const [names, setNames] = useState({})
@@ -661,12 +661,15 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   const { status: permissionStatus, can } = usePermissions()
   const seesContracts = can('ADMISSION_CONTRACT_DEPOSIT', 'VIEW')
   const [residents, setResidents] = useState([])
-  const [residentId, setResidentId] = useState(request?.residentId ? String(request.residentId) : '')
+  const [residentId, setResidentId] = useState(
+    request?.residentId ? String(request.residentId) : preset?.residentId ? String(preset.residentId) : '',
+  )
   const [contractId, setContractId] = useState(request ? String(request.contractId) : '')
   const [contractSearch, setContractSearch] = useState('')
   const [residentSearch, setResidentSearch] = useState('')
-  const [types, setTypes] = useState(request?.changeTypes ?? [])
-  const [value, setValue] = useState(request?.newValue ?? {})
+  // Kiểm thử 2026-12-17: mở từ việc "Lập yêu cầu đổi mức chăm sóc" thì chọn sẵn loại Mức chăm sóc và mức mới
+  const [types, setTypes] = useState(request?.changeTypes ?? (preset ? ['CARE_LEVEL'] : []))
+  const [value, setValue] = useState(request?.newValue ?? (preset?.careLevel ? { careLevel: preset.careLevel } : {}))
   const [date, setDate] = useState(request?.requestedEffectiveDate ?? '')
   const [reason, setReason] = useState(request?.reason ?? '')
   // Sửa nội dung thì xác nhận cũ (ghi trực tiếp hoặc người đại diện đã đồng ý trên ứng dụng) bị bỏ (FR-043a, FR-043c)
@@ -679,6 +682,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   const [assessment, setAssessment] = useState(null)
   // Người lập không được xem Đánh giá (Phụ lục 27, ví dụ Hành chính: 403) thì chọn mức tay, backend kiểm FR-043j khi lưu
   const [assessmentHidden, setAssessmentHidden] = useState(false)
+  const presetResidentId = preset?.residentId
 
   useEffect(() => {
     if (permissionStatus === 'loading') return
@@ -692,6 +696,9 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
       .then(({ data }) => {
         const active = data.filter((c) => c.status === 'ACTIVE')
         setContracts(active)
+        // Mở từ việc "Lập yêu cầu đổi mức chăm sóc": chọn sẵn hợp đồng Hiệu lực của người cao tuổi đó
+        const presetContract = presetResidentId && active.find((c) => c.residentId === presetResidentId)
+        if (presetContract) setContractId((current) => current || String(presetContract.id))
         for (const c of active)
           getResidentsById({ path: { id: c.residentId } })
             .then(({ data: r }) => setNames((n) => ({ ...n, [c.residentId]: r.personalInfo?.fullName })))
@@ -701,7 +708,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
     getServices({ query: {} })
       .then(({ data }) => setCatalog(data ?? []))
       .catch(() => { })
-  }, [permissionStatus, seesContracts])
+  }, [permissionStatus, seesContracts, presetResidentId])
 
   const activeTypes = seesContracts ? types : ['CARE_LEVEL']
   const wantsBed = activeTypes.includes('BED')

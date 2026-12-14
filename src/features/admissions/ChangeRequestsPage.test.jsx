@@ -450,6 +450,30 @@ describe('ChangeRequestsPage', () => {
     })
   })
 
+  // Kiểm thử 2026-12-17: mở từ việc "Lập yêu cầu đổi mức chăm sóc" ở Tổng quan thì form chọn sẵn hợp đồng của người cao
+  // tuổi, loại Mức chăm sóc và mức mới
+  it('moTuViecCuaToi_chonSanHopDongLoaiVaMuc', async () => {
+    api.on('POST', '/residency-change-requests', json(201, REQUEST))
+    render(
+      <PermissionsProvider>
+        <ChangeRequestsPage createFor={5} careLevel="SPECIAL" />
+      </PermissionsProvider>,
+    )
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByLabelText('Hợp đồng')).toHaveValue('31'))
+    expect(within(dialog).getByRole('checkbox', { name: 'Mức chăm sóc' })).toBeChecked()
+    fireEvent.change(within(dialog).getByLabelText('Ngày hiệu lực mong muốn'), { target: { value: '2026-11-20' } })
+    fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Theo đánh giá lại' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu yêu cầu' }))
+
+    await waitFor(() => expect(api.calls('POST', '/residency-change-requests')).toHaveLength(1))
+    expect(JSON.parse(api.calls('POST', '/residency-change-requests')[0][1].body)).toMatchObject({
+      contractId: 31,
+      changeTypes: ['CARE_LEVEL'],
+      newValue: { careLevel: 'SPECIAL' },
+    })
+  })
+
   it('doiGiuong_chonTuDanhSachGiuongTrong_guiMaGiuong', async () => {
     api.on(
       'GET',

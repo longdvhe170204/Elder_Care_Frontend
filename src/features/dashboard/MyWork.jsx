@@ -8,6 +8,7 @@ import { subjectText, useRequestSubject } from '@/features/approval-requests/req
 import { PaymentSheet } from '@/features/balance/PaymentSheet'
 import { BedAllocationSheet } from '@/features/beds/BedAllocationSheet'
 import { AdmissionTasksSheet } from '@/features/residents/AdmissionTasksSheet'
+import { CARE_LEVELS } from '@/features/admissions/admissionLabels'
 
 // Việc của tôi (000 FR-073 → FR-076, T118; chủ dự án duyệt 2026-11-29): thẻ đầu Tổng quan, thay thẻ "Cần chú ý" (chỉ tiêu
 // cần chú ý chuyển lên đầu thẻ Tình hình). Trên là việc đang chờ bạn do backend tính lúc xem (GET /me/work-items), nhóm
@@ -33,6 +34,7 @@ const FLOW_LABELS = {
   WEEKLY_MENU: 'Thực đơn tuần',
   CARE_PLAN_REVIEW: 'Kế hoạch chăm sóc',
   RESIDENCY_CHANGE: 'Điều chỉnh hợp đồng',
+  CARE_LEVEL_CHANGE: 'Đổi mức chăm sóc',
 }
 const STEP_LABELS = {
   CONTACTS: 'Ghi người thân',
@@ -66,6 +68,7 @@ const STEP_LABELS = {
   COMPLETE_CHANGE_REQUEST: 'Hoàn thiện, xác nhận và gửi duyệt',
   REVISE_CHANGE_REQUEST: 'Người đại diện không đồng ý: sửa, gửi lại hoặc hủy',
   SIGN_ADDENDUM: 'Ghi nhận phụ lục đã ký',
+  CREATE_CARE_LEVEL_CHANGE_REQUEST: 'Lập yêu cầu đổi mức chăm sóc',
 }
 // Màn mở của các luồng có nguồn việc riêng (000 FR-075b): [màn, tham số theo mã đối tượng]
 const OPEN_PAGES = {
@@ -176,6 +179,13 @@ export function MyWork({ onNavigate, reloadKey }) {
     // 2026-12-11: người cao tuổi trong hàng chờ "Cần lập hoặc sửa kế hoạch" mở thẳng kế hoạch của người đó
     else if (item.subject.type === 'CARE_PLAN') onNavigate?.('care-plans', { residentId: item.subject.id })
     else if (item.subject.type === 'APPROVAL_REQUEST') onNavigate?.('approval-requests', { requestId: item.subject.id })
+    // Kiểm thử 2026-12-17: cần lập yêu cầu đổi mức mở form lập yêu cầu, chọn sẵn người cao tuổi và mức mới (tiêu đề có
+    // "Mức mới: <tên mức>")
+    else if (item.subject.type === 'CARE_LEVEL_CHANGE') {
+      const levelName = item.title.split('Mức mới: ')[1]
+      const careLevel = CARE_LEVELS.find(([, text]) => text === levelName)?.[0]
+      onNavigate?.('residency-changes', { createFor: item.subject.id, ...(careLevel ? { careLevel } : {}) })
+    }
     // BF-02 bước 1 (kiểm thử 2026-12-07): ca còn người chưa có người chăm sóc mở màn Phân công ca đúng ca, chọn sẵn người
     // cao tuổi khi chỉ thiếu một người
     else if (item.subject.type === 'SHIFT')

@@ -61,13 +61,17 @@ const STATUS_CARD_CONFIG = {
   },
 }
 
-export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}) {
+export function ChangeRequestsPage({ id: initialId, createFor, careLevel, onNavigate = () => {} } = {}) {
   const { can } = usePermissions()
   const [filter, setFilter] = useState('DRAFT')
   const [requests, setRequests] = useState(null)
   const [shown, setShown] = useState(null)
   const [failure, setFailure] = useState(null)
-  const [sheet, setSheet] = useState(null)
+  // Kiểm thử 2026-12-17: mở từ việc "Lập yêu cầu đổi mức chăm sóc" ở Tổng quan thì mở sẵn form lập, chọn sẵn người cao
+  // tuổi và mức mới
+  const [sheet, setSheet] = useState(() =>
+    createFor ? { preset: { residentId: Number(createFor), careLevel } } : null,
+  )
   const [confirming, setConfirming] = useState(null)
   const [announcement, setAnnouncement] = useState('')
   const [query, setQuery] = useState('')
@@ -197,6 +201,7 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
         <ChangeRequestSheet
           request={sheet.request}
           etag={sheet.etag}
+          preset={sheet.preset}
           onClose={() => setSheet(null)}
           onDone={(message, id) => {
             setSheet(null)
