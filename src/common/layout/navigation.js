@@ -10,6 +10,8 @@
 // Bác sĩ chỉ thấy mục lâm sàng (chủ dự án 2026-12-11): ẩn danh mục chăm sóc, suất ăn, tài sản, xe, mua sắm, nhật ký, đổi ca, bàn giao, phòng giường, điều chỉnh và kết thúc lưu trú.
 // Mục có `hiddenFor` thì ẩn với các vai trò chính đó dù có quyền (chủ dự án 2026-12-08: Quản lý viện không thấy
 // Checklist ca, Công việc quá hạn, Phân công ca, Kế hoạch chăm sóc, Điểm danh bán trú; màn vẫn mở được, backend không đổi).
+// Chủ dự án 2026-12-14: Trưởng tầng không thấy Danh mục chăm sóc, Điểm danh bán trú, Kiểm soát lây nhiễm, Nhân sự (bỏ
+// khỏi `roles` cho bản mẫu, thêm `hiddenFor` cho phiên thật).
 // Nhóm theo vùng nghiệp vụ (`id` tiếng Anh, `label` hiển thị); khối đầu `general` không tên, luôn hiện; các nhóm khác
 // đóng mở được ở AppShell. Nhóm không còn mục sau khi lọc thì ẩn.
 
@@ -120,16 +122,16 @@ export const NAV_GROUPS = [
         label: 'Danh mục chăm sóc',
         icon: 'BookOpen',
         functions: ['CARE_TASK_CATALOG'],
-        roles: [QL, TT, BS, DD, CS],
-        hiddenFor: [BS],
+        roles: [QL, BS, DD, CS],
+        hiddenFor: [TT, BS],
       },
       {
         key: 'day-care-attendance',
         label: 'Điểm danh bán trú',
         icon: 'ClipboardCheck',
         functions: ['DAY_CARE_ATTENDANCE'],
-        roles: [TT, DD, CS, HC],
-        hiddenFor: [QL],
+        roles: [DD, CS, HC],
+        hiddenFor: [QL, TT],
       },
       // Dòng "Hoạt động, ngoài viện", Phụ lục 27 (014 T009).
       {
@@ -203,7 +205,8 @@ export const NAV_GROUPS = [
         label: 'Kiểm soát lây nhiễm',
         icon: 'ClipboardCheck',
         functions: ['CONTACT_LIST', 'INFECTION_CONTAINMENT'],
-        roles: [QL, TT, BS, DD, HC],
+        roles: [QL, BS, DD, HC],
+        hiddenFor: [TT],
       },
       // Dòng "Khám và điều trị" (007 T057; Trưởng tầng P); không theo "Tài khoản, phân quyền, tham số" vì dòng đó còn
       // cấp cho Hành chính (¹²), Quản lý viện đã có "Khám và điều trị" X
@@ -373,7 +376,7 @@ export const NAV_GROUPS = [
     label: 'Nhân sự, ca trực',
     items: [
       // Dòng Hồ sơ nhân viên, chứng chỉ (Phụ lục 27): Quản lý viện T, Trưởng tầng X.
-      { key: 'staff', label: 'Nhân sự', icon: 'Users', functions: ['STAFF_PROFILE'], roles: [QL, TT] },
+      { key: 'staff', label: 'Nhân sự', icon: 'Users', functions: ['STAFF_PROFILE'], roles: [QL], hiddenFor: [TT] },
       // Dòng "Lịch ca, phân công"
       {
         key: 'shifts',

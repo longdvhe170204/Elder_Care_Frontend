@@ -40,6 +40,12 @@ const setStart = (scope, value) =>
 // Mức chăm sóc hiện hành của người cao tuổi (đánh giá đầu vào đã xác nhận)
 const assessed = (level) => api.on('GET', '/residents/5', json(200, { id: 5, currentCareLevel: level, careNeeds: [] }))
 const save = (scope) => pick(scope, 'Lưu hợp đồng nháp')
+// Bán trú: điền một dòng lịch đến (thứ, giờ đến, giờ về)
+const fillArrival = (scope, i, day, from = '07:30', to = '16:30') => {
+  fireEvent.change(within(scope).getByLabelText(`Thứ trong tuần dòng ${i}`), { target: { value: String(day) } })
+  fireEvent.change(within(scope).getByLabelText(`Giờ đến dòng ${i}`), { target: { value: from } })
+  fireEvent.change(within(scope).getByLabelText(`Giờ về dòng ${i}`), { target: { value: to } })
+}
 
 describe('ContractSheet', () => {
   it('mở cho một người cao tuổi: một trang ba phần, chỉ hiện họ tên, không có ô chọn, không báo thiếu người cao tuổi', async () => {
@@ -333,6 +339,8 @@ describe('ContractSheet', () => {
     const fixed = await within(dialog).findByRole('list', { name: 'Theo mức chăm sóc, loại phòng' })
     expect(within(fixed).getByText('Bán trú theo tháng')).toBeInTheDocument()
     expect(within(fixed).queryByText('Bán trú theo buổi')).toBeNull()
+    pick(dialog, 'Thêm ngày đến')
+    fillArrival(dialog, 1, 2)
     save(dialog)
     await vi.waitFor(() => expect(api.calls('POST', '/contracts')).toHaveLength(1))
     const body = JSON.parse(api.calls('POST', '/contracts')[0][1].body)
@@ -363,6 +371,19 @@ describe('ContractSheet', () => {
     pick(dialog, 'Theo buổi')
     const fixed = await within(dialog).findByRole('list', { name: 'Theo mức chăm sóc, loại phòng' })
     expect(within(fixed).getByText('Bán trú theo buổi')).toBeInTheDocument()
+
+    // Kiểm thử 2026-12-11: chưa có lịch đến thì không lưu được
+    save(dialog)
+    expect(await within(dialog).findByText('Bán trú cần ít nhất một ngày đến trong tuần')).toBeInTheDocument()
+    pick(dialog, 'Thêm ngày đến')
+    expect(await within(dialog).findByText('Chọn thứ cho mỗi dòng lịch đến')).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('Thứ trong tuần dòng 1'), { target: { value: '2' } })
+    expect(await within(dialog).findByText('Nhập giờ đến, giờ về cho mỗi dòng lịch đến')).toBeInTheDocument()
+    fillArrival(dialog, 1, 2, '16:30', '07:30')
+    expect(await within(dialog).findByText('Giờ về phải sau giờ đến trong cùng một ngày')).toBeInTheDocument()
+    expect(api.calls('POST', '/contracts')).toHaveLength(0)
+
+    fillArrival(dialog, 1, 2)
     save(dialog)
     await vi.waitFor(() => expect(api.calls('POST', '/contracts')).toHaveLength(1))
     const body = JSON.parse(api.calls('POST', '/contracts')[0][1].body)
@@ -371,7 +392,7 @@ describe('ContractSheet', () => {
       { serviceId: 61, inPackage: false },
     ])
     expect(body).not.toHaveProperty('roomTypeId')
-    expect(body.arrivalSchedule).toEqual([])
+    expect(body.arrivalSchedule).toEqual([{ dayOfWeek: 2, arrivalTime: '07:30', departureTime: '16:30' }])
   })
 
   // Tóm tắt chi phí theo đơn giá hiện hành; Q-479: khoản cọc tạm tính 1 tháng phí cố định (chăm sóc + phí lưu trú), dịch vụ
@@ -985,6 +1006,20 @@ describe('ContractDetail', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tải PDF hợp đồng' }))
     await vi.waitFor(() => expect(api.calls('GET', '/contracts/3/document')).toHaveLength(1))
     await vi.waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled())
+  })
+
+  // kiểm thử BF-01 2026-12-10: hợp đồng Hiệu lực xem lại được bản scan đã ký
+  it('hopDongHieuLuc_xemBanScan', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    window.open = vi.fn()
+    api.on('GET', '/contracts/3/deposit', json(200, { status: 'SATISFIED' }))
+    api.on('GET', '/contracts/3/non-standard-terms', json(200, []))
+    api.on('GET', '/files/77', json(200, {}))
+    renderDetail({ status: 'ACTIVE', allowedCommands: [], scanFileId: 77 }, { canUpdate: true })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem bản scan' }))
+    await vi.waitFor(() => expect(window.open).toHaveBeenCalledWith('blob:x', '_blank', 'noopener'))
   })
 
   // Nháp chưa đạt điều kiện ký: backend 409, khung hiện lỗi

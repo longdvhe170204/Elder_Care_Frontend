@@ -15,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { ShiftMembers } from './ShiftMembers'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { PageHeader } from '@/common/PageHeader'
@@ -27,10 +28,7 @@ import { formatDateTime } from '@/common/dateTime'
 import { PermissionsProvider, usePermissions } from '@/common/permissions/permissions'
 import { ShiftForm, Choice } from './ShiftForm'
 import { PublicationForm, ScheduleForm, TemplateForm } from './ScheduleForms'
-import { AssignmentPanel } from './AssignmentPanel'
 import { FloorManagerPanel } from './FloorManagerPanel'
-import { StaffingRatioPanel } from './StaffingRatioPanel'
-import { PostPublicationPanel } from './PostPublicationPanel'
 import { ShiftImportPanel } from './ShiftImportPanel'
 import { currentMonth, nextMonth, scopeLabel, STATUSES } from './shiftLabels'
 import { saveScheduleFile } from './scheduleFile'
@@ -43,7 +41,7 @@ export function ShiftsPage(props) {
   )
 }
 
-function ShiftWorkspace({ initialMonth, role }) {
+function ShiftWorkspace({ initialMonth, role, onNavigate }) {
   const { status, can } = usePermissions()
   const manage = can('SHIFT_SCHEDULE', 'CREATE') || can('SHIFT_SCHEDULE', 'UPDATE') || can('SHIFT_SCHEDULE', 'APPROVE')
   const [month, setMonth] = useState(initialMonth ?? currentMonth())
@@ -115,6 +113,7 @@ function ShiftWorkspace({ initialMonth, role }) {
   }, [status, manage])
   const schedule = schedules.find((s) => String(s.id) === String(selected)) ?? schedules[0]
   const shifts = manage ? (schedule?.shifts ?? []) : mine
+  const canPlan = role === 'FLOOR_MANAGER' && can('SHIFT_TASK_PLANNING', 'VIEW') && schedule?.status === 'PUBLISHED'
   async function exportSchedule() {
     setActionBusy(true)
     try {
@@ -174,7 +173,6 @@ function ShiftWorkspace({ initialMonth, role }) {
     template: panel?.template ? 'Sửa mẫu ca' : 'Thêm mẫu ca',
     templates: 'Danh mục mẫu ca',
     publish: 'Xem trước công bố',
-    assignments: 'Phân công trong ca',
     floorManagers: 'Giao Trưởng tầng',
     import: 'Import lịch ca từ Excel',
   }
@@ -318,14 +316,16 @@ function ShiftWorkspace({ initialMonth, role }) {
                       <Button size="sm" variant="ghost" onClick={() => openShift(shift)} disabled={actionBusy}>
                         Chi tiết
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openShift(shift, 'assignments')}
-                        disabled={actionBusy}
-                      >
-                        Phân công
-                      </Button>
+                      {canPlan && shift.status !== 'CANCELLED' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onNavigate('care-task-planning', { shiftId: shift.id })}
+                          disabled={actionBusy}
+                        >
+                          Phân công
+                        </Button>
+                      )}
                       {shift.allowedCommands?.includes('edit') && (
                         <Button
                           size="sm"
@@ -386,16 +386,6 @@ function ShiftWorkspace({ initialMonth, role }) {
               />
             )}
             {panel?.kind === 'schedule' && <ScheduleForm month={month} places={places} role={role} onDone={done} />}
-            {panel?.kind === 'assignments' && (
-              <AssignmentPanel
-                key={panel.shift.id}
-                shift={panel.shift}
-                staff={staff}
-                scope={schedule && { scopeType: schedule.scopeType, scopeId: schedule.scopeId }}
-                places={places}
-                shifts={schedule?.shifts ?? []}
-              />
-            )}
             {panel?.kind === 'floorManagers' && (
               <FloorManagerPanel
                 staff={staff}
@@ -444,21 +434,15 @@ function ShiftWorkspace({ initialMonth, role }) {
               </div>
             )}
             {panel?.kind === 'detail' && (
-              <div className="flex flex-col gap-3">
-                <p>
-                  {formatDateTime(panel.shift.startsAt)} → {formatDateTime(panel.shift.endsAt)}
-                </p>
-                <StatusBadge status={STATUSES[panel.shift.status]} />
-                <h3 className="type-title">Nhân viên cùng ca</h3>
-                {panel.shift.staff?.map((m) => (
-                  <p key={m.staffId}>
-                    {staff.find((p) => p.id === m.staffId)?.fullName ?? `Nhân viên #${m.staffId}`}
-                    {m.onDutyDoctor && ' · Bác sĩ trực'}
-                    {panel.shift.leadStaffId === m.staffId && ' · Phụ trách ca'}
+              <div className="flex flex-col gap-5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted px-4 py-3">
+                  <p className="type-body font-medium">
+                    {formatDateTime(panel.shift.startsAt)} → {formatDateTime(panel.shift.endsAt)}
                   </p>
-                ))}
-                <PostPublicationPanel shift={panel.shift} staff={staff} scopeId={schedule?.scopeId} onDone={done} />
-                {schedule?.scopeType !== 'FACILITY' && <StaffingRatioPanel shiftId={panel.shift.id} />}
+                  <StatusBadge status={STATUSES[panel.shift.status]} />
+                </div>
+                <ShiftMembers shift={panel.shift} staff={staff} />
+                {/* Chủ dự án 2026-12-15: ẩn Điều chỉnh ca (PostPublicationPanel) và Tỷ lệ phục vụ (StaffingRatioPanel) khỏi chi tiết ca */}
               </div>
             )}
           </div>

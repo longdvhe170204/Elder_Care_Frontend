@@ -21,7 +21,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { formatDate } from '@/common/dateTime'
-import { uploadFile } from '@/common/files'
+import { openFile, uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
 import {
   ADDENDUM_STATUS,
@@ -382,6 +382,16 @@ export function ContractDetail({
     }
   }
 
+  // bản scan đã ký nộp ở lệnh Ghi nhận đã ký: xem lại được khi hợp đồng đã ký (kiểm thử BF-01 2026-12-10)
+  async function viewScan() {
+    setFailure(null)
+    try {
+      await openFile(contract.scanFileId)
+    } catch (e) {
+      setFailure(problemOf(e))
+    }
+  }
+
   function submitReason() {
     setSubmitted(true)
     if (!reason.trim()) return
@@ -602,7 +612,7 @@ export function ContractDetail({
         </Button>
       )}
     </div>
-  ) : allowed.length > 0 || printable ? (
+  ) : allowed.length > 0 || printable || contract.scanFileId ? (
     <div className={cn(footerClass, 'justify-end')}>
       {allowed.includes('cancel') && (
         <Button
@@ -622,6 +632,11 @@ export function ContractDetail({
       {terms.length > 0 && allowed.includes('submit-terms-for-approval') && (
         <Button variant="outline" className="h-11" onClick={() => open('submit-terms-for-approval')}>
           {REASON_COMMANDS['submit-terms-for-approval'][0]}
+        </Button>
+      )}
+      {contract.scanFileId && (
+        <Button variant="outline" className="h-11" onClick={viewScan}>
+          Xem bản scan
         </Button>
       )}
       {printable && (
@@ -906,6 +921,19 @@ export function ContractSheet({
     level: !!residentId && !level && 'Cần đánh giá đầu vào trước khi lập hợp đồng',
     roomType: residential && !roomTypeId && 'Chọn loại phòng',
     period: type && !period && 'Chọn kỳ tính phí lưu trú',
+    // FR-019: hợp đồng bán trú cần ít nhất một ngày đến; dòng nào cũng đủ thứ, giờ đến, giờ về
+    schedule:
+      type === 'DAY_CARE' &&
+      (schedule.length === 0
+        ? 'Bán trú cần ít nhất một ngày đến trong tuần'
+        : schedule.some((r) => !r.dayOfWeek)
+          ? 'Chọn thứ cho mỗi dòng lịch đến'
+          : schedule.some((r) => !r.arrivalTime || !r.departureTime)
+            ? 'Nhập giờ đến, giờ về cho mỗi dòng lịch đến'
+            : schedule.some((r) => r.departureTime <= r.arrivalTime)
+              ? 'Giờ về phải sau giờ đến trong cùng một ngày'
+              : new Set(schedule.map((r) => r.dayOfWeek)).size < schedule.length &&
+                'Mỗi thứ chỉ chọn một lần'),
   }
   const shown = (key) => (submitted ? errors[key] || null : null)
 
@@ -1139,8 +1167,10 @@ export function ContractSheet({
                       />
                     </div>
                     {type === 'DAY_CARE' && (
-                      <Field>
-                        <FieldLabel>Lịch đến theo tuần</FieldLabel>
+                      <Field data-invalid={!!shown('schedule') || undefined}>
+                        <FieldLabel>
+                          Lịch đến theo tuần <Required />
+                        </FieldLabel>
                         {schedule.map((row, i) => (
                           <div key={i} className="flex flex-wrap items-center gap-2">
                             <select
@@ -1194,6 +1224,7 @@ export function ContractSheet({
                         >
                           Thêm ngày đến
                         </Button>
+                        {shown('schedule') && <FieldError>{shown('schedule')}</FieldError>}
                       </Field>
                     )}
                   </Section>

@@ -11,6 +11,7 @@ export const REVIEW_SOURCES = {
   'M01.INITIAL_ASSESSMENT': 'Đánh giá đầu vào có nhu cầu chăm sóc',
   'M01.ASSESSMENT': 'Bác sĩ đánh giá lại',
   'M02.ADDENDUM': 'Phụ lục đổi mức chăm sóc',
+  'M02.SERVICE_ADDENDUM': 'Phụ lục thêm, bớt dịch vụ',
   'M05.INCIDENT': 'Sự cố ngã',
   'M05.PALLIATIVE_CARE_CHOICE': 'Chọn chăm sóc giảm nhẹ',
 }

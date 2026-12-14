@@ -21,6 +21,15 @@ const base = {
   billable: false,
 }
 
+// Q-522: loại công việc là ô gõ để tìm (Combobox của Base UI); danh sách vẽ ở portal
+async function pickType(index, text, option) {
+  const input = screen.getByLabelText(`Loại công việc mục ${index}`)
+  fireEvent.change(input, { target: { value: text } })
+  fireEvent.click(input.parentElement.querySelector('button'))
+  const found = (await screen.findAllByRole('option', { hidden: true })).find((o) => o.textContent === option)
+  fireEvent.click(found)
+}
+
 function renderForm(items, save = vi.fn()) {
   render(<CarePlanItemsForm items={items} taskTypes={types} busy={false} onSave={save} />)
   return save
@@ -69,11 +78,11 @@ it('Q510_boChonTanSuat_mucSoLanCu_suaMocThiChuyenTheoNgayTrongTuan', () => {
   ])
 })
 
-it('Q510_mucMoi_chonSan7Ngay_khongCoTinhPhi_billableTheoLoai', () => {
+it('Q510_mucMoi_chonSan7Ngay_khongCoTinhPhi_billableTheoLoai', async () => {
   const save = renderForm([])
   fireEvent.click(screen.getByRole('button', { name: 'Thêm mục công việc' }))
   expect(screen.queryByLabelText('Có tính phí')).not.toBeInTheDocument()
-  fireEvent.change(screen.getByLabelText('Loại công việc mục 1'), { target: { value: '10' } })
+  await pickType(1, 'xoay', 'Xoay trở')
   fireEvent.change(screen.getByLabelText('Nội dung mục 1'), { target: { value: 'Xoay trở' } })
   fireEvent.change(screen.getByLabelText('Các mốc giờ mục 1'), { target: { value: '09:00' } })
   fireEvent.click(screen.getByRole('button', { name: 'Thêm mốc giờ mục 1' }))
@@ -103,10 +112,10 @@ it('Q447_tanSuatCu_mocNGio_giuNguyenNeuKhongDoi', () => {
   ])
 })
 
-it('Q447_khongChonMucQuanTrong_layTheoLoaiCongViec', () => {
+it('Q447_khongChonMucQuanTrong_layTheoLoaiCongViec', async () => {
   const save = renderForm([base])
   expect(screen.queryByRole('radiogroup', { name: 'Mức quan trọng' })).not.toBeInTheDocument()
-  fireEvent.change(screen.getByLabelText('Loại công việc mục 1'), { target: { value: '10' } })
+  await pickType(1, 'xoay', 'Xoay trở')
   expect(screen.getByText('Bắt buộc')).toBeInTheDocument()
   expect(screen.getByText('Mức quan trọng theo loại công việc')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
@@ -197,4 +206,20 @@ it('Q_449_vaiTroThucHien_chiNhanVienChamSocVaDieuDuong', () => {
   const role = screen.getByLabelText('Vai trò thực hiện mục 1')
   expect([...role.querySelectorAll('option')].map((o) => o.value).filter(Boolean)).toEqual(['CAREGIVER', 'NURSING_STAFF'])
   expect(role).toHaveValue('')
+})
+
+it('Q522_goDeTimLoaiCongViec_viecKhacXepCuoi_vaGoiYGhiNoiDung', async () => {
+  const save = renderForm([])
+  fireEvent.click(screen.getByRole('button', { name: 'Thêm mục công việc' }))
+  const input = screen.getByLabelText('Loại công việc mục 1')
+  fireEvent.click(input.parentElement.querySelector('button'))
+  const names = (await screen.findAllByRole('option', { hidden: true })).map((o) => o.textContent)
+  expect(names.at(-1)).toBe('Loại kiểm thử')
+  fireEvent.click(input.parentElement.querySelector('button'))
+  await pickType(1, 'loai', 'Loại kiểm thử')
+  expect(screen.getByText('Ghi rõ việc cần làm ở Nội dung và chọn vai trò thực hiện.')).toBeInTheDocument()
+  fireEvent.change(input, { target: { value: 'khong co' } })
+  fireEvent.click(input.parentElement.querySelector('button'))
+  expect(await screen.findByText('Không có loại phù hợp. Chọn “Việc khác” rồi ghi rõ ở Nội dung.')).toBeInTheDocument()
+  expect(save).not.toHaveBeenCalled()
 })

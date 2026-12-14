@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { ChevronDown, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/common/StatusBadge'
+import { SearchSelect } from '@/common/SearchSelect'
+import { FieldError } from '@/components/ui/field'
 import { CareField, CareCheck } from './CareField'
 import { CARE_ROLES, IMPORTANCE, RESULT_TYPES, frequencyText } from './carePlanLabels'
 
@@ -13,6 +15,9 @@ import { CARE_ROLES, IMPORTANCE, RESULT_TYPES, frequencyText } from './carePlanL
 // "Một lần mỗi ca" giữ nguyên tới khi người soạn sửa mốc giờ hoặc ngày; khi đó mục chuyển sang theo ngày trong tuần.
 // Khung trước, khung sau không nhập trên form: lấy theo mục (đã đóng băng khi gửi), loại công việc rồi cấu hình chung
 // CFG-M04-02. Có tính phí không chọn trên form, theo loại công việc (Q-510).
+// Q-522 (chủ dự án 2026-12-13): loại công việc gõ để tìm thay ô chọn dài; việc chưa có trong danh mục thì chọn loại
+// "Việc khác" (nhóm Khác, không gắn dịch vụ phụ phí) và ghi rõ ở Nội dung. Loại đó xếp cuối danh sách.
+const isOtherType = (type) => type.group === 'OTHER' && !type.serviceId
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7]
 const DAY_NAMES = { 1: 'Thứ 2', 2: 'Thứ 3', 3: 'Thứ 4', 4: 'Thứ 5', 5: 'Thứ 6', 6: 'Thứ 7', 7: 'Chủ nhật' }
 const hhmm = (value) => (value ? String(value).slice(0, 5) : '')
@@ -149,6 +154,7 @@ export function CarePlanItemsForm({ items, taskTypes, busy, onSave, requireChang
   useEffect(() => {
     onDirtyChange?.(dirty)
   }, [dirty, onDirtyChange])
+  const formId = useId()
   const typeById = Object.fromEntries(taskTypes.map((type) => [String(type.id), type]))
   const errorOf = (index, key) => errors[index]?.[key]
   // Mức luôn theo loại công việc, kể cả mục lập từ trước khi bỏ ô chọn (chủ dự án 2026-11-26)
@@ -257,11 +263,10 @@ export function CarePlanItemsForm({ items, taskTypes, busy, onSave, requireChang
     setErrors((all) => all.filter((_, i) => i !== index))
     setOpen(0)
   }
-  const typeOptions = Object.fromEntries(
-    taskTypes
-      .filter((type) => type.status === 'ACTIVE' && type.group !== 'MEDICATION')
-      .map((type) => [type.id, type.name]),
-  )
+  const typeOptions = taskTypes
+    .filter((type) => type.status === 'ACTIVE' && type.group !== 'MEDICATION')
+    .sort((a, b) => isOtherType(a) - isOtherType(b))
+    .map((type) => ({ value: String(type.id), label: type.name }))
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <div className="flex items-baseline justify-between gap-3">
@@ -294,14 +299,29 @@ export function CarePlanItemsForm({ items, taskTypes, busy, onSave, requireChang
               </Button>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <CareField
-                label="Loại công việc *"
-                name={`Loại công việc mục ${index + 1}`}
-                value={row.taskTypeId}
-                onChange={(value) => selectType(index, value)}
-                error={errorOf(index, 'taskTypeId')}
-                options={typeOptions}
-              />
+              <div className="flex min-w-0 flex-col gap-2">
+                <label htmlFor={`${formId}-type-${index}`} className="type-label">
+                  Loại công việc *
+                </label>
+                <SearchSelect
+                  id={`${formId}-type-${index}`}
+                  aria-label={`Loại công việc mục ${index + 1}`}
+                  aria-describedby={`${formId}-type-hint-${index}`}
+                  options={typeOptions}
+                  value={row.taskTypeId == null || row.taskTypeId === '' ? '' : String(row.taskTypeId)}
+                  onChange={(value) => value && selectType(index, value)}
+                  placeholder="Gõ để tìm, ví dụ: tắm"
+                  emptyText="Không có loại phù hợp. Chọn “Việc khác” rồi ghi rõ ở Nội dung."
+                  disabled={busy}
+                  invalid={Boolean(errorOf(index, 'taskTypeId'))}
+                />
+                <span id={`${formId}-type-hint-${index}`} className="type-caption text-muted-foreground">
+                  {isOtherType(typeById[String(row.taskTypeId)] ?? {})
+                    ? 'Ghi rõ việc cần làm ở Nội dung và chọn vai trò thực hiện.'
+                    : 'Không có trong danh sách thì chọn “Việc khác”.'}
+                </span>
+                {errorOf(index, 'taskTypeId') && <FieldError>{errorOf(index, 'taskTypeId')}</FieldError>}
+              </div>
               <CareField
                 label="Nội dung *"
                 name={`Nội dung mục ${index + 1}`}

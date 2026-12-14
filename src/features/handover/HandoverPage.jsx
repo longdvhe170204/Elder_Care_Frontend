@@ -79,7 +79,13 @@ export function HandoverPage() {
       keys.current.delete(command)
       await load()
       if (mounted.current) setNotice(message)
-    } catch (e) { if (mounted.current) setFailure(problemOf(e)) }
+    } catch (e) {
+      if (!mounted.current) return
+      const problem = problemOf(e)
+      setFailure(problem)
+      // Đơn có thể đã bị người giao hủy hoặc đã được duyệt ở nơi khác: tải lại để bỏ đơn cũ và nút không còn dùng được
+      if (problem.status === 409) await load().catch(() => {})
+    }
     finally { if (mounted.current) setBusy(false) }
   }
   function open(bundle) { setSelectedKey(bundle.key); setRecipient(''); setFailure(null) }

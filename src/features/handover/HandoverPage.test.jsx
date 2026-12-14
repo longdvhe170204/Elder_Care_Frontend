@@ -93,3 +93,18 @@ it('Q476_nhanXong_dongKhungChiTiet_hienThongBao', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(screen.getByText('Không có đơn bàn giao đang chờ.')).toBeVisible()
 })
+
+it('Q476_nguoiGiaoDaHuy_duyetBiChan_taiLaiBoDonCu', async () => {
+  bundles = [bundle(['approve'])]
+  api.on('POST', '/personal-handovers/1-30-100/approve', () => {
+    bundles = []
+    return problem(409, 'CONDITION_NOT_MET', { detail: 'Đơn đã nhận hoặc đã hủy' })
+  })
+  render(<HandoverPage />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Mở đơn của [Người giao]' }))
+  fireEvent.change(await screen.findByLabelText('Người nhận bàn giao'), { target: { value: '7' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Duyệt và chỉ định' }))
+  expect(await screen.findByText('Đơn đã nhận hoặc đã hủy')).toBeVisible()
+  expect(await screen.findByText('Không có đơn bàn giao đang chờ.')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Duyệt và chỉ định' })).toBeNull()
+})

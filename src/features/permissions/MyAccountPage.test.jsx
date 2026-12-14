@@ -109,11 +109,23 @@ describe('MyAccountPage', () => {
     expect(screen.queryByRole('region', { name: 'Ca sắp tới' })).toBeNull()
   })
 
-  it('coPhien_coLienKetDoiMatKhau', async () => {
+  it('coPhien_doiMatKhauBangPopup_doiXongBaoKetQua', async () => {
     api.on('GET', '/me/permissions', json(200, PERMISSIONS))
+    api.on('POST', '/auth/change-password', new Response(null, { status: 204 }))
     render(<MyAccountPage role="NURSING_STAFF" session={SESSION} onNavigate={() => {}} />)
 
-    expect(screen.getByRole('link', { name: 'Đổi mật khẩu' })).toHaveAttribute('href', '/change-password')
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Đổi mật khẩu' })
+    fireEvent.change(within(dialog).getByLabelText('Mật khẩu hiện tại'), { target: { value: 'Cu123456' } })
+    fireEvent.change(within(dialog).getByLabelText('Mật khẩu mới'), { target: { value: 'Moi123456' } })
+    fireEvent.change(within(dialog).getByLabelText('Nhập lại mật khẩu mới'), { target: { value: 'Moi123456' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Đổi mật khẩu' }))
+
+    expect(await screen.findByText('Đã đổi mật khẩu. Lần đăng nhập sau dùng mật khẩu mới.')).toBeInTheDocument()
+    expect(JSON.parse(api.calls('POST', '/auth/change-password')[0][1].body)).toEqual({
+      currentPassword: 'Cu123456',
+      newPassword: 'Moi123456',
+    })
   })
 
   it('loiTaiQuyen_hienLoiTiengViet', async () => {
@@ -131,7 +143,7 @@ describe('MyAccountPage', () => {
     expect(screen.getByText('Nhân viên bếp')).toBeInTheDocument()
     expect(screen.getByText('Suất ăn')).toBeInTheDocument()
     expect(screen.queryByText('Phát thuốc')).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Đổi mật khẩu' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Đổi mật khẩu' })).toBeNull()
     expect(api.fetchMock).not.toHaveBeenCalled()
   })
 
