@@ -35,10 +35,13 @@ export function ShiftMembers({ shift, staff = [] }) {
         <h3 className="type-title">
           Nhân viên cùng ca <span className="text-muted-foreground">({members.length})</span>
         </h3>
-        <p className="type-body-sm text-muted-foreground">
-          {lead ? `Phụ trách ca: ${lead.name}` : 'Chưa có người phụ trách ca'}
-          {doctor && ` · Bác sĩ trực: ${doctor.name}`}
-        </p>
+        {(lead || doctor) && (
+          <p className="type-body-sm text-muted-foreground">
+            {[lead && `Phụ trách ca: ${lead.name}`, doctor && `Bác sĩ trực: ${doctor.name}`]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
       </div>
       {members.length === 0 ? (
         <p className="type-body-sm text-muted-foreground">Ca chưa có nhân viên.</p>

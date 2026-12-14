@@ -6,6 +6,7 @@ import {
   getDepartments,
   getCredentialTypes,
   getPracticeScopes,
+  getFloors,
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -41,6 +42,8 @@ function StaffWorkspace() {
     update = can('STAFF_PROFILE', 'UPDATE')
   const [rows, setRows] = useState([]),
     [departments, setDepartments] = useState([]),
+    // Q-528: tầng làm việc của nhân viên; không xem được danh sách tầng thì để trống, ô chọn ẩn
+    [floors, setFloors] = useState([]),
     [types, setTypes] = useState([]),
     [scopes, setScopes] = useState([]),
     [selected, setSelected] = useState(null),
@@ -79,6 +82,25 @@ function StaffWorkspace() {
       cancelled = true
     }
   }, [status, view, revision])
+  useEffect(() => {
+    if (status !== 'ready' || !view) return
+    let cancelled = false
+    getFloors()
+      .then(({ data }) => {
+        if (cancelled) return
+        const items = Array.isArray(data) ? data : (data?.items ?? [])
+        setFloors(
+          items.map((f) => ({
+            id: f.id,
+            name: f.buildingName ? `${f.name || f.code} (${f.buildingName})` : f.name || f.code,
+          })),
+        )
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [status, view])
   async function open(id) {
     setDetailBusy(true)
     setFailure(null)
@@ -234,6 +256,7 @@ function StaffWorkspace() {
                 person={selected}
                 etag={etag}
                 departments={departments}
+                floors={floors}
                 onCreated={refresh}
                 onDone={done}
               />
@@ -248,6 +271,11 @@ function StaffWorkspace() {
                       ['Số điện thoại', selected.phoneNumber],
                       ['Email', selected.email],
                       ['Bộ phận', departments.find((d) => d.id === selected.departmentId)?.name],
+                      [
+                        'Tầng làm việc',
+                        selected.workFloorId &&
+                          (floors.find((f) => f.id === selected.workFloorId)?.name ?? `Tầng #${selected.workFloorId}`),
+                      ],
                       ['Trạng thái', selected.status === 'WORKING' ? 'Đang làm việc' : 'Nghỉ việc'],
                     ]
                       .filter(([, value]) => value)

@@ -39,7 +39,7 @@ it('gomTheoChucDanh_phuTrachVaBacSiTrucLenDau_daoNhomTheoThuTuVaiTro', () => {
 
 it('caKhongCoNguoiPhuTrach_vaCaTrong', () => {
   const { rerender } = render(<ShiftMembers shift={{ staff: [{ staffId: 2 }] }} staff={STAFF} />)
-  expect(screen.getByText('Chưa có người phụ trách ca')).toBeVisible()
+  expect(screen.queryByText(/phụ trách ca/i)).not.toBeInTheDocument()
   rerender(<ShiftMembers shift={{ staff: [] }} staff={STAFF} />)
   expect(screen.getByText('Ca chưa có nhân viên.')).toBeVisible()
 })

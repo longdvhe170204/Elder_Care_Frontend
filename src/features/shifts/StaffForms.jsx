@@ -26,7 +26,10 @@ import {
   useSmsChannel,
   usesSystem,
 } from './staffPositions'
-export function StaffProfileForm({ person, etag, departments, onCreated, onDone }) {
+// Q-528: lịch ca tầng chỉ nhận Điều dưỡng, Nhân viên chăm sóc có tầng làm việc là tầng đó
+const FLOOR_POSITIONS = ['điều dưỡng', 'nhân viên chăm sóc']
+
+export function StaffProfileForm({ person, etag, departments, floors = [], onCreated, onDone }) {
   const [value, setValue] = useState(person ?? { fullName: '', position: '' }),
     [match, setMatch] = useState(etag),
     [failure, setFailure] = useState(null),
@@ -66,10 +69,9 @@ export function StaffProfileForm({ person, etag, departments, onCreated, onDone 
     setBusy(true)
     try {
       const body = Object.fromEntries(
-        ['fullName', 'position', 'specialty', 'startDate', 'phoneNumber', 'email', 'departmentId'].map((k) => [
-          k,
-          value[k] || undefined,
-        ]),
+        ['fullName', 'position', 'specialty', 'startDate', 'phoneNumber', 'email', 'departmentId', 'workFloorId'].map(
+          (k) => [k, value[k] || undefined],
+        ),
       )
       if (creating) body.createAccount = true
       if (!person) body.sendSms = smsRequested
@@ -160,6 +162,22 @@ export function StaffProfileForm({ person, etag, departments, onCreated, onDone 
       {field('startDate', 'Ngày bắt đầu làm việc', 'date')}
       {field('phoneNumber', 'Số điện thoại', 'tel')}
       {field('email', 'Email', 'email')}
+      {floors.length > 0 &&
+        (FLOOR_POSITIONS.includes((value.position ?? '').trim().toLowerCase()) || value.workFloorId) && (
+          <Choice
+            label="Tầng làm việc"
+            id="staff-work-floor"
+            value={value.workFloorId ?? ''}
+            onChange={(e) => change('workFloorId', e.target.value ? Number(e.target.value) : null)}
+          >
+            <option value="">Chưa có tầng</option>
+            {floors.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+          </Choice>
+        )}
       {!person && (
         <Choice
           label="Bộ phận"

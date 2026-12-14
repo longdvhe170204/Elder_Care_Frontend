@@ -67,6 +67,17 @@ export function ShiftForm({ schedule, shift, etag, templates, staff, onDone }) {
   const [failure, setFailure] = useState(null)
   const [busy, setBusy] = useState(false)
   const stale = failure?.status === 412
+  // Q-528: ca của tầng chỉ nhận Điều dưỡng, Nhân viên chăm sóc có tầng làm việc là tầng đó (người đã trong ca vẫn hiện để
+  // gỡ); backend kiểm lại, khu vực, toàn viện không lọc ở đây
+  const choices =
+    schedule.scopeType === 'FLOOR'
+      ? staff.filter(
+          (p) =>
+            (shift?.staff ?? []).some((m) => m.staffId === p.id) ||
+            (['điều dưỡng', 'nhân viên chăm sóc'].includes((p.position ?? '').trim().toLowerCase()) &&
+              p.workFloorId === schedule.scopeId),
+        )
+      : staff
   function changeMembers(id, checked) {
     setMembers(checked ? [...members, { staffId: id, onDutyDoctor: false }] : members.filter((m) => m.staffId !== id))
     if (!checked && lead === String(id)) setLead('')
@@ -169,8 +180,8 @@ export function ShiftForm({ schedule, shift, etag, templates, staff, onDone }) {
         </div>
         <fieldset className="flex flex-col gap-3 rounded-xl border p-3">
           <legend className="px-1 font-medium">Nhân viên trong ca</legend>
-          {staff.length === 0 && <p>Chưa có nhân viên để xếp ca.</p>}
-          {staff.map((person) => {
+          {choices.length === 0 && <p>Chưa có nhân viên để xếp ca.</p>}
+          {choices.map((person) => {
             const member = members.find((m) => m.staffId === person.id)
             return (
               <div key={person.id} className="flex flex-wrap items-center justify-between gap-2">

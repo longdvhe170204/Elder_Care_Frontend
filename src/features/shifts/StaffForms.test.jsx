@@ -131,3 +131,17 @@ it('Q_474_kenhChuaCauHinh_khongCoOGuiTin', async () => {
   expect(JSON.parse(api.calls('POST', '/staff')[0][1].body).sendSms).toBe(false)
   expect(screen.queryByText(/Chưa gửi được tin nhắn/)).not.toBeInTheDocument()
 })
+it('Q_528_dieuDuongChonTangLamViec_guiWorkFloorId', async () => {
+  api.on('POST', '/staff', json(201, { id: 9, account: null }))
+  const done = vi.fn()
+  const floors = [{ id: 31, name: 'Tầng 3 (Nhà A)' }]
+  render(<StaffProfileForm departments={DEPARTMENTS} floors={floors} onDone={done} />)
+  fill('Bảo vệ')
+  expect(screen.queryByLabelText('Tầng làm việc')).not.toBeInTheDocument()
+  fill('Nhân viên chăm sóc')
+  fireEvent.change(screen.getByLabelText('Tầng làm việc'), { target: { value: '31' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Tạo tài khoản' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ' }))
+  await waitFor(() => expect(done).toHaveBeenCalled())
+  expect(JSON.parse(api.calls('POST', '/staff')[0][1].body).workFloorId).toBe(31)
+})
