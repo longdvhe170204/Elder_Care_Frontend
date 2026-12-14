@@ -59,7 +59,35 @@ describe('navForRole', () => {
     expect(manager.filter((k) => hidden.includes(k))).toEqual([])
     expect(manager).toEqual(expect.arrayContaining(['care-catalogs', 'activity-sessions']))
     expect(keys(navForRole('NURSING_HOME_MANAGER')).filter((k) => hidden.includes(k))).toEqual([])
-    expect(keys(navForRole('FLOOR_MANAGER', () => true))).toEqual(expect.arrayContaining(hidden))
+    expect(keys(navForRole('FLOOR_MANAGER', () => true))).toEqual(
+      expect.arrayContaining(hidden.filter((k) => k !== 'day-care-attendance')),
+    )
+  })
+
+  // Chủ dự án 2026-12-14: Trưởng tầng có quyền nhưng không thấy 4 mục này
+  it('Trưởng tầng không thấy Danh mục chăm sóc, Điểm danh bán trú, Kiểm soát lây nhiễm, Nhân sự', () => {
+    const hidden = ['care-catalogs', 'day-care-attendance', 'infection-control', 'staff']
+    expect(keys(navForRole('FLOOR_MANAGER', () => true)).filter((k) => hidden.includes(k))).toEqual([])
+    expect(keys(navForRole('FLOOR_MANAGER')).filter((k) => hidden.includes(k))).toEqual([])
+    expect(keys(navForRole('NURSING_HOME_MANAGER', () => true))).toEqual(
+      expect.arrayContaining(['care-catalogs', 'infection-control', 'staff']),
+    )
+  })
+
+  it('bản mẫu: Trưởng tầng thấy đúng 34 mục trên menu', () => {
+    const floor = keys(navForRole('FLOOR_MANAGER'))
+    expect(floor).toEqual([
+      'dashboard', 'reports', 'notifications',
+      'care-tasks', 'overdue-care-tasks', 'care-timetable', 'care-task-planning', 'care-plans',
+      'activity-sessions', 'interest-groups', 'quality-checks',
+      'medication', 'alerts', 'incidents', 'measurement-schedules', 'facility-license',
+      'meals',
+      'residents', 'beds', 'absences',
+      'relatives', 'visits', 'pickups', 'family-stays', 'feedback', 'belongings',
+      'shifts', 'shift-swaps', 'handovers',
+      'assets', 'vehicles', 'procurement',
+      'approval-requests', 'audit-log',
+    ])
   })
 
   it('bản mẫu không có backend: lọc theo vai trò', () => {
