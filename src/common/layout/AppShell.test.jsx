@@ -255,6 +255,17 @@ describe('AppShell', () => {
     expect(within(sidebar).queryByRole('button', { name: 'Chế độ ăn từng người' })).toBeNull()
   })
 
+  // Chủ dự án 2026-12-14: nhóm chỉ còn một mục sau khi lọc theo quyền thì hiện thẳng mục, không có tên nhóm
+  it('nhomChiMotMuc_hienThangMuc_khongCoNutNhom', () => {
+    localStorage.clear()
+    shell({ role: 'KITCHEN_STAFF', hasFunction: null, page: 'nutrition' })
+    const sidebar = screen.getByRole('navigation', { name: 'Menu chính' })
+
+    expect(within(sidebar).queryByRole('button', { name: 'Thuốc và sức khỏe' })).toBeNull()
+    expect(within(sidebar).getByRole('button', { name: 'Sự cố' })).toBeTruthy()
+    expect(within(sidebar).getByRole('button', { name: 'Tài sản, mua sắm' })).toBeTruthy()
+  })
+
   it('nhớ nhóm đã mở theo trình duyệt; không đọc ghi được localStorage thì vẫn chạy', () => {
     localStorage.clear()
     shell()

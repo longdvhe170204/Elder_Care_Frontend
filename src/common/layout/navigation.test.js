@@ -139,6 +139,29 @@ describe('navForRole', () => {
     expect(groupOfPage('khong-co')).toBeUndefined()
   })
 
+  // Chủ dự án 2026-12-14: mục mà màn của nó báo không có quyền thì không hiện trên menu
+  it('không hiện mục mà vai trò bấm vào bị chặn, kể cả khi có quyền của chức năng', () => {
+    const all = () => true
+
+    for (const hasFunction of [all, null]) {
+      expect(keys(navForRole('DOCTOR', hasFunction))).not.toContain('care-tasks')
+      expect(keys(navForRole('KITCHEN_STAFF', hasFunction))).not.toContain('resident-diets')
+      for (const role of ['FLOOR_MANAGER', 'NURSING_STAFF', 'CAREGIVER', 'KITCHEN_STAFF', 'OFFICE_STAFF', 'ACCOUNTANT']) {
+        expect(keys(navForRole(role, hasFunction))).not.toContain('audit-log')
+      }
+      expect(keys(navForRole('NURSING_HOME_MANAGER', hasFunction))).toContain('audit-log')
+    }
+  })
+
+  it('Tài sản, Lịch xe, Yêu cầu mua sắm ở nhóm riêng, không lẫn với Chi phí, dịch vụ', () => {
+    const byId = Object.fromEntries(NAV_GROUPS.map((g) => [g.id, g]))
+
+    expect(byId['assets-procurement'].label).toBe('Tài sản, mua sắm')
+    expect(byId['assets-procurement'].items.map((i) => i.key)).toEqual(['assets', 'vehicles', 'procurement'])
+    expect(byId.finance.items.map((i) => i.key)).toEqual(['admissions', 'charges', 'balance', 'services'])
+    expect(navForRole('KITCHEN_STAFF').map((g) => g.id)).not.toContain('finance')
+  })
+
   it('mỗi mục menu có khóa riêng', () => {
     const all = keys(NAV_GROUPS)
 

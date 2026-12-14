@@ -6,6 +6,7 @@
 // backend vẫn kiểm mọi lệnh.
 // Mục có `byRole` thì khi có phiên thật còn phải đúng vai trò chính ở `roles`: chức năng của Phụ lục 27 rộng hơn
 // nhóm người dùng màn đó (spec của feature), nên chỉ lọc theo chức năng sẽ hiện thừa.
+// Mục mà màn của nó báo không có quyền với một vai trò thì không hiện cho vai trò đó (chủ dự án 2026-12-14).
 // Bác sĩ chỉ thấy mục lâm sàng (chủ dự án 2026-12-11): ẩn danh mục chăm sóc, suất ăn, tài sản, xe, mua sắm, nhật ký, đổi ca, bàn giao, phòng giường, điều chỉnh và kết thúc lưu trú.
 // Mục có `hiddenFor` thì ẩn với các vai trò chính đó dù có quyền (chủ dự án 2026-12-08: Quản lý viện không thấy
 // Checklist ca, Công việc quá hạn, Phân công ca, Kế hoạch chăm sóc, Điểm danh bán trú; màn vẫn mở được, backend không đổi).
@@ -72,8 +73,8 @@ export const NAV_GROUPS = [
         label: 'Checklist ca',
         icon: 'ListChecks',
         functions: ['TASK_CHECKLIST'],
-        roles: [TT, BS, DD, CS],
-        hiddenFor: [QL],
+        roles: [TT, DD, CS],
+        hiddenFor: [QL, BS],
       },
       // Dòng "Xử lý việc quá hạn", Phụ lục 27 (005 T046).
       {
@@ -237,6 +238,8 @@ export const NAV_GROUPS = [
         functions: ['FAMILY_FOOD_CHECK', 'DIET'],
         // Q-523: Nhân viên chăm sóc xem chế độ ăn của người được phân công để đối chiếu khi phục vụ (BR-M08-14)
         roles: [QL, BS, DD, CS],
+        // Nhân viên bếp có "Chế độ ăn" X cho danh mục chế độ ăn nhưng không xem bản gán của từng người
+        byRole: true,
       },
       // Dòng "Suất ăn đã chốt, phiếu bữa ăn", "Chuẩn bị, giao phiếu, lưu mẫu", "Nhận phiếu, báo sai lệch", "Xác nhận phục vụ suất
       // đặc biệt" (011 T027, T031, T039)
@@ -418,6 +421,13 @@ export const NAV_GROUPS = [
       { key: 'balance', label: 'Số dư', icon: 'Banknote', functions: ['BALANCE_LEDGER'], roles: [QL, HC, KT] },
       // Dòng "Dịch vụ, đơn giá" (004 T068)
       { key: 'services', label: 'Dịch vụ, đơn giá', icon: 'Receipt', functions: ['SERVICE_PRICE'], roles: [QL, HC] },
+    ],
+  },
+  {
+    // Tài sản, xe và mua sắm của bộ phận, không phải chi phí của người cao tuổi (chủ dự án 2026-12-14)
+    id: 'assets-procurement',
+    label: 'Tài sản, mua sắm',
+    items: [
       // Dòng "Yêu cầu mua sắm" (019 T008): mọi nhân viên khi giữ nhiệm vụ Phụ trách bộ phận (³⁷), Điều dưỡng loại thuốc (⁴⁴),
       // Quản lý viện duyệt, Kế toán đối chiếu (³⁸)
       // Dòng "Tài sản, lịch xe" (019 T018): Phụ trách bộ phận (³⁷), Trưởng tầng theo tầng (³³)
@@ -473,8 +483,9 @@ export const NAV_GROUPS = [
         label: 'Nhật ký thay đổi',
         icon: 'History',
         functions: ['AUDIT_LOG'],
-        roles: [QL, TT, BS, DD, CS, BEP, HC, KT],
-        hiddenFor: [BS],
+        // Màn này tra nhật ký toàn viện; vai trò khác xem lịch sử ở màn của từng đối tượng
+        roles: [QL],
+        byRole: true,
       },
     ],
   },
