@@ -91,3 +91,17 @@ describe('phụ phí chăm sóc theo mức', () => {
     expect(supplementLevelError(catalog, [], [{ serviceId: 91, action: 'ADD' }], 'BASIC')).toMatch(/Chăm sóc đặc biệt/)
   })
 })
+
+// Kiểm thử BF-08 2026-12-14: ngày hiệu lực mong muốn không trước hôm nay (duyệt muộn đã tính từ ngày duyệt, không tính lùi)
+describe('validateChange ngày hiệu lực mong muốn', () => {
+  const contract = { residenceType: 'LONG_TERM_RESIDENTIAL', startDate: '2026-01-01' }
+  const base = { types: ['DURATION'], value: { endDate: '2027-12-31' }, contract, today: '2026-12-14' }
+
+  it('truocHomNay_baoLoi', () => {
+    expect(validateChange({ ...base, date: '2026-12-13' }).date).toBe('Ngày hiệu lực mong muốn không được trước hôm nay')
+  })
+
+  it('homNay_hopLe', () => {
+    expect(validateChange({ ...base, date: '2026-12-14' }).date).toBeUndefined()
+  })
+})

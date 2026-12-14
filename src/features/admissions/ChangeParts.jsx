@@ -52,7 +52,6 @@ import {
   WEEKDAYS,
   isoDate,
   requiredCompanions,
-  tomorrowIso,
   validateChange,
   validateConfirmation,
   confirmationState,
@@ -823,7 +822,10 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
 
   // Mức chăm sóc mới luôn là mức theo đánh giá (FR-043j), không chọn tay
   const effectiveValue = assessedLevel && !assessmentHidden ? { ...value, careLevel: assessedLevel } : value
-  const changeErrors = validateChange({ types: activeTypes, value: effectiveValue, date, contract })
+  const today = vietnamToday()
+  const changeErrors = validateChange({ types: activeTypes, value: effectiveValue, date, contract, today })
+  // Lịch chỉ cho chọn từ hôm nay và không trước ngày bắt đầu hợp đồng
+  const minDate = contract?.startDate && contract.startDate > today ? contract.startDate : today
   // Q-509: mức sau thay đổi; còn phụ phí chăm sóc mà mức không phải Đặc biệt thì báo ở Dịch vụ (hoặc Mức chăm sóc)
   const levelAfter = activeTypes.includes('CARE_LEVEL') ? effectiveValue.careLevel : contract?.careLevel
   // Theo cấu hình của viện (màn Loại phòng, Phòng): loại phòng phải phục vụ loại lưu trú sau thay đổi; phòng của giường phải
@@ -1422,19 +1424,12 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
               id="change-date"
               type="date"
               className="h-11"
-              min={contract?.startDate || undefined}
+              min={minDate}
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />
             <FieldDescription>
-              Duyệt muộn hơn ngày này thì thay đổi tính từ ngày duyệt, không tính lùi.{' '}
-              <button
-                type="button"
-                className="rounded-md bg-accent px-2 py-0.5 text-accent-foreground"
-                onClick={() => setDate(tomorrowIso())}
-              >
-                {`Dùng ngày mai (${formatDate(tomorrowIso())})`}
-              </button>
+              Duyệt muộn hơn ngày này thì thay đổi tính từ ngày duyệt, không tính lùi.
             </FieldDescription>
             {shown('date') && <FieldError>{shown('date')}</FieldError>}
           </Field>

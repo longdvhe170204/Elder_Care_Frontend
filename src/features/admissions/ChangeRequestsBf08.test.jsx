@@ -55,9 +55,13 @@ function renderPage(props = {}) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 beforeEach(() => {
+  // Ngày hiệu lực mong muốn không được trước hôm nay: cố định hôm nay trước các ngày mẫu (chỉ giả Date, hẹn giờ chạy thật)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-11-19T03:00:00Z'))
   // Chi tiết yêu cầu mở trong Dialog giữa màn ở mọi độ rộng (DESIGN.md 6.45.0, bố cục riêng của màn)
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
   api = mockRoutes()

@@ -51,9 +51,13 @@ async function openRequest() {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 beforeEach(() => {
+  // Ngày hiệu lực mong muốn không được trước hôm nay: cố định hôm nay trước các ngày mẫu (chỉ giả Date, hẹn giờ chạy thật)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-11-19T03:00:00Z'))
   // Chi tiết yêu cầu mở trong Dialog giữa màn ở mọi độ rộng (DESIGN.md 6.45.0, bố cục riêng của màn)
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
   api = mockRoutes()
@@ -631,7 +635,8 @@ describe('ChangeRequestsPage', () => {
     fireEvent.change(within(dialog).getByLabelText('Hợp đồng'), { target: { value: '31' } })
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: 'Mức chăm sóc' })).toBeEnabled())
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Mức chăm sóc' }))
-    fireEvent.change(within(dialog).getByLabelText('Ngày hiệu lực mong muốn'), { target: { value: '2020-01-01' } })
+    // Hợp lệ ở web (từ hôm nay); backend vẫn báo 422 thì màn hiện lỗi của backend
+    fireEvent.change(within(dialog).getByLabelText('Ngày hiệu lực mong muốn'), { target: { value: '2026-11-21' } })
     fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Thử' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu yêu cầu' }))
     expect(await within(dialog).findByText('Ngày hiệu lực sớm hơn ngày bắt đầu hợp đồng')).toBeInTheDocument()

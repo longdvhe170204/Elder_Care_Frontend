@@ -210,7 +210,7 @@ export function DialogShell({ title, description, icon: Icon, maxWidth = 'sm:max
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto px-6 py-2">{children}</div>
         {footer && (
-          <div className="shrink-0 sticky bottom-0 flex items-center justify-end gap-2.5 border-t border-border/60 bg-card px-6 py-2.5 mt-auto">
+          <div className="shrink-0 flex items-center justify-end gap-2.5 border-t border-border/60 bg-card px-6 py-2.5 mt-auto">
             {footer}
           </div>
         )}

@@ -46,12 +46,6 @@ export function isoDate(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-export function tomorrowIso(now = new Date()) {
-  const next = new Date(now)
-  next.setDate(next.getDate() + 1)
-  return isoDate(next)
-}
-
 // Loại thay đổi phải chọn kèm khi đổi loại lưu trú (FR-041): sang bán trú cần lịch đến, bán trú sang nội trú cần giường,
 // sang nội trú ngắn ngày cần thời hạn
 export function requiredCompanions(currentType, newType) {
@@ -70,11 +64,13 @@ const COMPANION_TEXT = {
 }
 
 // Lỗi theo ô của phần nội dung thay đổi; contract là hợp đồng đang chọn (có thể chưa biết, ví dụ Bác sĩ)
-export function validateChange({ types, value, date, contract }) {
+// today (YYYY-MM-DD, giờ Việt Nam): ngày hiệu lực mong muốn không trước hôm nay, vì duyệt muộn đã tính từ ngày duyệt
+export function validateChange({ types, value, date, contract, today }) {
   const errors = {}
   const resultType = (types.includes('RESIDENCE_TYPE') && value.residenceType) || contract?.residenceType
   if (types.length === 0) errors.types = 'Chọn ít nhất một loại thay đổi'
   if (!date) errors.date = 'Nhập ngày hiệu lực mong muốn'
+  else if (today && date < today) errors.date = 'Ngày hiệu lực mong muốn không được trước hôm nay'
   else if (contract?.startDate && date < contract.startDate)
     errors.date = `Ngày hiệu lực không được sớm hơn ngày bắt đầu hợp đồng (${formatDate(contract.startDate)})`
 
