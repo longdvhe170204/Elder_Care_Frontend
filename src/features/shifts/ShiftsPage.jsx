@@ -15,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { ShiftMembers } from './ShiftMembers'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { PageHeader } from '@/common/PageHeader'
@@ -442,19 +443,14 @@ function ShiftWorkspace({ initialMonth, role }) {
               </div>
             )}
             {panel?.kind === 'detail' && (
-              <div className="flex flex-col gap-3">
-                <p>
-                  {formatDateTime(panel.shift.startsAt)} → {formatDateTime(panel.shift.endsAt)}
-                </p>
-                <StatusBadge status={STATUSES[panel.shift.status]} />
-                <h3 className="type-title">Nhân viên cùng ca</h3>
-                {panel.shift.staff?.map((m) => (
-                  <p key={m.staffId}>
-                    {staff.find((p) => p.id === m.staffId)?.fullName ?? `Nhân viên #${m.staffId}`}
-                    {m.onDutyDoctor && ' · Bác sĩ trực'}
-                    {panel.shift.leadStaffId === m.staffId && ' · Phụ trách ca'}
+              <div className="flex flex-col gap-5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted px-4 py-3">
+                  <p className="type-body font-medium">
+                    {formatDateTime(panel.shift.startsAt)} → {formatDateTime(panel.shift.endsAt)}
                   </p>
-                ))}
+                  <StatusBadge status={STATUSES[panel.shift.status]} />
+                </div>
+                <ShiftMembers shift={panel.shift} staff={staff} />
                 {/* Chủ dự án 2026-12-15: ẩn Điều chỉnh ca (PostPublicationPanel) và Tỷ lệ phục vụ (StaffingRatioPanel) khỏi chi tiết ca */}
               </div>
             )}
