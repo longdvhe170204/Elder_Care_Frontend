@@ -302,7 +302,7 @@ function NavItem({ item, page, onSelect, badges }) {
 
 // Khối đầu không tên (Tổng quan, Báo cáo, Thông báo) cố định trên cùng, không cuộn theo các nhóm (chủ dự án 2026-11-29);
 // nhóm nghiệp vụ là Collapsible (Base UI): nút có aria-expanded, aria-controls, Enter/Space bằng bàn phím; cao 44px
-// (DESIGN.md 9.1)
+// (DESIGN.md 9.1). Nhóm chỉ còn một mục sau khi lọc theo quyền thì hiện thẳng mục (chủ dự án 2026-12-14)
 function NavList({ groups, page, onSelect, openGroups, onGroupOpenChange, badges }) {
   const fixed = groups.filter((group) => !group.label)
   const scrolling = groups.filter((group) => group.label)
@@ -317,7 +317,11 @@ function NavList({ groups, page, onSelect, openGroups, onGroupOpenChange, badges
       ))}
       <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3">
         {scrolling.map((group) =>
-          group.label ? (
+          group.items.length === 1 ? (
+            <div key={group.id} className="mt-1 flex shrink-0 flex-col gap-1">
+              <NavItem item={group.items[0]} page={page} onSelect={onSelect} badges={badges} />
+            </div>
+          ) : (
             <Collapsible
               key={group.id}
               open={openGroups.includes(group.id)}
@@ -337,7 +341,7 @@ function NavList({ groups, page, onSelect, openGroups, onGroupOpenChange, badges
                 ))}
               </CollapsibleContent>
             </Collapsible>
-          ) : null,
+          ),
         )}
       </div>
     </nav>
