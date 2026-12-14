@@ -164,7 +164,8 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
   return (
     <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
       <Dialog open={!!shown && !sheet && !confirming} onOpenChange={(next) => !next && setShown(null)}>
-        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-6 sm:max-w-3xl">
+        {/* overflow-clip: ô được focus trong form ý kiến không cuộn cả khung, làm mất tiêu đề, để trống phía dưới (kiểm thử BF-08 2026-12-14) */}
+        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-clip p-6 sm:max-w-3xl">
           {shown && (
             <ChangeRequestView
               key={`${shown.request.approvalRequestId}-${shown.etag}`}

@@ -192,7 +192,7 @@ export function InfoRows({ rows, className }) {
 export function DialogShell({ title, description, icon: Icon, maxWidth = 'sm:max-w-lg', onClose, children, footer }) {
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className={cn('flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 [&_svg]:stroke-[2.5]', maxWidth)}>
+      <DialogContent className={cn('flex max-h-[90vh] flex-col gap-0 overflow-clip p-0 [&_svg]:stroke-[2.5]', maxWidth)}>
         <div className="shrink-0 flex flex-col gap-1 border-b border-border/60 px-6 pt-4 pb-3">
           <div className="flex items-center gap-3 pr-10">
             {Icon && (

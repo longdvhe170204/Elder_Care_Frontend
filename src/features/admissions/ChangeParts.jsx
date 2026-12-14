@@ -4,6 +4,7 @@ import {
   getApprovalRequestsById,
   getBeds,
   getContracts,
+  getContractsByIdContent,
   getRoomTypes,
   getRooms,
   getResidents,
@@ -65,8 +66,11 @@ import {
   supplementLevelError,
   SUPPLEMENT_LEVEL,
   SUPPLEMENT_LEVEL_HINT,
+  confirmationRequestText,
 } from './changeRequestRules'
 import { CHANGE_TYPE_ICONS, CHANGE_TYPE_TONES } from './changeTypeIcons'
+
+const vietnamToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
 import { ChangeProgress } from './ChangeProgress'
 import { Choices, DialogShell, InfoRows, ReasonField, SectionCard } from './FormParts'
 import {
@@ -315,21 +319,6 @@ export function ChangeContent({
   )
 }
 
-// Lần gửi người đại diện xác nhận trên ứng dụng mới nhất (FR-043c) thành một câu
-function confirmationRequestText(r) {
-  switch (r.status) {
-    case 'AWAITING':
-      return `Đã gửi người đại diện xác nhận trên ứng dụng lúc ${formatDateTime(r.sentAt)}, đang chờ trả lời.`
-    case 'ACCEPTED':
-      return `Người đại diện đã đồng ý trên ứng dụng lúc ${formatDateTime(r.respondedAt)}.`
-    case 'DECLINED':
-      return `Người đại diện không đồng ý lúc ${formatDateTime(r.respondedAt)}. Lý do: ${r.declineReason ?? '—'}`
-    case 'SUPERSEDED':
-      return 'Nội dung đã sửa sau lần gửi người đại diện: cần gửi lại để người đại diện xác nhận.'
-    default:
-      return null
-  }
-}
 
 export function ChangeRequestView({
   request,
@@ -404,7 +393,7 @@ export function ChangeRequestView({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden [&_svg]:stroke-[2.5]">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-clip [&_svg]:stroke-[2.5]">
       {/* 1. HEADER (Cố định trên cùng) */}
       <div className="shrink-0 flex flex-col gap-1.5 border-b border-border/60 pb-3 pr-8">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -462,7 +451,8 @@ export function ChangeRequestView({
               ) : sent?.status === 'DECLINED' ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-destructive/15 px-2.5 py-0.5 text-xs font-semibold text-destructive border border-destructive/30">
                   <span className="size-1.5 rounded-full bg-destructive" aria-hidden />
-                  Từ chối
+                  {/* Kiểm thử BF-08 2026-12-14: không lẫn với Từ chối của Quản lý viện */}
+                  Không đồng ý
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-warning/20 px-2.5 py-0.5 text-xs font-semibold text-warning-foreground border border-warning/40">
@@ -738,7 +728,24 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
       .catch(() => setRoomTypeOf({}))
   }, [wantsBed, emptyBeds])
 
-  const contract = contracts.find((c) => String(c.id) === contractId)
+  // Kiểm thử BF-08 (2026-12-14): danh sách trả bản gốc của hợp đồng; form phải theo nội dung đang hiệu lực hôm nay (đã
+  // áp phụ lục: loại lưu trú, mức, dịch vụ, loại phòng, lịch đến), nếu không sẽ so và chặn sai
+  const [currentContent, setCurrentContent] = useState(null)
+  useEffect(() => {
+    let live = true
+    if (!seesContracts || !contractId) return
+    getContractsByIdContent({ path: { id: Number(contractId) }, query: { date: vietnamToday() } })
+      .then(({ data }) => live && setCurrentContent({ id: contractId, content: data?.content ?? null }))
+      .catch(() => live && setCurrentContent({ id: contractId, content: null }))
+    return () => {
+      live = false
+    }
+  }, [seesContracts, contractId])
+  const baseContract = contracts.find((c) => String(c.id) === contractId)
+  const contract =
+    baseContract && currentContent?.id === contractId && currentContent.content
+      ? { ...baseContract, ...currentContent.content }
+      : baseContract
   const filteredContracts = contracts.filter((c) => {
     if (String(c.id) === contractId) return true
     if (!contractSearch.trim()) return true

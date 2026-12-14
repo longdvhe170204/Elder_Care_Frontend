@@ -20,7 +20,6 @@ import { formatDate } from '@/common/dateTime'
 import { openFile, uploadFile } from '@/common/files'
 import { FilePick } from '../consents/ConsentRecordSheet'
 import { problemOf } from '@/common/problem'
-import { useHandoverStaff } from '@/common/useHandoverStaff'
 import { SELECT, labelOf, newKey } from './admissionLabels'
 import {
   EVIDENCE_ACCEPT,
@@ -98,15 +97,11 @@ export function RepresentativeSelect({ id, residentId, value, onChange, error, l
   )
 }
 
-// Ghi nhận phụ lục đã ký (FR-043d, W2, W2a): ngày ký (không sau hôm nay), người đại diện ký, người ký phía viện (tùy chọn),
-// bản scan, ghi chú. Ký muộn hơn ngày hiệu lực thì backend dời ngày; báo ngày mới sau khi lưu.
+// Ghi nhận phụ lục đã ký (FR-043d, W2, W2a): ngày ký (không sau hôm nay), người đại diện ký, bản scan, ghi chú. Bỏ ô
+// người ký phía viện (D chốt 2026-12-14). Ký muộn hơn ngày hiệu lực thì backend dời ngày; báo ngày mới sau khi lưu.
 export function SignatureSheet({ request, etag, onClose, onDone }) {
   const [signedDate, setSignedDate] = useState(isoDate())
   const [signer, setSigner] = useState(null)
-  const [staffId, setStaffId] = useState('')
-  // "Tôi" và nhân viên đang làm việc người ghi xem được (góp ý test BF-12 2026-11-25: Hành chính không xem được hồ sơ
-  // nhân viên nào nên trước đây danh sách rỗng)
-  const staff = useHandoverStaff()
   const [file, setFile] = useState(null)
   const [note, setNote] = useState('')
   const [submitted, setSubmitted] = useState(false)
@@ -135,7 +130,6 @@ export function SignatureSheet({ request, etag, onClose, onDone }) {
         body: {
           signedDate,
           signedByFamilyMemberId: signer,
-          ...(staffId ? { facilitySignatoryStaffId: Number(staffId) } : {}),
           fileId,
           ...(note.trim() ? { note: note.trim() } : {}),
         },
@@ -172,6 +166,8 @@ export function SignatureSheet({ request, etag, onClose, onDone }) {
       }
     >
       <div className="flex flex-col gap-4">
+        {/* Lỗi hiện đầu form để thấy ngay khi lưu (kiểm thử BF-08 2026-12-14) */}
+        <ProblemAlert problem={failure} />
         <SectionCard title="Thông tin ký kết">
           <FieldGroup>
             <Field data-invalid={!!shown('signedDate') || undefined}>
@@ -196,22 +192,6 @@ export function SignatureSheet({ request, etag, onClose, onDone }) {
               error={shown('signer')}
               label="Người đại diện ký"
             />
-            <Field>
-              <FieldLabel htmlFor="sign-staff" className="font-semibold text-foreground">
-                Người ký phía viện
-              </FieldLabel>
-              <select id="sign-staff" className={SELECT} value={staffId} onChange={(e) => setStaffId(e.target.value)}>
-                <option value="">{staff?.length === 0 ? 'Không có nhân viên để chọn' : 'Không ghi'}</option>
-                {(staff ?? []).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label ?? `Nhân viên mã ${s.id}`}
-                  </option>
-                ))}
-              </select>
-              <FieldDescription>
-                Không bắt buộc. Chỉ hiện nhân viên bạn được xem hồ sơ; cần ghi người khác thì nhờ Quản lý viện ghi nhận.
-              </FieldDescription>
-            </Field>
           </FieldGroup>
         </SectionCard>
         <SectionCard title="Bản scan & Ghi chú">
@@ -236,7 +216,6 @@ export function SignatureSheet({ request, etag, onClose, onDone }) {
             </Field>
           </FieldGroup>
         </SectionCard>
-        <ProblemAlert problem={failure} />
       </div>
     </DialogShell>
   )

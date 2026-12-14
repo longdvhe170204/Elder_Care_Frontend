@@ -1,4 +1,4 @@
-import { formatDate } from '@/common/dateTime'
+import { formatDate, formatDateTime } from '@/common/dateTime'
 import { PERIODS_OF_RESIDENCE } from './admissionLabels'
 
 // Kiểm tra và gợi ý cho form yêu cầu thay đổi lưu trú (004 FR-037 → FR-041) và phần Hành chính xác nhận với người đại diện
@@ -339,4 +339,20 @@ export function serviceChoices(catalog, contractLines, level) {
     items: (catalog ?? []).filter((s) => s.type === type && s.status === 'ACTIVE' && !inContract.has(s.id)),
   })).filter((g) => g.items.length > 0)
   return { removable, addGroups }
+}
+
+// Lần gửi người đại diện xác nhận trên ứng dụng mới nhất (FR-043c) thành một câu
+export function confirmationRequestText(r) {
+  switch (r.status) {
+    case 'AWAITING':
+      return `Đã gửi người đại diện xác nhận trên ứng dụng lúc ${formatDateTime(r.sentAt)}, đang chờ trả lời.`
+    case 'ACCEPTED':
+      return `Người đại diện đã đồng ý trên ứng dụng lúc ${formatDateTime(r.respondedAt)}.`
+    case 'DECLINED':
+      return `Người đại diện không đồng ý lúc ${formatDateTime(r.respondedAt)}. Lý do: ${r.declineReason ?? '—'}`
+    case 'SUPERSEDED':
+      return 'Nội dung đã sửa sau lần gửi người đại diện: cần gửi lại để người đại diện xác nhận.'
+    default:
+      return null
+  }
 }
