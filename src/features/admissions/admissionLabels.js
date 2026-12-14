@@ -114,7 +114,7 @@ export const CHANGE_TYPES = [
   ['RESIDENCE_TYPE', 'Loại lưu trú'],
   ['CARE_LEVEL', 'Mức chăm sóc'],
   ['SERVICE', 'Dịch vụ'],
-  ['DURATION', 'Thời hạn'],
+  ['DURATION', 'Ngày kết thúc'],
   ['BED', 'Loại phòng'],
   ['ARRIVAL_SCHEDULE', 'Lịch đến'],
 ]

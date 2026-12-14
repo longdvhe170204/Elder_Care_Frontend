@@ -60,7 +60,7 @@ export function requiredCompanions(currentType, newType) {
 const COMPANION_TEXT = {
   ARRIVAL_SCHEDULE: 'Lịch đến',
   BED: 'Loại phòng',
-  DURATION: 'Thời hạn',
+  DURATION: 'Ngày kết thúc',
 }
 
 // Lỗi theo ô của phần nội dung thay đổi; contract là hợp đồng đang chọn (có thể chưa biết, ví dụ Bác sĩ)

@@ -650,6 +650,8 @@ describe('ChangeRequestsPage', () => {
 
     expect(within(dialog).getByRole('checkbox', { name: 'Loại phòng' })).not.toBeChecked()
     expect(within(dialog).getByRole('checkbox', { name: 'Lịch đến' })).toBeChecked()
+    // Loại DURATION hiện tên "Ngày kết thúc" (trước là "Thời hạn"; kiểm thử BF-08 2026-12-14)
+    expect(within(dialog).getByRole('checkbox', { name: 'Ngày kết thúc' })).not.toBeChecked()
   })
 
   it('FR_040_422_ngayHieuLucSomHonNgayBatDau_hienLoi', async () => {
