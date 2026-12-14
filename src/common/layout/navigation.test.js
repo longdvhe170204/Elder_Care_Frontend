@@ -80,7 +80,7 @@ describe('navForRole', () => {
     )
   })
 
-  it('bản mẫu: Trưởng tầng thấy đúng 34 mục trên menu', () => {
+  it('bản mẫu: Trưởng tầng thấy đúng 33 mục trên menu', () => {
     const floor = keys(navForRole('FLOOR_MANAGER'))
     expect(floor).toEqual([
       'dashboard', 'reports', 'notifications',
@@ -92,7 +92,7 @@ describe('navForRole', () => {
       'relatives', 'visits', 'pickups', 'family-stays', 'feedback', 'belongings',
       'shifts', 'shift-swaps', 'handovers',
       'assets', 'vehicles', 'procurement',
-      'approval-requests', 'audit-log',
+      'approval-requests',
     ])
   })
 
