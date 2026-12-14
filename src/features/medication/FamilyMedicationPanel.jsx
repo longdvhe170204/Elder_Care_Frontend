@@ -29,6 +29,7 @@ import {
   loadFamilyMedicationExtras,
   loadFamilyMedications,
   loadMedicationCatalog,
+  loadLeftovers,
   loadRecipientContacts,
   markDepleted,
   notifyRunningLow,
@@ -815,7 +816,7 @@ function ReceiveForm({
   )
 }
 
-function ActionForm({ action, batch, residentId, prescriptions, medications, onDone, onClose }) {
+function ActionForm({ action, batch, residentId, recipients, prescriptions, medications, onDone, onClose }) {
   const [selected, setSelected] = useState([])
   const [packagingRecognizable, setPackaging] = useState(true)
   const [contacts, setContacts] = useState([])
@@ -838,14 +839,15 @@ function ActionForm({ action, batch, residentId, prescriptions, medications, onD
   useEffect(() => {
     if (action !== 'RETURN') return
     let alive = true
-    loadRecipientContacts(residentId).then(
+    // Người đã rời viện: người nhận lấy theo danh sách chờ hoàn trả (Q-536)
+    ;(recipients ? Promise.resolve(recipients) : loadRecipientContacts(residentId)).then(
       (list) => alive && setContacts(list),
       () => alive && setContacts([]),
     )
     return () => {
       alive = false
     }
-  }, [action, residentId])
+  }, [action, residentId, recipients])
 
   const invalid = {
     USE: selected.length === 0 || failed(batch),
@@ -1043,10 +1045,20 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
   const [prescribing, setPrescribing] = useState(null)
   const [extras, setExtras] = useState({ medications: [], allergens: [], resident: null })
   const [selectedBatchId, setSelectedBatchId] = useState(null)
+  const [leftovers, setLeftovers] = useState([])
 
-  const load = useCallback(async (id) => {
+  useEffect(() => {
+    if (!canRecord) return
+    let cancelled = false
+    loadLeftovers().then((items) => !cancelled && setLeftovers(items))
+    return () => {
+      cancelled = true
+    }
+  }, [canRecord])
+
+  const load = useCallback(async (id, left) => {
     try {
-      setData(await loadFamilyMedications(id))
+      setData(await loadFamilyMedications(id, left))
       setProblem(null)
     } catch (error) {
       setData({ batches: [], prescriptions: [] })
@@ -1058,7 +1070,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
     if (!resident) return
     let cancelled = false
     // eslint-disable-next-line react-hooks/set-state-in-effect -- tải lô khi chọn người cao tuổi
-    load(resident.id)
+    load(resident.id, resident.left)
     const pending = loadFamilyMedicationExtras(resident.id)
     pending.medications.then((medications) => !cancelled && setExtras((e) => ({ ...e, medications })))
     pending.allergens.then((allergens) => !cancelled && setExtras((e) => ({ ...e, allergens })))
@@ -1074,12 +1086,22 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
   // Sau mỗi lệnh: tải lại lô và danh mục thuốc (thuốc mới vừa vào danh mục khi tiếp nhận)
   async function reload() {
     loadMedicationCatalog().then((medications) => setExtras((e) => ({ ...e, medications })))
-    await load(resident.id)
+    await load(resident.id, resident.left)
   }
 
   async function done(message) {
     setSheet(null)
     onSaved(message)
+    if (resident.left) {
+      const items = await loadLeftovers()
+      setLeftovers(items)
+      // Trả hết thì người đó ra khỏi phạm vi: bỏ chọn, không tải lại lô
+      if (!items.some((i) => i.residentId === resident.id)) {
+        setData(null)
+        setResident(null)
+        return
+      }
+    }
     await reload()
   }
 
@@ -1225,11 +1247,15 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
               !hasMatchingOrder &&
               (b.hasPrescription === true || b.hasPrescription === false)
             const cardActions = (ACTIONS[b.status] ?? []).filter(
-              (a) => (CLINICAL_ACTIONS.has(a) ? canDecide : canRecord) && !(a === 'USE' && hidePrematureUse),
+              (a) => (CLINICAL_ACTIONS.has(a) ? canDecide : canRecord) &&
+                !(a === 'USE' && hidePrematureUse) &&
+                // Đã rời viện: chỉ hoàn trả hoặc hủy; lô đang dùng phải Ngừng sử dụng trước
+                (!resident.left || a === 'RETURN' || a === 'DISPOSE' || a === 'STOP'),
             )
             // Q-512: đơn dùng khi cần lập theo hướng dẫn gia đình, Bác sĩ hoặc Điều dưỡng đều lập được
             const canDoctorPrescribePrn =
               canDecide &&
+              !resident.left &&
               (b.status === 'PENDING_RECONCILIATION' || b.status === 'HOLD_ONLY') &&
               !hasFailed &&
               !b.hasPrescription
@@ -1296,6 +1322,36 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
           </div>
           <ResidentPicker onPick={(r) => (setData(null), setResident(r))} selectedId={resident?.id} />
         </div>
+        {leftovers.length > 0 && (
+          <section
+            aria-label="Đã rời viện, còn thuốc chưa trả"
+            className="mt-4 flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/50 dark:bg-amber-950/30"
+          >
+            <h3 className="text-sm font-bold text-foreground">Đã rời viện, còn thuốc chưa trả</h3>
+            {leftovers.map((l) => (
+              <Button
+                key={l.residentId}
+                type="button"
+                variant="outline"
+                aria-pressed={resident?.id === l.residentId}
+                className="h-auto min-h-11 flex-col items-start gap-0 bg-card py-2 text-left"
+                onClick={() => {
+                  setData(null)
+                  setResident({
+                    id: l.residentId,
+                    profileCode: l.profileCode,
+                    personalInfo: { fullName: l.fullName },
+                    recipients: l.recipients,
+                    left: true,
+                  })
+                }}
+              >
+                <span className="font-semibold">{l.fullName}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">{l.profileCode}</span>
+              </Button>
+            ))}
+          </section>
+        )}
       </div>
 
       {/* Cột phải: Banner cụ đang chọn, nút tiếp nhận lô mới và danh sách các lô thuốc */}
@@ -1333,7 +1389,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
                   <span className="tabular-nums">{data.batches?.length ?? 0}</span> lô thuốc
                 </span>
               )}
-              {canRecord && (
+              {canRecord && !resident.left && (
                 <Button
                   onClick={() => setSheet({ type: 'RECEIVE' })}
                   className="h-9.5 gap-1.5 rounded-xl bg-[#24496f] hover:bg-[#193552] text-white px-4 text-xs font-bold shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5"
@@ -1425,6 +1481,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
                 action={sheet.type}
                 batch={sheet.batch}
                 residentId={resident.id}
+                recipients={resident.recipients}
                 prescriptions={data?.prescriptions ?? []}
                 medications={extras.medications}
                 onDone={done}

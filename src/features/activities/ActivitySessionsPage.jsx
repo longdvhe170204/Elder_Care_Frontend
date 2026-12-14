@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getActivities, getActivitySessions, getResidents } from '@/api'
+import { getActivities, getActivitySessions } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -17,6 +17,7 @@ import { TripDetail } from './TripDetail'
 import { ActivitySessionDetail } from './ActivitySessionDetail'
 import { CreateFromTemplateSheet, CreateSingleSheet } from './ActivitySessionForms'
 import { SESSION_STATUS, TRIP_STATUS, addDays, todayInVietnam, weekOf } from './sessionView'
+import { allResidents } from '@/common/allResidents'
 
 const ALL_STATUS = { ...SESSION_STATUS, ...TRIP_STATUS }
 const FILTERS = [['ALL', 'Tất cả'], ...Object.entries(ALL_STATUS)]
@@ -66,8 +67,8 @@ export function ActivitySessionsPage({ floorAreaId, initialDate }) {
   useEffect(() => {
     if (status !== 'ready' || !permitted) return
     let active = true
-    getResidents()
-      .then(({ data }) => active && setResidents(data.items ?? []))
+    allResidents()
+      .then((items) => active && setResidents(items))
       .catch(() => active && setResidents([]))
     return () => {
       active = false

@@ -8,6 +8,7 @@ import {
   postShiftSwaps,
   postShiftSwapsByIdByCommand,
 } from '@/api'
+import { useCommandKey } from './useCommandKey'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel, FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -155,6 +156,8 @@ function SwapForm({ onDone, onCancel }) {
       .catch((error) => setFailure(problemOf(error)))
   }, [kind, shiftX, recipient])
 
+  const commandKey = useCommandKey()
+
   async function submit(event) {
     event.preventDefault()
     setTried(true)
@@ -163,7 +166,7 @@ function SwapForm({ onDone, onCancel }) {
     const body = { kind, shiftXId: Number(shiftX), recipientId: Number(recipient), reason: reason.trim() }
     if (kind === 'MUTUAL') body.shiftYId = Number(shiftY)
     try {
-      await postShiftSwaps({ body })
+      await postShiftSwaps({ body, headers: commandKey(body) })
       onDone()
     } catch (error) {
       setFailure(problemOf(error))
@@ -278,6 +281,8 @@ function SwapCommand({ row, command, onDone, onCancel }) {
   const needLead = (ref) => ref?.requiresChoice === true
   const reasonRequired = meta.reason || (command === 'approve' && (row.selfApproved || warnings.length > 0))
 
+  const commandKey = useCommandKey()
+
   async function submit(event) {
     event.preventDefault()
     setTried(true)
@@ -291,7 +296,7 @@ function SwapCommand({ row, command, onDone, onCancel }) {
       body.confirmWarning = confirmed
     }
     try {
-      await postShiftSwapsByIdByCommand({ path: { id: row.id, command }, body })
+      await postShiftSwapsByIdByCommand({ path: { id: row.id, command }, body, headers: commandKey(body) })
       onDone()
     } catch (error) {
       setFailure(problemOf(error))
