@@ -86,7 +86,7 @@ export function ShiftImportPanel({ schedule, staff = [], onDone }) {
       </p>
       {live && (
         <p className="type-body-sm text-attention">
-          Lịch đã công bố: phải ghi lý do; nhân viên bị đổi ca nhận thông báo. Ca mới cần một người phụ trách (*).
+          Lịch đã công bố: phải ghi lý do; nhân viên bị đổi ca nhận thông báo. Người phụ trách (*) không bắt buộc.
         </p>
       )}
       <div>
