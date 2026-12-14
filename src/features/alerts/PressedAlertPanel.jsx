@@ -27,7 +27,7 @@ const PLACE = {
   YARD: 'Sân',
   OTHER: 'Nơi khác',
 }
-const timeFormat = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false })
+const timeFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false })
 
 // Cảnh báo nút bấm chưa rõ là ai: người tới nơi chọn cụ ngay khi đang xử lý, để khung 115 có tên và dị ứng
 function AttachResident({ alertId, onAttached }) {
