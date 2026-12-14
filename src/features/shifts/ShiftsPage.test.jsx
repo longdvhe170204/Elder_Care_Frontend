@@ -123,7 +123,32 @@ it('chiTietCa_anDieuChinhCaVaTyLePhucVu', async () => {
   expect(screen.queryByRole('region', { name: 'Điều chỉnh ca' })).not.toBeInTheDocument()
 })
 
-it('FR_025_moPhanCongCuaCa_vaGiaoTruongTangTuLich', async () => {
+it('FR_025_moDungCaDemTrenManPhanCongKhongMoHopThoai', async () => {
+  const onNavigate = vi.fn()
+  api.on(
+    'GET',
+    '/me/permissions',
+    json(200, [
+      { function: 'SHIFT_SCHEDULE', operation: 'VIEW' },
+      { function: 'SHIFT_SCHEDULE', operation: 'CREATE' },
+      { function: 'SHIFT_TASK_PLANNING', operation: 'VIEW' },
+    ]),
+  )
+  const day = { ...SHIFT, status: 'PUBLISHED', allowedCommands: [] }
+  const night = { ...day, id: 21, startsAt: '2026-11-01T11:00:00Z', endsAt: '2026-11-02T00:00:00Z' }
+  api.on(
+    'GET',
+    '/shift-schedules',
+    json(200, [{ id: 7, month: '2026-11', scopeType: 'FLOOR', scopeId: 5, status: 'PUBLISHED', shifts: [day, night] }]),
+  )
+  render(<ShiftsPage initialMonth="2026-11" role="FLOOR_MANAGER" onNavigate={onNavigate} />)
+  const buttons = await screen.findAllByRole('button', { name: 'Phân công' })
+  fireEvent.click(buttons[1])
+  expect(onNavigate).toHaveBeenCalledWith('care-task-planning', { shiftId: 21 })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+it('FR_025_giaoTruongTangTuLichKhongMoPhanCongCaNhap', async () => {
   api.on(
     'GET',
     '/shift-schedules',
@@ -140,14 +165,10 @@ it('FR_025_moPhanCongCuaCa_vaGiaoTruongTangTuLich', async () => {
       },
     ]),
   )
-  api.on('GET', '/shifts/20', json(200, { ...SHIFT, allowedCommands: ['createAssignment'] }))
-  api.on('GET', '/shifts/20/assignments', json(200, []))
   api.on('GET', '/floor-manager-assignments', json(200, []))
   render(<ShiftsPage initialMonth="2026-11" role="NURSING_HOME_MANAGER" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Phân công' }))
-  expect(await screen.findByText('Chưa có phân công trong ca.')).toBeVisible()
-  fireEvent.keyDown(document, { key: 'Escape' })
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await screen.findByRole('button', { name: 'Chi tiết' })
+  expect(screen.queryByRole('button', { name: 'Phân công' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Giao Trưởng tầng' }))
   expect(await screen.findByLabelText('Ngày bắt đầu giao')).toBeVisible()
 })
