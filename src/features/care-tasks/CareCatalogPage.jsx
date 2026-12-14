@@ -76,7 +76,7 @@ const CATALOGS = {
 // Nút bật lại dùng tông xanh lá "Đã xong, ổn định" (DESIGN.md), khác tông đỏ của nút Ngừng hiệu lực
 const REACTIVATE_CLASS = 'bg-success text-success-foreground hover:bg-[color-mix(in_oklch,var(--success),var(--success-foreground)_12%)]'
 const isActive = (row) => (row.status ? row.status === 'ACTIVE' : row.active)
-const today = () => new Date().toLocaleDateString('sv-SE')
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
 
 function effectiveNote(row) {
   if (!row.effectiveFrom || row.effectiveFrom <= today()) return null

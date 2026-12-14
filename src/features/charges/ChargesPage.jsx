@@ -49,7 +49,7 @@ const sumOf = (list) => list.reduce((sum, row) => sum + (row.total ?? 0), 0)
 // kỳ đã kết thúc gần nhất. Danh sách kỳ máy chủ trả theo tháng giảm dần. Người dùng vẫn đổi kỳ được.
 function defaultPeriod(periods, role) {
   if (!periods?.length) return ''
-  const today = new Date().toLocaleDateString('en-CA')
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
   const ended = periods.filter((period) => period.throughDate < today)
   const pick =
     role === ROLE.ACCOUNTANT

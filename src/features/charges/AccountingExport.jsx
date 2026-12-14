@@ -51,7 +51,7 @@ export function AccountingExport({ periodId, download = downloadFile, onExported
     <form onSubmit={submit} className="space-y-3 rounded-lg border bg-card p-4">
       <h2 className="type-title">Xuất kế toán</h2>
       <p className="type-body-sm">
-        Chỉ xuất số tiền của các bảng đã chốt trong kỳ đang chọn. Kèm ghi chú tên các cụ chưa chốt để tránh bỏ sót.
+        Chỉ xuất số tiền của các bảng đã chốt trong kỳ đang chọn. Kèm ghi chú tên các cụ chưa chốt để tránh bỏ sót và tổng hợp ngày vắng trong kỳ.
       </p>
       <label className="flex flex-col gap-2">
         Phạm vi xuất

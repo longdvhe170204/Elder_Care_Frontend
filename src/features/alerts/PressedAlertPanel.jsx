@@ -25,7 +25,7 @@ const PLACE = {
   YARD: 'Sân',
   OTHER: 'Nơi khác',
 }
-const timeFormat = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false })
+const timeFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false })
 
 export function PressedAlertPanel({ alert, onChanged, dial }) {
   const commands = alert.allowedCommands ?? []

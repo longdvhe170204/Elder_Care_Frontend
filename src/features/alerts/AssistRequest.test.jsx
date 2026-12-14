@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { PermissionsProvider } from '@/common/permissions/permissions'
 import { AlertsPage } from './AlertsPage'
+import { PressedAlertPanel } from './PressedAlertPanel'
 
 // 007 FR-047i, BR-M05-29 (đề xuất 2026-11-23, A duyệt qua Đức Anh): nhân viên gửi yêu cầu hỗ trợ theo tầng xảy ra (chọn sẵn
 // tầng đang trực, đổi được, khu vực chung), không cần tên người cao tuổi; khác nút SOS của người cao tuổi. Gửi trước rồi
@@ -344,5 +345,27 @@ describe('AssistRequest', () => {
     renderPage()
     await screen.findByText('Không có cảnh báo đang mở trong phạm vi của bạn.')
     expect(screen.queryByRole('button', { name: 'Cần hỗ trợ' })).toBeNull()
+  })
+})
+
+// NFR-DEF-018 (TC-OTH-001): giờ hiển thị theo Asia/Ho_Chi_Minh, thời gian chờ tính theo giờ máy chủ, không theo giờ máy
+describe('NFR_DEF_018', () => {
+  it('dongHoMayNhanhMotGio_thoiGianChoVanTinhTheoGioMayChu', async () => {
+    const server = new Date('2026-11-23T10:20:00Z')
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(server.getTime() + 3600000))
+    api.on(
+      'GET',
+      '/emergency-assist/current',
+      json(200, { ...SENT, sentAt: server.toISOString() }, { Date: server.toUTCString() }),
+    )
+    renderPage()
+    const banner = await screen.findByRole('region', { name: 'Yêu cầu hỗ trợ của bạn' })
+    expect(banner.textContent).not.toMatch(/sau \d+ phút/)
+  })
+
+  it('gioToiNoi_hienTheoGioVietNam', () => {
+    render(<PressedAlertPanel alert={{ id: 1, arrivedAt: '2026-11-23T10:20:00Z', allowedCommands: [] }} />)
+    expect(screen.getByText('Đã tới nơi lúc 17:20.')).toBeTruthy()
   })
 })
