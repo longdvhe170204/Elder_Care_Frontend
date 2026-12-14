@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getMePermissions, getMeShifts } from '@/api'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -10,11 +10,12 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { staffRoles } from '@/common/session'
 import { ROLES, navForRole } from '@/common/layout/navigation'
+import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog'
 import { MyContact } from './MyContact'
 import { FUNCTION_ORDER, OPERATION_ORDER, OPERATION_LABELS, SCOPE_LABELS, functionLabel } from './permissionLabels'
 
 // Tài khoản của tôi (002 FR-042; bố cục duyệt 2026-11-09, sửa cùng ngày): đầu trang ảnh chữ cái, họ tên, các vai trò;
-// Thông tin tài khoản (GET /me); Bảo mật (đổi mật khẩu ở /change-password); Ca sắp tới (GET /me/shifts) khi có quyền
+// Thông tin tài khoản (GET /me); Bảo mật (đổi mật khẩu bằng popup, 2026-12-14); Ca sắp tới (GET /me/shifts) khi có quyền
 // Lịch ca; Quyền của tôi (GET /me/permissions, chỉ xem). Số điện thoại, email sửa ở MyContact (PUT /me/contact).
 
 const SOURCE_LABELS = { ROLE: 'Vai trò', DUTY: 'Nhiệm vụ', ADDITIONAL_GRANT: 'Quyền gán thêm' }
@@ -208,11 +209,7 @@ export function MyAccountPage({ role, session = null, built = null, onNavigate }
 
       {live && (
         <Block title="Bảo mật" id="my-security">
-          <div>
-            <a href="/change-password" className={buttonVariants({ variant: 'outline' })}>
-              Đổi mật khẩu
-            </a>
-          </div>
+          <ChangePasswordDialog />
         </Block>
       )}
 
