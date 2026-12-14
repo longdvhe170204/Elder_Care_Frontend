@@ -1,4 +1,4 @@
-import { formatDate } from '@/common/dateTime'
+import { formatDate, formatDateTime } from '@/common/dateTime'
 import { PERIODS_OF_RESIDENCE } from './admissionLabels'
 
 // Kiểm tra và gợi ý cho form yêu cầu thay đổi lưu trú (004 FR-037 → FR-041) và phần Hành chính xác nhận với người đại diện
@@ -46,12 +46,6 @@ export function isoDate(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-export function tomorrowIso(now = new Date()) {
-  const next = new Date(now)
-  next.setDate(next.getDate() + 1)
-  return isoDate(next)
-}
-
 // Loại thay đổi phải chọn kèm khi đổi loại lưu trú (FR-041): sang bán trú cần lịch đến, bán trú sang nội trú cần giường,
 // sang nội trú ngắn ngày cần thời hạn
 export function requiredCompanions(currentType, newType) {
@@ -66,15 +60,17 @@ export function requiredCompanions(currentType, newType) {
 const COMPANION_TEXT = {
   ARRIVAL_SCHEDULE: 'Lịch đến',
   BED: 'Loại phòng',
-  DURATION: 'Thời hạn',
+  DURATION: 'Ngày kết thúc',
 }
 
 // Lỗi theo ô của phần nội dung thay đổi; contract là hợp đồng đang chọn (có thể chưa biết, ví dụ Bác sĩ)
-export function validateChange({ types, value, date, contract }) {
+// today (YYYY-MM-DD, giờ Việt Nam): ngày hiệu lực mong muốn không trước hôm nay, vì duyệt muộn đã tính từ ngày duyệt
+export function validateChange({ types, value, date, contract, today }) {
   const errors = {}
   const resultType = (types.includes('RESIDENCE_TYPE') && value.residenceType) || contract?.residenceType
   if (types.length === 0) errors.types = 'Chọn ít nhất một loại thay đổi'
   if (!date) errors.date = 'Nhập ngày hiệu lực mong muốn'
+  else if (today && date < today) errors.date = 'Ngày hiệu lực mong muốn không được trước hôm nay'
   else if (contract?.startDate && date < contract.startDate)
     errors.date = `Ngày hiệu lực không được sớm hơn ngày bắt đầu hợp đồng (${formatDate(contract.startDate)})`
 
@@ -108,7 +104,10 @@ export function validateChange({ types, value, date, contract }) {
   }
   if (types.includes('BED')) {
     if (resultType === 'DAY_CARE')
-      errors.newBedId = 'Người cao tuổi đang ở diện bán trú, không có giường nội trú để thay đổi giường'
+      errors.newBedId =
+        types.includes('RESIDENCE_TYPE') && value.residenceType === 'DAY_CARE'
+          ? 'Bán trú không có giường, không chọn loại phòng'
+          : 'Người cao tuổi đang ở diện bán trú, không có giường nội trú để thay đổi giường'
     else if (!Number.isInteger(value.newBedId) || value.newBedId <= 0) errors.newBedId = 'Chọn giường mới'
   }
   if (types.includes('SERVICE')) {
@@ -285,11 +284,12 @@ export function assessedLevelFor(assessment, contract) {
   return assessment.careLevel
 }
 
-// Loại thay đổi sau khi chọn loại lưu trú mới (W9): tự tick loại kèm bắt buộc, bỏ loại kèm của lựa chọn trước
+// Loại thay đổi sau khi chọn loại lưu trú mới (W9): tự tick loại kèm bắt buộc, bỏ loại kèm của lựa chọn trước; sang bán
+// trú thì bỏ Loại phòng vì bán trú không có giường (kiểm thử BF-08 2026-12-14)
 export function withCompanions(types, currentType, previousNewType, nextNewType) {
   const before = new Set(requiredCompanions(currentType, previousNewType))
   const after = requiredCompanions(currentType, nextNewType)
-  const kept = types.filter((t) => !before.has(t) || after.includes(t))
+  const kept = types.filter((t) => (!before.has(t) || after.includes(t)) && !(nextNewType === 'DAY_CARE' && t === 'BED'))
   return [...kept, ...after.filter((t) => !kept.includes(t))]
 }
 
@@ -339,4 +339,20 @@ export function serviceChoices(catalog, contractLines, level) {
     items: (catalog ?? []).filter((s) => s.type === type && s.status === 'ACTIVE' && !inContract.has(s.id)),
   })).filter((g) => g.items.length > 0)
   return { removable, addGroups }
+}
+
+// Lần gửi người đại diện xác nhận trên ứng dụng mới nhất (FR-043c) thành một câu
+export function confirmationRequestText(r) {
+  switch (r.status) {
+    case 'AWAITING':
+      return `Đã gửi người đại diện xác nhận trên ứng dụng lúc ${formatDateTime(r.sentAt)}, đang chờ trả lời.`
+    case 'ACCEPTED':
+      return `Người đại diện đã đồng ý trên ứng dụng lúc ${formatDateTime(r.respondedAt)}.`
+    case 'DECLINED':
+      return `Người đại diện không đồng ý lúc ${formatDateTime(r.respondedAt)}. Lý do: ${r.declineReason ?? '—'}`
+    case 'SUPERSEDED':
+      return 'Nội dung đã sửa sau lần gửi người đại diện: cần gửi lại để người đại diện xác nhận.'
+    default:
+      return null
+  }
 }

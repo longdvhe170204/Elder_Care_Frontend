@@ -162,7 +162,9 @@ describe('ChangeRequestSheet: form lập yêu cầu', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Lập yêu cầu điều chỉnh' }))
     const dialog = await screen.findByRole('dialog')
     const save = within(dialog).getByRole('button', { name: 'Lưu yêu cầu' })
-    expect(save.parentElement.className).toMatch(/sticky/)
+    // Hàng nút nằm ngoài khung cuộn của thân form (không sticky: sticky từng bị kéo lên đè giữa form, kiểm thử 2026-12-14)
+    expect(save.closest('.overflow-y-auto')).toBeNull()
+    expect(save.parentElement.className).not.toMatch(/sticky/)
   })
 })
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getBedAllocations, getBedsSummary, getResidents } from '@/api'
+import { getBedAllocations, getBedsSummary, getResidents, getResidentsById } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -30,6 +30,22 @@ export function BedAllocationsPanel({ canCreate }) {
       current = false
     }
   }, [revision])
+  // Họ tên, mã hồ sơ ở từng dòng: phân bổ chỉ mang residentId; không tra được (không đủ quyền) thì ghi #id
+  const [residents, setResidents] = useState({})
+  useEffect(() => {
+    let live = true
+    const ids = [...new Set(board.allocations.map((row) => row.residentId))]
+    Promise.all(
+      ids.map((id) =>
+        getResidentsById({ path: { id } })
+          .then(({ data }) => [id, data])
+          .catch(() => null),
+      ),
+    ).then((entries) => live && setResidents(Object.fromEntries(entries.filter(Boolean))))
+    return () => {
+      live = false
+    }
+  }, [board.allocations])
   async function find(event) {
     event.preventDefault()
     setSelected(null)
@@ -108,7 +124,7 @@ export function BedAllocationsPanel({ canCreate }) {
           <caption className="p-4 text-left type-title-sm">Phân bổ trong phạm vi được xem</caption>
           <thead>
             <tr>
-              <th className="p-3">Hồ sơ</th>
+              <th className="p-3">Người cao tuổi</th>
               <th className="p-3">Vị trí</th>
               <th className="p-3">Trạng thái</th>
               <th className="p-3">Bắt đầu</th>
@@ -118,7 +134,16 @@ export function BedAllocationsPanel({ canCreate }) {
           <tbody>
             {board.allocations.map((row) => (
               <tr key={row.id} className="border-t">
-                <td className="p-3">#{row.residentId}</td>
+                <td className="p-3">
+                  {residents[row.residentId]?.personalInfo?.fullName ? (
+                    <div className="flex flex-col">
+                      <span>{residents[row.residentId].personalInfo.fullName}</span>
+                      <span className="text-sm text-muted-foreground">{residents[row.residentId].profileCode}</span>
+                    </div>
+                  ) : (
+                    `#${row.residentId}`
+                  )}
+                </td>
                 <td className="p-3">{row.location.label}</td>
                 <td className="p-3">{statuses[row.status]}</td>
                 <td className="p-3">{formatDateTime(row.startAt)}</td>

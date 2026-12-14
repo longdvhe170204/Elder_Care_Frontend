@@ -4,6 +4,7 @@ import {
   getApprovalRequestsById,
   getBeds,
   getContracts,
+  getContractsByIdContent,
   getRoomTypes,
   getRooms,
   getResidents,
@@ -51,7 +52,6 @@ import {
   WEEKDAYS,
   isoDate,
   requiredCompanions,
-  tomorrowIso,
   validateChange,
   validateConfirmation,
   confirmationState,
@@ -65,8 +65,11 @@ import {
   supplementLevelError,
   SUPPLEMENT_LEVEL,
   SUPPLEMENT_LEVEL_HINT,
+  confirmationRequestText,
 } from './changeRequestRules'
 import { CHANGE_TYPE_ICONS, CHANGE_TYPE_TONES } from './changeTypeIcons'
+
+const vietnamToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
 import { ChangeProgress } from './ChangeProgress'
 import { Choices, DialogShell, InfoRows, ReasonField, SectionCard } from './FormParts'
 import {
@@ -315,21 +318,6 @@ export function ChangeContent({
   )
 }
 
-// Lần gửi người đại diện xác nhận trên ứng dụng mới nhất (FR-043c) thành một câu
-function confirmationRequestText(r) {
-  switch (r.status) {
-    case 'AWAITING':
-      return `Đã gửi người đại diện xác nhận trên ứng dụng lúc ${formatDateTime(r.sentAt)}, đang chờ trả lời.`
-    case 'ACCEPTED':
-      return `Người đại diện đã đồng ý trên ứng dụng lúc ${formatDateTime(r.respondedAt)}.`
-    case 'DECLINED':
-      return `Người đại diện không đồng ý lúc ${formatDateTime(r.respondedAt)}. Lý do: ${r.declineReason ?? '—'}`
-    case 'SUPERSEDED':
-      return 'Nội dung đã sửa sau lần gửi người đại diện: cần gửi lại để người đại diện xác nhận.'
-    default:
-      return null
-  }
-}
 
 export function ChangeRequestView({
   request,
@@ -404,7 +392,7 @@ export function ChangeRequestView({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden [&_svg]:stroke-[2.5]">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-clip [&_svg]:stroke-[2.5]">
       {/* 1. HEADER (Cố định trên cùng) */}
       <div className="shrink-0 flex flex-col gap-1.5 border-b border-border/60 pb-3 pr-8">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -462,7 +450,8 @@ export function ChangeRequestView({
               ) : sent?.status === 'DECLINED' ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-destructive/15 px-2.5 py-0.5 text-xs font-semibold text-destructive border border-destructive/30">
                   <span className="size-1.5 rounded-full bg-destructive" aria-hidden />
-                  Từ chối
+                  {/* Kiểm thử BF-08 2026-12-14: không lẫn với Từ chối của Quản lý viện */}
+                  Không đồng ý
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-warning/20 px-2.5 py-0.5 text-xs font-semibold text-warning-foreground border border-warning/40">
@@ -656,7 +645,7 @@ const ARRIVAL_ROW = { dayOfWeek: 1, arrivalTime: '07:30', departureTime: '17:00'
 const REQUIRED = "font-semibold text-foreground after:ml-1 after:text-destructive after:content-['*']"
 const LABEL = 'font-semibold text-foreground'
 
-export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
+export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
   const editing = !!request
   const [contracts, setContracts] = useState([])
   const [names, setNames] = useState({})
@@ -672,12 +661,15 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   const { status: permissionStatus, can } = usePermissions()
   const seesContracts = can('ADMISSION_CONTRACT_DEPOSIT', 'VIEW')
   const [residents, setResidents] = useState([])
-  const [residentId, setResidentId] = useState(request?.residentId ? String(request.residentId) : '')
+  const [residentId, setResidentId] = useState(
+    request?.residentId ? String(request.residentId) : preset?.residentId ? String(preset.residentId) : '',
+  )
   const [contractId, setContractId] = useState(request ? String(request.contractId) : '')
   const [contractSearch, setContractSearch] = useState('')
   const [residentSearch, setResidentSearch] = useState('')
-  const [types, setTypes] = useState(request?.changeTypes ?? [])
-  const [value, setValue] = useState(request?.newValue ?? {})
+  // Kiểm thử 2026-12-17: mở từ việc "Lập yêu cầu đổi mức chăm sóc" thì chọn sẵn loại Mức chăm sóc và mức mới
+  const [types, setTypes] = useState(request?.changeTypes ?? (preset ? ['CARE_LEVEL'] : []))
+  const [value, setValue] = useState(request?.newValue ?? (preset?.careLevel ? { careLevel: preset.careLevel } : {}))
   const [date, setDate] = useState(request?.requestedEffectiveDate ?? '')
   const [reason, setReason] = useState(request?.reason ?? '')
   // Sửa nội dung thì xác nhận cũ (ghi trực tiếp hoặc người đại diện đã đồng ý trên ứng dụng) bị bỏ (FR-043a, FR-043c)
@@ -690,6 +682,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   const [assessment, setAssessment] = useState(null)
   // Người lập không được xem Đánh giá (Phụ lục 27, ví dụ Hành chính: 403) thì chọn mức tay, backend kiểm FR-043j khi lưu
   const [assessmentHidden, setAssessmentHidden] = useState(false)
+  const presetResidentId = preset?.residentId
 
   useEffect(() => {
     if (permissionStatus === 'loading') return
@@ -703,6 +696,9 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
       .then(({ data }) => {
         const active = data.filter((c) => c.status === 'ACTIVE')
         setContracts(active)
+        // Mở từ việc "Lập yêu cầu đổi mức chăm sóc": chọn sẵn hợp đồng Hiệu lực của người cao tuổi đó
+        const presetContract = presetResidentId && active.find((c) => c.residentId === presetResidentId)
+        if (presetContract) setContractId((current) => current || String(presetContract.id))
         for (const c of active)
           getResidentsById({ path: { id: c.residentId } })
             .then(({ data: r }) => setNames((n) => ({ ...n, [c.residentId]: r.personalInfo?.fullName })))
@@ -712,7 +708,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
     getServices({ query: {} })
       .then(({ data }) => setCatalog(data ?? []))
       .catch(() => { })
-  }, [permissionStatus, seesContracts])
+  }, [permissionStatus, seesContracts, presetResidentId])
 
   const activeTypes = seesContracts ? types : ['CARE_LEVEL']
   const wantsBed = activeTypes.includes('BED')
@@ -732,13 +728,35 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
         const names = Object.fromEntries((types.data ?? []).map((t) => [t.id, t.name]))
         setRoomTypes(types.data ?? [])
         setRoomTypeOf(
-          Object.fromEntries((rooms.data ?? []).map((r) => [r.id, { id: r.roomTypeId, name: names[r.roomTypeId] }])),
+          Object.fromEntries(
+            (rooms.data ?? []).map((r) => [
+              r.id,
+              { id: r.roomTypeId, name: names[r.roomTypeId], levels: r.allowedCareLevels },
+            ]),
+          ),
         )
       })
       .catch(() => setRoomTypeOf({}))
   }, [wantsBed, emptyBeds])
 
-  const contract = contracts.find((c) => String(c.id) === contractId)
+  // Kiểm thử BF-08 (2026-12-14): danh sách trả bản gốc của hợp đồng; form phải theo nội dung đang hiệu lực hôm nay (đã
+  // áp phụ lục: loại lưu trú, mức, dịch vụ, loại phòng, lịch đến), nếu không sẽ so và chặn sai
+  const [currentContent, setCurrentContent] = useState(null)
+  useEffect(() => {
+    let live = true
+    if (!seesContracts || !contractId) return
+    getContractsByIdContent({ path: { id: Number(contractId) }, query: { date: vietnamToday() } })
+      .then(({ data }) => live && setCurrentContent({ id: contractId, content: data?.content ?? null }))
+      .catch(() => live && setCurrentContent({ id: contractId, content: null }))
+    return () => {
+      live = false
+    }
+  }, [seesContracts, contractId])
+  const baseContract = contracts.find((c) => String(c.id) === contractId)
+  const contract =
+    baseContract && currentContent?.id === contractId && currentContent.content
+      ? { ...baseContract, ...currentContent.content }
+      : baseContract
   const filteredContracts = contracts.filter((c) => {
     if (String(c.id) === contractId) return true
     if (!contractSearch.trim()) return true
@@ -763,9 +781,6 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   const knowsRoomTypes = !!roomTypeOf && Object.keys(roomTypeOf).length > 0
   const roomTypeOfBed = (bed) => roomTypeOf?.[bed?.location?.roomId]?.id ?? null
   const currentRoomTypeId = contract?.roomTypeId ?? null
-  const otherRoomTypes = roomTypes.filter(
-    (t) => t.id !== currentRoomTypeId && (emptyBeds ?? []).some((b) => roomTypeOfBed(b) === t.id),
-  )
   const chosenRoomTypeId =
     newRoomTypeId ?? (value.newBedId ? roomTypeOfBed((emptyBeds ?? []).find((b) => b.id === value.newBedId)) : null)
 
@@ -814,9 +829,27 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
 
   // Mức chăm sóc mới luôn là mức theo đánh giá (FR-043j), không chọn tay
   const effectiveValue = assessedLevel && !assessmentHidden ? { ...value, careLevel: assessedLevel } : value
-  const changeErrors = validateChange({ types: activeTypes, value: effectiveValue, date, contract })
+  const today = vietnamToday()
+  const changeErrors = validateChange({ types: activeTypes, value: effectiveValue, date, contract, today })
+  // Lịch chỉ cho chọn từ hôm nay và không trước ngày bắt đầu hợp đồng
+  const minDate = contract?.startDate && contract.startDate > today ? contract.startDate : today
   // Q-509: mức sau thay đổi; còn phụ phí chăm sóc mà mức không phải Đặc biệt thì báo ở Dịch vụ (hoặc Mức chăm sóc)
   const levelAfter = activeTypes.includes('CARE_LEVEL') ? effectiveValue.careLevel : contract?.careLevel
+  // Theo cấu hình của viện (màn Loại phòng, Phòng): loại phòng phải phục vụ loại lưu trú sau thay đổi; phòng của giường phải
+  // cho phép mức chăm sóc sau thay đổi. Backend vẫn kiểm lúc duyệt (003 FR-018)
+  const typeAfter = (activeTypes.includes('RESIDENCE_TYPE') && value.residenceType) || contract?.residenceType
+  const servesTypeAfter = (t) =>
+    typeAfter === 'SHORT_TERM_RESIDENTIAL' ? t.servesShortTerm !== false : t.servesLongTerm !== false
+  const bedFitsLevel = (bed) => {
+    const levels = roomTypeOf?.[bed?.location?.roomId]?.levels
+    return !levelAfter || !levels?.length || levels.includes(levelAfter)
+  }
+  const otherRoomTypes = roomTypes.filter(
+    (t) =>
+      t.id !== currentRoomTypeId &&
+      servesTypeAfter(t) &&
+      (emptyBeds ?? []).some((b) => roomTypeOfBed(b) === t.id && bedFitsLevel(b)),
+  )
   const supplementError =
     (activeTypes.includes('SERVICE') || activeTypes.includes('CARE_LEVEL')) &&
     supplementLevelError(
@@ -841,7 +874,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
     : []
   // Sửa nháp: giường đã chọn có thể không còn Trống, vẫn hiện để không mất giá trị
   const candidateBeds = knowsRoomTypes
-    ? (emptyBeds ?? []).filter((b) => chosenRoomTypeId && roomTypeOfBed(b) === chosenRoomTypeId)
+    ? (emptyBeds ?? []).filter((b) => chosenRoomTypeId && roomTypeOfBed(b) === chosenRoomTypeId && bedFitsLevel(b))
     : (emptyBeds ?? [])
   const bedOptions =
     value.newBedId && emptyBeds && !emptyBeds.some((b) => b.id === value.newBedId)
@@ -1078,7 +1111,9 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
                     code === 'CARE_LEVEL' && careLevelBlocked
                       ? 'Chưa có lần đánh giá lại ra mức khác mức của hợp đồng; Bác sĩ đánh giá lại trước.'
                       : code === 'BED' && resultType === 'DAY_CARE'
-                        ? 'Người cao tuổi đang ở diện bán trú, không có giường nội trú để thay đổi giường.'
+                        ? types.includes('RESIDENCE_TYPE') && value.residenceType === 'DAY_CARE'
+                          ? 'Bán trú không có giường, không chọn loại phòng.'
+                          : 'Người cao tuổi đang ở diện bán trú, không có giường nội trú để thay đổi giường.'
                         : code === 'ARRIVAL_SCHEDULE' && resultType && resultType !== 'DAY_CARE'
                           ? 'Chỉ hợp đồng bán trú có lịch đến (BR-M02-16).'
                           : null
@@ -1398,19 +1433,12 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
               id="change-date"
               type="date"
               className="h-11"
-              min={contract?.startDate || undefined}
+              min={minDate}
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />
             <FieldDescription>
-              Duyệt muộn hơn ngày này thì thay đổi tính từ ngày duyệt, không tính lùi.{' '}
-              <button
-                type="button"
-                className="rounded-md bg-accent px-2 py-0.5 text-accent-foreground"
-                onClick={() => setDate(tomorrowIso())}
-              >
-                {`Dùng ngày mai (${formatDate(tomorrowIso())})`}
-              </button>
+              Duyệt muộn hơn ngày này thì thay đổi tính từ ngày duyệt, không tính lùi.
             </FieldDescription>
             {shown('date') && <FieldError>{shown('date')}</FieldError>}
           </Field>

@@ -47,6 +47,17 @@ describe('validateChange kỳ tính phí khi đổi loại lưu trú', () => {
     expect(errors.newBedId).toBe('Người cao tuổi đang ở diện bán trú, không có giường nội trú để thay đổi giường')
   })
 
+  // Kiểm thử BF-08 2026-12-14: nội trú đổi sang bán trú mà còn chọn loại phòng thì báo đúng tình huống (sắp sang bán trú)
+  it('NOT_INPATIENT_doiSangBanTru_baoBanTruKhongCoGiuong', () => {
+    const errors = validateChange({
+      types: ['RESIDENCE_TYPE', 'BED', 'ARRIVAL_SCHEDULE'],
+      date: '2026-12-01',
+      contract: { residenceType: 'LONG_TERM_RESIDENTIAL', startDate: '2026-01-01' },
+      value: { residenceType: 'DAY_CARE', newBedId: 5 },
+    })
+    expect(errors.newBedId).toBe('Bán trú không có giường, không chọn loại phòng')
+  })
+
   it('NOT_DAY_CARE_noiTruKhongCoLichDen', () => {
     const errors = validateChange({
       types: ['ARRIVAL_SCHEDULE'],
@@ -89,5 +100,19 @@ describe('phụ phí chăm sóc theo mức', () => {
     expect(supplementLevelError(catalog, lines, [{ serviceId: 91, action: 'REMOVE' }], 'REGULAR')).toBeNull()
     expect(supplementLevelError(catalog, lines, [], 'SPECIAL')).toBeNull()
     expect(supplementLevelError(catalog, [], [{ serviceId: 91, action: 'ADD' }], 'BASIC')).toMatch(/Chăm sóc đặc biệt/)
+  })
+})
+
+// Kiểm thử BF-08 2026-12-14: ngày hiệu lực mong muốn không trước hôm nay (duyệt muộn đã tính từ ngày duyệt, không tính lùi)
+describe('validateChange ngày hiệu lực mong muốn', () => {
+  const contract = { residenceType: 'LONG_TERM_RESIDENTIAL', startDate: '2026-01-01' }
+  const base = { types: ['DURATION'], value: { endDate: '2027-12-31' }, contract, today: '2026-12-14' }
+
+  it('truocHomNay_baoLoi', () => {
+    expect(validateChange({ ...base, date: '2026-12-13' }).date).toBe('Ngày hiệu lực mong muốn không được trước hôm nay')
+  })
+
+  it('homNay_hopLe', () => {
+    expect(validateChange({ ...base, date: '2026-12-14' }).date).toBeUndefined()
   })
 })

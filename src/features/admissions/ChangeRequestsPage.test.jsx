@@ -51,9 +51,13 @@ async function openRequest() {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 beforeEach(() => {
+  // Ngày hiệu lực mong muốn không được trước hôm nay: cố định hôm nay trước các ngày mẫu (chỉ giả Date, hẹn giờ chạy thật)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-11-19T03:00:00Z'))
   // Chi tiết yêu cầu mở trong Dialog giữa màn ở mọi độ rộng (DESIGN.md 6.45.0, bố cục riêng của màn)
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
   api = mockRoutes()
@@ -446,6 +450,30 @@ describe('ChangeRequestsPage', () => {
     })
   })
 
+  // Kiểm thử 2026-12-17: mở từ việc "Lập yêu cầu đổi mức chăm sóc" ở Tổng quan thì form chọn sẵn hợp đồng của người cao
+  // tuổi, loại Mức chăm sóc và mức mới
+  it('moTuViecCuaToi_chonSanHopDongLoaiVaMuc', async () => {
+    api.on('POST', '/residency-change-requests', json(201, REQUEST))
+    render(
+      <PermissionsProvider>
+        <ChangeRequestsPage createFor={5} careLevel="SPECIAL" />
+      </PermissionsProvider>,
+    )
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByLabelText('Hợp đồng')).toHaveValue('31'))
+    expect(within(dialog).getByRole('checkbox', { name: 'Mức chăm sóc' })).toBeChecked()
+    fireEvent.change(within(dialog).getByLabelText('Ngày hiệu lực mong muốn'), { target: { value: '2026-11-20' } })
+    fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Theo đánh giá lại' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu yêu cầu' }))
+
+    await waitFor(() => expect(api.calls('POST', '/residency-change-requests')).toHaveLength(1))
+    expect(JSON.parse(api.calls('POST', '/residency-change-requests')[0][1].body)).toMatchObject({
+      contractId: 31,
+      changeTypes: ['CARE_LEVEL'],
+      newValue: { careLevel: 'SPECIAL' },
+    })
+  })
+
   it('doiGiuong_chonTuDanhSachGiuongTrong_guiMaGiuong', async () => {
     api.on(
       'GET',
@@ -549,6 +577,107 @@ describe('ChangeRequestsPage', () => {
     })
   })
 
+  it('loaiPhong_chiHienLoaiPhongVienCauHinhPhucVuLoaiLuuTruMoi', async () => {
+    api.on(
+      'GET',
+      '/contracts',
+      json(200, [
+        {
+          id: 31,
+          residentId: 5,
+          contractNumber: 'HD-031',
+          status: 'ACTIVE',
+          residenceType: 'LONG_TERM_RESIDENTIAL',
+          careLevel: 'REGULAR',
+          roomTypeId: 1,
+        },
+      ]),
+    )
+    api.on(
+      'GET',
+      '/beds',
+      json(200, {
+        beds: [
+          { id: 9201, code: 'G1', location: { roomId: 201, label: 'Phòng 201 – G1' } },
+          { id: 9301, code: 'G1', location: { roomId: 301, label: 'Phòng 301 – G1' } },
+          { id: 9302, code: 'G1', location: { roomId: 302, label: 'Phòng 302 – G1' } },
+        ],
+        residentsWithoutBed: [],
+      }),
+    )
+    api.on(
+      'GET',
+      '/rooms',
+      json(200, [
+        { id: 201, roomTypeId: 2, allowedCareLevels: ['REGULAR'] },
+        { id: 301, roomTypeId: 3, allowedCareLevels: ['REGULAR', 'SPECIAL'] },
+        { id: 302, roomTypeId: 3, allowedCareLevels: ['SPECIAL'] },
+      ]),
+    )
+    api.on(
+      'GET',
+      '/room-types',
+      json(200, [
+        { id: 1, name: 'Phòng bốn giường', servesLongTerm: true, servesShortTerm: true },
+        { id: 2, name: 'Phòng đôi', servesLongTerm: true, servesShortTerm: false },
+        { id: 3, name: 'Phòng ngắn ngày', servesLongTerm: false, servesShortTerm: true },
+      ]),
+    )
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập yêu cầu điều chỉnh' }))
+    const dialog = screen.getByRole('dialog')
+    await within(dialog).findByRole('option', { name: /HD-031/ })
+    fireEvent.change(within(dialog).getByLabelText('Hợp đồng'), { target: { value: '31' } })
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Loại phòng' }))
+    const roomType = await within(dialog).findByLabelText('Loại phòng mới')
+    // Giữ dài hạn: loại không phục vụ dài hạn không hiện
+    await within(roomType).findByRole('option', { name: 'Phòng đôi' })
+    expect(within(roomType).queryByRole('option', { name: 'Phòng ngắn ngày' })).not.toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Loại lưu trú' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Nội trú ngắn ngày' }))
+    // Sang ngắn ngày: chỉ loại viện bật phục vụ ngắn ngày
+    await within(roomType).findByRole('option', { name: 'Phòng ngắn ngày' })
+    expect(within(roomType).queryByRole('option', { name: 'Phòng đôi' })).not.toBeInTheDocument()
+    // Giường: phòng phải cho phép mức chăm sóc của hợp đồng (Thường xuyên)
+    fireEvent.change(roomType, { target: { value: '3' } })
+    const bed = within(dialog).getByLabelText('Giường trong loại phòng mới')
+    expect(within(bed).getByRole('option', { name: 'Phòng 301 – G1' })).toBeInTheDocument()
+    expect(within(bed).queryByRole('option', { name: 'Phòng 302 – G1' })).not.toBeInTheDocument()
+  })
+
+  // Kiểm thử BF-08 2026-12-14: bán trú không có giường; chọn Bán trú thì bỏ tick Loại phòng (như tự tick Lịch đến)
+  it('chonBanTru_tuBoLoaiPhong_tuChonLichDen', async () => {
+    api.on(
+      'GET',
+      '/contracts',
+      json(200, [
+        {
+          id: 31,
+          residentId: 5,
+          contractNumber: 'HD-031',
+          status: 'ACTIVE',
+          residenceType: 'LONG_TERM_RESIDENTIAL',
+          careLevel: 'REGULAR',
+          roomTypeId: 1,
+        },
+      ]),
+    )
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập yêu cầu điều chỉnh' }))
+    const dialog = screen.getByRole('dialog')
+    await within(dialog).findByRole('option', { name: /HD-031/ })
+    fireEvent.change(within(dialog).getByLabelText('Hợp đồng'), { target: { value: '31' } })
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Loại phòng' }))
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Loại lưu trú' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bán trú' }))
+
+    expect(within(dialog).getByRole('checkbox', { name: 'Loại phòng' })).not.toBeChecked()
+    expect(within(dialog).getByRole('checkbox', { name: 'Lịch đến' })).toBeChecked()
+    // Loại DURATION hiện tên "Ngày kết thúc" (trước là "Thời hạn"; kiểm thử BF-08 2026-12-14)
+    expect(within(dialog).getByRole('checkbox', { name: 'Ngày kết thúc' })).not.toBeChecked()
+  })
+
   it('FR_040_422_ngayHieuLucSomHonNgayBatDau_hienLoi', async () => {
     api.on(
       'POST',
@@ -562,7 +691,8 @@ describe('ChangeRequestsPage', () => {
     fireEvent.change(within(dialog).getByLabelText('Hợp đồng'), { target: { value: '31' } })
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: 'Mức chăm sóc' })).toBeEnabled())
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Mức chăm sóc' }))
-    fireEvent.change(within(dialog).getByLabelText('Ngày hiệu lực mong muốn'), { target: { value: '2020-01-01' } })
+    // Hợp lệ ở web (từ hôm nay); backend vẫn báo 422 thì màn hiện lỗi của backend
+    fireEvent.change(within(dialog).getByLabelText('Ngày hiệu lực mong muốn'), { target: { value: '2026-11-21' } })
     fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Thử' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu yêu cầu' }))
     expect(await within(dialog).findByText('Ngày hiệu lực sớm hơn ngày bắt đầu hợp đồng')).toBeInTheDocument()

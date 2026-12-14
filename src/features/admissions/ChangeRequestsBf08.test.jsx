@@ -55,9 +55,13 @@ function renderPage(props = {}) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 beforeEach(() => {
+  // Ngày hiệu lực mong muốn không được trước hôm nay: cố định hôm nay trước các ngày mẫu (chỉ giả Date, hẹn giờ chạy thật)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-11-19T03:00:00Z'))
   // Chi tiết yêu cầu mở trong Dialog giữa màn ở mọi độ rộng (DESIGN.md 6.45.0, bố cục riêng của màn)
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
   api = mockRoutes()
@@ -216,7 +220,6 @@ describe('BF-08 sửa đổi', () => {
     // Chỉ có một người đại diện thì chọn sẵn người đó (góp ý test BF-08 2026-12-13)
     await waitFor(() => expect(within(dialog).getByLabelText('Người đại diện ký')).toHaveValue('44'))
 
-    fireEvent.change(within(dialog).getByLabelText('Người ký phía viện'), { target: { value: '7' } })
     fireEvent.change(within(dialog).getByLabelText('Bản scan phụ lục đã ký'), {
       target: { files: [new File(['x'], 'phu-luc.pdf', { type: 'application/pdf' })] },
     })
@@ -225,22 +228,20 @@ describe('BF-08 sửa đổi', () => {
     await waitFor(() => expect(api.calls('POST', '/residency-change-requests/12/addendum-signature')).toHaveLength(1))
     const call = api.calls('POST', '/residency-change-requests/12/addendum-signature')[0][1]
     expect(call.headers['If-Match']).toBe('"5"')
-    expect(JSON.parse(call.body)).toMatchObject({ signedByFamilyMemberId: 44, facilitySignatoryStaffId: 7, fileId: 88 })
+    expect(JSON.parse(call.body)).toMatchObject({ signedByFamilyMemberId: 44, fileId: 88 })
+    expect(JSON.parse(call.body)).not.toHaveProperty('facilitySignatoryStaffId')
     expect(await screen.findByText(/ngày hiệu lực dời sang 28\/11\/2026/)).toBeInTheDocument()
   })
 
-  // Góp ý test BF-12 (2026-11-25): Hành chính không xem được hồ sơ nhân viên khác vẫn chọn được chính mình ("Tôi")
-  it('W2a_nguoiKyPhiaVien_khongXemDuocAi_vanChonDuocToi', async () => {
-    api.on('GET', '/staff', json(200, []))
+  // D chốt 2026-12-14: bỏ hẳn ô người ký phía viện ở form ghi nhận phụ lục đã ký
+  it('W2a_khongConONguoiKyPhiaVien', async () => {
     api.on('GET', '/residency-change-requests', json(200, [PENDING_SIGNATURE]))
     api.on('GET', '/residency-change-requests/12', json(200, PENDING_SIGNATURE, { ETag: '"5"' }))
     renderPage({ id: 12 })
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận phụ lục đã ký' }))
     const dialog = await screen.findByRole('dialog')
-    const me = await within(dialog).findByRole('option', { name: 'Tôi (Bùi Thị Hạnh)' })
-    expect(me).toHaveValue('9010')
-    expect(within(dialog).queryByRole('option', { name: 'Không có nhân viên để chọn' })).not.toBeInTheDocument()
-    expect(within(dialog).getByText(/nhờ Quản lý viện ghi nhận/)).toBeInTheDocument()
+    await within(dialog).findByLabelText('Người đại diện ký')
+    expect(within(dialog).queryByLabelText('Người ký phía viện')).not.toBeInTheDocument()
   })
 
   it('W5_traVeNhap_chiNguoiDuyet_batBuocLyDo', async () => {

@@ -282,6 +282,70 @@ describe('MyWork', () => {
   })
 
   // 2026-12-11: người cao tuổi trong hàng chờ "Cần lập hoặc sửa kế hoạch" là việc của Bác sĩ, Mở vào thẳng kế hoạch của người đó
+  // BF-08 (kiểm thử 2026-12-14): yêu cầu điều chỉnh hợp đồng chờ Hành chính vào Việc của tôi, mở thẳng chi tiết yêu cầu
+  it('BF08_dieuChinhHopDong_tenBuocTheoTrangThai_moThangYeuCau', async () => {
+    const item = (id, step, since) => ({
+      flow: 'RESIDENCY_CHANGE',
+      subject: { type: 'RESIDENCY_CHANGE_REQUEST', id },
+      residentId: 9101,
+      title: `Lê Thị Cúc · NCT-2026-009101 #${id}`,
+      steps: [step],
+      since,
+    })
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 3,
+        items: [
+          item(18, 'COMPLETE_CHANGE_REQUEST', '2026-12-13T19:01:00Z'),
+          item(19, 'REVISE_CHANGE_REQUEST', '2026-12-14T00:08:00Z'),
+          item(17, 'SIGN_ADDENDUM', '2026-12-14T01:00:00Z'),
+        ],
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    const group = await screen.findByRole('group', { name: 'Điều chỉnh hợp đồng (3)' })
+    expect(within(group).getByText(/^Hoàn thiện, xác nhận và gửi duyệt/)).toBeInTheDocument()
+    expect(within(group).getByText(/^Người đại diện không đồng ý: sửa, gửi lại hoặc hủy/)).toBeInTheDocument()
+    expect(within(group).getByText(/^Ghi nhận phụ lục đã ký/)).toBeInTheDocument()
+    fireEvent.click(within(group).getByRole('button', { name: 'Mở Lê Thị Cúc · NCT-2026-009101 #17' }))
+    expect(onNavigate).toHaveBeenCalledWith('residency-changes', { id: 17 })
+  })
+
+  // Kiểm thử 2026-12-17: Bác sĩ đánh giá lại ra mức khác, Hành chính chưa lập yêu cầu đổi mức thì có việc ở Tổng quan; mở
+  // form lập yêu cầu chọn sẵn người cao tuổi và mức mới
+  it('canLapYeuCauDoiMuc_moFormChonSanNguoiVaMuc', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 1,
+        items: [
+          {
+            flow: 'CARE_LEVEL_CHANGE',
+            subject: { type: 'CARE_LEVEL_CHANGE', id: 9101 },
+            residentId: 9101,
+            title: 'Lê Thị Cúc · NCT-2026-009101 · Mức mới: Đặc biệt',
+            steps: ['CREATE_CARE_LEVEL_CHANGE_REQUEST'],
+            since: '2026-12-17T01:10:00Z',
+          },
+        ],
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    const group = await screen.findByRole('group', { name: 'Đổi mức chăm sóc (1)' })
+    expect(within(group).getByText(/^Lập yêu cầu đổi mức chăm sóc/)).toBeInTheDocument()
+    fireEvent.click(
+      within(group).getByRole('button', { name: 'Mở Lê Thị Cúc · NCT-2026-009101 · Mức mới: Đặc biệt' }),
+    )
+    expect(onNavigate).toHaveBeenCalledWith('residency-changes', { createFor: 9101, careLevel: 'SPECIAL' })
+  })
+
   it('BF06_keHoachChamSocCanXemLai_moThangKeHoachCuaNguoiDo', async () => {
     api.on(
       'GET',
