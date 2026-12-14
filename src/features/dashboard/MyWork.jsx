@@ -32,6 +32,7 @@ const FLOW_LABELS = {
   MEDICATION_RECONCILIATION: 'Đối chiếu thuốc',
   WEEKLY_MENU: 'Thực đơn tuần',
   CARE_PLAN_REVIEW: 'Kế hoạch chăm sóc',
+  RESIDENCY_CHANGE: 'Điều chỉnh hợp đồng',
 }
 const STEP_LABELS = {
   CONTACTS: 'Ghi người thân',
@@ -62,6 +63,9 @@ const STEP_LABELS = {
   REVISE_RECONCILIATION: 'Sửa và gửi lại phiếu',
   PUBLISH_MENU: 'Công bố hoặc trả lại',
   REVIEW_CARE_PLAN: 'Lập hoặc sửa kế hoạch chăm sóc',
+  COMPLETE_CHANGE_REQUEST: 'Hoàn thiện, xác nhận và gửi duyệt',
+  REVISE_CHANGE_REQUEST: 'Người đại diện không đồng ý: sửa, gửi lại hoặc hủy',
+  SIGN_ADDENDUM: 'Ghi nhận phụ lục đã ký',
 }
 // Màn mở của các luồng có nguồn việc riêng (000 FR-075b): [màn, tham số theo mã đối tượng]
 const OPEN_PAGES = {
@@ -74,6 +78,8 @@ const OPEN_PAGES = {
   FEEDBACK: ['feedback'],
   INVENTORY_CHECK: ['belongings', (id) => ({ tab: 'inventory', checkId: id })],
   WEEKLY_MENU: ['nutrition'],
+  // BF-08 (2026-12-14): mở thẳng chi tiết yêu cầu điều chỉnh hợp đồng
+  RESIDENCY_CHANGE_REQUEST: ['residency-changes', (id) => ({ id })],
 }
 
 function WorkRow({ item, title = item.title, detail, onOpen }) {
