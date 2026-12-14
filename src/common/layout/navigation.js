@@ -234,8 +234,9 @@ export const NAV_GROUPS = [
         key: 'resident-diets',
         label: 'Chế độ ăn từng người',
         icon: 'ClipboardList',
-        functions: ['FAMILY_FOOD_CHECK'],
-        roles: [QL, BS, DD],
+        functions: ['FAMILY_FOOD_CHECK', 'DIET'],
+        // Q-523: Nhân viên chăm sóc xem chế độ ăn của người được phân công để đối chiếu khi phục vụ (BR-M08-14)
+        roles: [QL, BS, DD, CS],
       },
       // Dòng "Suất ăn đã chốt, phiếu bữa ăn", "Chuẩn bị, giao phiếu, lưu mẫu", "Nhận phiếu, báo sai lệch", "Xác nhận phục vụ suất
       // đặc biệt" (011 T027, T031, T039)
