@@ -171,6 +171,9 @@ export const getResidentsByResidentIdFamilyMedications = (params) => request('GE
 /** Tiếp nhận thuốc gia đình gửi (một lô) (FR-040, FR-041, FR-045) */
 export const postResidentsByResidentIdFamilyMedications = (params) => request('POST', '/residents/{residentId}/family-medications', params)
 
+/** Người đã rời viện còn thuốc chưa hoàn trả, trong tầng của Điều dưỡng, kèm người có thể nhận (Q-536) (FR-047) */
+export const getFamilyMedicationsLeftovers = (params) => request('GET', '/family-medications/leftovers', params)
+
 /** Xem lô kèm đơn gắn (FR-041) */
 export const getFamilyMedicationsById = (params) => request('GET', '/family-medications/{id}', params)
 

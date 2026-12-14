@@ -6,6 +6,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { formatDateTime } from '@/common/dateTime'
+import { useResidentNames } from '@/common/useResidentNames'
 import { BedTransferForm } from './BedTransferForm'
 
 export function BedTransfersPanel({ canTransfer }) {
@@ -14,6 +15,7 @@ export function BedTransfersPanel({ canTransfer }) {
   const [selected, setSelected] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState(null)
+  const residentName = useResidentNames()
   useEffect(() => {
     let current = true
     getBedAllocations({ query: { status: 'ACTIVE' } })
@@ -65,7 +67,7 @@ export function BedTransfersPanel({ canTransfer }) {
           className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-4"
         >
           <div className="min-w-0">
-            <h2 className="type-title-sm">Hồ sơ #{allocation.residentId}</h2>
+            <h2 className="type-title-sm">{residentName(allocation.residentId)}</h2>
             <p className="break-words">{allocation.location.label}</p>
             <p className="type-caption text-muted-foreground">Bắt đầu: {formatDateTime(allocation.startAt)}</p>
           </div>

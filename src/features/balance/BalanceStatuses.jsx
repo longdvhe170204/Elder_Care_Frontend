@@ -23,7 +23,7 @@ import { DetailLayout } from '@/common/DetailLayout'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
-import { allResidents } from './allResidents'
+import { allResidents } from '@/common/allResidents'
 import { PaymentSheet } from './PaymentSheet'
 import { BALANCE_STATUS_LABELS, BALANCE_STATUS_TONES, amountToPay, balanceText, formatMoney } from './balanceLabels'
 

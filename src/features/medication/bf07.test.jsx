@@ -321,6 +321,43 @@ describe('FamilyMedicationPanel', () => {
     expect(JSON.parse(init.body).recipient).not.toHaveProperty('relationship')
   })
 
+  // Q-536: người đã rời viện còn thuốc thì Điều dưỡng tầng cũ chọn được ở danh sách riêng và hoàn trả
+  it('Q_536_nguoiDaRoiVien_conThuoc_chonDuocVaHoanTraChoNguoiThan', async () => {
+    const left = { residentId: 6, profileCode: 'HS-0006', fullName: 'Vũ Văn Hải', recipients: [{ familyMemberId: 8, fullName: 'Vũ Thị Hằng' }] }
+    api.on('GET', '/family-medications/leftovers', json(200, [left]))
+    api.on('GET', '/residents/6/family-medications', json(200, [batches[1], { ...batches[1], id: 34, customName: 'Amlodipin', status: 'IN_USE' }]))
+    // Đơn thuốc ngoài phạm vi sau khi rời viện: máy chủ trả 404
+    api.on('GET', '/residents/6/prescriptions', json(404, { status: 404, title: 'Không tìm thấy' }))
+    api.on('POST', '/family-medications/32/return', json(200, {}))
+
+    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Vũ Văn Hải\s*HS-0006/ }))
+    await screen.findByText('Vitamin C')
+    expect(screen.queryByRole('button', { name: /Tiếp nhận lô thuốc mới/ })).toBeNull()
+
+    // Lô đang dùng: phải Ngừng sử dụng rồi mới hoàn trả được (bảng trạng thái của 006)
+    const inUse = await openBatch('Amlodipin')
+    expect(within(inUse).getByRole('button', { name: 'Ngừng sử dụng' })).toBeTruthy()
+    expect(within(inUse).queryByRole('button', { name: /sắp hết/ })).toBeNull()
+    fireEvent.keyDown(inUse, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    const detail = await openBatch('Vitamin C')
+    expect(within(detail).queryByRole('button', { name: 'Xác nhận sử dụng' })).toBeNull()
+    fireEvent.click(within(detail).getByRole('button', { name: 'Hoàn trả' }))
+    fireEvent.change(await screen.findByLabelText('Số lượng đếm thực tế lúc trả'), { target: { value: '10' } })
+    await screen.findByRole('option', { name: 'Vũ Thị Hằng' })
+    fireEvent.change(screen.getByLabelText('Người nhận'), { target: { value: '8' } })
+    fireEvent.change(screen.getByLabelText('Người chứng kiến'), { target: { value: 'Điều dưỡng Dung' } })
+    api.on('GET', '/family-medications/leftovers', json(200, []))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Hoàn trả' }).at(-1))
+
+    await waitFor(() => expect(api.calls('POST', '/family-medications/32/return')).toHaveLength(1))
+    // Hết thuốc thì người đó ra khỏi danh sách, không tải lại lô (đã ngoài phạm vi)
+    expect(await screen.findByText('Chưa chọn người cao tuổi')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Vũ Văn Hải/ })).toBeNull()
+  })
+
   it('M07_11_4_bacSiDuocXacNhanSuDungHoacGiuHo_khongCoNutTiepNhanVaHoanTra', async () => {
     api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
     api.on('GET', '/medications', json(200, [{ id: 10, name: 'Vitamin C', concentration: '1 g', usageUnit: 'viên', defaultRoute: 'Uống' }]))

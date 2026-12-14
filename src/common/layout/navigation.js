@@ -230,7 +230,6 @@ export const NAV_GROUPS = [
         icon: 'Salad',
         functions: ['DISH_MENU', 'DIET', 'NUTRITION_CATALOG'],
         roles: [QL, BS, DD, BEP],
-        hiddenFor: [BS],
       },
       // Dòng "Đối chiếu đồ ăn gia đình" (bản gán và đồ ăn gia đình của từng người; 011 T015, T035): Nhân viên bếp có
       // "Chế độ ăn" X nhưng không xem bản gán nên mục theo dòng này

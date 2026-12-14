@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ApiError, getBalancesByPaymentCode, getResidents, getResidentsById, getResidentsByResidentIdBalance } from '@/api'
+import { ApiError, getBalancesByPaymentCode, getResidentsById, getResidentsByResidentIdBalance } from '@/api'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { problemOf } from '@/common/problem'
 import { DEPOSIT_STATUS, balanceText, formatMoney } from './amounts'
 import { PaymentSheet } from './PaymentSheet'
+import { allResidents } from '@/common/allResidents'
 
 // Kế toán ghi nhận tiền nộp (017 T015; US2, US3; FR-005 → FR-007; BR-M11-12, 16; DBR-29): tìm hồ sơ theo mã nộp tiền đọc
 // từ nội dung chuyển khoản, rồi mở popup "Ghi nhận tiền nộp" dùng chung với bước Thu tiền ban đầu của Hồ sơ tiếp nhận
@@ -60,9 +61,9 @@ export function PaymentRecording({ residentId: presetResidentId = null } = {}) {
 
   useEffect(() => {
     let active = true
-    getResidents({ query: {} })
-      .then(({ data }) => {
-        if (active) setResidents(data.items ?? [])
+    allResidents()
+      .then((items) => {
+        if (active) setResidents(items)
       })
       .catch(() => {})
     return () => {

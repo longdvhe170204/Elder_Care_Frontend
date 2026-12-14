@@ -7,7 +7,6 @@ import { QualityCheckPage } from './QualityCheckPage'
 let api
 const SHIFT = {
   id: 7,
-  floorAreaId: 2,
   startsAt: '2026-11-07T00:00:00Z',
   endsAt: '2026-11-07T08:00:00Z',
   status: 'PUBLISHED',
@@ -49,7 +48,9 @@ beforeEach(() => {
       { function: 'QUALITY_CHECK', operation: 'CREATE' },
     ]),
   )
-  api.on('GET', '/me/shifts', json(200, [SHIFT]))
+  // API ca không trả tầng: tầng lấy từ lịch ca chứa ca đó
+  api.on('GET', '/shift-schedules', json(200, [{ id: 3, scopeType: 'FLOOR', scopeId: 2, shifts: [SHIFT] }]))
+  api.on('GET', '/floors', json(403, { status: 403 }))
   api.on('GET', '/quality-checks/shifts/7', json(200, VIEW))
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -120,9 +121,14 @@ it('FR_066_khongPhaiNguoiKiemTraThiBaoKhongCoQuyen', async () => {
   expect(screen.queryByRole('table', { name: 'Công việc đủ điều kiện' })).not.toBeInTheDocument()
 })
 
-it('API_008_caCuaMinhGuiToLaNgaySauVi_toLaMocLoaiTru', async () => {
+it('Q_537_layLichCaTheoThangCuaNgayDangXem', async () => {
   await page()
-  const url = new URL(api.calls('GET', '/me/shifts')[0][0], 'http://x')
-  expect(url.searchParams.get('from')).toBe('2026-11-07')
-  expect(url.searchParams.get('to')).toBe('2026-11-08')
+  expect(new URL(api.calls('GET', '/shift-schedules')[0][0], 'http://x').searchParams.get('month')).toBe('2026-11')
+})
+
+// Q-537: Trưởng tầng kiểm mọi ca của tầng mình, không cần có tên trong ca
+it('Q_537_truongTangKhongCoTenTrongCa_vanChonDuocCaCuaTang', async () => {
+  api.on('GET', '/shift-schedules', json(200, [{ id: 3, scopeType: 'FLOOR', scopeId: 2, shifts: [SHIFT, { ...SHIFT, id: 9, status: 'DRAFT' }] }]))
+  await page()
+  expect(screen.getAllByRole('option')).toHaveLength(2)
 })

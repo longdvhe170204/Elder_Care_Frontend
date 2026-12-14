@@ -5,7 +5,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
-import { allResidents } from './allResidents'
+import { allResidents } from '@/common/allResidents'
 
 // Ô tìm người cao tuổi ở đầu phần "Theo người cao tuổi" của màn Số dư. Từ 2026-12-04 (chủ dự án chọn phương án A: bỏ cột
 // trái để phần số dư rộng hết khung) danh sách là ô thả xuống dưới ô tìm, mở khi bấm hoặc gõ, chọn xong thì đóng; trước

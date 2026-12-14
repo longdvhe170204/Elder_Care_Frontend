@@ -53,6 +53,8 @@ it('FR_022_nguoiNhanDongYGuiLenhAccept', async () => {
   const form = await screen.findByRole('form', { name: 'Đồng ý yêu cầu #7' })
   fireEvent.click(within(form).getByRole('button', { name: 'Đồng ý' }))
   await waitFor(() => expect(api.calls('POST', '/shift-swaps/7/accept')).toHaveLength(1))
+  // Máy chủ bắt buộc khóa yêu cầu với mọi lệnh đổi ca, nghỉ
+  expect(api.calls('POST', '/shift-swaps/7/accept')[0][1].headers['Idempotency-Key']).toBeTruthy()
 })
 
 it('FR_045_tuChoiBatBuocLyDo_khongGuiKhiTrong', async () => {
@@ -107,6 +109,8 @@ it('FR_019_lapYeuCauNhanThayGuiDungHopDong_vaBaoLoiTrung', async () => {
   fireEvent.change(within(form).getByLabelText('Lý do'), { target: { value: '[Việc gia đình]' } })
   fireEvent.submit(form)
   await waitFor(() => expect(api.calls('POST', '/shift-swaps')).toHaveLength(1))
+  // Máy chủ bắt buộc khóa yêu cầu với mọi lệnh đổi ca, nghỉ
+  expect(api.calls('POST', '/shift-swaps')[0][1].headers['Idempotency-Key']).toBeTruthy()
   expect(JSON.parse(api.calls('POST', '/shift-swaps')[0][1].body)).toEqual({
     kind: 'TAKE_OVER',
     shiftXId: 20,
@@ -145,6 +149,8 @@ it('FR_028_nghiTheoCaDuyetMotPhanBatBuocLyDo', async () => {
   fireEvent.change(within(form).getByLabelText('Lý do'), { target: { value: '[Thiếu người]' } })
   fireEvent.submit(form)
   await waitFor(() => expect(api.calls('POST', '/leave-requests/9/approve')).toHaveLength(1))
+  // Máy chủ bắt buộc khóa yêu cầu với mọi lệnh đổi ca, nghỉ
+  expect(api.calls('POST', '/leave-requests/9/approve')[0][1].headers['Idempotency-Key']).toBeTruthy()
   expect(JSON.parse(api.calls('POST', '/leave-requests/9/approve')[0][1].body)).toEqual({
     reason: '[Thiếu người]',
     items: [
@@ -178,6 +184,8 @@ it('FR_026a_nghiTheoNgayChonTangTuDanhSach_vaLapThayChonNguoi', async () => {
   fireEvent.change(within(form).getByLabelText('Người nghỉ'), { target: { value: '2' } })
   fireEvent.submit(form)
   await waitFor(() => expect(api.calls('POST', '/leave-requests')).toHaveLength(1))
+  // Máy chủ bắt buộc khóa yêu cầu với mọi lệnh đổi ca, nghỉ
+  expect(api.calls('POST', '/leave-requests')[0][1].headers['Idempotency-Key']).toBeTruthy()
   expect(JSON.parse(api.calls('POST', '/leave-requests')[0][1].body)).toEqual({
     kind: 'BY_DAY',
     staffId: 2,

@@ -143,6 +143,13 @@ describe('navForRole', () => {
     expect(labels).toEqual([null, 'Thuốc và sức khỏe', 'Dinh dưỡng, bữa ăn', 'Quản trị'])
   })
 
+  // UC-46: Bác sĩ công bố, trả lại thực đơn tuần nên phải vào được trang Dinh dưỡng
+  it('Bác sĩ có quyền thực đơn thì thấy mục Dinh dưỡng', () => {
+    const keys = navForRole('DOCTOR', (fn) => fn === 'DISH_MENU').flatMap((g) => g.items.map((i) => i.key))
+
+    expect(keys).toContain('nutrition')
+  })
+
   // Chủ dự án 2026-11-29: khối đầu cố định chỉ Tổng quan, Báo cáo, Thông báo; bỏ nhóm ghim "Việc chính", mục về đúng
   // nhóm; bỏ "Chờ xem lại" trên web
   it('khối đầu chỉ Tổng quan, Báo cáo, Thông báo; không còn nhóm ghim', () => {

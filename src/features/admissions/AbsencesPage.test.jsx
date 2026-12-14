@@ -189,3 +189,17 @@ describe('AbsencesPage', () => {
     expect(await screen.findByText(/Bạn không có quyền xem/)).toBeInTheDocument()
   })
 })
+
+// API trả 20 người một trang: người ở trang sau cũng phải chọn được
+describe('chọn người cao tuổi ở trang sau', () => {
+  it('docHetCacTrang', async () => {
+    const person = (id, fullName) => ({ id, profileCode: 'NCT-' + id, personalInfo: { fullName } })
+    api.on('GET', '/residents', (url) =>
+      url.searchParams.get('cursor')
+        ? json(200, { items: [person(5, 'Nguyễn Thị Lan')] })
+        : json(200, { items: [person(30, 'Người Trang Đầu')], nextCursor: 'c2' }),
+    )
+    renderPage()
+    await chooseResident()
+  })
+})

@@ -70,9 +70,9 @@ beforeEach(() => {
     '/residents',
     json(200, {
       items: [
-        { id: 701, fullName: 'Nguyễn Thị Lan' },
-        { id: 702, fullName: 'Trần Văn Bình' },
-        { id: 703, fullName: 'Lê Thị Hoa' },
+        { id: 701, personalInfo: { fullName: 'Nguyễn Thị Lan' } },
+        { id: 702, personalInfo: { fullName: 'Trần Văn Bình' } },
+        { id: 703, personalInfo: { fullName: 'Lê Thị Hoa' } },
       ],
     }),
   )

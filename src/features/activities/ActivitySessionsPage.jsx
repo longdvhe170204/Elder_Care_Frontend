@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getActivities, getActivitySessions, getResidents } from '@/api'
+import { getActivities, getActivitySessions } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -17,6 +17,7 @@ import { TripDetail } from './TripDetail'
 import { ActivitySessionDetail } from './ActivitySessionDetail'
 import { CreateFromTemplateSheet, CreateSingleSheet } from './ActivitySessionForms'
 import { SESSION_STATUS, TRIP_STATUS, addDays, todayInVietnam, weekOf } from './sessionView'
+import { allResidents } from '@/common/allResidents'
 
 const ALL_STATUS = { ...SESSION_STATUS, ...TRIP_STATUS }
 const FILTERS = [['ALL', 'Tất cả'], ...Object.entries(ALL_STATUS)]
@@ -66,8 +67,13 @@ export function ActivitySessionsPage({ floorAreaId, initialDate }) {
   useEffect(() => {
     if (status !== 'ready' || !permitted) return
     let active = true
-    getResidents()
-      .then(({ data }) => active && setResidents(data.items ?? []))
+    allResidents()
+      // API trả tên ở personalInfo.fullName; các khung đăng ký, điểm danh, chuyến đi đọc {id, fullName} (R55-D46)
+      .then(
+        (items) =>
+          active &&
+          setResidents(items.map((r) => ({ id: r.id, fullName: r.personalInfo?.fullName ?? `Người cao tuổi ${r.id}` }))),
+      )
       .catch(() => active && setResidents([]))
     return () => {
       active = false

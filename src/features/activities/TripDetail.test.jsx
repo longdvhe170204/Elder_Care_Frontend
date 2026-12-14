@@ -46,7 +46,7 @@ beforeEach(() => {
     ]),
   )
   api.on('GET', '/trips/41', json(200, TRIP))
-  api.on('GET', '/residents', json(200, { items: [{ id: 701, fullName: 'Nguyễn Thị Lan' }] }))
+  api.on('GET', '/residents', json(200, { items: [{ id: 701, personalInfo: { fullName: 'Nguyễn Thị Lan' } }] }))
 })
 afterEach(() => vi.unstubAllGlobals())
 function page() {
