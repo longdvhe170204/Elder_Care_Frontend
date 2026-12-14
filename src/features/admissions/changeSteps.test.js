@@ -16,17 +16,17 @@ const BASE = {
 describe('changeSteps', () => {
   it('Nháp chưa xác nhận người đại diện: bước hiện tại là Xác nhận, 2 trên 5', () => {
     const p = changeSteps(BASE)
-    expect(names(p)).toEqual(['Lập yêu cầu', 'Xác nhận người đại diện', 'Duyệt', 'Ký phụ lục', 'Áp dụng'])
+    expect(names(p)).toEqual(['Lập yêu cầu', 'Xác nhận người đại diện', 'Gửi duyệt', 'Ký phụ lục', 'Áp dụng'])
     expect(states(p)).toEqual(['done', 'current', 'todo', 'todo', 'todo'])
     expect(p.position).toBe(2)
     expect(p.total).toBe(5)
     expect(p.current.label).toBe('Xác nhận người đại diện')
   })
 
-  it('Nháp đã ghi xác nhận trực tiếp: bước hiện tại là Duyệt', () => {
+  it('Nháp đã ghi xác nhận trực tiếp: bước hiện tại là Gửi duyệt (chưa gửi thì chưa tới lượt duyệt)', () => {
     const p = changeSteps({ ...BASE, representativeConfirmation: { method: 'PHONE' } })
     expect(states(p)).toEqual(['done', 'done', 'current', 'todo', 'todo'])
-    expect(p.current.label).toBe('Duyệt')
+    expect(p.current.label).toBe('Gửi duyệt')
   })
 
   it('Nháp người đại diện đã đồng ý trên ứng dụng: xác nhận đã xong', () => {
@@ -47,6 +47,7 @@ describe('changeSteps', () => {
     const p = changeSteps({ ...BASE, status: 'PENDING_APPROVAL', representativeConfirmation: { method: 'PHONE' } })
     expect(states(p)).toEqual(['done', 'done', 'current', 'todo', 'todo'])
     expect(p.position).toBe(3)
+    expect(p.current.label).toBe('Duyệt')
   })
 
   it('Đã duyệt, phụ lục Chờ ký: bước hiện tại là Ký phụ lục, 4 trên 5', () => {
@@ -81,7 +82,7 @@ describe('changeSteps', () => {
 
   it('người đại diện tự gửi qua cổng (không cần xác nhận thêm): bỏ bước Xác nhận, vẫn có Ký phụ lục', () => {
     const p = changeSteps({ ...BASE, representativeConfirmationRequired: false })
-    expect(names(p)).toEqual(['Lập yêu cầu', 'Duyệt', 'Ký phụ lục', 'Áp dụng'])
+    expect(names(p)).toEqual(['Lập yêu cầu', 'Gửi duyệt', 'Ký phụ lục', 'Áp dụng'])
   })
 
   it.each(['REJECTED', 'CANCELLED', 'SUPERSEDED'])('%s: không hiện tiến trình', (status) => {

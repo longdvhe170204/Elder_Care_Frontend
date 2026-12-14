@@ -11,6 +11,7 @@ import {
   postEmergencyAssistByIdMessages,
   postEmergencyAssistByIdWithdraw,
 } from '@/api/api007'
+import { serverNow } from '@/api/client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -33,9 +34,9 @@ const COMMON = 'common'
 const POLL_MS = 5000
 const SEARCH_DELAY_MS = 300
 const MESSAGE_MAX = 200
-const TIME = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false })
+const TIME = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false })
 
-// Số phút từ một mốc, theo đồng hồ máy; mốc sai lệch (đồng hồ giả lập của demo) thì không hiện
+// Số phút từ một mốc, theo giờ máy chủ; mốc sai lệch (đồng hồ giả lập của demo) thì không hiện
 function minutesSince(at, now) {
   if (!at || !now) return null
   const minutes = Math.floor((now - new Date(at).getTime()) / 60000)
@@ -45,7 +46,7 @@ function minutesSince(at, now) {
 function useNow(intervalMs = 30000) {
   const [now, setNow] = useState(null)
   useEffect(() => {
-    const tick = () => setNow(Date.now())
+    const tick = () => setNow(serverNow())
     tick()
     const timer = setInterval(tick, intervalMs)
     return () => clearInterval(timer)
@@ -375,7 +376,7 @@ export function AssistDialog({ existing = null, openAssists = [], onClose, onSen
       })
       setSent({ alertId: data.alertId, contacts: data.contacts })
       setSentFloor(floor || COMMON)
-      onSent?.({ ...data, sentAt: Date.now() })
+      onSent?.({ ...data, sentAt: serverNow() })
       await sendDetails(data.alertId)
     } catch (error) {
       setProblem(problemOf(error))
@@ -653,7 +654,7 @@ export function AssistStatus({ sent, onOpen, onEnded, onNavigate }) {
           if (!live) return
           const next = status === 204 ? null : (data ?? null)
           setCurrent(next)
-          setCheckedAt(Date.now())
+          setCheckedAt(serverNow())
           if (next?.alertId) {
             lastId.current = next.alertId
             setEnded(null)

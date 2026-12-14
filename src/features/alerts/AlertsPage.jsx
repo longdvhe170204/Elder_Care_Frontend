@@ -11,7 +11,7 @@ import {
   Siren,
   UserPlus,
 } from 'lucide-react'
-import { getCareTasksById } from '@/api/api005'
+import { getCareTasksById, postCareTasksByIdNotPerform, postCareTasksByIdRecord } from '@/api/api005'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -50,9 +50,12 @@ import { loadOpenIncidents } from '@/features/incidents/incidents'
 import { AssistButton, AssistSenderBlock, AssistStatus, ResidentSearch } from './AssistRequest'
 import { EVENT_INCIDENT_TYPE, EVENT_LABEL, PLACE_LABEL } from './assistView'
 import { Call115Panel } from './Call115Panel'
+import { FixedButtonsEntry } from './FixedButtonsDialog'
 import { ReportForm } from '@/features/incidents/ReportForm'
 import { AlertFollowUps } from './AlertFollowUps'
 import { PressedAlertPanel } from './PressedAlertPanel'
+import { OverdueTaskChoice } from './OverdueTaskChoice'
+import { TASK_CHOICE, choiceError, notPerformBody, recordBody } from './overdueTaskClose'
 import { loadAlert, loadAlertBoard, loadIncidentTypes, receiveCreatedIncident, runAlertCommand } from './alerts'
 import {
   LEVEL_LABEL,
@@ -60,11 +63,13 @@ import {
   isOpen,
   isUrgent,
   originLabel,
+  alertTitle,
+  isFixedButton,
+  convertLocation,
   sortAlerts,
   statusLabel,
   timeChip,
   statusTone,
-  typeLabel,
   handlerText,
   levelWhy,
 } from './alertView'
@@ -105,7 +110,7 @@ function AlertRow({ alert, name, busy, onReceive, onStart, onOpen, onReconcile }
   const reconcile = onReconcile && alert.type === 'CHUA_DOI_CHIEU' && alert.residentId && isOpen(alert)
   return (
     <article
-      aria-label={`${typeLabel(alert.type)}, ${name}`}
+      aria-label={`${alertTitle(alert)}, ${name}`}
       className={cn(
         'relative flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-l-[6px] bg-card px-4 py-3',
         urgent ? 'border-l-destructive' : alert.level === 'MEDIUM' ? 'border-l-warning-foreground' : 'border-l-border',
@@ -124,8 +129,8 @@ function AlertRow({ alert, name, busy, onReceive, onStart, onOpen, onReconcile }
         </button>
         <span className="type-body-sm text-muted-foreground">
           <span>
-            {typeLabel(alert.type)}
-            {alert.residentId == null && alert.floorName && `, ${alert.floorName}`}
+            {alertTitle(alert)}
+            {alert.residentId == null && !isFixedButton(alert) && alert.floorName && `, ${alert.floorName}`}
           </span>
           {alert.eventType && EVENT_LABEL[alert.eventType] && (
             <span> · {[EVENT_LABEL[alert.eventType], PLACE_LABEL[alert.chosenPlace]].filter(Boolean).join(', ')}</span>
@@ -216,11 +221,16 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
   const [blocked, setBlocked] = useState(null)
   const [openIncidents, setOpenIncidents] = useState([])
   const [target, setTarget] = useState(null)
+  const [showAllLinks, setShowAllLinks] = useState(false)
   const [picked, setPicked] = useState(null)
+  // Đóng cảnh báo chưa gắn ai: người đóng chọn cụ liên quan hoặc xác nhận không xác định
+  const [noResident, setNoResident] = useState(false)
   const [location, setLocation] = useState('')
   const [addHelpers, setAddHelpers] = useState(true)
   const { can } = usePermissions()
   const [initialResponse, setInitialResponse] = useState('')
+  // Đóng cảnh báo việc quá hạn: xử lý luôn việc đó (làm xong / không làm được / để sau)
+  const [taskChoice, setTaskChoice] = useState({ choice: TASK_CHOICE.keep, reasonId: '' })
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -266,7 +276,8 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
   const levelChoices = LEVEL_ORDER.filter((l) => l !== alert.level)
   // Đóng cảnh báo Khẩn cấp: kết quả phải nêu lý do không kích hoạt khẩn cấp, tối thiểu ít chữ để không đóng bằng "ok"
   // Nhân viên chăm sóc đóng và cảnh báo việc quá hạn cần lý do; dùng luôn dòng kết quả đã nhập
-  const reasonNeeded = !can('INCIDENT_EMERGENCY', 'UPDATE') || alert.type === 'OVERDUE_CARE_TASK'
+  const reasonNeeded =
+    !can('INCIDENT_EMERGENCY', 'UPDATE') || ['OVERDUE_CARE_TASK', 'LOW_WATER_INTAKE'].includes(alert.type)
   const criticalClose = mode === 'close' && alert.level === 'CRITICAL' && !falseAlarm
   const textMissing = criticalClose ? text.trim().length < CRITICAL_CLOSE_MIN : !text.trim()
   const pressed = ['SOS', 'ASSIST_BUTTON'].includes(alert.origin)
@@ -417,7 +428,7 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
     setTarget(null)
     setAddHelpers(true)
     // Yêu cầu hỗ trợ: điền sẵn nơi xảy ra và mô tả từ những gì người gửi đã chọn; người chuyển sửa được
-    setLocation([alert.floorName, PLACE_LABEL[alert.chosenPlace], alert.placeNote].filter(Boolean).join(', '))
+    setLocation(convertLocation(alert, PLACE_LABEL))
     if (pressed) setText([EVENT_LABEL[alert.eventType], alert.placeNote].filter(Boolean).join(', '))
     // Cảnh báo thủ công mang mã loại sự cố: chọn sẵn đúng loại đó; yêu cầu hỗ trợ chọn theo "Chuyện gì" để chỉ còn bấm lưu
     loadIncidentTypes().then(
@@ -445,6 +456,8 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
   )
   const needsResident = converting && alert.residentId == null && residentId == null
   const needsTarget = converting && linkable.length > 0 && target == null
+  const closingUnknown = mode === 'close' && alert.residentId == null
+  const needsCloseResident = closingUnknown && residentId == null && !noResident
   const linking = converting && typeof target === 'number'
 
   // Gắn vào sự cố đang mở hoặc chuyển thành sự cố mới; ở lại chi tiết để thấy sự cố mang mã nào và mở được sang màn Sự cố
@@ -506,9 +519,22 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
       )
       return
     }
-    if (textMissing || (mode === 'change-level' && !level) || (mode === 'assign' && !staffId)) return
+    if (textMissing || needsCloseResident || (mode === 'change-level' && !level) || (mode === 'assign' && !staffId))
+      return
+    if (mode === 'close' && taskSource && choiceError(taskChoice.choice, taskChoice.reasonId)) return
     setBusy(true)
     try {
+      // Ghi việc quá hạn trước; ghi xong thì cảnh báo thường tự đóng theo việc, còn mở thì đóng tiếp ở dưới
+      if (mode === 'close' && taskSource && taskChoice.choice !== TASK_CHOICE.keep) {
+        const params = { path: { id: taskSource.sourceId }, headers: { 'Idempotency-Key': crypto.randomUUID() } }
+        if (taskChoice.choice === TASK_CHOICE.done) await postCareTasksByIdRecord({ ...params, body: recordBody(text) })
+        else await postCareTasksByIdNotPerform({ ...params, body: notPerformBody(taskChoice.reasonId, text) })
+        const current = await loadAlert(alert.id).catch(() => null)
+        if (current && current.status === 'CLOSED') {
+          onDone('Đã ghi việc và đóng cảnh báo', name)
+          return
+        }
+      }
       // Đóng một lần: làm nốt các bước còn thiếu trước khi đóng
       if (mode === 'close' && closeInOne) {
         if (commands.includes('receive')) await runAlertCommand(alert.id, 'receive')
@@ -522,6 +548,7 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
               resolution: text.trim(),
               ...(reasonNeeded && { reason: text.trim() }),
               ...(falseAlarm && { falseAlarm: true }),
+              ...(closingUnknown && !noResident && residentId != null && { residentId }),
             }
           : mode === 'assign'
             ? { staffId: Number(staffId), note: text.trim() }
@@ -562,7 +589,7 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
     <div className="@container flex flex-col gap-5">
       <CaseHeader
         code={alert.type}
-        title={typeLabel(alert.type)}
+        title={alertTitle(alert)}
         Title={Title}
         subtitle={[name, alert.residentId == null && alert.floorName].filter(Boolean).join(', ')}
         note={
@@ -660,6 +687,24 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
                 invalid={submitted && !staffId}
               />
             )}
+            {closingUnknown && (
+              <Field data-invalid={(submitted && needsCloseResident) || undefined}>
+                <FieldLabel htmlFor="alert-close-resident">Người cao tuổi liên quan</FieldLabel>
+                {!noResident && <ResidentSearch id="alert-close-resident" picked={picked} onPick={pickResident} />}
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-pressed={noResident}
+                  className={cn('h-11 self-start px-3', noResident && 'border-2 border-primary bg-accent')}
+                  onClick={() => setNoResident(!noResident)}
+                >
+                  Không xác định hoặc bấm nhầm
+                </Button>
+                {submitted && needsCloseResident && (
+                  <FieldError>Chọn người cao tuổi, hoặc bấm "Không xác định hoặc bấm nhầm"</FieldError>
+                )}
+              </Field>
+            )}
             {converting && alert.residentId == null && (
               <Field data-invalid={(submitted && needsResident) || undefined}>
                 <FieldLabel htmlFor="alert-resident-search">Người cao tuổi</FieldLabel>
@@ -671,29 +716,38 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
               <Field data-invalid={(submitted && needsTarget) || undefined}>
                 <FieldLabel>Đang có sự cố mở của người này</FieldLabel>
                 <div className="flex flex-col gap-2" role="group" aria-label="Cùng vụ hay vụ khác">
-                  {linkable.map((i) => (
-                    <Button
-                      key={i.id}
-                      type="button"
-                      variant="outline"
-                      aria-pressed={target === i.id}
-                      className={cn(
-                        'h-auto min-h-11 justify-start rounded-lg px-4 py-2 text-left whitespace-normal',
-                        target === i.id && 'border-2 border-primary',
-                      )}
-                      onClick={() => setTarget(i.id)}
-                    >
-                      Cùng vụ: gắn vào SC-{i.id}
-                      {[
-                        incidentTypes.find((t) => t.id === i.currentTypeId)?.name,
-                        i.content?.discoveredAt && formatDateTime(i.content.discoveredAt),
-                        INCIDENT_STATUS[i.status]?.toLowerCase(),
-                      ]
-                        .filter(Boolean)
-                        .map((part) => `, ${part}`)
-                        .join('')}
+                  {/* Cụ có nhiều sự cố mở: chỉ hiện 3 vụ gần nhất (và vụ đang chọn), còn lại ở "Xem thêm" */}
+                  {[...linkable]
+                    .sort((a, b) => b.id - a.id)
+                    .filter((i, index) => showAllLinks || index < 3 || target === i.id)
+                    .map((i) => (
+                      <Button
+                        key={i.id}
+                        type="button"
+                        variant="outline"
+                        aria-pressed={target === i.id}
+                        className={cn(
+                          'h-auto min-h-11 justify-start rounded-lg px-4 py-2 text-left whitespace-normal',
+                          target === i.id && 'border-2 border-primary',
+                        )}
+                        onClick={() => setTarget(i.id)}
+                      >
+                        Cùng vụ: gắn vào SC-{i.id}
+                        {[
+                          incidentTypes.find((t) => t.id === i.currentTypeId)?.name,
+                          i.content?.discoveredAt && formatDateTime(i.content.discoveredAt),
+                          INCIDENT_STATUS[i.status]?.toLowerCase(),
+                        ]
+                          .filter(Boolean)
+                          .map((part) => `, ${part}`)
+                          .join('')}
+                      </Button>
+                    ))}
+                  {!showAllLinks && linkable.length > 3 && (
+                    <Button type="button" variant="ghost" className="h-11" onClick={() => setShowAllLinks(true)}>
+                      Xem thêm {linkable.length - 3} sự cố khác
                     </Button>
-                  ))}
+                  )}
                   <Button
                     type="button"
                     variant="outline"
@@ -784,6 +838,15 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
                 nhận không phải tình huống khẩn cấp thật.
               </Alert>
             )}
+            {mode === 'close' && taskSource && (
+              <OverdueTaskChoice
+                taskId={taskSource.sourceId}
+                value={taskChoice}
+                onChange={setTaskChoice}
+                onOpenTask={openTask}
+                showError={submitted}
+              />
+            )}
             <Field hidden={linking} data-invalid={(!converting && submitted && textMissing) || undefined}>
               <FieldLabel htmlFor="alert-text">
                 {converting
@@ -864,7 +927,15 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
       {pressed && (
         <Card>
           <CardContent>
-            <PressedAlertPanel alert={alert} onChanged={reload} />
+            <PressedAlertPanel
+              alert={alert}
+              onChanged={reload}
+              onAttached={async () => {
+                await reload()
+                // Cảnh báo vừa có người cao tuổi: tên đang có là tên cũ
+                onChanged('Đã gắn người cao tuổi vào cảnh báo.', null)
+              }}
+            />
           </CardContent>
         </Card>
       )}
@@ -937,7 +1008,7 @@ function AlertDetail({ id, name, Title, tick = 0, onDone, onChanged, onNavigate 
         <CaseMore>
           <CaseFacts
             rows={[
-              ['Nguồn', originLabel(alert.origin)],
+              ['Nguồn', isFixedButton(alert) ? 'Nút bấm tại chỗ' : originLabel(alert.origin)],
               ['Hạn tiếp nhận', waiting ? formatDateTime(alert.acknowledgementDeadline) : undefined],
               ['Lần gần nhất', alert.latestAt !== alert.firstAt ? formatDateTime(alert.latestAt) : undefined],
               ['Số lần gộp', alert.occurrenceCount > 1 ? String(alert.occurrenceCount) : undefined],
@@ -1051,7 +1122,7 @@ export function AlertsPage({ onNavigate, alertId = null } = {}) {
     try {
       for (const each of [cmd].flat()) await runAlertCommand(alert.id, each)
       setProblem(null)
-      setAnnouncement(`${message}: ${typeLabel(alert.type)}, ${name}.`)
+      setAnnouncement(`${message}: ${alertTitle(alert)}, ${name}.`)
       await load()
     } catch (error) {
       if (takenByOther(cmd, error)) {
@@ -1077,14 +1148,14 @@ export function AlertsPage({ onNavigate, alertId = null } = {}) {
   async function done(message, name) {
     const alert = alerts.find((a) => a.id === openId)
     setOpenId(null)
-    setAnnouncement(`${message}: ${typeLabel(alert?.type)}, ${name}.`)
+    setAnnouncement(`${message}: ${alertTitle(alert)}, ${name}.`)
     await load()
   }
 
   // Không có tên (bổ sung vừa đổi người cao tuổi, tên cũ đã lỗi thời) thì chỉ báo việc đã làm
   async function changed(message, name) {
     const alert = alerts.find((a) => a.id === openId)
-    setAnnouncement(name ? `${message}: ${typeLabel(alert?.type)}, ${name}.` : `${message}.`)
+    setAnnouncement(name ? `${message}: ${alertTitle(alert)}, ${name}.` : `${message}.`)
     await load()
   }
 
@@ -1136,7 +1207,7 @@ export function AlertsPage({ onNavigate, alertId = null } = {}) {
         key={opened.id}
         label="Chi tiết cảnh báo"
         backLabel="Cảnh báo"
-        here={typeLabel(opened.type)}
+        here={alertTitle(opened)}
         onBack={() => setOpenId(null)}
         returnFocusId={`alert-row-${opened.id}`}
         announcement={announcement}
@@ -1176,9 +1247,12 @@ export function AlertsPage({ onNavigate, alertId = null } = {}) {
         title="Cảnh báo"
         aside={
           <div className="flex flex-wrap gap-2">
+            <FixedButtonsEntry />
             {can('EMERGENCY_ASSIST_BUTTON', 'CREATE') && (
               <AssistButton
-                openAssists={alerts.filter((a) => a.type === 'STAFF_ASSIST_REQUEST' && isOpen(a) && !a.pressedByMe)}
+                openAssists={alerts.filter(
+                  (a) => a.type === 'STAFF_ASSIST_REQUEST' && !isFixedButton(a) && isOpen(a) && !a.pressedByMe,
+                )}
                 onSent={(data) => {
                   setAssist(data)
                   setAnnouncement('Đã gửi yêu cầu hỗ trợ.')

@@ -51,7 +51,17 @@ export function Info({ label, children }) {
 }
 
 // options: danh sách lựa chọn nhanh (ChoiceTray, một lựa chọn kèm "Khác"); không truyền thì là ô gõ tự do như cũ
-export function ReasonField({ id, value, onChange, error, label = 'Lý do', showCount = false, options }) {
+export function ReasonField({
+  id,
+  value,
+  onChange,
+  error,
+  label = 'Lý do',
+  showCount = false,
+  options,
+  rows = showCount ? 4 : 2,
+  required = false,
+}) {
   if (options)
     return (
       <Field data-invalid={!!error || undefined}>
@@ -61,12 +71,15 @@ export function ReasonField({ id, value, onChange, error, label = 'Lý do', show
     )
   return (
     <Field data-invalid={!!error || undefined}>
-      <FieldLabel htmlFor={id} className="font-semibold text-foreground">
+      <FieldLabel
+        htmlFor={id}
+        className={`font-semibold text-foreground${required ? " after:ml-1 after:text-destructive after:content-['*']" : ''}`}
+      >
         {label}
       </FieldLabel>
       <Textarea
         id={id}
-        rows={showCount ? 4 : 2}
+        rows={rows}
         maxLength={2000}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -180,7 +193,7 @@ export function DialogShell({ title, description, icon: Icon, maxWidth = 'sm:max
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className={cn('flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 [&_svg]:stroke-[2.5]', maxWidth)}>
-        <div className="shrink-0 flex flex-col gap-1.5 border-b border-border/60 p-6 pb-4">
+        <div className="shrink-0 flex flex-col gap-1 border-b border-border/60 px-6 pt-4 pb-3">
           <div className="flex items-center gap-3 pr-10">
             {Icon && (
               <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm">
@@ -195,9 +208,9 @@ export function DialogShell({ title, description, icon: Icon, maxWidth = 'sm:max
             </DialogDescription>
           )}
         </div>
-        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">{children}</div>
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-2">{children}</div>
         {footer && (
-          <div className="shrink-0 sticky bottom-0 flex items-center justify-end gap-2.5 border-t border-border/60 bg-card px-6 py-3.5 mt-auto">
+          <div className="shrink-0 sticky bottom-0 flex items-center justify-end gap-2.5 border-t border-border/60 bg-card px-6 py-2.5 mt-auto">
             {footer}
           </div>
         )}

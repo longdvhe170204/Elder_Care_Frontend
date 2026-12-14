@@ -218,6 +218,3 @@ export const postDeathRecordsByIdCorrect = (params) => request('POST', '/death-r
 
 /** Danh sách việc bắt buộc sau qua đời (FR-071, FR-072) */
 export const getResidentsByResidentIdPostDeathTasks = (params) => request('GET', '/residents/{residentId}/post-death-tasks', params)
-
-/** Lập yêu cầu ngoại lệ cho mục quyết toán số dư và tiền cọc khi gia đình còn nợ (Hành chính, Kế toán; bổ sung 2026-10-22, Q-387) (FR-071a) */
-export const postResidentsByResidentIdPostDeathTasksRequestSettlementException = (params) => request('POST', '/residents/{residentId}/post-death-tasks/request-settlement-exception', params)

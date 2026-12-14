@@ -48,16 +48,17 @@ export function PermissionsProvider({ children }) {
     }
   }, [])
 
-  const value = { status: state.status, keys: keysOf(state.entries, roles) }
+  const value = { status: state.status, keys: keysOf(state.entries, roles), roles }
   return <PermissionsContext.Provider value={value}>{children}</PermissionsContext.Provider>
 }
 
 // can('TASK_CHECKLIST', 'CREATE'): người dùng có khóa quyền này ở /me/permissions
 // eslint-disable-next-line react-refresh/only-export-components
 export function usePermissions() {
-  const { status, keys } = useContext(PermissionsContext)
+  const { status, keys, roles } = useContext(PermissionsContext)
   return {
     status,
+    roles: roles ?? [],
     can: (fn, operation) => keys.has(keyOf(fn, operation)),
     // Có ít nhất một thao tác của chức năng (để hiện mục menu)
     hasFunction: (fn) => [...keys].some((k) => k.startsWith(`${fn}:`)),

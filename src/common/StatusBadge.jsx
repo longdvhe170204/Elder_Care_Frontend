@@ -14,6 +14,8 @@ const STATUS_TONE = {
   'Trung bình': 'attention',
   'Leo thang': 'attention',
   'Vượt ngưỡng': 'attention',
+  'Vượt ngưỡng nguy hiểm': 'urgent',
+  'Chờ đo lại': 'attention',
   'Tạm vắng': 'attention',
   'Điều trị tại bệnh viện': 'attention',
   'Đang tiếp nhận': 'attention',

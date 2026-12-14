@@ -28,6 +28,13 @@ describe('sourceNavigation', () => {
 })
 
 // Hoàn thiện BF-14 (2026-11-23): nhân viên mở bản ghi nguồn của thông báo đồ gửi
+describe('SOURCE_TARGETS (thông báo cảnh báo, sự cố)', () => {
+  it('FR_033_moThangCanhBaoVaSuCo', async () => {
+    expect(await SOURCE_TARGETS['M05.ALERT'].resolve('7')).toEqual(['alerts', { alertId: 7 }])
+    expect(await SOURCE_TARGETS['M05.INCIDENT'].resolve('2')).toEqual(['incidents', { incidentId: 2 }])
+  })
+})
+
 describe('SOURCE_TARGETS (thông báo đồ gửi)', () => {
   afterEach(() => vi.unstubAllGlobals())
 

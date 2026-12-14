@@ -102,17 +102,16 @@ describe('AdminPage tab Danh mục', () => {
 })
 
 describe('AdminPage', () => {
-  // Từ 1280px khung cố định bên phải, tab vẫn bấm được khi khung mở
-  it('doiTab_dongKhungChiTiet', async () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+  // Chi tiết mở trong popup che tab (DESIGN.md 6.61.0): đóng popup rồi mới đổi tab được
+  it('dongPopupChiTiet_veDanhSach', async () => {
     api.on('GET', '/parameters', json(200, [PARAMETER]))
     api.on('GET', '/parameters/CFG-M15-05', json(200, PARAMETER, { ETag: '"0"' }))
     render(<AdminPage role="NURSING_HOME_MANAGER" />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'CFG-M15-05' }))
-    expect(await screen.findByRole('complementary', { name: 'Chi tiết tham số' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tài khoản' }))
-    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Chi tiết tham số' })).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 })

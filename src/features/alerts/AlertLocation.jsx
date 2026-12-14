@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 // chỉ đường. Backend chưa trả vị trí (T096) thì hiện "Chưa có vị trí GPS".
 
 const TILE = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-const timeFormat = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false })
+const timeFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false })
 
 function LocationMap({ latitude, longitude, accuracyMeters }) {
   const box = useRef(null)

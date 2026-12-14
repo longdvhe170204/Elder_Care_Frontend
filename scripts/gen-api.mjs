@@ -61,6 +61,10 @@ export function onResponse(listener) {
   return () => listeners.delete(listener)
 }
 
+// Giờ máy chủ: độ lệch lấy từ header Date của phản hồi gần nhất, để thời gian đã chờ không theo đồng hồ máy (NFR-DEF-018)
+let serverOffset = 0
+export const serverNow = () => Date.now() + serverOffset
+
 // params: { path, query, body, headers, responseType } — path thay {tên} trong đường dẫn
 export async function request(method, template, params = {}) {
   const { path = {}, query, body, headers = {}, responseType } = params
@@ -90,6 +94,8 @@ export async function request(method, template, params = {}) {
     },
     body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
   })
+  const sentAt = Date.parse(response.headers.get('Date') ?? '')
+  if (!Number.isNaN(sentAt)) serverOffset = sentAt - Date.now()
   const type = response.headers.get('Content-Type') || ''
   const data = type.includes('json') ? await response.json() : response.ok && responseType === 'blob' ? await response.blob() : null
   const background = headers['X-Background-Refresh'] === 'true'
@@ -150,6 +156,6 @@ for (const dir of readdirSync(specsDir).sort()) {
 }
 writeFileSync(
   join(outDir, 'index.js'),
-  `${HEADER}export { ApiError, onResponse, request } from './client.js'\n${exports.join('\n')}\n`,
+  `${HEADER}export { ApiError, onResponse, request, serverNow } from './client.js'\n${exports.join('\n')}\n`,
 )
 console.log(`Đã sinh ${exports.length} file vào src/api/`)

@@ -1,4 +1,3 @@
-import { Separator } from '@/components/ui/separator'
 import { HealthItems } from './HealthItems'
 import { InitialHealthRecord } from './InitialHealthRecord'
 
@@ -7,9 +6,8 @@ import { InitialHealthRecord } from './InitialHealthRecord'
 // activeHealthItems theo hiddenFields). Nút lệnh theo allowedCommands của hồ sơ.
 export function HealthTab({ residentId, residentName, allowedCommands = [] }) {
   return (
-    <div className="flex flex-col gap-5">
+    <div className="grid items-start gap-5 lg:grid-cols-2">
       <InitialHealthRecord residentId={residentId} residentName={residentName} allowedCommands={allowedCommands} />
-      <Separator />
       <HealthItems residentId={residentId} allowedCommands={allowedCommands} />
     </div>
   )

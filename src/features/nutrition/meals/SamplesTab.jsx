@@ -17,14 +17,21 @@ import { Info, SELECT } from '../NutritionParts'
 import { useCommand, useLoad } from '../useNutrition'
 
 // Lưu mẫu thức ăn (011 T039; FR-060 → FR-062, BR-M08-15): bếp ghi mẫu của mỗi bữa đã chốt, món nào không lưu thì ghi lý
-// do; món phát sinh sau ghi thêm lần sau. Hủy mẫu là lệnh của bếp, hệ thống chỉ nhắc khi quá hạn lưu (CFG-M08-06).
+// do; món phát sinh sau ghi thêm lần sau. Bữa chốt khi chưa có thực đơn (hoặc nấu thêm món) thì bếp tự chọn món đã
+// nấu (FR-061: mọi món được nấu). Hủy mẫu là lệnh của bếp, hệ thống chỉ nhắc khi quá hạn lưu (CFG-M08-06).
 
 const SAMPLE_STATUS = { RECORDED: 'Đang lưu', DISCARDED: 'Đã hủy mẫu' }
 
 const DEFAULT_ENTRY = { retained: true, reason: '' }
 
-function SampleForm({ dailyMealId, view, kitchen, onChanged }) {
-  const pending = view.dishes.filter((d) => !d.recorded)
+function SampleForm({ dailyMealId, view, dishes, kitchen, onChanged }) {
+  const [added, setAdded] = useState([])
+  const pending = [
+    ...view.dishes.filter((d) => !d.recorded),
+    ...added.map((d) => ({ dishId: d.id, dishName: d.name })),
+  ]
+  const listed = new Set([...view.dishes.map((d) => d.dishId), ...added.map((d) => d.id)])
+  const extra = dishes.filter((d) => d.status === 'ACTIVE' && !listed.has(d.id))
   // Món chưa đụng tới mặc định đã lưu mẫu: form có thể gắn trước khi danh sách món của bữa mới về (đổi bữa)
   const [entries, setEntries] = useState({})
   const entry = (id) => entries[id] ?? DEFAULT_ENTRY
@@ -34,7 +41,7 @@ function SampleForm({ dailyMealId, view, kitchen, onChanged }) {
   const missingReason = (id) => !entry(id).retained && !entry(id).reason.trim()
   const set = (id, patch) => setEntries((e) => ({ ...e, [id]: { ...(e[id] ?? DEFAULT_ENTRY), ...patch } }))
 
-  if (!kitchen || pending.length === 0 || view.sample?.status === 'DISCARDED') return null
+  if (!kitchen || view.sample?.status === 'DISCARDED' || (pending.length === 0 && extra.length === 0)) return null
   return (
     <div className="flex flex-col gap-3 border-t pt-4">
       <h3 className="type-card-title">{view.sample ? 'Ghi thêm món mới' : 'Ghi lưu mẫu'}</h3>
@@ -70,11 +77,32 @@ function SampleForm({ dailyMealId, view, kitchen, onChanged }) {
           </li>
         ))}
       </ul>
+      {extra.length > 0 && (
+        <Field className="max-w-sm">
+          <FieldLabel htmlFor="sample-add-dish">Thêm món đã nấu</FieldLabel>
+          <select
+            id="sample-add-dish"
+            className={SELECT}
+            value=""
+            onChange={(e) => {
+              const dish = extra.find((d) => d.id === Number(e.target.value))
+              if (dish) setAdded((a) => [...a, dish])
+            }}
+          >
+            <option value="">Chọn món</option>
+            {extra.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       <ProblemAlert problem={failure} />
       <div className="flex justify-end">
         <Button
           className="h-11"
-          disabled={busy}
+          disabled={busy || pending.length === 0}
           onClick={async () => {
             setSubmitted(true)
             if (pending.some((d) => missingReason(d.dishId))) return
@@ -97,10 +125,9 @@ function SampleForm({ dailyMealId, view, kitchen, onChanged }) {
   )
 }
 
-export function SamplesTab({ meals, kitchen, announce }) {
+export function SamplesTab({ meals, dishes = [], kitchen, announce, mealId, onMeal }) {
   const closed = meals.filter((m) => m.closed)
-  const [dailyMealId, setDailyMealId] = useState(null)
-  const selected = closed.some((m) => m.dailyMealId === dailyMealId) ? dailyMealId : (closed[0]?.dailyMealId ?? null)
+  const selected = closed.some((m) => m.dailyMealId === mealId) ? mealId : (closed[0]?.dailyMealId ?? null)
   const view = useLoad(
     () =>
       selected
@@ -127,7 +154,7 @@ export function SamplesTab({ meals, kitchen, announce }) {
           id="sample-meal"
           className={SELECT}
           value={selected ?? ''}
-          onChange={(e) => setDailyMealId(Number(e.target.value))}
+          onChange={(e) => onMeal(Number(e.target.value))}
         >
           {closed.map((m) => (
             <option key={m.dailyMealId} value={m.dailyMealId}>
@@ -167,6 +194,7 @@ export function SamplesTab({ meals, kitchen, announce }) {
             key={`${selected}-${v.dishes.filter((d) => d.recorded).length}`}
             dailyMealId={selected}
             view={v}
+            dishes={dishes}
             kitchen={kitchen}
             onChanged={changed}
           />

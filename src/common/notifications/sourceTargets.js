@@ -14,6 +14,7 @@ export const SOURCE_PAGES = {
   'M02.CONTRACT_OVERDUE': ['contracts', 'contractId', 'Mở hợp đồng'],
   // Demo 2026-11-26 (E): luồng kết thúc lưu trú; phần tử thứ tư là tham số thêm của màn đích
   'M15.APPROVAL_REQUEST': ['approval-requests', 'requestId', 'Mở yêu cầu phê duyệt'],
+  'M08.MENU': ['nutrition', 'menuId', 'Mở thực đơn'],
   'M11.BALANCE': ['balance', 'residentId', 'Mở số dư của người cao tuổi', { focus: 'resident' }],
   'M11.COST_STATEMENT': ['charges', 'statementId', 'Mở bảng chi phí'],
   'M02.RESIDENCY_ENDING': ['residency-endings', 'endingId', 'Mở hồ sơ kết thúc lưu trú'],
@@ -33,6 +34,10 @@ export function sourceNavigation(record) {
 const ALL_CONFIRMATION_STATUSES = 'PENDING_CONFIRMATION,EFFECTIVE,REJECTED,CANCELLED,USED,EXPIRED'
 
 export const SOURCE_TARGETS = {
+  // Cảnh báo, sự cố (007): mở thẳng chi tiết. alwaysOpen: backend chưa có cổng canOpen cho hai nguồn này (module
+  // incident không được phụ thuộc module thông báo), màn đích tự kiểm quyền.
+  'M05.ALERT': { label: 'Mở cảnh báo', alwaysOpen: true, resolve: async (id) => ['alerts', { alertId: Number(id) }] },
+  'M05.INCIDENT': { label: 'Mở sự cố', alwaysOpen: true, resolve: async (id) => ['incidents', { incidentId: Number(id) }] },
   'M12.BELONGING_HANDOVER': {
     label: 'Mở đồ gửi',
     resolve: async (id) => {

@@ -13,6 +13,8 @@ describe('navForRole', () => {
       'notifications',
       'care-tasks',
       'medication',
+      // Người nhận tại tầng: quyền nhận phiếu theo ca, không có ở /me/permissions
+      'meals',
       'approval-requests',
     ])
   })
@@ -20,6 +22,10 @@ describe('navForRole', () => {
   it('có quyền thật: tài khoản nhiều vai trò thấy mục mà vai trò chính không có', () => {
     // Vai trò chính Nhân viên chăm sóc nhưng tài khoản có thêm quyền Ngưỡng cảnh báo
     expect(keys(navForRole('CAREGIVER', (fn) => fn === 'ALERT_THRESHOLD'))).toContain('measurement-schedules')
+  })
+
+  it('Q-523: Nhân viên chăm sóc có quyền xem Chế độ ăn thì thấy mục Chế độ ăn từng người', () => {
+    expect(keys(navForRole('CAREGIVER', (fn) => fn === 'DIET'))).toContain('resident-diets')
   })
 
   // Quyền nạp từ Phụ lục 27 (V002_04) của từng vai trò ở các chức năng mà bốn mục dưới đây dùng
@@ -134,7 +140,7 @@ describe('navForRole', () => {
   it('có quyền thật: nhóm không có chức năng nào được cấp thì ẩn', () => {
     const labels = navForRole('NURSING_STAFF', (fn) => fn === 'MEDICATION_ADMINISTRATION').map((g) => g.label)
 
-    expect(labels).toEqual([null, 'Thuốc và sức khỏe', 'Quản trị'])
+    expect(labels).toEqual([null, 'Thuốc và sức khỏe', 'Dinh dưỡng, bữa ăn', 'Quản trị'])
   })
 
   // Chủ dự án 2026-11-29: khối đầu cố định chỉ Tổng quan, Báo cáo, Thông báo; bỏ nhóm ghim "Việc chính", mục về đúng

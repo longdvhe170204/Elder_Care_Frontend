@@ -58,6 +58,19 @@ describe('validateChange kỳ tính phí khi đổi loại lưu trú', () => {
   })
 })
 
+// Góp ý test BF-08 (2026-12-14): phí chăm sóc (Q-492) và phí lưu trú (luôn thu, Q-464 (8)) không có ô Bớt
+describe('dòng bớt được', () => {
+  it('anPhiChamSocVaPhiLuuTru_conDichVuDiKem', () => {
+    const catalog = [
+      { id: 1, type: 'CARE', name: 'Chăm sóc thường xuyên', status: 'ACTIVE' },
+      { id: 2, type: 'RESIDENCY_FEE', name: 'Phí lưu trú phòng bốn giường', status: 'ACTIVE' },
+      { id: 3, type: 'ACTIVITY', name: 'Hoạt động ngoài trời', status: 'ACTIVE' },
+    ]
+    const lines = [{ serviceId: 1 }, { serviceId: 2 }, { serviceId: 3 }, { serviceId: 4 }]
+    expect(serviceChoices(catalog, lines, 'REGULAR').removable.map((s) => s.id)).toEqual([3, 4])
+  })
+})
+
 // Q-509: phụ phí chăm sóc (sonde…) chỉ đăng ký được khi mức sau thay đổi là Chăm sóc đặc biệt
 describe('phụ phí chăm sóc theo mức', () => {
   const catalog = [

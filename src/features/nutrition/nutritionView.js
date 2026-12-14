@@ -72,12 +72,25 @@ export const CLOSING_FLAG = {
 // Trạng thái suất giữ trên phiếu của tầng (FR-040a)
 export const HELD_STATUS = { HELD: 'Đang giữ', SERVED: 'Đã phục vụ', DISCARDED: 'Đã hủy bỏ' }
 
+// changeType của phát sinh là sự kiện gây ra (PortionClosingService), không chỉ là thêm, bớt
 export const ADJUSTMENT_CHANGE = {
   ADDED: 'Thêm suất',
   REMOVED: 'Bớt suất',
   MOVED_OUT: 'Chuyển đi',
   MOVED_IN: 'Chuyển đến',
   PORTION_CHANGED: 'Đổi suất',
+  EXTRA_PORTION_REQUEST: 'Suất bổ sung',
+  ABSENCE: 'Vắng mặt',
+  DAY_CARE_ATTENDANCE: 'Điểm danh bán trú',
+  DAY_CARE_CLOSURE: 'Nghỉ bán trú',
+  FAMILY_STAY: 'Người thân ở lại',
+  STATUS_CHANGE: 'Đổi trạng thái lưu trú',
+  BED_TRANSFER: 'Chuyển giường',
+  SHIFT_CHANGED: 'Đổi ca',
+  TRIP: 'Chuyến đi',
+  DISH_SWAP: 'Đổi món',
+  NOT_RETURNED_AS_EXPECTED: 'Chưa trở về đúng dự kiến',
+  HELD_PORTION_SERVED: 'Phục vụ suất giữ',
 }
 
 export const MISSING_DATA = {

@@ -6,6 +6,7 @@
 // backend vẫn kiểm mọi lệnh.
 // Mục có `byRole` thì khi có phiên thật còn phải đúng vai trò chính ở `roles`: chức năng của Phụ lục 27 rộng hơn
 // nhóm người dùng màn đó (spec của feature), nên chỉ lọc theo chức năng sẽ hiện thừa.
+// Bác sĩ chỉ thấy mục lâm sàng (chủ dự án 2026-12-11): ẩn danh mục chăm sóc, suất ăn, tài sản, xe, mua sắm, nhật ký, đổi ca, bàn giao, phòng giường, điều chỉnh và kết thúc lưu trú.
 // Mục có `hiddenFor` thì ẩn với các vai trò chính đó dù có quyền (chủ dự án 2026-12-08: Quản lý viện không thấy
 // Checklist ca, Công việc quá hạn, Phân công ca, Kế hoạch chăm sóc, Điểm danh bán trú; màn vẫn mở được, backend không đổi).
 // Chủ dự án 2026-12-14: Trưởng tầng không thấy Danh mục chăm sóc, Điểm danh bán trú, Kiểm soát lây nhiễm, Nhân sự (bỏ
@@ -121,7 +122,7 @@ export const NAV_GROUPS = [
         icon: 'BookOpen',
         functions: ['CARE_TASK_CATALOG'],
         roles: [QL, BS, DD, CS],
-        hiddenFor: [TT],
+        hiddenFor: [TT, BS],
       },
       {
         key: 'day-care-attendance',
@@ -228,6 +229,7 @@ export const NAV_GROUPS = [
         icon: 'Salad',
         functions: ['DISH_MENU', 'DIET', 'NUTRITION_CATALOG'],
         roles: [QL, BS, DD, BEP],
+        hiddenFor: [BS],
       },
       // Dòng "Đối chiếu đồ ăn gia đình" (bản gán và đồ ăn gia đình của từng người; 011 T015, T035): Nhân viên bếp có
       // "Chế độ ăn" X nhưng không xem bản gán nên mục theo dòng này
@@ -235,8 +237,9 @@ export const NAV_GROUPS = [
         key: 'resident-diets',
         label: 'Chế độ ăn từng người',
         icon: 'ClipboardList',
-        functions: ['FAMILY_FOOD_CHECK'],
-        roles: [QL, BS, DD],
+        functions: ['FAMILY_FOOD_CHECK', 'DIET'],
+        // Q-523: Nhân viên chăm sóc xem chế độ ăn của người được phân công để đối chiếu khi phục vụ (BR-M08-14)
+        roles: [QL, BS, DD, CS],
       },
       // Dòng "Suất ăn đã chốt, phiếu bữa ăn", "Chuẩn bị, giao phiếu, lưu mẫu", "Nhận phiếu, báo sai lệch", "Xác nhận phục vụ suất
       // đặc biệt" (011 T027, T031, T039)
@@ -246,6 +249,9 @@ export const NAV_GROUPS = [
         icon: 'Utensils',
         functions: ['MEAL_COUNT_TICKET', 'MEAL_PREPARATION', 'MEAL_RECEIPT', 'SPECIAL_MEAL_SERVICE'],
         roles: [QL, TT, BS, DD, CS, BEP],
+        hiddenFor: [BS],
+        // Người nhận tại tầng được nhận phiếu theo ca (chú thích 15), quyền này không có ở /me/permissions
+        alsoFor: [DD, CS],
       },
     ],
   },
@@ -280,6 +286,7 @@ export const NAV_GROUPS = [
         icon: 'BedDouble',
         functions: ['BED_ALLOCATION', 'ROOM_ISOLATION'],
         roles: [QL, TT, HC, BS],
+        hiddenFor: [BS],
       },
       // Dòng "Yêu cầu thay đổi lưu trú" (004 T047)
       {
@@ -288,6 +295,7 @@ export const NAV_GROUPS = [
         icon: 'ArrowLeftRight',
         functions: ['RESIDENCY_CHANGE_REQUEST'],
         roles: [QL, BS, HC],
+        hiddenFor: [BS],
       },
       // Dòng "Tạm vắng, trở về" (004 T056)
       { key: 'absences', label: 'Tạm vắng, bán trú', icon: 'DoorOpen', functions: ['ABSENCE_RETURN'], roles: [QL, TT, DD, HC] },
@@ -298,6 +306,7 @@ export const NAV_GROUPS = [
         icon: 'History',
         functions: ['RESIDENCY_END_DEATH'],
         roles: [QL, BS, HC, KT],
+        hiddenFor: [BS],
       },
       { key: 'deaths', label: 'Qua đời', icon: 'HeartHandshake', functions: ['RESIDENCY_END_DEATH'], roles: [QL, BS, HC, KT] },
       // Dòng "Khai báo tạm trú, lưu trú" (018 K1): Hành chính thao tác, Quản lý viện xem
@@ -381,6 +390,7 @@ export const NAV_GROUPS = [
         icon: 'CalendarDays',
         functions: ['SHIFT_SWAP_REQUEST'],
         roles: [QL, TT, BS, DD, CS, BEP, HC],
+        hiddenFor: [BS],
       },
       // Dòng "Bàn giao ca"
       {
@@ -389,6 +399,7 @@ export const NAV_GROUPS = [
         icon: 'ArrowLeftRight',
         functions: ['SHIFT_HANDOVER'],
         roles: [QL, TT, BS, DD, CS],
+        hiddenFor: [BS],
       },
     ],
   },
@@ -419,6 +430,7 @@ export const NAV_GROUPS = [
         icon: 'Package',
         functions: ['ASSET_VEHICLE'],
         roles: [QL, TT, BS, DD, CS, BEP, HC, KT],
+        hiddenFor: [BS],
       },
       // Dòng "Tài sản, lịch xe" (019 T022): Trưởng tầng, Hành chính, Quản lý viện đặt lịch (FR-017); người khác xem
       {
@@ -427,6 +439,7 @@ export const NAV_GROUPS = [
         icon: 'Car',
         functions: ['ASSET_VEHICLE'],
         roles: [QL, TT, BS, DD, CS, BEP, HC, KT],
+        hiddenFor: [BS],
       },
       {
         key: 'procurement',
@@ -434,6 +447,7 @@ export const NAV_GROUPS = [
         icon: 'ShoppingCart',
         functions: ['PURCHASE_REQUEST'],
         roles: [QL, TT, BS, DD, CS, BEP, HC, KT],
+        hiddenFor: [BS],
       },
     ],
   },
@@ -463,6 +477,7 @@ export const NAV_GROUPS = [
         icon: 'History',
         functions: ['AUDIT_LOG'],
         roles: [QL, TT, BS, DD, CS, BEP, HC, KT],
+        hiddenFor: [BS],
       },
     ],
   },
@@ -478,6 +493,7 @@ export function canSee(item, role, hasFunction = null, built = null) {
   if (!hasFunction) return item.roles.includes(role)
   if (item.hiddenFor?.includes(role)) return false
   if (item.byRole && !item.roles.includes(role)) return false
+  if (item.alsoFor?.includes(role)) return true
   return item.functions ? item.functions.some(hasFunction) : role !== 'FAMILY_MEMBER'
 }
 

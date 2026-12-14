@@ -26,7 +26,6 @@ import { PermissionDeniedState } from '@/common/PageState'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { usePermissions } from '@/common/permissions/permissions'
-import { PopupSide } from '@/common/popupSide'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { BedAllocationSheet } from '../beds/BedAllocationSheet'
@@ -560,37 +559,34 @@ export function AdmissionWorkspacePage({ id, onNavigate = () => {} }) {
           side="center"
           className={sheet?.kind === 'contract' ? 'gap-0 p-0 sm:max-w-3xl' : 'overflow-y-auto p-6 sm:max-w-3xl'}
         >
-          {/* Khung con mở từ popup này (lịch sử đính chính, quyết định…) cũng là popup giữa màn */}
-          <PopupSide.Provider value="center">
-            {sheet?.kind === 'resident' && (
-              <ResidentDetail
-                residentId={resident.id}
-                onChanged={(message) => {
-                  if (message) setAnnouncement(message)
-                  refresh()
-                }}
-                Title={SheetTitle}
-                Description={SheetDescription}
-                inline
-              />
-            )}
-            {sheet?.kind === 'contract' && contract && (
-              <ContractDetail
-                framed
-                contract={contract}
-                residentName={name}
-                residentCode={resident.profileCode}
-                canUpdate={can('ADMISSION_CONTRACT_DEPOSIT', 'UPDATE')}
-                onChanged={(message) => {
-                  if (message) setAnnouncement(message)
-                  refresh()
-                }}
-                onEdit={(c) => setSheet({ kind: 'edit-contract', contract: c })}
-                Title={SheetTitle}
-                Description={SheetDescription}
-              />
-            )}
-          </PopupSide.Provider>
+          {sheet?.kind === 'resident' && (
+            <ResidentDetail
+              residentId={resident.id}
+              onChanged={(message) => {
+                if (message) setAnnouncement(message)
+                refresh()
+              }}
+              Title={SheetTitle}
+              Description={SheetDescription}
+              inline
+            />
+          )}
+          {sheet?.kind === 'contract' && contract && (
+            <ContractDetail
+              framed
+              contract={contract}
+              residentName={name}
+              residentCode={resident.profileCode}
+              canUpdate={can('ADMISSION_CONTRACT_DEPOSIT', 'UPDATE')}
+              onChanged={(message) => {
+                if (message) setAnnouncement(message)
+                refresh()
+              }}
+              onEdit={(c) => setSheet({ kind: 'edit-contract', contract: c })}
+              Title={SheetTitle}
+              Description={SheetDescription}
+            />
+          )}
         </SheetContent>
       </Sheet>
 
