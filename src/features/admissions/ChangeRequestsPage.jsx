@@ -61,13 +61,17 @@ const STATUS_CARD_CONFIG = {
   },
 }
 
-export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}) {
+export function ChangeRequestsPage({ id: initialId, createFor, careLevel, onNavigate = () => {} } = {}) {
   const { can } = usePermissions()
   const [filter, setFilter] = useState('DRAFT')
   const [requests, setRequests] = useState(null)
   const [shown, setShown] = useState(null)
   const [failure, setFailure] = useState(null)
-  const [sheet, setSheet] = useState(null)
+  // Kiểm thử 2026-12-17: mở từ việc "Lập yêu cầu đổi mức chăm sóc" ở Tổng quan thì mở sẵn form lập, chọn sẵn người cao
+  // tuổi và mức mới
+  const [sheet, setSheet] = useState(() =>
+    createFor ? { preset: { residentId: Number(createFor), careLevel } } : null,
+  )
   const [confirming, setConfirming] = useState(null)
   const [announcement, setAnnouncement] = useState('')
   const [query, setQuery] = useState('')
@@ -164,7 +168,8 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
   return (
     <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
       <Dialog open={!!shown && !sheet && !confirming} onOpenChange={(next) => !next && setShown(null)}>
-        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-6 sm:max-w-3xl">
+        {/* overflow-clip: ô được focus trong form ý kiến không cuộn cả khung, làm mất tiêu đề, để trống phía dưới (kiểm thử BF-08 2026-12-14) */}
+        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-clip p-6 sm:max-w-3xl">
           {shown && (
             <ChangeRequestView
               key={`${shown.request.approvalRequestId}-${shown.etag}`}
@@ -196,6 +201,7 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
         <ChangeRequestSheet
           request={sheet.request}
           etag={sheet.etag}
+          preset={sheet.preset}
           onClose={() => setSheet(null)}
           onDone={(message, id) => {
             setSheet(null)

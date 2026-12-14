@@ -58,6 +58,19 @@ it('FR_011_boardShowsRealCapacityAndAllocationsWithoutWritePermission', async ()
   expect(screen.queryByRole('button', { name: 'Tìm hồ sơ' })).not.toBeInTheDocument()
 })
 
+it('boardShowsResidentNameNextToProfileCode', async () => {
+  api.on('GET', '/residents/11', json(200, { id: 11, profileCode: 'NCT11', personalInfo: { fullName: 'Lê Văn Hải' } }))
+  render(<BedAllocationsPanel />)
+  expect(await screen.findByText('Lê Văn Hải')).toBeInTheDocument()
+  expect(screen.getByText('NCT11')).toBeInTheDocument()
+})
+
+it('boardFallsBackToIdWhenResidentCannotBeRead', async () => {
+  api.on('GET', '/residents/11', json(403, { status: 403 }))
+  render(<BedAllocationsPanel />)
+  expect(await screen.findByText('#11')).toBeInTheDocument()
+})
+
 it('FR_022_explicitResidentSelectionOpensUnselectedBedForm', async () => {
   render(<BedAllocationsPanel canCreate />)
   fireEvent.change(screen.getByLabelText('Tìm người cao tuổi'), { target: { value: 'NCT12' } })

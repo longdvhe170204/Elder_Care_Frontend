@@ -198,7 +198,7 @@ export function ContractsPage({ contractId = null } = {}) {
                     </button>
                     <span className="block type-caption text-muted-foreground">{c.contractNumber}</span>
                   </TableCell>
-                  <TableCell className="whitespace-normal">{labelOf(RESIDENCE_TYPES, c.residenceType)}</TableCell>
+                  <TableCell className="whitespace-normal">{labelOf(RESIDENCE_TYPES, c.currentResidenceType ?? c.residenceType)}</TableCell>
                   <TableCell className="whitespace-normal tabular-nums">
                     {`Từ ${formatDate(c.startDate)}${c.endDate ? ` đến ${formatDate(c.endDate)}` : ''}`}
                     {c.overdueSince && (
