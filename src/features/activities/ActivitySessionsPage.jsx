@@ -68,7 +68,12 @@ export function ActivitySessionsPage({ floorAreaId, initialDate }) {
     if (status !== 'ready' || !permitted) return
     let active = true
     allResidents()
-      .then((items) => active && setResidents(items))
+      // API trả tên ở personalInfo.fullName; các khung đăng ký, điểm danh, chuyến đi đọc {id, fullName} (R55-D46)
+      .then(
+        (items) =>
+          active &&
+          setResidents(items.map((r) => ({ id: r.id, fullName: r.personalInfo?.fullName ?? `Người cao tuổi ${r.id}` }))),
+      )
       .catch(() => active && setResidents([]))
     return () => {
       active = false
