@@ -24,6 +24,10 @@ describe('navForRole', () => {
     expect(keys(navForRole('CAREGIVER', (fn) => fn === 'ALERT_THRESHOLD'))).toContain('measurement-schedules')
   })
 
+  it('Q-523: Nhân viên chăm sóc có quyền xem Chế độ ăn thì thấy mục Chế độ ăn từng người', () => {
+    expect(keys(navForRole('CAREGIVER', (fn) => fn === 'DIET'))).toContain('resident-diets')
+  })
+
   // Quyền nạp từ Phụ lục 27 (V002_04) của từng vai trò ở các chức năng mà bốn mục dưới đây dùng
   const GRANTED = {
     NURSING_HOME_MANAGER: ['CARE_PLAN', 'VITAL_SIGN', 'ALERT_THRESHOLD', 'EXAM_TREATMENT', 'ACCOUNT_PERMISSION_PARAMETER'],
