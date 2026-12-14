@@ -104,7 +104,10 @@ export function validateChange({ types, value, date, contract, today }) {
   }
   if (types.includes('BED')) {
     if (resultType === 'DAY_CARE')
-      errors.newBedId = 'Người cao tuổi đang ở diện bán trú, không có giường nội trú để thay đổi giường'
+      errors.newBedId =
+        types.includes('RESIDENCE_TYPE') && value.residenceType === 'DAY_CARE'
+          ? 'Bán trú không có giường, không chọn loại phòng'
+          : 'Người cao tuổi đang ở diện bán trú, không có giường nội trú để thay đổi giường'
     else if (!Number.isInteger(value.newBedId) || value.newBedId <= 0) errors.newBedId = 'Chọn giường mới'
   }
   if (types.includes('SERVICE')) {
@@ -281,11 +284,12 @@ export function assessedLevelFor(assessment, contract) {
   return assessment.careLevel
 }
 
-// Loại thay đổi sau khi chọn loại lưu trú mới (W9): tự tick loại kèm bắt buộc, bỏ loại kèm của lựa chọn trước
+// Loại thay đổi sau khi chọn loại lưu trú mới (W9): tự tick loại kèm bắt buộc, bỏ loại kèm của lựa chọn trước; sang bán
+// trú thì bỏ Loại phòng vì bán trú không có giường (kiểm thử BF-08 2026-12-14)
 export function withCompanions(types, currentType, previousNewType, nextNewType) {
   const before = new Set(requiredCompanions(currentType, previousNewType))
   const after = requiredCompanions(currentType, nextNewType)
-  const kept = types.filter((t) => !before.has(t) || after.includes(t))
+  const kept = types.filter((t) => (!before.has(t) || after.includes(t)) && !(nextNewType === 'DAY_CARE' && t === 'BED'))
   return [...kept, ...after.filter((t) => !kept.includes(t))]
 }
 

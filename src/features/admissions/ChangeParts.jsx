@@ -1104,7 +1104,9 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
                     code === 'CARE_LEVEL' && careLevelBlocked
                       ? 'Chưa có lần đánh giá lại ra mức khác mức của hợp đồng; Bác sĩ đánh giá lại trước.'
                       : code === 'BED' && resultType === 'DAY_CARE'
-                        ? 'Người cao tuổi đang ở diện bán trú, không có giường nội trú để thay đổi giường.'
+                        ? types.includes('RESIDENCE_TYPE') && value.residenceType === 'DAY_CARE'
+                          ? 'Bán trú không có giường, không chọn loại phòng.'
+                          : 'Người cao tuổi đang ở diện bán trú, không có giường nội trú để thay đổi giường.'
                         : code === 'ARRIVAL_SCHEDULE' && resultType && resultType !== 'DAY_CARE'
                           ? 'Chỉ hợp đồng bán trú có lịch đến (BR-M02-16).'
                           : null

@@ -622,6 +622,36 @@ describe('ChangeRequestsPage', () => {
     expect(within(bed).queryByRole('option', { name: 'Phòng 302 – G1' })).not.toBeInTheDocument()
   })
 
+  // Kiểm thử BF-08 2026-12-14: bán trú không có giường; chọn Bán trú thì bỏ tick Loại phòng (như tự tick Lịch đến)
+  it('chonBanTru_tuBoLoaiPhong_tuChonLichDen', async () => {
+    api.on(
+      'GET',
+      '/contracts',
+      json(200, [
+        {
+          id: 31,
+          residentId: 5,
+          contractNumber: 'HD-031',
+          status: 'ACTIVE',
+          residenceType: 'LONG_TERM_RESIDENTIAL',
+          careLevel: 'REGULAR',
+          roomTypeId: 1,
+        },
+      ]),
+    )
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập yêu cầu điều chỉnh' }))
+    const dialog = screen.getByRole('dialog')
+    await within(dialog).findByRole('option', { name: /HD-031/ })
+    fireEvent.change(within(dialog).getByLabelText('Hợp đồng'), { target: { value: '31' } })
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Loại phòng' }))
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Loại lưu trú' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bán trú' }))
+
+    expect(within(dialog).getByRole('checkbox', { name: 'Loại phòng' })).not.toBeChecked()
+    expect(within(dialog).getByRole('checkbox', { name: 'Lịch đến' })).toBeChecked()
+  })
+
   it('FR_040_422_ngayHieuLucSomHonNgayBatDau_hienLoi', async () => {
     api.on(
       'POST',

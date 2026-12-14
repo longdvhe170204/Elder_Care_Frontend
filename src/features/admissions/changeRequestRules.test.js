@@ -47,6 +47,17 @@ describe('validateChange kỳ tính phí khi đổi loại lưu trú', () => {
     expect(errors.newBedId).toBe('Người cao tuổi đang ở diện bán trú, không có giường nội trú để thay đổi giường')
   })
 
+  // Kiểm thử BF-08 2026-12-14: nội trú đổi sang bán trú mà còn chọn loại phòng thì báo đúng tình huống (sắp sang bán trú)
+  it('NOT_INPATIENT_doiSangBanTru_baoBanTruKhongCoGiuong', () => {
+    const errors = validateChange({
+      types: ['RESIDENCE_TYPE', 'BED', 'ARRIVAL_SCHEDULE'],
+      date: '2026-12-01',
+      contract: { residenceType: 'LONG_TERM_RESIDENTIAL', startDate: '2026-01-01' },
+      value: { residenceType: 'DAY_CARE', newBedId: 5 },
+    })
+    expect(errors.newBedId).toBe('Bán trú không có giường, không chọn loại phòng')
+  })
+
   it('NOT_DAY_CARE_noiTruKhongCoLichDen', () => {
     const errors = validateChange({
       types: ['ARRIVAL_SCHEDULE'],
