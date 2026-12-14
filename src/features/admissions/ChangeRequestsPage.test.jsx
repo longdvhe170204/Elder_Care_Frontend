@@ -549,6 +549,75 @@ describe('ChangeRequestsPage', () => {
     })
   })
 
+  it('loaiPhong_chiHienLoaiPhongVienCauHinhPhucVuLoaiLuuTruMoi', async () => {
+    api.on(
+      'GET',
+      '/contracts',
+      json(200, [
+        {
+          id: 31,
+          residentId: 5,
+          contractNumber: 'HD-031',
+          status: 'ACTIVE',
+          residenceType: 'LONG_TERM_RESIDENTIAL',
+          careLevel: 'REGULAR',
+          roomTypeId: 1,
+        },
+      ]),
+    )
+    api.on(
+      'GET',
+      '/beds',
+      json(200, {
+        beds: [
+          { id: 9201, code: 'G1', location: { roomId: 201, label: 'Phòng 201 – G1' } },
+          { id: 9301, code: 'G1', location: { roomId: 301, label: 'Phòng 301 – G1' } },
+          { id: 9302, code: 'G1', location: { roomId: 302, label: 'Phòng 302 – G1' } },
+        ],
+        residentsWithoutBed: [],
+      }),
+    )
+    api.on(
+      'GET',
+      '/rooms',
+      json(200, [
+        { id: 201, roomTypeId: 2, allowedCareLevels: ['REGULAR'] },
+        { id: 301, roomTypeId: 3, allowedCareLevels: ['REGULAR', 'SPECIAL'] },
+        { id: 302, roomTypeId: 3, allowedCareLevels: ['SPECIAL'] },
+      ]),
+    )
+    api.on(
+      'GET',
+      '/room-types',
+      json(200, [
+        { id: 1, name: 'Phòng bốn giường', servesLongTerm: true, servesShortTerm: true },
+        { id: 2, name: 'Phòng đôi', servesLongTerm: true, servesShortTerm: false },
+        { id: 3, name: 'Phòng ngắn ngày', servesLongTerm: false, servesShortTerm: true },
+      ]),
+    )
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập yêu cầu điều chỉnh' }))
+    const dialog = screen.getByRole('dialog')
+    await within(dialog).findByRole('option', { name: /HD-031/ })
+    fireEvent.change(within(dialog).getByLabelText('Hợp đồng'), { target: { value: '31' } })
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Loại phòng' }))
+    const roomType = await within(dialog).findByLabelText('Loại phòng mới')
+    // Giữ dài hạn: loại không phục vụ dài hạn không hiện
+    await within(roomType).findByRole('option', { name: 'Phòng đôi' })
+    expect(within(roomType).queryByRole('option', { name: 'Phòng ngắn ngày' })).not.toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Loại lưu trú' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Nội trú ngắn ngày' }))
+    // Sang ngắn ngày: chỉ loại viện bật phục vụ ngắn ngày
+    await within(roomType).findByRole('option', { name: 'Phòng ngắn ngày' })
+    expect(within(roomType).queryByRole('option', { name: 'Phòng đôi' })).not.toBeInTheDocument()
+    // Giường: phòng phải cho phép mức chăm sóc của hợp đồng (Thường xuyên)
+    fireEvent.change(roomType, { target: { value: '3' } })
+    const bed = within(dialog).getByLabelText('Giường trong loại phòng mới')
+    expect(within(bed).getByRole('option', { name: 'Phòng 301 – G1' })).toBeInTheDocument()
+    expect(within(bed).queryByRole('option', { name: 'Phòng 302 – G1' })).not.toBeInTheDocument()
+  })
+
   it('FR_040_422_ngayHieuLucSomHonNgayBatDau_hienLoi', async () => {
     api.on(
       'POST',

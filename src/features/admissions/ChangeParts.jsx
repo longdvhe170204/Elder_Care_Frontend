@@ -722,7 +722,12 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
         const names = Object.fromEntries((types.data ?? []).map((t) => [t.id, t.name]))
         setRoomTypes(types.data ?? [])
         setRoomTypeOf(
-          Object.fromEntries((rooms.data ?? []).map((r) => [r.id, { id: r.roomTypeId, name: names[r.roomTypeId] }])),
+          Object.fromEntries(
+            (rooms.data ?? []).map((r) => [
+              r.id,
+              { id: r.roomTypeId, name: names[r.roomTypeId], levels: r.allowedCareLevels },
+            ]),
+          ),
         )
       })
       .catch(() => setRoomTypeOf({}))
@@ -770,9 +775,6 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   const knowsRoomTypes = !!roomTypeOf && Object.keys(roomTypeOf).length > 0
   const roomTypeOfBed = (bed) => roomTypeOf?.[bed?.location?.roomId]?.id ?? null
   const currentRoomTypeId = contract?.roomTypeId ?? null
-  const otherRoomTypes = roomTypes.filter(
-    (t) => t.id !== currentRoomTypeId && (emptyBeds ?? []).some((b) => roomTypeOfBed(b) === t.id),
-  )
   const chosenRoomTypeId =
     newRoomTypeId ?? (value.newBedId ? roomTypeOfBed((emptyBeds ?? []).find((b) => b.id === value.newBedId)) : null)
 
@@ -824,6 +826,21 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   const changeErrors = validateChange({ types: activeTypes, value: effectiveValue, date, contract })
   // Q-509: mức sau thay đổi; còn phụ phí chăm sóc mà mức không phải Đặc biệt thì báo ở Dịch vụ (hoặc Mức chăm sóc)
   const levelAfter = activeTypes.includes('CARE_LEVEL') ? effectiveValue.careLevel : contract?.careLevel
+  // Theo cấu hình của viện (màn Loại phòng, Phòng): loại phòng phải phục vụ loại lưu trú sau thay đổi; phòng của giường phải
+  // cho phép mức chăm sóc sau thay đổi. Backend vẫn kiểm lúc duyệt (003 FR-018)
+  const typeAfter = (activeTypes.includes('RESIDENCE_TYPE') && value.residenceType) || contract?.residenceType
+  const servesTypeAfter = (t) =>
+    typeAfter === 'SHORT_TERM_RESIDENTIAL' ? t.servesShortTerm !== false : t.servesLongTerm !== false
+  const bedFitsLevel = (bed) => {
+    const levels = roomTypeOf?.[bed?.location?.roomId]?.levels
+    return !levelAfter || !levels?.length || levels.includes(levelAfter)
+  }
+  const otherRoomTypes = roomTypes.filter(
+    (t) =>
+      t.id !== currentRoomTypeId &&
+      servesTypeAfter(t) &&
+      (emptyBeds ?? []).some((b) => roomTypeOfBed(b) === t.id && bedFitsLevel(b)),
+  )
   const supplementError =
     (activeTypes.includes('SERVICE') || activeTypes.includes('CARE_LEVEL')) &&
     supplementLevelError(
@@ -848,7 +865,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
     : []
   // Sửa nháp: giường đã chọn có thể không còn Trống, vẫn hiện để không mất giá trị
   const candidateBeds = knowsRoomTypes
-    ? (emptyBeds ?? []).filter((b) => chosenRoomTypeId && roomTypeOfBed(b) === chosenRoomTypeId)
+    ? (emptyBeds ?? []).filter((b) => chosenRoomTypeId && roomTypeOfBed(b) === chosenRoomTypeId && bedFitsLevel(b))
     : (emptyBeds ?? [])
   const bedOptions =
     value.newBedId && emptyBeds && !emptyBeds.some((b) => b.id === value.newBedId)
