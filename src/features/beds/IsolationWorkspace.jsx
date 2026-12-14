@@ -14,10 +14,12 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
+import { useResidentNames } from '@/common/useResidentNames'
 import { RoomIsolationPanel } from './RoomIsolationPanel'
 
 // T056: danh sách dùng API theo quyền cách ly, không yêu cầu quyền quản trị phòng/tài khoản.
 export function IsolationWorkspace({ canIsolate = false, canLift = false, canTransfer = false }) {
+  const residentName = useResidentNames()
   const [state, setState] = useState({ loading: true })
   const [selected, setSelected] = useState(null)
   const [reason, setReason] = useState('')
@@ -134,7 +136,7 @@ export function IsolationWorkspace({ canIsolate = false, canLift = false, canTra
           {state.stays.map((row) => (
             <article key={row.id} className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
               <div>
-                <p className="type-label">Hồ sơ #{row.residentId}</p>
+                <p className="type-label">{residentName(row.residentId)}</p>
                 <p>{row.location.label}</p>
               </div>
               <Button variant="outline" disabled={busy} onClick={() => choose(row, 'confirm')}>
@@ -151,7 +153,7 @@ export function IsolationWorkspace({ canIsolate = false, canLift = false, canTra
           {state.allocations.map((row) => (
             <article key={row.id} className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
               <div>
-                <p className="type-label">Hồ sơ #{row.residentId}</p>
+                <p className="type-label">{residentName(row.residentId)}</p>
                 <p>{row.location.label}</p>
               </div>
               <Button variant="outline" disabled={busy} onClick={() => choose(row, 'transfer')}>

@@ -163,10 +163,21 @@ describe('Cổng người thân, phiên thật', () => {
             status: 'ACTIVE',
           },
         ],
+        details: [
+          {
+            contractId: 3,
+            services: [{ name: 'Phục hồi chức năng', unit: 'buổi', unitPrice: 200000, quantity: null, inPackage: false }],
+            addenda: [{ addendumNo: 1, status: 'APPLIED', effectiveDate: '2026-03-01', signedDate: '2026-02-20' }],
+          },
+        ],
       }),
     )
     await openMore()
     fireEvent.click(await screen.findByRole('button', { name: /Hợp đồng/ }))
+    // FR-046: phụ lục và dịch vụ đang áp dụng
+    expect(await screen.findByText('Phục hồi chức năng')).toBeInTheDocument()
+    expect(screen.getByText('Phụ lục số 1')).toBeInTheDocument()
+    expect(screen.getByText(/Đã áp dụng.*01\/03\/2026/)).toBeInTheDocument()
     expect(await screen.findByText('Hợp đồng HD-2026-003')).toBeInTheDocument()
     expect(screen.getByText('01/01/2026 → 31/12/2026')).toBeInTheDocument()
   })

@@ -14,6 +14,7 @@ import { formatDate, formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { HealthLock, InfoList, PortalCard } from '../PortalParts'
 import { LiveActivities } from './LiveActivities'
+import { formatMoney } from '../../balance/balanceLabels'
 
 // Màn cổng dùng dữ liệu thật (012 T028; US5, FR-046 → FR-048): Hôm nay (thông tin chung), Sức khỏe (từng phần qua 012,
 // mỗi lần mở được ghi nhật ký), Hợp đồng (chỉ người đại diện). Chỉ trường của api-012; mục nguồn chưa có ghi rõ
@@ -39,6 +40,46 @@ const VISIT_LABELS = {
 }
 
 const CONTRACT_LABELS = { DRAFT: 'Bản nháp', ACTIVE: 'Hiệu lực', ENDED: 'Đã kết thúc' }
+const ADDENDUM_LABELS = {
+  PENDING_SIGNATURE: 'Chờ ký',
+  PENDING_EFFECTIVE: 'Chờ hiệu lực',
+  APPLIED: 'Đã áp dụng',
+  NOT_APPLICABLE: 'Không áp dụng được',
+  CANCELLED: 'Đã hủy',
+}
+
+// FR-046: dịch vụ đang áp dụng và phụ lục của một hợp đồng
+function ContractDetails({ detail }) {
+  if (!detail) return null
+  return (
+    <>
+      {detail.services.length > 0 && (
+        <div className="mt-3 flex flex-col gap-1">
+          <h3 className="type-label">Dịch vụ đang áp dụng</h3>
+          <InfoList
+            rows={detail.services.map((s) => [
+              s.name,
+              <span className="tabular-nums">
+                {s.inPackage ? 'Đã gồm trong phí' : `${formatMoney(s.unitPrice)}${s.unit ? ` / ${s.unit}` : ''}`}
+              </span>,
+            ])}
+          />
+        </div>
+      )}
+      {detail.addenda.length > 0 && (
+        <div className="mt-3 flex flex-col gap-1">
+          <h3 className="type-label">Phụ lục</h3>
+          <InfoList
+            rows={detail.addenda.map((a) => [
+              `Phụ lục số ${a.addendumNo}`,
+              <span className="tabular-nums">{`${ADDENDUM_LABELS[a.status] ?? a.status}, hiệu lực ${formatDate(a.effectiveDate)}`}</span>,
+            ])}
+          />
+        </div>
+      )}
+    </>
+  )
+}
 
 const SECTIONS = [
   ['allergies-conditions', 'Dị ứng, bệnh nền'],
@@ -247,6 +288,7 @@ export function LiveContractPage({ viewer }) {
               ],
             ]}
           />
+          <ContractDetails detail={data.details?.find((d) => d.contractId === c.id)} />
         </PortalCard>
       ))}
       {data?.contracts.length > 0 && (

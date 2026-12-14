@@ -5,10 +5,12 @@ import { SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { DateTimeField } from '@/common/DateTimeField'
+import { useResidentNames } from '@/common/useResidentNames'
 
 const selectClass = 'h-11 w-full rounded-md border bg-background px-3'
 
 export function BedTransferForm({ allocation, onSaved, onClose, onBusyChange }) {
+  const residentName = useResidentNames()
   const [bedId, setBedId] = useState('')
   const [reasonId, setReasonId] = useState('')
   const [reason, setReason] = useState('')
@@ -88,7 +90,7 @@ export function BedTransferForm({ allocation, onSaved, onClose, onBusyChange }) 
       <SheetHeader className="px-0">
         <SheetTitle>Chuyển giường</SheetTitle>
         <SheetDescription>
-          Hồ sơ #{allocation.residentId} · {allocation.location.label}
+          {residentName(allocation.residentId)} · {allocation.location.label}
         </SheetDescription>
       </SheetHeader>
       <form onSubmit={submit} className="flex flex-col gap-4">

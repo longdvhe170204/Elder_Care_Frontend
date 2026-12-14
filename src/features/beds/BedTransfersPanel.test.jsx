@@ -158,3 +158,13 @@ it('FR_028_inFlightCommandCannotBeDismissedOrSubmittedTwice', async () => {
   complete(json(200, { newAllocation: { id: 42 }, warnings: [] }))
   expect(await screen.findByText('Đã chuyển giường.')).toBeInTheDocument()
 })
+
+it('hienHoTenVaMaHoSoThayChoSoNoiBo', async () => {
+  api.on(
+    'GET',
+    '/residents',
+    json(200, { items: [{ id: 11, profileCode: 'NCT-0011', personalInfo: { fullName: 'Trần Thị Mai' } }] }),
+  )
+  render(<BedTransfersPanel canTransfer />)
+  expect(await screen.findByRole('heading', { name: 'Trần Thị Mai (NCT-0011)' })).toBeInTheDocument()
+})

@@ -46,6 +46,7 @@ import {
   reasonField,
 } from './statusLabels'
 import { DateTimeField } from '@/common/DateTimeField'
+import { useHandoverStaff } from '@/common/useHandoverStaff'
 
 // Tab "Trạng thái" trong khung chi tiết hồ sơ (001 T052; US4; FR-044 → FR-047b; bố cục do B giao cho Claude quyết định
 // 2026-10-23): thẻ trạng thái hiện tại kèm nút lệnh theo allowedCommands, form lệnh mở ngay dưới thẻ (xem trước điều kiện
@@ -66,6 +67,43 @@ const MAX_DOCUMENTS = 10
 
 // Chữ thường của tên lệnh, dùng trong nhãn nút xác nhận: "Xác nhận cho tạm vắng"
 const lower = (label) => label.charAt(0).toLowerCase() + label.slice(1)
+
+function TransferFields({ value, onChange, errors }) {
+  const staff = useHandoverStaff()
+  const set = (patch) => onChange({ ...value, ...patch })
+  return (
+    <>
+      <Field data-invalid={!!errors.transferUnit || undefined}>
+        <FieldLabel htmlFor="status-transfer-unit">Bệnh viện nhận</FieldLabel>
+        <Input
+          id="status-transfer-unit"
+          value={value.unit}
+          onChange={(e) => set({ unit: e.target.value })}
+          aria-invalid={!!errors.transferUnit || undefined}
+        />
+        {errors.transferUnit && <FieldError>{errors.transferUnit}</FieldError>}
+      </Field>
+      <Field data-invalid={!!errors.handoverStaff || undefined}>
+        <FieldLabel htmlFor="status-transfer-staff">Nhân viên bàn giao</FieldLabel>
+        <select
+          id="status-transfer-staff"
+          value={value.staffId}
+          onChange={(e) => set({ staffId: e.target.value })}
+          aria-invalid={!!errors.handoverStaff || undefined}
+          className="h-11 w-full rounded-md border border-input bg-transparent px-3"
+        >
+          <option value="">{staff === null ? 'Đang tải danh sách nhân viên' : 'Chọn nhân viên'}</option>
+          {(staff ?? []).map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+        {errors.handoverStaff && <FieldError>{errors.handoverStaff}</FieldError>}
+      </Field>
+    </>
+  )
+}
 
 function ConditionList({ conditions }) {
   return (
@@ -126,6 +164,8 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
   const [reason, setReason] = useState('')
   const [basisKind, setBasisKind] = useState('')
   const [basisText, setBasisText] = useState('')
+  // Chuyển viện: bệnh viện nhận và nhân viên bàn giao backend bắt buộc trong details (chạy UAT 2026-12-14)
+  const [transfer, setTransfer] = useState({ unit: '', staffId: '' })
   const [evidence, setEvidence] = useState(null)
   const [documents, setDocuments] = useState([])
   // Kết thúc lưu trú: hồ sơ kết thúc Đang chuẩn bị (004) và thời điểm kết thúc, backend bắt buộc trong details
@@ -186,7 +226,11 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
     if (command === 'TRANSFER_OUT') {
       const kind = BASIS_KINDS.find((k) => k.value === basisKind)
       const value = basisText.trim()
-      return { basis: { [basisKind]: kind.numeric ? Number(value) : value } }
+      return {
+        basis: { [basisKind]: kind.numeric ? Number(value) : value },
+        transferUnit: transfer.unit.trim(),
+        handoverStaffId: Number(transfer.staffId),
+      }
     }
     if (command === 'RECORD_DEATH') {
       return { ...deathDetails(death, vietnamIso), ...(evidenceFileId !== undefined && { evidenceFileId }) }
@@ -207,6 +251,8 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
       if (!kind || !value || (kind.numeric && !Number.isInteger(Number(value)))) {
         next.basis = 'Chọn và nhập căn cứ chuyển viện'
       }
+      if (!transfer.unit.trim()) next.transferUnit = 'Nhập bệnh viện nhận'
+      if (!transfer.staffId) next.handoverStaff = 'Chọn nhân viên bàn giao'
     }
     if (takesDocuments && documents.length > MAX_DOCUMENTS) next.documents = `Tối đa ${MAX_DOCUMENTS} tệp`
     setErrors(next)
@@ -323,6 +369,8 @@ function CommandForm({ residentId, status, command, onCancel, onDone }) {
           {errors.endAt && <FieldError>{errors.endAt}</FieldError>}
         </Field>
       )}
+
+      {command === 'TRANSFER_OUT' && <TransferFields value={transfer} onChange={setTransfer} errors={errors} />}
 
       {command === 'TRANSFER_OUT' && (
         <Field data-invalid={!!errors.basis || undefined}>

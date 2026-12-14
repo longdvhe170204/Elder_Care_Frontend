@@ -253,3 +253,22 @@ it('banGiaoTienMat_oSoTienDinhDang', () => {
   fireEvent.change(screen.getByLabelText('Số tiền chuyển'), { target: { value: '500000' } })
   expect(screen.getByLabelText('Số tiền chuyển')).toHaveValue('500.000')
 })
+
+// Chạy UAT 2026-12-14: chọn dòng "Tôi" phải gửi mã nhân viên của người ghi; bỏ trống thì máy chủ giữ người đang giữ
+describe('người ghi tự nhận giữ', () => {
+  it('chuyenNguoiGiu_chonToi_guiMaCuaNguoiGhi', async () => {
+    const api = mockRoutes()
+    api.on('GET', '/belongings/custodians', json(200, [{ staffId: 15, fullName: 'Lê Văn Giữ', position: 'Điều dưỡng' }]))
+    api.on('GET', '/me', json(200, { staffId: 16, fullName: 'Bùi Thị Hạnh' }))
+    api.on('POST', '/belongings/handovers', json(200, { handovers: [], belongings: [] }))
+    const onDone = renderForm('TRANSFER_CUSTODY')
+    await screen.findByRole('option', { name: 'Lê Văn Giữ (Điều dưỡng)' })
+    await waitFor(() => expect(api.calls('GET', '/me')).toHaveLength(1))
+    fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Nhận lại để trả gia đình' } })
+    fireEvent.change(screen.getByLabelText('Vị trí lưu giữ'), { target: { value: '21' } })
+    save()
+
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+    expect(sent(api).body.recipientStaffId).toBe(16)
+  })
+})
