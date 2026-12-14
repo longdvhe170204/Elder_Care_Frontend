@@ -135,6 +135,8 @@ describe('EndingsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
     expect(await screen.findByText('Đang tải điều kiện kết thúc')).toBeInTheDocument()
 
+    // CI chậm: chữ đang tải có thể hiện trước khi màn gọi /conditions, chờ request đi rồi mới trả lời
+    await waitFor(() => expect(respond).toBeTypeOf('function'))
     respond(json(200, CONDITIONS))
     expect(await screen.findByText('Chi phí kỳ cuối đã chốt')).toBeInTheDocument()
     expect(screen.queryByText('Đang tải điều kiện kết thúc')).not.toBeInTheDocument()
