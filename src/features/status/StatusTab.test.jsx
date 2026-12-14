@@ -56,6 +56,8 @@ const HISTORY = [
 const ENDING = { id: 12, residentId: 5, endCase: 'DISCHARGE', expectedEndDate: '2026-11-30', status: 'PREPARING' }
 
 function routes({ history = HISTORY, conditions = [], forbidden = false, endings = [ENDING] } = {}) {
+  api.on('GET', '/me', json(200, { staffId: 7, fullName: 'Điều dưỡng Mai' }))
+  api.on('GET', '/staff', json(200, []))
   api.on('GET', '/residents/5/status-history', forbidden ? problem(403, 'PERMISSION_DENIED') : json(200, history))
   api.on('GET', (u) => u.pathname.startsWith('/api/v1/residents/5/conditions/'), json(200, conditions))
   api.on('GET', '/residency-endings', json(200, endings))
@@ -354,11 +356,17 @@ describe('StatusTab', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: 'Chỉ định của Bác sĩ' }))
     fireEvent.change(screen.getByLabelText('Nội dung căn cứ'), { target: { value: 'Chuyển cấp cứu tim mạch' } })
+    // Máy chủ bắt buộc bệnh viện nhận và nhân viên bàn giao
+    fireEvent.change(screen.getByLabelText('Bệnh viện nhận'), { target: { value: 'Bệnh viện Lão khoa' } })
+    await screen.findByRole('option', { name: 'Tôi (Điều dưỡng Mai)' })
+    fireEvent.change(screen.getByLabelText('Nhân viên bàn giao'), { target: { value: '7' } })
     await submitReady('Xác nhận chuyển viện')
 
     await waitFor(() => expect(api.calls('POST', '/residents/5/transfer-out')).toHaveLength(1))
     expect(JSON.parse(api.calls('POST', '/residents/5/transfer-out')[0][1].body).details).toEqual({
       basis: { doctorOrder: 'Chuyển cấp cứu tim mạch' },
+      transferUnit: 'Bệnh viện Lão khoa',
+      handoverStaffId: 7,
     })
   })
 
@@ -508,6 +516,9 @@ describe('StatusTab', () => {
       fireEvent.change(screen.getByLabelText('Nội dung căn cứ'), { target: { value: 'Cấp cứu' } })
       pick(/Giấy tờ bệnh viện/, [pdf('a.pdf'), pdf('b.pdf')])
       fireEvent.click(screen.getByRole('button', { name: 'Bỏ a.pdf' }))
+      fireEvent.change(screen.getByLabelText('Bệnh viện nhận'), { target: { value: 'Bệnh viện Lão khoa' } })
+      await screen.findByRole('option', { name: 'Tôi (Điều dưỡng Mai)' })
+      fireEvent.change(screen.getByLabelText('Nhân viên bàn giao'), { target: { value: '7' } })
       await submitReady('Xác nhận chuyển viện')
 
       await waitFor(() => expect(api.calls('POST', '/residents/5/transfer-out')).toHaveLength(1))

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { SearchIcon } from 'lucide-react'
-import { getResidents } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
@@ -8,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { problemOf } from '@/common/problem'
+import { allResidents } from '@/common/allResidents'
 
 // Danh sách người cao tuổi bên trái màn Số dư (DESIGN.md mục 0, mẫu Danh sách và khung chi tiết; chủ dự án chọn
 // phương án B 2026-11-29). Dữ liệu là GET /residents của api-001 trong phạm vi quyền; chỉ có tên và mã hồ sơ, không có
@@ -32,8 +32,8 @@ export function ResidentList({ selectedId, onPick }) {
 
   useEffect(() => {
     let live = true
-    getResidents({ query: {} })
-      .then(({ data }) => live && setItems(data.items ?? []))
+    allResidents()
+      .then((items) => live && setItems(items))
       .catch((error) => {
         if (!live) return
         setItems([])

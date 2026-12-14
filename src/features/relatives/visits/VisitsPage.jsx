@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getResidents, getResidentsByResidentIdRelationships, getVisitSlots, getVisits } from '@/api'
+import { getResidentsByResidentIdRelationships, getVisitSlots, getVisits } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -17,6 +17,7 @@ import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import { CancelVisitSheet, CheckInSheet, CheckOutSheet, RegisterVisitSheet } from './VisitSheets'
 import { VISIT_STATUS_LABELS, slotLabel, todayIso } from './visitLabels'
+import { allResidents } from '@/common/allResidents'
 
 // Đăng ký thăm (012 T025; US4, FR-029 → FR-039; Phụ lục 27 dòng "Đăng ký thăm": Hành chính đăng ký tại quầy, ghi vào,
 // ra; Quản lý viện, Trưởng tầng xem). Khung trong ngày kèm số chỗ còn để tự chọn khung khác (Q-307); bảng lượt thăm.
@@ -50,8 +51,8 @@ export function VisitsPage() {
   const date = isoDate(dateText)
 
   useEffect(() => {
-    getResidents({ query: {} })
-      .then(({ data }) => setResidents(data.items))
+    allResidents()
+      .then(setResidents)
       .catch(() => setResidents([]))
   }, [])
 

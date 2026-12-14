@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  getMeShifts,
+  getFloors,
   getQualityChecksShiftsByShiftId,
+  getShiftSchedules,
   postQualityCheckItemsByIdResult,
   postQualityChecksShiftsByShiftId,
 } from '@/api'
@@ -34,6 +35,23 @@ const RESULTS = [
 ]
 const code = (id) => `CV-${id}`
 
+// Q-537: mọi ca của các tầng người dùng xem được trong lịch ca (Trưởng tầng không cần có tên trong ca). API ca không trả
+// tầng nên tầng lấy từ lịch chứa ca. Lấy ca giao với hôm đang xem và ngày kế; tên tầng chỉ đọc được với một số vai trò.
+async function inspectableShifts(date) {
+  const from = new Date(`${date}T00:00:00+07:00`)
+  const to = new Date(`${addDays(date, 2)}T00:00:00+07:00`)
+  const [schedules, floors] = await Promise.all([
+    getShiftSchedules({ query: { month: date.slice(0, 7) } }),
+    getFloors({}).catch(() => ({ data: [] })),
+  ])
+  const floorName = (id) => (floors.data ?? []).find((f) => f.id === id)?.name
+  return (schedules.data ?? [])
+    .filter((s) => s.scopeType === 'FLOOR')
+    .flatMap((s) => (s.shifts ?? []).map((w) => ({ ...w, floorAreaId: s.scopeId, floorName: floorName(s.scopeId) })))
+    .filter((s) => !'DRAFT CANCELLED'.includes(s.status) && new Date(s.endsAt) > from && new Date(s.startsAt) < to)
+    .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt))
+}
+
 // 014 T025 (FR-059 → FR-066; bố cục, schema GET duyệt 2026-11-07): công việc đủ điều kiện theo thứ tự mã, không xếp
 // hạng hay gợi ý (Q-306, Q-307); mục kiểm tra mở khung chi tiết để ghi kết quả. Hợp đồng chỉ có mã nên hiện mã.
 export function QualityCheckPage({ initialDate }) {
@@ -55,8 +73,8 @@ export function QualityCheckPage({ initialDate }) {
   useEffect(() => {
     if (status !== 'ready' || !permitted) return
     let active = true
-    getMeShifts({ query: { from: date, to: addDays(date, 1) } })
-      .then(({ data }) => active && setShifts(data.filter((s) => !['DRAFT', 'CANCELLED'].includes(s.status))))
+    inspectableShifts(date)
+      .then((rows) => active && setShifts(rows))
       .catch((error) => active && setFailure(problemOf(error)))
     return () => {
       active = false
@@ -140,7 +158,10 @@ export function QualityCheckPage({ initialDate }) {
           <div className="max-w-md">
             <ActivityField
               label="Ca"
-              options={shifts.map((s) => [String(s.id), `${formatDateTime(s.startsAt)} – ${formatDateTime(s.endsAt)}`])}
+              options={shifts.map((s) => [
+                String(s.id),
+                `${s.floorName ? `${s.floorName}, ` : ''}${formatDateTime(s.startsAt)} – ${formatDateTime(s.endsAt)}`,
+              ])}
               value={shiftId}
               onChange={(value) => {
                 setShiftId(value)

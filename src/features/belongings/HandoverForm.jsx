@@ -214,6 +214,8 @@ export function HandoverForm({
           ...(v.reason.trim() && { reason: v.reason.trim() }),
           ...(RECIPIENT_COMMANDS.includes(type) &&
             v.recipientStaffId && { recipientStaffId: Number(v.recipientStaffId) }),
+          // "Tôi" khi chuyển người giữ: máy chủ hiểu bỏ trống là giữ người đang giữ, nên gửi mã của người ghi
+          ...(type === 'TRANSFER_CUSTODY' && !v.recipientStaffId && meStaffId && { recipientStaffId: meStaffId }),
           ...(showLocation && locationId() && { storageLocationId: Number(locationId()) }),
           ...(showHandling && v.handling && { conditionHandling: v.handling }),
           ...(holderAbsent && HOLDER_ABSENT_COMMANDS.includes(type) && { holderAbsent: true }),

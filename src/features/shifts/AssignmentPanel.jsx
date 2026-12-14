@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   deleteAssignmentsById,
-  getResidents,
   getRooms,
   getShiftsByIdAssignments,
   getTaskTypes,
@@ -22,6 +21,7 @@ import { formatDateTime } from '@/common/dateTime'
 import { Choice } from './ShiftForm'
 import { localInput } from './shiftLabels'
 import { DateTimeField } from '@/common/DateTimeField'
+import { allResidents } from '@/common/allResidents'
 
 const TARGETS = { FLOOR: 'Tầng', AREA: 'Khu vực', ROOM: 'Phòng', RESIDENT: 'Người cao tuổi' }
 const ROLES = {
@@ -99,7 +99,7 @@ export function AssignmentPanel({ shift, staff = [], scope, places = {}, shifts 
   useEffect(() => {
     let active = true
     Promise.allSettled([
-      getResidents(),
+      allResidents().then((items) => ({ data: items })),
       getRooms(scope?.scopeType === 'FLOOR' ? { query: { floorId: scope.scopeId } } : {}),
       getTaskTypes(),
     ]).then(([residents, rooms, types]) => {

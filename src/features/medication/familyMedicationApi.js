@@ -10,6 +10,7 @@ import {
   postFamilyMedicationsByIdMarkDepleted,
   postFamilyMedicationsByIdNotifyRunningLow,
   postFamilyMedicationsByIdReturn,
+  getFamilyMedicationsLeftovers,
   postFamilyMedicationsByIdStopUse,
   postResidentsByResidentIdFamilyMedications,
 } from '@/api/api006'
@@ -41,10 +42,13 @@ export const EXTRA_CHECKS = [
   ['storageOk', 'Điều kiện bảo quản đạt'],
 ]
 
-export async function loadFamilyMedications(residentId) {
+// left: người đã rời viện không còn đơn đang dùng và đơn thuốc ngoài phạm vi của Điều dưỡng (Q-536), chỉ tải lô
+export async function loadFamilyMedications(residentId, left = false) {
   const [batches, prescriptions] = await Promise.all([
     getResidentsByResidentIdFamilyMedications({ path: { residentId } }),
-    getResidentsByResidentIdPrescriptions({ path: { residentId }, query: { status: ['ACTIVE', 'SUSPENDED', 'PENDING_EFFECTIVE'] } }),
+    left
+      ? { data: [] }
+      : getResidentsByResidentIdPrescriptions({ path: { residentId }, query: { status: ['ACTIVE', 'SUSPENDED', 'PENDING_EFFECTIVE'] } }),
   ])
   return {
     batches: batches.data ?? [],
@@ -101,6 +105,13 @@ export const notifyRunningLow = (id, note, key) =>
   postFamilyMedicationsByIdNotifyRunningLow({ path: { id }, headers: headers(key), body: { ...(note?.trim() && { note: note.trim() }) } })
 
 // Người thân để chọn người nhận khi hoàn trả: cùng nguồn với Đồ gửi (điều dưỡng đọc được)
+// Người đã rời viện còn thuốc chưa hoàn trả, trong tầng của Điều dưỡng (Q-536); kèm người có thể nhận
+export const loadLeftovers = () =>
+  getFamilyMedicationsLeftovers().then(
+    ({ data }) => data ?? [],
+    () => [],
+  )
+
 export const loadRecipientContacts = (residentId) =>
   getResidentsByResidentIdBelongingsFamilyContacts({ path: { residentId } }).then(({ data }) => data ?? [])
 

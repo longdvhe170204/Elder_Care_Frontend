@@ -9,6 +9,7 @@ import {
   postLeaveRequests,
   postLeaveRequestsByIdByCommand,
 } from '@/api'
+import { useCommandKey } from './useCommandKey'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel, FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -163,6 +164,8 @@ function LeaveForm({ onDone, onCancel }) {
 
   const toggle = (id) => setChosen((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]))
 
+  const commandKey = useCommandKey()
+
   async function submit(event) {
     event.preventDefault()
     setTried(true)
@@ -186,7 +189,7 @@ function LeaveForm({ onDone, onCancel }) {
       if (scopeType !== 'FACILITY') body.scopeId = Number(scopeId)
     }
     try {
-      await postLeaveRequests({ body })
+      await postLeaveRequests({ body, headers: commandKey(body) })
       onDone()
     } catch (error) {
       setFailure(problemOf(error))
@@ -342,6 +345,8 @@ function LeaveCommand({ row, command, onDone, onCancel }) {
   const anyRejected = pending.some((i) => results[key(i)] === 'REJECTED')
   const reasonRequired = meta.reason || anyRejected
 
+  const commandKey = useCommandKey()
+
   async function submit(event) {
     event.preventDefault()
     setTried(true)
@@ -357,7 +362,7 @@ function LeaveCommand({ row, command, onDone, onCancel }) {
       }))
     }
     try {
-      await postLeaveRequestsByIdByCommand({ path: { id: row.id, command }, body })
+      await postLeaveRequestsByIdByCommand({ path: { id: row.id, command }, body, headers: commandKey(body) })
       onDone()
     } catch (error) {
       setFailure(problemOf(error))

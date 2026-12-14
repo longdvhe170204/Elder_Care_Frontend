@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getResidents, getResidentsById, getResidentsByResidentIdBelongings } from '@/api'
+import { getResidentsById, getResidentsByResidentIdBelongings } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
@@ -25,6 +25,7 @@ import { RecipientConfirmations } from './RecipientConfirmations'
 import { ReturnForm } from './ReturnForm'
 import { amountText, holderLabel, statusLabel } from './belongingLabels'
 import { useBelongingCatalogs } from './useBelongingCatalogs'
+import { allResidents } from '@/common/allResidents'
 
 // Màn Đồ gửi (013; Phụ lục 27 dòng "Đồ gửi": Hành chính, Điều dưỡng thực hiện, Quản lý viện, Trưởng tầng xem). Chọn
 // người cao tuổi (tìm qua GET /residents của 001), bảng đồ gửi theo api-013 GET /residents/{residentId}/belongings, bấm
@@ -45,8 +46,8 @@ function ResidentPicker({ onPick, selectedId, role }) {
 
   useEffect(() => {
     let live = true
-    getResidents({ query: {} })
-      .then(({ data }) => live && setState({ status: 'ready', items: data.items ?? [] }))
+    allResidents()
+      .then((items) => live && setState({ status: 'ready', items }))
       .catch((error) => live && setState({ status: 'error', items: [], problem: problemOf(error) }))
     return () => {
       live = false

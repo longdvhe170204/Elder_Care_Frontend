@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { getResidents } from '@/api'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
@@ -7,6 +6,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ChoiceTray } from '@/common/ChoiceTray'
 import { ResidentCombobox } from '@/common/ResidentCombobox'
 import { cn } from '@/lib/utils'
+import { allResidents } from '@/common/allResidents'
 
 // Thành phần form dùng chung trong features/admissions (004): chọn một trong vài giá trị, dòng thông tin, ô lý do,
 // chọn người cao tuổi. Không dùng chung với feature khác (frontend/README mục 4 điều 1).
@@ -93,24 +93,12 @@ export function ReasonField({
   )
 }
 
-async function residentPages(query, allPages) {
-  const items = []
-  let cursor
-  do {
-    const { data } = await getResidents({ query: cursor ? { ...query, cursor } : query })
-    items.push(...data.items)
-    cursor = data.nextCursor
-  } while (allPages && cursor)
-  return items
-}
-
 // Chọn người cao tuổi theo trạng thái (api-001 GET /residents); không đọc được thì chỉ có ô trống
-// allPages: đọc hết các trang (API trả 20 người một trang) để người ở trang sau cũng tìm được (tự demo BF-10 2026-12-07)
+// Đọc hết các trang để người ở trang sau cũng tìm được
 export function ResidentSelect({
   id,
   label = 'Người cao tuổi',
   statuses,
-  allPages = false,
   value,
   onChange,
   error,
@@ -120,7 +108,7 @@ export function ResidentSelect({
 
   useEffect(() => {
     let cancelled = false
-    residentPages(statuses ? { status: statuses } : {}, allPages)
+    allResidents(statuses ? { status: statuses } : {})
       .then((items) => !cancelled && setResidents(items))
       .catch((e) => {
         if (!cancelled) {

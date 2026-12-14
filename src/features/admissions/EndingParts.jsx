@@ -627,7 +627,6 @@ export function CreateEndingSheet({ request = null, onClose, onDone }) {
             <ResidentSelect
               id="ending-resident"
               statuses={['IN_RESIDENCE', 'TEMPORARILY_ABSENT', 'HOSPITALIZED']}
-              allPages
               value={residentId}
               onChange={setResidentId}
               error={shown('resident')}
