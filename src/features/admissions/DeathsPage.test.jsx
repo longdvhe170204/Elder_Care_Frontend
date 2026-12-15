@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { pickResident } from '@/test/pickResident'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { PermissionsProvider } from '@/common/permissions/permissions'
@@ -128,14 +128,14 @@ describe('DeathsPage', () => {
     await chooseResident()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Xử lý ở Chi phí →' }))
-    // Gom chi phí tới ngày mất theo giờ Việt Nam (05:30Z ngày 04/11 là 12:30 ngày 04/11)
-    expect(onNavigate).toHaveBeenLastCalledWith('charges', {
-      residentId: 5,
-      workspace: 'sources',
-      until: '2026-11-04',
-    })
+    // Gom chi phí tới ngày mất theo giờ Việt Nam (05:30Z ngày 04/11 là 12:30 ngày 04/11); Quay lại giữ người đã chọn
+    expect(onNavigate).toHaveBeenLastCalledWith(
+      'charges',
+      { residentId: 5, workspace: 'sources', until: '2026-11-04' },
+      { residentId: '5' },
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Xử lý ở Số dư →' }))
-    expect(onNavigate).toHaveBeenLastCalledWith('balance', { residentId: 5, focus: 'resident' })
+    expect(onNavigate).toHaveBeenLastCalledWith('balance', { residentId: 5, focus: 'resident' }, { residentId: '5' })
     // Việc đã xong không có nút
     expect(screen.queryByRole('button', { name: 'Xử lý ở Đồ gửi →' })).not.toBeInTheDocument()
   })
@@ -157,11 +157,33 @@ describe('DeathsPage', () => {
     await chooseResident()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Xử lý ở Đồ gửi →' }))
-    expect(onNavigate).toHaveBeenLastCalledWith('belongings', { residentId: 5 })
+    expect(onNavigate).toHaveBeenLastCalledWith('belongings', { residentId: 5 }, { residentId: '5' })
     fireEvent.click(screen.getByRole('button', { name: 'Xử lý ở Thuốc →' }))
-    expect(onNavigate).toHaveBeenLastCalledWith('medication', { residentId: 5 })
+    expect(onNavigate).toHaveBeenLastCalledWith('medication', { residentId: 5 }, { residentId: '5' })
     fireEvent.click(screen.getByRole('button', { name: 'Xử lý ở Cảnh báo →' }))
-    expect(onNavigate).toHaveBeenLastCalledWith('alerts', {})
+    expect(onNavigate).toHaveBeenLastCalledWith('alerts', {}, { residentId: '5' })
+  })
+
+  it('FR_071_bangViecSauQuaDoi_cungKieuDieuKienKetThuc_DatXanhChuaDatDo', async () => {
+    renderPage(vi.fn())
+    await chooseResident()
+
+    const table = await screen.findByRole('table', { name: 'Việc bắt buộc sau qua đời' })
+    expect(within(table).getByRole('columnheader', { name: 'Việc cần làm' })).toBeInTheDocument()
+    const belongings = within(table).getByRole('row', { name: /Đồ gửi/ })
+    expect(within(belongings).getByText('Đạt')).toBeInTheDocument()
+    const costs = within(table).getByRole('row', { name: /Chi phí kỳ cuối/ })
+    expect(within(costs).getByText('Chưa đạt')).toBeInTheDocument()
+    expect(within(costs).getByRole('button', { name: 'Xử lý ở Chi phí →' })).toBeInTheDocument()
+  })
+
+  it('FR_071_quayLaiTuManXuLy_vanChonSanNguoiCaoTuoi', async () => {
+    render(
+      <PermissionsProvider>
+        <DeathsPage residentId="5" />
+      </PermissionsProvider>,
+    )
+    expect(await screen.findByText('Phòng 201')).toBeInTheDocument()
   })
 
   it('FR_069_404_chuaCoBanGhiQuaDoi', async () => {
