@@ -80,12 +80,12 @@ describe('navForRole', () => {
     )
   })
 
-  it('bản mẫu: Trưởng tầng thấy đúng 33 mục trên menu', () => {
+  it('bản mẫu: Trưởng tầng thấy đúng 34 mục trên menu', () => {
     const floor = keys(navForRole('FLOOR_MANAGER'))
     expect(floor).toEqual([
       'dashboard', 'reports', 'notifications',
       'care-tasks', 'overdue-care-tasks', 'care-timetable', 'care-task-planning', 'care-plans',
-      'activity-sessions', 'interest-groups', 'quality-checks',
+      'activities', 'activity-sessions', 'interest-groups', 'quality-checks',
       'medication', 'alerts', 'incidents', 'measurement-schedules', 'facility-license',
       'meals',
       'residents', 'beds', 'absences',

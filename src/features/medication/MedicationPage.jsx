@@ -29,6 +29,7 @@ import { ReconciliationPanel } from './ReconciliationPanel'
 import { listWorklist } from './reconciliationApi'
 import { STATUS as RECONCILIATION_STATUS } from './reconciliationView'
 import { ResidentPicker } from './ResidentPicker'
+import { TakeAwayPanel } from './TakeAwayPanel'
 import { TemporaryNursePanel } from './TemporaryNursePanel'
 
 // Màn Phát thuốc (M14; spec 006 User Story 2, 6), theo DESIGN.md 5.1: lưới thẻ theo giờ dự kiến, mỗi thẻ là một
@@ -413,7 +414,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   // Q-514: Bác sĩ, Quản lý viện sửa cờ thuốc không kê đơn khi người tiếp nhận khai sai
   const canEditCatalog = can('MEDICATION_CATALOG', 'UPDATE')
   // Thuốc gia đình gửi cùng dòng quyền (006 FR-049)
-  const mode = ['reconciliation', 'family', 'newrx'].includes(chosenMode) && !canReconcile ? 'scheduled' : chosenMode
+  const mode = ['reconciliation', 'family', 'newrx', 'takeaway'].includes(chosenMode) && !canReconcile ? 'scheduled' : chosenMode
   const [filter, setFilter] = useState('Tất cả')
   const [search, setSearch] = useState('')
   const [round, setRound] = useState(null)
@@ -546,7 +547,9 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
               ? 'Xem và quản lý đơn thuốc đang hiệu lực, tạm dừng hoặc chờ đối chiếu.'
               : mode === 'family'
                 ? 'Lô thuốc gia đình gửi: gửi thêm thuốc đang dùng, thuốc dùng khi cần; báo sắp hết, hoàn trả, hủy.'
-                : mode === 'history'
+                : mode === 'takeaway'
+                  ? 'Giao thuốc cho lượt vắng và nhận lại thuốc chưa dùng khi trở về.'
+                  : mode === 'history'
                   ? 'Theo dõi lịch sử trạng thái và kết quả phát thuốc theo ngày.'
                   : canRecord
                     ? 'Liều của người cao tuổi được phân công cho bạn trong ca. Mỗi thẻ là một lượt phát: một người ở một mốc giờ.'
@@ -650,6 +653,19 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                 )}
               >
                 Lô thuốc
+              </ToggleGroupItem>
+            )}
+            {canReconcile && (
+              <ToggleGroupItem
+                value="takeaway"
+                className={cn(
+                  'rounded-full px-4 py-2.5 text-sm font-extrabold transition-all duration-200',
+                  mode === 'takeaway'
+                    ? '!bg-white !text-[#24496F] shadow-md border-2 border-[#24496F] -translate-y-0.5'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
+                )}
+              >
+                Thuốc mang theo
               </ToggleGroupItem>
             )}
             <ToggleGroupItem
@@ -852,6 +868,8 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
             setMode('prescriptions')
           }}
         />
+      ) : mode === 'takeaway' ? (
+        <TakeAwayPanel canRecord={canRecord} onSaved={setAnnouncement} />
       ) : mode === 'newrx' ? (
         <NewPrescriptionPanel
           initialResident={residentId ? { id: Number(residentId) } : null}
