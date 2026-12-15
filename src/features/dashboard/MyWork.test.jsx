@@ -253,6 +253,74 @@ describe('MyWork', () => {
     expect(screen.getByRole('group', { name: 'Đổi ca (1)' })).toBeInTheDocument()
   })
 
+  // Q-542: việc sau qua đời chưa xong, Mở vào màn Qua đời đã chọn sẵn người đó
+  it('Q542_viecSauQuaDoi_nhomQuaDoi_moManQuaDoiCuaNguoiDo', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 1,
+        items: [
+          {
+            flow: 'POST_DEATH',
+            subject: { type: 'DEATH_RECORD', id: 21 },
+            residentId: 9041,
+            title: 'Trịnh Văn Giáp · NCT-2026-009041',
+            steps: ['ENDING_COSTS', 'ENDING_BELONGINGS'],
+            since: '2026-12-15T02:00:00Z',
+          },
+        ],
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    const group = await screen.findByRole('group', { name: 'Qua đời (1)' })
+    expect(within(group).getByText('Gửi chốt chi phí kỳ cuối, Trả đồ gửi · chờ từ 15/12/2026')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Mở Trịnh Văn Giáp · NCT-2026-009041' }))
+    expect(onNavigate).toHaveBeenLastCalledWith('deaths', { residentId: 9041 })
+  })
+
+  // Q-542: bảng chi phí Chờ chốt của Quản lý viện; bảng kỳ cuối mở thẳng bảng, bảng tháng gộp mở màn Chi phí
+  it('Q542_bangChoChot_quanLyVien_moBangHoacManChiPhi', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 2,
+        items: [
+          {
+            flow: 'COST_CLOSING',
+            subject: { type: 'COST_STATEMENT', id: 14 },
+            residentId: 9041,
+            title: 'Trịnh Văn Giáp · NCT-2026-009041 · Bảng kỳ cuối tháng 12/2026',
+            steps: ['FINALIZE_STATEMENT'],
+            since: '2026-12-15T04:46:00Z',
+          },
+          {
+            flow: 'COST_CLOSING',
+            subject: { type: 'COST_PERIOD', id: 1 },
+            residentId: null,
+            title: 'Bảng chi phí tháng 12/2026 · 2 bảng',
+            steps: ['FINALIZE_STATEMENT'],
+            since: '2026-12-15T05:00:00Z',
+          },
+        ],
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+
+    const group = await screen.findByRole('group', { name: 'Chốt bảng chi phí (2)' })
+    expect(within(group).getAllByText('Duyệt và chốt bảng · chờ từ 15/12/2026')).toHaveLength(2)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Mở Trịnh Văn Giáp · NCT-2026-009041 · Bảng kỳ cuối tháng 12/2026' }),
+    )
+    expect(onNavigate).toHaveBeenLastCalledWith('charges', { statementId: 14 })
+    fireEvent.click(screen.getByRole('button', { name: 'Mở Bảng chi phí tháng 12/2026 · 2 bảng' }))
+    expect(onNavigate).toHaveBeenLastCalledWith('charges', {})
+  })
+
   // Q-515: phiếu đối chiếu chờ Bác sĩ xác nhận hoặc bị trả lại, Mở vào thẳng tab Đối chiếu thuốc của người đó
   it('Q515_phieuDoiChieu_moThangTabDoiChieuCuaNguoiDo', async () => {
     const item = (id, steps) => ({

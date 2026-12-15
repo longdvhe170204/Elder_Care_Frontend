@@ -255,9 +255,10 @@ function App() {
     window.history.replaceState(null, '', hashOf(nextPage, nextParams))
   }, [])
 
-  function navigate(nextPage, nextParams = {}) {
+  // returnParams: tham số để nút Quay lại mở lại màn hiện tại đúng chỗ (ví dụ người cao tuổi đã chọn ở màn Qua đời)
+  function navigate(nextPage, nextParams = {}, returnParams = params) {
     if (nextPage !== page || JSON.stringify(nextParams) !== JSON.stringify(params)) {
-      setTrail((current) => [...current, { page, params }].slice(-MAX_TRAIL))
+      setTrail((current) => [...current, { page, params: returnParams }].slice(-MAX_TRAIL))
     }
     show(nextPage, nextParams)
   }

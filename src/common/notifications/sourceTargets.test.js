@@ -14,6 +14,8 @@ describe('sourceNavigation', () => {
       { residentId: 9004, focus: 'resident' },
     ])
     expect(sourceNavigation({ type: 'M02.CONTRACT_EXPIRING', id: '9004' })).toEqual(['contracts', { contractId: 9004 }])
+    // Q-542: nhắc việc sau qua đời mở màn Qua đời của người đó (mã nguồn là mã người cao tuổi)
+    expect(sourceNavigation({ type: 'M02.POST_DEATH_TASKS', id: '9041' })).toEqual(['deaths', { residentId: 9041 }])
     expect(sourceNavigation({ type: 'M11.COST_STATEMENT', id: '31' })).toEqual(['charges', { statementId: 31 }])
     expect(sourceNavigation({ type: 'M02.RESIDENCY_ENDING', id: '14' })).toEqual([
       'residency-endings',

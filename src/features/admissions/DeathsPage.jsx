@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { PageHeader } from '@/common/PageHeader'
 import { PermissionDeniedState } from '@/common/PageState'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -21,6 +22,24 @@ import { Info, ReasonField, ResidentSelect } from './FormParts'
 // Qua đời (004 T065, T109; US8, FR-068 → FR-072, FR-071a, BR-M02-21, Q-522): bản ghi qua đời (nguyên nhân bị ẩn với Hành chính,
 // Kế toán), đính chính, danh sách việc bắt buộc sau qua đời (mục quyết toán không có ngoại lệ). Lệnh Ghi nhận
 // qua đời là lệnh của 001 ở tab Trạng thái của hồ sơ.
+
+// Nút Xử lý cho việc chưa xong (demo 2026-12-15, E): mở thẳng màn của feature sở hữu như điều kiện của Kết thúc lưu trú
+// (EndingParts HANDLERS); chi phí kỳ cuối gom tới ngày mất (Q-505).
+const HANDLERS = {
+  FINAL_PERIOD_COSTS: {
+    page: 'charges',
+    label: 'Chi phí',
+    params: (residentId, record) => ({
+      residentId,
+      workspace: 'sources',
+      until: new Date(record.deathAt).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }),
+    }),
+  },
+  BELONGINGS: { page: 'belongings', label: 'Đồ gửi', params: (residentId) => ({ residentId }) },
+  STORED_MEDICATION: { page: 'medication', label: 'Thuốc', params: (residentId) => ({ residentId }) },
+  ALERTS_INCIDENTS: { page: 'alerts', label: 'Cảnh báo', params: () => ({}) },
+  SETTLEMENT: { page: 'balance', label: 'Số dư', params: (residentId) => ({ residentId, focus: 'resident' }) },
+}
 
 function CorrectForm({ record, onDone, onCancel }) {
   const causeHidden = record.hiddenFields?.includes('cause')
@@ -88,9 +107,10 @@ function CorrectForm({ record, onDone, onCancel }) {
   )
 }
 
-export function DeathsPage() {
+// residentId: chọn sẵn khi quay lại từ màn Xử lý (nút Quay lại giữ người đã chọn)
+export function DeathsPage({ onNavigate, residentId: initialResidentId = '' }) {
   const { can } = usePermissions()
-  const [residentId, setResidentId] = useState('')
+  const [residentId, setResidentId] = useState(String(initialResidentId))
   const [record, setRecord] = useState(null)
   const [tasks, setTasks] = useState(null)
   const [missing, setMissing] = useState(false)
@@ -176,18 +196,47 @@ export function DeathsPage() {
 
       {tasks && (
         <Card className="gap-4 p-5">
-          <h2 className="type-card-title">Việc bắt buộc sau qua đời</h2>
-          <ul className="flex flex-col gap-3">
-            {tasks.items.map((i) => (
-              <li key={i.code} className="flex flex-wrap items-start justify-between gap-2">
-                <span className="flex flex-col">
-                  <span className="type-body-sm">{POST_DEATH_ITEMS[i.code] ?? i.code}</span>
-                  {i.basis && <span className="type-caption text-muted-foreground">{i.basis}</span>}
-                </span>
-                <StatusBadge status={POST_DEATH_STATUS[i.status] ?? i.status} />
-              </li>
-            ))}
-          </ul>
+          <h2 id="post-death-tasks-title" className="type-card-title">
+            Việc bắt buộc sau qua đời
+          </h2>
+          <Table aria-labelledby="post-death-tasks-title">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Việc</TableHead>
+                <TableHead>Trạng thái</TableHead>
+                <TableHead className="text-right">Việc cần làm</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {tasks.items.map((i) => {
+                const handler = i.status === 'NOT_COMPLETED' && record ? HANDLERS[i.code] : null
+                return (
+                  <TableRow key={i.code}>
+                    <TableCell className="whitespace-normal">
+                      <span className="type-body-sm">{POST_DEATH_ITEMS[i.code] ?? i.code}</span>
+                      {i.basis && <span className="block type-caption text-muted-foreground">{i.basis}</span>}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={POST_DEATH_STATUS[i.status] ?? i.status} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {handler && onNavigate && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            onNavigate(handler.page, handler.params(Number(residentId), record), { residentId })
+                          }
+                        >
+                          Xử lý ở {handler.label} →
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
           {tasks.closedAt && (
             <p className="type-body-sm">{`Hồ sơ lưu trú đã đóng lúc ${formatDateTime(tasks.closedAt)}.`}</p>
           )}
