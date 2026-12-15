@@ -84,6 +84,7 @@ function ConditionRow({ line, ending, onNavigate }) {
                   : handler.withResident
                     ? { residentId, ...(handler.focus && { focus: handler.focus }) }
                     : {},
+                { endingId: ending.id },
               )
             }
           >
