@@ -35,6 +35,8 @@ const FLOW_LABELS = {
   CARE_PLAN_REVIEW: 'Kế hoạch chăm sóc',
   RESIDENCY_CHANGE: 'Điều chỉnh hợp đồng',
   CARE_LEVEL_CHANGE: 'Đổi mức chăm sóc',
+  POST_DEATH: 'Qua đời',
+  COST_CLOSING: 'Chốt bảng chi phí',
 }
 const STEP_LABELS = {
   CONTACTS: 'Ghi người thân',
@@ -69,6 +71,7 @@ const STEP_LABELS = {
   REVISE_CHANGE_REQUEST: 'Người đại diện không đồng ý: sửa, gửi lại hoặc hủy',
   SIGN_ADDENDUM: 'Ghi nhận phụ lục đã ký',
   CREATE_CARE_LEVEL_CHANGE_REQUEST: 'Lập yêu cầu đổi mức chăm sóc',
+  FINALIZE_STATEMENT: 'Duyệt và chốt bảng',
 }
 // Màn mở của các luồng có nguồn việc riêng (000 FR-075b): [màn, tham số theo mã đối tượng]
 const OPEN_PAGES = {
@@ -83,6 +86,11 @@ const OPEN_PAGES = {
   WEEKLY_MENU: ['nutrition'],
   // BF-08 (2026-12-14): mở thẳng chi tiết yêu cầu điều chỉnh hợp đồng
   RESIDENCY_CHANGE_REQUEST: ['residency-changes', (id) => ({ id })],
+  // Q-542: việc sau qua đời chưa xong mở màn Qua đời đã chọn sẵn người cao tuổi
+  DEATH_RECORD: ['deaths', (id, item) => ({ residentId: item.residentId })],
+  // Q-542: bảng kỳ cuối, bảng bổ sung mở thẳng bảng; bảng tháng gộp mở màn Chi phí (bộ lọc Việc của tôi)
+  COST_STATEMENT: ['charges', (id) => ({ statementId: id })],
+  COST_PERIOD: ['charges', () => ({})],
 }
 
 function WorkRow({ item, title = item.title, detail, onOpen }) {
@@ -195,7 +203,7 @@ export function MyWork({ onNavigate, reloadKey }) {
       })
     else if (OPEN_PAGES[item.subject.type]) {
       const [page, params] = OPEN_PAGES[item.subject.type]
-      onNavigate?.(page, params?.(item.subject.id))
+      onNavigate?.(page, params?.(item.subject.id, item))
     } else if (item.subject.type === 'RESIDENT') {
       const id = item.subject.id
       if (item.steps[0] === 'BED') {
