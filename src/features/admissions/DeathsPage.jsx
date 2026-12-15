@@ -22,6 +22,24 @@ import { Info, ReasonField, ResidentSelect } from './FormParts'
 // Kế toán), đính chính, danh sách việc bắt buộc sau qua đời (mục quyết toán không có ngoại lệ). Lệnh Ghi nhận
 // qua đời là lệnh của 001 ở tab Trạng thái của hồ sơ.
 
+// Nút Xử lý cho việc chưa xong (demo 2026-12-15, E): mở thẳng màn của feature sở hữu như điều kiện của Kết thúc lưu trú
+// (EndingParts HANDLERS); chi phí kỳ cuối gom tới ngày mất (Q-505).
+const HANDLERS = {
+  FINAL_PERIOD_COSTS: {
+    page: 'charges',
+    label: 'Chi phí',
+    params: (residentId, record) => ({
+      residentId,
+      workspace: 'sources',
+      until: new Date(record.deathAt).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }),
+    }),
+  },
+  BELONGINGS: { page: 'belongings', label: 'Đồ gửi', params: (residentId) => ({ residentId }) },
+  STORED_MEDICATION: { page: 'medication', label: 'Thuốc', params: (residentId) => ({ residentId }) },
+  ALERTS_INCIDENTS: { page: 'alerts', label: 'Cảnh báo', params: () => ({}) },
+  SETTLEMENT: { page: 'balance', label: 'Số dư', params: (residentId) => ({ residentId, focus: 'resident' }) },
+}
+
 function CorrectForm({ record, onDone, onCancel }) {
   const causeHidden = record.hiddenFields?.includes('cause')
   const [cause, setCause] = useState('')
@@ -88,7 +106,7 @@ function CorrectForm({ record, onDone, onCancel }) {
   )
 }
 
-export function DeathsPage() {
+export function DeathsPage({ onNavigate }) {
   const { can } = usePermissions()
   const [residentId, setResidentId] = useState('')
   const [record, setRecord] = useState(null)
@@ -184,7 +202,20 @@ export function DeathsPage() {
                   <span className="type-body-sm">{POST_DEATH_ITEMS[i.code] ?? i.code}</span>
                   {i.basis && <span className="type-caption text-muted-foreground">{i.basis}</span>}
                 </span>
-                <StatusBadge status={POST_DEATH_STATUS[i.status] ?? i.status} />
+                <span className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={POST_DEATH_STATUS[i.status] ?? i.status} />
+                  {i.status === 'NOT_COMPLETED' && HANDLERS[i.code] && onNavigate && record && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        onNavigate(HANDLERS[i.code].page, HANDLERS[i.code].params(Number(residentId), record))
+                      }
+                    >
+                      Xử lý ở {HANDLERS[i.code].label} →
+                    </Button>
+                  )}
+                </span>
               </li>
             ))}
           </ul>

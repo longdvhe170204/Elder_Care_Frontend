@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { pickResident } from '@/test/pickResident'
 import { json, mockRoutes, problem } from '@/test/fetchRoutes'
@@ -28,10 +28,10 @@ const TASKS = {
   ],
 }
 
-function renderPage() {
+function renderPage(onNavigate) {
   return render(
     <PermissionsProvider>
-      <DeathsPage />
+      <DeathsPage onNavigate={onNavigate} />
     </PermissionsProvider>,
   )
 }
@@ -120,6 +120,48 @@ describe('DeathsPage', () => {
     expect(await screen.findByText('Phòng 201')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Xin ngoại lệ mục quyết toán…' })).not.toBeInTheDocument()
     expect(screen.getByText(/Hồ sơ lưu trú đã đóng/)).toBeInTheDocument()
+  })
+
+  it('FR_071_viecChuaXong_coNutXuLy_moManCuaViecDo', async () => {
+    const onNavigate = vi.fn()
+    renderPage(onNavigate)
+    await chooseResident()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Xử lý ở Chi phí →' }))
+    // Gom chi phí tới ngày mất theo giờ Việt Nam (05:30Z ngày 04/11 là 12:30 ngày 04/11)
+    expect(onNavigate).toHaveBeenLastCalledWith('charges', {
+      residentId: 5,
+      workspace: 'sources',
+      until: '2026-11-04',
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Xử lý ở Số dư →' }))
+    expect(onNavigate).toHaveBeenLastCalledWith('balance', { residentId: 5, focus: 'resident' })
+    // Việc đã xong không có nút
+    expect(screen.queryByRole('button', { name: 'Xử lý ở Đồ gửi →' })).not.toBeInTheDocument()
+  })
+
+  it('FR_071_viecDoGuiThuocCanhBaoChuaXong_moManTuongUng', async () => {
+    api.on(
+      'GET',
+      '/residents/5/post-death-tasks',
+      json(200, {
+        items: [
+          { code: 'BELONGINGS', status: 'NOT_COMPLETED' },
+          { code: 'STORED_MEDICATION', status: 'NOT_COMPLETED' },
+          { code: 'ALERTS_INCIDENTS', status: 'NOT_COMPLETED' },
+        ],
+      }),
+    )
+    const onNavigate = vi.fn()
+    renderPage(onNavigate)
+    await chooseResident()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Xử lý ở Đồ gửi →' }))
+    expect(onNavigate).toHaveBeenLastCalledWith('belongings', { residentId: 5 })
+    fireEvent.click(screen.getByRole('button', { name: 'Xử lý ở Thuốc →' }))
+    expect(onNavigate).toHaveBeenLastCalledWith('medication', { residentId: 5 })
+    fireEvent.click(screen.getByRole('button', { name: 'Xử lý ở Cảnh báo →' }))
+    expect(onNavigate).toHaveBeenLastCalledWith('alerts', {})
   })
 
   it('FR_069_404_chuaCoBanGhiQuaDoi', async () => {
