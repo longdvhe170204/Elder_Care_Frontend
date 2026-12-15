@@ -19,6 +19,8 @@ export const SOURCE_PAGES = {
   'M11.COST_STATEMENT': ['charges', 'statementId', 'Mở bảng chi phí'],
   'M02.RESIDENCY_ENDING': ['residency-endings', 'endingId', 'Mở hồ sơ kết thúc lưu trú'],
   'M02.ENDING_REQUEST': ['residency-endings', 'requestId', 'Xử lý yêu cầu kết thúc lưu trú'],
+  // Q-542: nhắc việc sau qua đời, mã nguồn là mã người cao tuổi
+  'M02.POST_DEATH_TASKS': ['deaths', 'residentId', 'Mở việc sau qua đời'],
   // Q-466: thông báo tới lượt của BF-01 cho Hành chính tiếp tục (thông báo thu tiền ban đầu của Kế toán nguồn là M11.BALANCE, Q-485)
   'M02.ADMISSION_APPLICATION': ['admission-workspace', 'id', 'Mở hồ sơ tiếp nhận'],
 }
