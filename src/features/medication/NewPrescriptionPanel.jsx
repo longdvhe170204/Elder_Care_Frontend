@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileUp, Plus, Trash2 } from 'lucide-react'
+import { FileUp, Plus, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
 import { postResidentsByResidentIdPrescriptionsNewPrescription } from '@/api/api006'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,17 +11,20 @@ import { cn } from '@/lib/utils'
 import { loadPrescriptionBoard } from './prescriptions'
 import { ResidentPicker } from './ResidentPicker'
 import { todayVN } from './doseRound'
-import { OPEN, SLOT, SOURCES, lineToItem, ordersToStop, splitTimes } from './newPrescription'
+import { OPEN, SLOT, lineToItem, ordersToStop, splitTimes } from './newPrescription'
 
 // Q-520: nhập đơn thuốc mới thay phiếu đối chiếu. Cả đơn nhập một lần; lưu là thuốc theo đơn cũ ngừng hết, thuốc mới
 // dùng ngay; thuốc dùng khi cần theo dặn gia đình giữ hoặc ngừng theo ý kiến bác sĩ khám trên danh sách thuốc in.
-const emptyLine = () => ({ name: '', strength: '', dose: '1', unit: 'viên', times: '08:00', qty: '', expiry: '' })
+// Phóng to ảnh đơn gốc để đọc khi nhập: 100% là vừa khung, mỗi bước 25%
+const ZOOM_MIN = 100
+const ZOOM_MAX = 300
+const ZOOM_STEP = 25
+const emptyLine = () => ({ name: '', strength: '', dose: '1', unit: 'viên', times: '08:00', note: '', endDate: '', qty: '', expiry: '' })
 
-export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }) {
+export function NewPrescriptionPanel({ initialResident = null, onResidentChange, onSaved, onDone }) {
   const [resident, setResident] = useState(initialResident)
   const [board, setBoard] = useState(null)
   const [header, setHeader] = useState({
-    source: null,
     facility: '',
     prescriber: '',
     date: todayVN(),
@@ -30,6 +33,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
   })
   // Ảnh/PDF đơn gốc: tải lên ngay, xem cạnh bảng thuốc khi nhập; lưu đơn thì gắn vào thuốc (Q-520)
   const [doc, setDoc] = useState(null)
+  const [zoom, setZoom] = useState(ZOOM_MIN)
   const [uploading, setUploading] = useState(false)
   const [lines, setLines] = useState([emptyLine()])
   const [prnMarks, setPrnMarks] = useState({})
@@ -64,6 +68,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
       const fileId = await uploadFile(file)
       const url = await loadFileUrl(fileId).catch(() => URL.createObjectURL(file))
       setDoc({ name: file.name, type: file.type, url })
+      setZoom(ZOOM_MIN)
       setHeader((h) => ({ ...h, fileId }))
     } catch (e) {
       setProblem(problemOf(e))
@@ -74,6 +79,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
 
   function pick(r) {
     setResident(r)
+    onResidentChange?.(r)
     setBoard(null)
     setLines([emptyLine()])
     setDoc(null)
@@ -91,21 +97,41 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
     resident?.name ??
     (board?.resident?.profileCode ? board.resident.name : null) ??
     `người cao tuổi mã ${resident?.id}`
-  // Cụ đang làm thủ tục vào viện: mặc định là thuốc đang dùng khi vào viện (BF-01 bước 12)
+  // Cụ đang làm thủ tục vào viện: thuốc chờ Hoàn tất tiếp nhận mới dùng (BF-01 bước 12, Q-57)
   const admission = board?.resident?.status === 'ADMISSION_IN_PROGRESS'
-  const source = header.source ?? (board?.resident?.status === 'ADMISSION_IN_PROGRESS' ? SOURCES[2] : SOURCES[0])
   const orders = board?.prescriptions ?? []
   const medications = board?.medications ?? []
   const prnOrders = orders.filter((o) => o.type === 'PRN' && OPEN.includes(o.statusCode))
   const stopping = ordersToStop(orders, prnMarks)
   const keeping = prnOrders.filter((o) => prnMarks[o.id] === 'keep')
   const filled = lines.filter((l) => l.name.trim())
-  const lineErrors = filled.map(
-    (l) =>
-      !(Number(String(l.dose).replace(',', '.')) > 0) ||
-      splitTimes(l.times).length === 0 ||
-      splitTimes(l.times).some((t) => !SLOT.test(t)),
-  )
+  // Bấm lưu rồi thì ô nào thiếu hoặc sai tô đỏ và ghi lỗi ngay dưới ô đó (DESIGN.md 7.4)
+  const headerErrors = submitted
+    ? {
+        facility: !header.facility.trim() && 'Nhập cơ sở kê đơn',
+        prescriber: !header.prescriber.trim() && 'Nhập bác sĩ kê đơn',
+        date: !header.date && 'Chọn ngày kê',
+      }
+    : {}
+  const today = todayVN()
+  const lineErrorsOf = (l) => {
+    const times = splitTimes(l.times)
+    return {
+      dose: !(Number(String(l.dose).replace(',', '.')) > 0) && 'Liều lớn hơn 0',
+      times: (times.length === 0 || times.some((t) => !SLOT.test(t))) && 'Giờ dạng HH:mm, cách nhau dấu phẩy',
+      endDate:
+        !!l.endDate &&
+        (l.endDate < today ? 'Không được trước hôm nay' : header.date && l.endDate < header.date && 'Không được trước ngày kê'),
+    }
+  }
+  const lineErrors = filled.map((l) => Object.values(lineErrorsOf(l)).some(Boolean))
+  const cellError = (msg) => msg && <span className="text-xs font-normal text-destructive">{msg}</span>
+  // Dưới ô Dùng đến ngày: ghi rõ từ hôm nay đến ngày nào, bao nhiêu ngày (tính cả hôm nay) để người nhập soát với đơn
+  const endHint = (end) => {
+    if (!end || end < today) return null
+    const n = Math.round((Date.parse(end) - Date.parse(today)) / 86400000) + 1
+    return `Từ hôm nay đến ${end.slice(8, 10)}/${end.slice(5, 7)} (${n} ngày)`
+  }
   const unmarked = prnOrders.filter((o) => !prnMarks[o.id])
   const missing =
     !header.facility.trim() ||
@@ -129,7 +155,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
     setProblem(null)
     try {
       const items = filled.map((l, idx) => {
-        const item = lineToItem(l, { ...header, source }, medications)
+        const item = lineToItem(l, header, medications)
         const confirms = issues
           .filter((i) => i.lineNumber === idx + 1)
           .map((i) => ({ issueCode: i.issueCode, reason: reasons[`${i.lineNumber}:${i.issueCode}`].trim() }))
@@ -180,31 +206,22 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
           </header>
           <ProblemAlert problem={problem} />
 
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-            <label className={field}>
-              Loại giấy *
-              <select
-                className="h-9 rounded-lg border bg-background px-2 text-sm text-foreground"
-                value={source}
-                onChange={(e) => setHeader((h) => ({ ...h, source: e.target.value }))}
-              >
-                {SOURCES.map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
-            </label>
-            <label className={field}>
-              Cơ sở kê đơn *
-              <Input value={header.facility} onChange={(e) => setHeader((h) => ({ ...h, facility: e.target.value }))} />
-            </label>
-            <label className={field}>
-              Bác sĩ kê đơn *
-              <Input value={header.prescriber} onChange={(e) => setHeader((h) => ({ ...h, prescriber: e.target.value }))} />
-            </label>
-            <label className={field}>
-              Ngày kê *
-              <Input type="date" value={header.date} onChange={(e) => setHeader((h) => ({ ...h, date: e.target.value }))} />
-            </label>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className={field}>
+              <label htmlFor="new-rx-facility">Cơ sở kê đơn *</label>
+              <Input id="new-rx-facility" value={header.facility} onChange={(e) => setHeader((h) => ({ ...h, facility: e.target.value }))} aria-invalid={headerErrors.facility ? true : undefined} />
+              {cellError(headerErrors.facility)}
+            </div>
+            <div className={field}>
+              <label htmlFor="new-rx-prescriber">Bác sĩ kê đơn *</label>
+              <Input id="new-rx-prescriber" value={header.prescriber} onChange={(e) => setHeader((h) => ({ ...h, prescriber: e.target.value }))} aria-invalid={headerErrors.prescriber ? true : undefined} />
+              {cellError(headerErrors.prescriber)}
+            </div>
+            <div className={field}>
+              <label htmlFor="new-rx-date">Ngày kê *</label>
+              <Input id="new-rx-date" type="date" value={header.date} onChange={(e) => setHeader((h) => ({ ...h, date: e.target.value }))} aria-invalid={headerErrors.date ? true : undefined} />
+              {cellError(headerErrors.date)}
+            </div>
             <label className={field}>
               Người giao thuốc
               <Input value={header.giver} onChange={(e) => setHeader((h) => ({ ...h, giver: e.target.value }))} />
@@ -236,7 +253,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
               ))}
             </datalist>
             <div className="overflow-x-auto rounded-xl border">
-              <Table className="min-w-[880px]">
+              <Table className="min-w-[1180px]">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-8">#</TableHead>
@@ -245,6 +262,8 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
                     <TableHead>Liều</TableHead>
                     <TableHead>Đơn vị</TableHead>
                     <TableHead>Giờ dùng</TableHead>
+                    <TableHead>Ghi chú</TableHead>
+                    <TableHead>Dùng đến ngày</TableHead>
                     <TableHead>Số lượng giao</TableHead>
                     <TableHead>Hạn dùng</TableHead>
                     <TableHead className="w-10">
@@ -254,24 +273,38 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
                 </TableHeader>
                 <TableBody>
                   {lines.map((l, i) => {
-                    const bad = submitted && l.name.trim() && lineErrors[filled.indexOf(l)]
+                    const errs = submitted && l.name.trim() ? lineErrorsOf(l) : {}
+                    if (submitted && filled.length === 0 && i === 0) errs.name = 'Nhập ít nhất một thuốc'
+                    const bad = Object.values(errs).some(Boolean)
                     return (
                       <TableRow key={i} className={cn(bad && 'bg-red-50/60 dark:bg-red-950/20')}>
                         <TableCell>{i + 1}</TableCell>
                         <TableCell>
-                          <Input aria-label={`Tên thuốc dòng ${i + 1}`} list="new-rx-catalog" value={l.name} onChange={(e) => setName(i, e.target.value)} />
+                          <Input aria-label={`Tên thuốc dòng ${i + 1}`} list="new-rx-catalog" value={l.name} onChange={(e) => setName(i, e.target.value)} aria-invalid={errs.name ? true : undefined} />
+                          {cellError(errs.name)}
                         </TableCell>
                         <TableCell>
                           <Input aria-label={`Hàm lượng dòng ${i + 1}`} value={l.strength} onChange={(e) => setLine(i, { strength: e.target.value })} />
                         </TableCell>
                         <TableCell>
-                          <Input aria-label={`Liều dòng ${i + 1}`} inputMode="decimal" value={l.dose} onChange={(e) => setLine(i, { dose: e.target.value })} />
+                          <Input aria-label={`Liều dòng ${i + 1}`} inputMode="decimal" value={l.dose} onChange={(e) => setLine(i, { dose: e.target.value })} aria-invalid={errs.dose ? true : undefined} />
+                          {cellError(errs.dose)}
                         </TableCell>
                         <TableCell>
                           <Input aria-label={`Đơn vị dòng ${i + 1}`} value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} />
                         </TableCell>
                         <TableCell>
-                          <Input aria-label={`Giờ dùng dòng ${i + 1}`} placeholder="08:00, 20:00" value={l.times} onChange={(e) => setLine(i, { times: e.target.value })} />
+                          <Input aria-label={`Giờ dùng dòng ${i + 1}`} placeholder="08:00, 20:00" value={l.times} onChange={(e) => setLine(i, { times: e.target.value })} aria-invalid={errs.times ? true : undefined} />
+                          {cellError(errs.times)}
+                        </TableCell>
+                        <TableCell>
+                          <Input aria-label={`Ghi chú dòng ${i + 1}`} placeholder="Sau ăn" value={l.note} onChange={(e) => setLine(i, { note: e.target.value })} />
+                        </TableCell>
+                        <TableCell>
+                          <Input aria-label={`Dùng đến ngày dòng ${i + 1}`} type="date" value={l.endDate} onChange={(e) => setLine(i, { endDate: e.target.value })} aria-invalid={errs.endDate ? true : undefined} />
+                          {errs.endDate ? cellError(errs.endDate) : (
+                            <span className="text-xs font-normal text-muted-foreground">{endHint(l.endDate) ?? 'Trống là dùng lâu dài'}</span>
+                          )}
                         </TableCell>
                         <TableCell>
                           <Input aria-label={`Số lượng dòng ${i + 1}`} inputMode="decimal" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} />
@@ -304,11 +337,33 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
           </div>
           {doc && (
             <figure className="flex flex-col gap-1">
-              <figcaption className="type-label">Đơn gốc</figcaption>
+              <figcaption className="flex items-center justify-between gap-2">
+                <span className="type-label">Đơn gốc</span>
+                {doc.type !== 'application/pdf' && (
+                  <span className="flex items-center gap-1">
+                    <Button type="button" variant="outline" size="icon-sm" aria-label="Thu nhỏ đơn" disabled={zoom <= ZOOM_MIN} onClick={() => setZoom((z) => Math.max(ZOOM_MIN, z - ZOOM_STEP))}>
+                      <ZoomOut className="size-4" aria-hidden />
+                    </Button>
+                    <span className="type-body-sm w-12 text-center tabular-nums" aria-live="polite">{`${zoom}%`}</span>
+                    <Button type="button" variant="outline" size="icon-sm" aria-label="Phóng to đơn" disabled={zoom >= ZOOM_MAX} onClick={() => setZoom((z) => Math.min(ZOOM_MAX, z + ZOOM_STEP))}>
+                      <ZoomIn className="size-4" aria-hidden />
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" disabled={zoom === ZOOM_MIN} onClick={() => setZoom(ZOOM_MIN)}>
+                      Vừa khung
+                    </Button>
+                  </span>
+                )}
+              </figcaption>
               {doc.type === 'application/pdf' ? (
                 <iframe title="Đơn thuốc gốc" src={doc.url} className="h-[480px] w-full rounded-xl border" />
               ) : (
-                <img src={doc.url} alt="Ảnh đơn thuốc gốc" className="max-h-[480px] w-full rounded-xl border object-contain" />
+                <div className="h-[480px] overflow-auto rounded-xl border">
+                  {zoom === ZOOM_MIN ? (
+                    <img src={doc.url} alt="Ảnh đơn thuốc gốc" className="h-full w-full object-contain" />
+                  ) : (
+                    <img src={doc.url} alt="Ảnh đơn thuốc gốc" className="h-auto max-w-none" style={{ width: `${zoom}%` }} />
+                  )}
+                </div>
               )}
             </figure>
           )}
@@ -357,7 +412,11 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
                 return (
                   <label key={k} className={field}>
                     Dòng {i.lineNumber}: {i.issueType === 'ALLERGY_CONFLICT' ? 'Dị ứng' : 'Trùng hoạt chất'} {i.activeIngredient ?? ''}
-                    <Input value={reasons[k] ?? ''} onChange={(e) => setReasons((r) => ({ ...r, [k]: e.target.value }))} />
+                    <Input
+                      value={reasons[k] ?? ''}
+                      onChange={(e) => setReasons((r) => ({ ...r, [k]: e.target.value }))}
+                      aria-invalid={(submitted && !reasons[k]?.trim()) || undefined}
+                    />
                   </label>
                 )
               })}
@@ -380,7 +439,7 @@ export function NewPrescriptionPanel({ initialResident = null, onSaved, onDone }
                 <span role="alert" className="type-body-sm text-red-700 dark:text-red-300">
                   {unmarked.length
                     ? `Chọn Tiếp tục hoặc Ngừng cho: ${unmarked.map((o) => o.drug).join(', ')}.`
-                    : 'Nhập đủ cơ sở kê, bác sĩ kê, ngày kê; mỗi thuốc có liều và giờ dùng dạng HH:mm.'}
+                    : 'Còn ô thiếu hoặc sai: xem các ô tô đỏ ở trên.'}
                 </span>
               )}
             </div>

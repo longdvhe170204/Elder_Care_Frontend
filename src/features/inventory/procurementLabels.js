@@ -6,8 +6,10 @@ export const PROCUREMENT_STATUS_LABELS = {
   PENDING_APPROVAL: 'Chờ duyệt',
   APPROVED: 'Đã duyệt',
   PENDING_RECONCILIATION: 'Chờ đối chiếu',
+  // Q-543 bỏ Lệch; nhãn giữ để đọc yêu cầu cũ (Kế toán đóng bằng Xác nhận khớp)
   DISCREPANCY: 'Lệch',
-  AWAITING_REIMBURSEMENT: 'Chờ thanh toán cho người mua',
+  // Q-543: khớp xong còn tiền chênh thì chờ Kế toán trả người mua hoặc bộ phận trả lại
+  AWAITING_REIMBURSEMENT: 'Chờ quyết toán',
   RECONCILED: 'Đã đối chiếu',
   REJECTED: 'Từ chối',
   CANCELLED: 'Đã hủy',
@@ -23,17 +25,6 @@ export const PROCUREMENT_TYPES = [
 
 const TYPE_LABELS = { ...Object.fromEntries(PROCUREMENT_TYPES), MEDICATION: 'Thuốc (loại đã bỏ)' }
 
-// Mức ưu tiên chỉ để bộ phận, Quản lý viện biết độ cần; không phải "Mua gấp theo bảng" (BF-18 bước 4b) nên không gọi là "Gấp"
-export const PRIORITIES = [
-  ['NORMAL', 'Thường'],
-  ['URGENT', 'Cần sớm'],
-]
-
-export const RESOLUTIONS = [
-  ['ACCEPT_DISCREPANCY', 'Chấp nhận lệch'],
-  ['REQUEST_REFUND', 'Yêu cầu bộ phận hoàn tiền'],
-]
-
 // Bộ lọc: "Cần tôi xử lý" là yêu cầu có lệnh người xem làm được (allowedCommands); Đã xong gộp các trạng thái cuối
 export const MINE = 'MINE'
 export const PROCUREMENT_FILTERS = [
@@ -43,8 +34,7 @@ export const PROCUREMENT_FILTERS = [
   ['PENDING_APPROVAL', 'Chờ duyệt', ['PENDING_APPROVAL']],
   ['APPROVED', 'Đã duyệt', ['APPROVED']],
   ['PENDING_RECONCILIATION', 'Chờ đối chiếu', ['PENDING_RECONCILIATION']],
-  ['DISCREPANCY', 'Lệch', ['DISCREPANCY']],
-  ['AWAITING_REIMBURSEMENT', 'Chờ thanh toán', ['AWAITING_REIMBURSEMENT']],
+  ['AWAITING_REIMBURSEMENT', 'Chờ quyết toán', ['AWAITING_REIMBURSEMENT']],
   ['DONE', 'Đã xong', ['RECONCILED', 'REJECTED', 'CANCELLED']],
 ]
 
@@ -58,7 +48,7 @@ export function inFilter(key) {
   return (r) => !statuses || statuses.includes(r.status)
 }
 
-// Hình thức đưa tiền, thanh toán cho người mua (Q-470)
+// Hình thức đưa tiền, trả hoặc hoàn phần chênh (Q-470, Q-543)
 export const METHODS = [
   ['CASH', 'Tiền mặt'],
   ['BANK_TRANSFER', 'Chuyển khoản'],
@@ -73,10 +63,6 @@ export const URGENT_ITEM_TYPES = PROCUREMENT_TYPES.filter(([code]) => ['INGREDIE
 
 export function typeLabel(code) {
   return TYPE_LABELS[code] ?? code
-}
-
-export function priorityLabel(code) {
-  return PRIORITIES.find(([c]) => c === code)?.[1] ?? code
 }
 
 // Yêu cầu loại thuốc lập trước Q-461: chưa tới trạng thái cuối thì chỉ còn Hủy
@@ -104,22 +90,19 @@ export function lineAmount(line) {
   return Number.isFinite(quantity) && Number.isFinite(price) ? Math.round(quantity * price) : 0
 }
 
-// Phần vượt số được duyệt khi ghi đã mua; mức cho phép CFG-M11-07 (mặc định 10%) do backend kiểm
-export function excessOf(actual, approved) {
-  if (actual === null || approved === null || approved === undefined || actual <= approved) return null
-  const over = actual - approved
-  return { over, percent: approved > 0 ? Math.round((over * 1000) / approved) / 10 : null }
+// Q-543: người đi mua là người trả tiền hàng; phần chênh = số thực tế − số đã tạm ứng (chưa tạm ứng là 0; yêu cầu hủy sau
+// khi tạm ứng thì số thực tế là 0); dương Kế toán trả người mua, âm bộ phận trả lại
+export function settlementOf(request) {
+  return (request.actualAmount ?? 0) - (request.advance?.amount ?? 0)
 }
 
-// Các bước của BF-18 cho thanh tiến trình: Lập → Duyệt → Mua, ghi đã mua → Đối chiếu (→ Thanh toán cho người mua)
+// Các bước của BF-18 cho thanh tiến trình: Lập → Duyệt → Mua, ghi đã mua → Đối chiếu (Q-543: trả, thu phần chênh cùng bước)
 export function progressSteps(request) {
-  const reimburse = request.selfAdvanced || request.status === 'AWAITING_REIMBURSEMENT' || !!request.reimbursement
   const steps = [
     'Lập yêu cầu',
     request.approvalBasis === 'URGENT_LIST' ? 'Duyệt theo bảng mua gấp' : 'Quản lý viện duyệt',
     'Mua, ghi đã mua',
     'Kế toán đối chiếu',
-    ...(reimburse ? ['Thanh toán cho người mua'] : []),
   ]
   const current = {
     DRAFT: 0,
@@ -127,7 +110,7 @@ export function progressSteps(request) {
     APPROVED: 2,
     PENDING_RECONCILIATION: 3,
     DISCREPANCY: 3,
-    AWAITING_REIMBURSEMENT: 4,
+    AWAITING_REIMBURSEMENT: 3,
     RECONCILED: steps.length,
   }[request.status]
   // Từ chối, Đã hủy: dừng ở bước đang làm, các bước sau không làm nữa
@@ -155,18 +138,18 @@ export function waitingFor(request) {
       if (request.type === 'SERVICE') return 'Phụ trách bộ phận thuê làm, ghi kết quả bảo trì rồi ghi đã mua'
       return 'Phụ trách bộ phận mua rồi ghi đã mua'
     case 'PENDING_RECONCILIATION':
-      return request.excessReason && !request.excessApproved
-        ? 'Quản lý viện chấp nhận phần vượt'
-        : 'Kế toán đối chiếu chứng từ'
     case 'DISCREPANCY':
-      return request.discrepancyResolution === 'REQUEST_REFUND'
-        ? 'Bộ phận hoàn tiền, Kế toán xác nhận'
-        : 'Quản lý viện xử lý lệch'
+      return 'Kế toán đối chiếu chứng từ'
     case 'AWAITING_REIMBURSEMENT':
-      return 'Kế toán thanh toán cho người mua'
+      return settlementLabel(settlementOf(request))
     default:
       return null
   }
+}
+
+// Chiều tiền của bước quyết toán (Q-543)
+export function settlementLabel(difference) {
+  return difference >= 0 ? `Kế toán trả người mua ${money(difference)}` : `bộ phận trả lại ${money(-difference)}`
 }
 
 // Hôm nay theo giờ Việt Nam, dạng yyyy-MM-dd cho thuộc tính max của ô ngày

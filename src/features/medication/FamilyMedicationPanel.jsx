@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Package, Plus } from 'lucide-react'
+import { Eye, Package, Plus } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -49,7 +49,6 @@ const CONCENTRATION_PRESETS = ['5 mg', '10 mg', '20 mg', '40 mg', '100 mg', '250
 const UNIT_PRESETS = ['viên', 'gói', 'ống', 'lọ', 'chai', 'tuýp', 'ml', 'giọt']
 const DOSAGE_FORM_PRESETS = ['Viên nén', 'Viên nang', 'Viên sủi', 'Gói bột', 'Siro', 'Dung dịch', 'Thuốc nhỏ', 'Kem bôi', 'Miếng dán']
 const ROUTE_PRESETS = ['Uống', 'Ngậm', 'Bôi ngoài', 'Nhỏ mắt', 'Nhỏ tai', 'Xịt / Hít', 'Đặt', 'Tiêm dưới da']
-const PACKAGING_PRESETS = ['Nguyên vẹn, rõ nhãn mác', 'Nguyên vẹn', 'Bao bì có vết rách nhẹ', 'Mất nhãn']
 const RELATIONSHIP_PRESETS = ['Con', 'Cháu', 'Vợ/Chồng', 'Anh/Chị/Em', 'Người giám hộ', 'Người quen']
 
 const ACTIONS = {
@@ -144,8 +143,15 @@ function BoundOrders({ batch, prescriptions, onOpenOrder }) {
 }
 
 // Bảng lô thuốc gia đình gửi (mẫu Danh sách và khung chi tiết): đủ thông tin của thẻ cũ, lệnh ở khung chi tiết
+const BATCH_PAGE_SIZE = 10
+
 function BatchTable({ rows, medications, prescriptions = [], selectedId, onOpen, onOpenOrder }) {
+  const [page, setPage] = useState(1)
+  const totalPages = Math.max(1, Math.ceil(rows.length / BATCH_PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pagedRows = rows.slice((safePage - 1) * BATCH_PAGE_SIZE, safePage * BATCH_PAGE_SIZE)
   return (
+    <div className="flex flex-col gap-3">
     <div className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <Table>
         <TableHeader>
@@ -157,30 +163,23 @@ function BatchTable({ rows, medications, prescriptions = [], selectedId, onOpen,
             <TableHead>Loại</TableHead>
             <TableHead>Dùng cho thuốc</TableHead>
             <TableHead>Trạng thái</TableHead>
+            <TableHead className="w-14">
+              <span className="sr-only">Xem</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((b) => {
+          {pagedRows.map((b) => {
             const drug = nameOf(b, medications)
             return (
               <TableRow
                 key={b.id}
                 aria-selected={selectedId === b.id}
-                className={cn('cursor-pointer align-top', selectedId === b.id && 'bg-sky-50/70 dark:bg-sky-950/30')}
-                onClick={() => onOpen(b)}
+                className={cn('align-top', selectedId === b.id && 'bg-sky-50/70 dark:bg-sky-950/30')}
               >
                 <TableCell className="text-xs tabular-nums text-slate-600">{b.id}</TableCell>
                 <TableCell className="min-w-40">
-                  <button
-                    type="button"
-                    className="text-left font-bold text-slate-900 underline-offset-2 hover:underline dark:text-slate-100"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onOpen(b)
-                    }}
-                  >
-                    {drug}
-                  </button>
+                  <span className="font-bold text-slate-900 dark:text-slate-100">{drug}</span>
                   <span className="block text-[11px] text-slate-500">
                     {[b.concentration, b.customActiveIngredient && `Hoạt chất ${b.customActiveIngredient}`].filter(Boolean).join(' · ')}
                   </span>
@@ -198,11 +197,58 @@ function BatchTable({ rows, medications, prescriptions = [], selectedId, onOpen,
                 <TableCell>
                   <BatchStatusBadge batch={b} />
                 </TableCell>
+                <TableCell className="text-center">
+                  <Button
+                    type="button"
+                    variant={selectedId === b.id ? 'default' : 'outline'}
+                    size="icon"
+                    className={cn(
+                      'mx-auto size-9 rounded-xl shadow-2xs transition-all duration-200',
+                      selectedId === b.id
+                        ? 'bg-[#24496F] text-white shadow-sm hover:bg-[#1B365D]'
+                        : 'border-border/80 text-muted-foreground hover:border-[#24496F] hover:bg-[#24496F]/10 hover:text-[#24496F]',
+                    )}
+                    aria-label={`Xem lô ${drug}`}
+                    onClick={() => onOpen(b)}
+                  >
+                    <Eye aria-hidden className="size-4" />
+                  </Button>
+                </TableCell>
               </TableRow>
             )
           })}
         </TableBody>
       </Table>
+    </div>
+    {rows.length > 0 && (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white px-4 py-2.5 text-xs shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <span className="font-medium text-slate-500">
+          Trang <strong className="text-slate-900 dark:text-slate-100">{safePage}</strong> / {totalPages} ({rows.length} lô)
+        </span>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 rounded-xl px-3 text-xs font-semibold"
+            disabled={safePage <= 1}
+            onClick={() => setPage(Math.max(1, safePage - 1))}
+          >
+            Trước
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 rounded-xl px-3 text-xs font-semibold"
+            disabled={safePage >= totalPages}
+            onClick={() => setPage(Math.min(totalPages, safePage + 1))}
+          >
+            Sau
+          </Button>
+        </div>
+      </div>
+    )}
     </div>
   )
 }
@@ -219,7 +265,6 @@ function drugDefaults() {
     quantity: '',
     unit: 'viên',
     expiryDate: '',
-    packagingCondition: '',
     labelOk: true,
     expiryOk: true,
     packagingOk: true,
@@ -313,6 +358,16 @@ function ReceiveForm({
   // Q-513: lô khớp đơn đang dùng tự gắn vào đơn đó; toa tái khám đổi liều thì dùng "Đối chiếu toa ngoài" (Thay đổi liều)
   // Q-520: không còn phiếu đối chiếu; thuốc theo đơn chưa có thuốc khớp thì nhập ở tab "Nhận đơn thuốc mới"
   const willSendReconcile = false
+  // Gửi thêm thuốc đang dùng: ô tên chỉ gợi ý thuốc theo đơn cụ đang dùng (Q-513)
+  const currentMeds = prescriptions
+    .filter(
+      (p) =>
+        p.prescriptionType === 'PERIODIC' &&
+        (p.status === 'ACTIVE' || p.status === 'PENDING_EFFECTIVE') &&
+        (!p.medicationSource || p.medicationSource === 'FAMILY_SENT'),
+    )
+    .map((p) => medications.find((m) => m.id === p.medicationId))
+    .filter((m, k, all) => m && all.findIndex((x) => x?.id === m.id) === k)
   const needsNewRx = form.hasPrescription && !matchingOrder
   // Q-519 (thay ngoại lệ Q-517): thuốc theo toa chưa có đơn luôn gửi Bác sĩ đối chiếu, kể cả khi cụ chưa có đơn nào
   const willCreatePrn = !form.hasPrescription && allChecksPass && !matchingOrder && form.makePrnOrder
@@ -343,15 +398,71 @@ function ReceiveForm({
     !form.unit.trim() ||
     !(Number(form.quantity) > 0) ||
     !form.expiryDate ||
-    !form.packagingCondition.trim() ||
     !form.deliverer.trim() ||
     reconMissing ||
     prnMissing ||
     prnReasonMissing ||
     needsNewRx
+  // Bấm lưu rồi thì ô nào thiếu hoặc sai tô đỏ và ghi lỗi ngay dưới ô đó (DESIGN.md 7.4)
+  const requiredErrors = submitted
+    ? {
+        customName: !form.customName.trim() && 'Nhập tên thuốc',
+        concentration: !form.concentration.trim() && 'Nhập hàm lượng',
+        quantity: !(Number(form.quantity) > 0) && 'Số lượng lớn hơn 0',
+        unit: !form.unit.trim() && 'Nhập đơn vị',
+        expiryDate: !form.expiryDate && 'Chọn hạn dùng',
+        deliverer: !form.deliverer.trim() && 'Nhập người giao',
+        ...(willCreatePrn && {
+          prnIndication: !form.prnIndication.trim() && 'Nhập khi nào thì dùng thuốc',
+          prnDosage: !(Number(form.prnDosage) > 0) && 'Liều lớn hơn 0',
+          prnMinHours: !(Number(form.prnMinHours) > 0) && 'Số giờ lớn hơn 0',
+          prnMax24h: !(Number(form.prnMax24h) >= 1) && 'Ít nhất 1 lần',
+          prnThreshold:
+            form.prnThreshold.trim() !== '' &&
+            !Number.isFinite(Number(form.prnThreshold.replace(',', '.'))) &&
+            'Nhập số, ví dụ 38.5',
+        }),
+      }
+    : {}
+  // Q-513: lô sẽ tự gắn vào thuốc đang dùng nên phải khớp hết thuốc đó; khác thì báo ngay tại ô, chưa cần bấm lưu
+  const orderMed = matchingOrder ? medications.find((m) => m.id === matchingOrder.medicationId) : null
+  const differ = (key, label, expected) =>
+    norm(form[key]) !== '' &&
+    norm(expected) !== '' &&
+    norm(form[key]) !== norm(expected) &&
+    `Khác ${label} với thuốc ${matchingOrder.id} ${orderMed.name} (${expected.trim()})`
+  const mismatchErrors = orderMed
+    ? {
+        customActiveIngredient: differ('customActiveIngredient', 'hoạt chất', orderMed.activeIngredientText),
+        dosageForm: differ('dosageForm', 'dạng thuốc', orderMed.dosageForm),
+        route: differ('route', 'đường dùng', matchingOrder.route || orderMed.defaultRoute),
+        unit: differ('unit', 'đơn vị', orderMed.usageUnit),
+      }
+    : {}
+  const mismatch = Object.values(mismatchErrors).some(Boolean)
+  const fieldErrors = { ...mismatchErrors }
+  for (const [k, v] of Object.entries(requiredErrors)) if (v) fieldErrors[k] = v
+  const fieldsBad = Object.values(fieldErrors).some(Boolean)
+  const invalid = (f) => (fieldErrors[f] ? true : undefined)
+  const errorOf = (f) => fieldErrors[f] && <FieldError>{fieldErrors[f]}</FieldError>
 
   function handleNameChange(val) {
     const trimmed = val.trim().toLowerCase()
+    // Chọn thuốc cụ đang dùng: điền đúng thông tin của thuốc đó để lô khớp đơn (cùng thuốc, cùng hàm lượng)
+    const current = form.hasPrescription && trimmed ? currentMeds.filter((m) => m.name?.trim().toLowerCase() === trimmed) : []
+    if (current.length === 1) {
+      const med = current[0]
+      set({
+        customName: val,
+        medicationId: String(med.id),
+        concentration: med.concentration || '',
+        unit: med.usageUnit || form.unit,
+        dosageForm: med.dosageForm || form.dosageForm,
+        route: med.defaultRoute || form.route,
+        customActiveIngredient: med.activeIngredientText || form.customActiveIngredient,
+      })
+      return
+    }
     const exactMed = trimmed
       ? medications.find((m) => m.active !== false && m.name?.trim().toLowerCase() === trimmed)
       : null
@@ -373,7 +484,7 @@ function ReceiveForm({
   async function submit(event, another = false) {
     event.preventDefault()
     setSubmitted(true)
-    if (missing) return
+    if (missing || mismatch) return
     setSaving(true)
     setProblem(null)
     try {
@@ -397,7 +508,6 @@ function ReceiveForm({
         quantity: Number(form.quantity),
         unit: unitTrimmed,
         expiryDate: form.expiryDate,
-        packagingCondition: form.packagingCondition.trim(),
         hasPrescription: form.hasPrescription,
         deliverer: {
           type: 'FAMILY_MEMBER',
@@ -505,9 +615,10 @@ function ReceiveForm({
   // Ô tự điền theo danh mục khi chọn tên thuốc: bấm vào là chọn hết để gõ thay, không gõ nối vào giá trị có sẵn
   const selectAll = (e) => e.target.select()
   const text = (id, label, field, extra = {}) => (
-    <Field data-invalid={(submitted && !String(form[field] ?? '').trim() && true) || undefined}>
+    <Field data-invalid={invalid(field)}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input id={id} value={form[field]} onChange={(e) => set({ [field]: e.target.value })} className="h-11" {...extra} />
+      <Input id={id} value={form[field]} onChange={(e) => set({ [field]: e.target.value })} className="h-11" aria-invalid={invalid(field)} {...extra} />
+      {errorOf(field)}
     </Field>
   )
 
@@ -532,6 +643,13 @@ function ReceiveForm({
                 {[m.concentration, m.activeIngredientText].filter(Boolean).join(' · ')}
               </option>
             ))}
+        </datalist>
+        <datalist id="fm-current-list">
+          {currentMeds.map((m) => (
+            <option key={m.id} value={m.name}>
+              {[m.concentration, m.activeIngredientText].filter(Boolean).join(' · ')}
+            </option>
+          ))}
         </datalist>
         <datalist id="fm-ingredient-list">
           {allergens.map((a) => (
@@ -558,11 +676,6 @@ function ReceiveForm({
             <option key={r} value={r} />
           ))}
         </datalist>
-        <datalist id="fm-pack-list">
-          {PACKAGING_PRESETS.map((p) => (
-            <option key={p} value={p} />
-          ))}
-        </datalist>
         <datalist id="fm-rel-list">
           {RELATIONSHIP_PRESETS.map((r) => (
             <option key={r} value={r} />
@@ -575,70 +688,6 @@ function ReceiveForm({
             </option>
           ))}
         </datalist>
-
-        <Field data-invalid={(submitted && !form.customName.trim() && true) || undefined}>
-          <FieldLabel htmlFor="fm-name">Tên thuốc *</FieldLabel>
-          <Input
-            id="fm-name"
-            list="fm-med-list"
-            placeholder="Nhập tên thuốc (VD: Paracetamol, Efferalgan…)"
-            value={form.customName}
-            onChange={(e) => handleNameChange(e.target.value)}
-            className="h-11"
-          />
-          <FieldDescription>Có thể gõ thuốc bất kỳ hoặc chọn từ thuốc đã tiếp nhận trước đó.</FieldDescription>
-        </Field>
-
-        <div className="grid grid-cols-2 gap-3">
-          <Field>
-            <FieldLabel htmlFor="fm-ingredient">Hoạt chất chính</FieldLabel>
-            <Input
-              id="fm-ingredient"
-              list="fm-ingredient-list"
-              placeholder="VD: Paracetamol, Amlodipin…"
-              value={form.customActiveIngredient}
-              onChange={(e) => set({ customActiveIngredient: e.target.value })}
-              onFocus={selectAll}
-              className="h-11"
-            />
-          </Field>
-          {text('fm-conc', 'Hàm lượng *', 'concentration', { placeholder: '500 mg', list: 'fm-conc-list', onFocus: selectAll })}
-          <Field>
-            <FieldLabel htmlFor="fm-form">Dạng thuốc</FieldLabel>
-            <Input
-              id="fm-form"
-              list="fm-form-list"
-              placeholder="Viên nén"
-              value={form.dosageForm}
-              onChange={(e) => set({ dosageForm: e.target.value })}
-              onFocus={selectAll}
-              className="h-11"
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="fm-route">Đường dùng</FieldLabel>
-            <Input
-              id="fm-route"
-              list="fm-route-list"
-              placeholder="Uống"
-              value={form.route}
-              onChange={(e) => set({ route: e.target.value })}
-              onFocus={selectAll}
-              className="h-11"
-            />
-          </Field>
-          {text('fm-qty', 'Số lượng lúc nhận *', 'quantity', { inputMode: 'decimal' })}
-          {text('fm-unit', 'Đơn vị *', 'unit', { placeholder: 'viên', list: 'fm-unit-list', onFocus: selectAll })}
-          {text('fm-exp', 'Hạn dùng *', 'expiryDate', { type: 'date' })}
-          {text('fm-pack', 'Tình trạng bao bì *', 'packagingCondition', { placeholder: 'Nguyên vẹn...', list: 'fm-pack-list' })}
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          {text('fm-deliverer', 'Người giao *', 'deliverer', { placeholder: 'Tên người thân / người giao', list: 'fm-deliverer-list' })}
-          <Field>
-            <FieldLabel htmlFor="fm-rel">Quan hệ</FieldLabel>
-            <Input id="fm-rel" value={form.relationship} onChange={(e) => set({ relationship: e.target.value })} placeholder="Con..." list="fm-rel-list" className="h-11" />
-          </Field>
-        </div>
 
         <fieldset className="flex flex-col gap-2 rounded-lg border p-3">
           <legend className="px-1 type-label">Phân loại thuốc tiếp nhận</legend>
@@ -689,6 +738,84 @@ function ReceiveForm({
           )}
         </fieldset>
 
+        <Field data-invalid={invalid('customName')}>
+          <FieldLabel htmlFor="fm-name">Tên thuốc *</FieldLabel>
+          <Input
+            id="fm-name"
+            list={form.hasPrescription ? 'fm-current-list' : 'fm-med-list'}
+            placeholder={form.hasPrescription ? 'Chọn thuốc cụ đang dùng' : 'Nhập tên thuốc (VD: Paracetamol, Efferalgan…)'}
+            value={form.customName}
+            onChange={(e) => handleNameChange(e.target.value)}
+            className="h-11"
+            aria-invalid={invalid('customName')}
+          />
+          <FieldDescription>
+            {form.hasPrescription
+              ? currentMeds.length
+                ? 'Chọn thuốc cụ đang dùng: hàm lượng, đơn vị, dạng thuốc tự điền theo thuốc đó.'
+                : 'Cụ chưa có thuốc theo đơn đang dùng. Có đơn thuốc mới thì nhập ở tab Nhận đơn thuốc mới.'
+              : 'Có thể gõ thuốc bất kỳ hoặc chọn từ thuốc đã tiếp nhận trước đó.'}
+          </FieldDescription>
+          {errorOf('customName')}
+        </Field>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field data-invalid={invalid('customActiveIngredient')}>
+            <FieldLabel htmlFor="fm-ingredient">Hoạt chất chính</FieldLabel>
+            <Input
+              id="fm-ingredient"
+              list="fm-ingredient-list"
+              placeholder="VD: Paracetamol, Amlodipin…"
+              value={form.customActiveIngredient}
+              onChange={(e) => set({ customActiveIngredient: e.target.value })}
+              onFocus={selectAll}
+              className="h-11"
+              aria-invalid={invalid('customActiveIngredient')}
+            />
+            {errorOf('customActiveIngredient')}
+          </Field>
+          {text('fm-conc', 'Hàm lượng *', 'concentration', { placeholder: '500 mg', list: 'fm-conc-list', onFocus: selectAll })}
+          <Field data-invalid={invalid('dosageForm')}>
+            <FieldLabel htmlFor="fm-form">Dạng thuốc</FieldLabel>
+            <Input
+              id="fm-form"
+              list="fm-form-list"
+              placeholder="Viên nén"
+              value={form.dosageForm}
+              onChange={(e) => set({ dosageForm: e.target.value })}
+              onFocus={selectAll}
+              className="h-11"
+              aria-invalid={invalid('dosageForm')}
+            />
+            {errorOf('dosageForm')}
+          </Field>
+          <Field data-invalid={invalid('route')}>
+            <FieldLabel htmlFor="fm-route">Đường dùng</FieldLabel>
+            <Input
+              id="fm-route"
+              list="fm-route-list"
+              placeholder="Uống"
+              value={form.route}
+              onChange={(e) => set({ route: e.target.value })}
+              onFocus={selectAll}
+              className="h-11"
+              aria-invalid={invalid('route')}
+            />
+            {errorOf('route')}
+          </Field>
+          {text('fm-qty', 'Số lượng lúc nhận *', 'quantity', { inputMode: 'decimal' })}
+          {text('fm-unit', 'Đơn vị *', 'unit', { placeholder: 'viên', list: 'fm-unit-list', onFocus: selectAll })}
+          {text('fm-exp', 'Hạn dùng *', 'expiryDate', { type: 'date' })}
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {text('fm-deliverer', 'Người giao *', 'deliverer', { placeholder: 'Tên người thân / người giao', list: 'fm-deliverer-list' })}
+          <Field>
+            <FieldLabel htmlFor="fm-rel">Quan hệ</FieldLabel>
+            <Input id="fm-rel" value={form.relationship} onChange={(e) => set({ relationship: e.target.value })} placeholder="Con..." list="fm-rel-list" className="h-11" />
+          </Field>
+        </div>
+
+
 
         {!form.hasPrescription && allChecksPass && !matchingOrder && (
           <fieldset className="flex flex-col gap-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3 dark:border-emerald-900 dark:bg-emerald-950/20">
@@ -703,31 +830,35 @@ function ReceiveForm({
             </label>
             {form.makePrnOrder && (
               <>
-                <Field data-invalid={(submitted && !form.prnIndication.trim()) || undefined}>
+                <Field data-invalid={invalid('prnIndication')}>
                   <FieldLabel htmlFor="fm-prn-indication">Dùng khi nào *</FieldLabel>
                   <Input
                     id="fm-prn-indication"
                     value={form.prnIndication}
                     onChange={(e) => set({ prnIndication: e.target.value })}
                     placeholder="Ví dụ: sốt từ 38.5°C; đau đầu"
+                    aria-invalid={invalid('prnIndication')}
                   />
                   <FieldDescription>
                     Ghi đúng lời gia đình. Mỗi ý cách nhau bằng dấu chấm phẩy; khi ghi lần dùng sẽ chọn nhanh từ các ý này.
                   </FieldDescription>
-                  {submitted && !form.prnIndication.trim() && <FieldError>Nhập khi nào thì dùng thuốc</FieldError>}
+                  {errorOf('prnIndication')}
                 </Field>
                 <div className="grid grid-cols-3 gap-3">
-                  <Field>
+                  <Field data-invalid={invalid('prnDosage')}>
                     <FieldLabel htmlFor="fm-prn-dosage">Liều mỗi lần ({form.unit || 'viên'})</FieldLabel>
-                    <Input id="fm-prn-dosage" inputMode="decimal" value={form.prnDosage} onChange={(e) => set({ prnDosage: e.target.value })} />
+                    <Input id="fm-prn-dosage" inputMode="decimal" value={form.prnDosage} onChange={(e) => set({ prnDosage: e.target.value })} aria-invalid={invalid('prnDosage')} />
+                    {errorOf('prnDosage')}
                   </Field>
-                  <Field>
+                  <Field data-invalid={invalid('prnMinHours')}>
                     <FieldLabel htmlFor="fm-prn-min">Cách ít nhất (giờ)</FieldLabel>
-                    <Input id="fm-prn-min" inputMode="decimal" value={form.prnMinHours} onChange={(e) => set({ prnMinHours: e.target.value })} />
+                    <Input id="fm-prn-min" inputMode="decimal" value={form.prnMinHours} onChange={(e) => set({ prnMinHours: e.target.value })} aria-invalid={invalid('prnMinHours')} />
+                    {errorOf('prnMinHours')}
                   </Field>
-                  <Field>
+                  <Field data-invalid={invalid('prnMax24h')}>
                     <FieldLabel htmlFor="fm-prn-max">Tối đa / 24 giờ</FieldLabel>
-                    <Input id="fm-prn-max" inputMode="numeric" value={form.prnMax24h} onChange={(e) => set({ prnMax24h: e.target.value })} />
+                    <Input id="fm-prn-max" inputMode="numeric" value={form.prnMax24h} onChange={(e) => set({ prnMax24h: e.target.value })} aria-invalid={invalid('prnMax24h')} />
+                    {errorOf('prnMax24h')}
                   </Field>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
@@ -748,7 +879,7 @@ function ReceiveForm({
                     </select>
                   </Field>
                   {form.prnMeasure && (
-                    <Field>
+                    <Field data-invalid={invalid('prnThreshold')}>
                       <FieldLabel htmlFor="fm-prn-threshold">Dùng khi từ (không bắt buộc)</FieldLabel>
                       <Input
                         id="fm-prn-threshold"
@@ -756,7 +887,9 @@ function ReceiveForm({
                         value={form.prnThreshold}
                         onChange={(e) => set({ prnThreshold: e.target.value })}
                         placeholder="Ví dụ 38.5"
+                        aria-invalid={invalid('prnThreshold')}
                       />
+                      {errorOf('prnThreshold')}
                     </Field>
                   )}
                 </div>
@@ -789,15 +922,13 @@ function ReceiveForm({
           </div>
         )}
 
-        {submitted && missing && (
+        {submitted && (missing || mismatch) && (
           <FieldError>
             {needsNewRx
               ? 'Thuốc theo đơn chưa có trong Thuốc của cụ: nhập ở tab Nhận đơn thuốc mới.'
-              : prnMissing
-                ? 'Nhập đủ hướng dẫn dùng: dùng khi nào, liều mỗi lần, số giờ cách nhau, số lần tối đa trong 24 giờ.'
-                : prnReasonMissing
-                  ? 'Ghi lý do xác nhận cho cảnh báo ở trên để lưu.'
-                  : 'Nhập đủ: tên thuốc, hàm lượng, đơn vị, số lượng, hạn dùng, bao bì và người giao.'}
+              : fieldsBad
+                ? 'Còn ô thiếu hoặc sai: xem các ô tô đỏ ở trên.'
+                : 'Ghi lý do xác nhận cho cảnh báo ở trên để lưu.'}
           </FieldError>
         )}
       </div>
@@ -1035,10 +1166,10 @@ function ActionForm({ action, batch, residentId, recipients, prescriptions, medi
   )
 }
 
-export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, onOpenOrder }) {
+export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, onOpenOrder, initialResident = null, onResidentChange }) {
   const isDoctor = role === 'DOCTOR'
   const canDecide = canRecord || isDoctor
-  const [resident, setResident] = useState(null)
+  const [resident, setResident] = useState(initialResident)
   const [data, setData] = useState(null)
   const [problem, setProblem] = useState(null)
   const [sheet, setSheet] = useState(null)
@@ -1320,7 +1451,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
               Danh sách người cao tuổi
             </h3>
           </div>
-          <ResidentPicker onPick={(r) => (setData(null), setResident(r))} selectedId={resident?.id} />
+          <ResidentPicker onPick={(r) => (setData(null), setResident(r), onResidentChange?.(r))} selectedId={resident?.id} />
         </div>
         {leftovers.length > 0 && (
           <section
@@ -1447,6 +1578,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
             }
           >
             <BatchTable
+              key={resident.id}
               rows={data.batches}
               prescriptions={data.prescriptions ?? []}
               onOpenOrder={onOpenOrder && ((_, pid) => onOpenOrder(resident, pid))}

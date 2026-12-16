@@ -4,6 +4,14 @@ import { getPaymentNoticesPendingIssue, postCostsStatementsByStatementIdPaymentN
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -18,7 +26,7 @@ import { STATEMENT_TYPE_LABELS, formatMoney, labelOf } from './balanceLabels'
 // chưa có phiếu. Kế toán phát hành (PDF và Excel dựng một lần ở máy chủ, mỗi bảng tối đa một phiếu); Quản lý viện xem.
 // Phiếu đã phát hành xem theo người cao tuổi (ResidentNotices).
 
-// onIssued: màn Chi phí tải lại danh sách để cột Việc tiếp theo bỏ "phát hành phiếu báo phí" (BF-09 bước 12)
+// onIssued: màn Chi phí tải lại danh sách để cột Việc tiếp theo bỏ "phát hành phiếu báo phí" (BF-09 bước 6)
 const fold = (text) =>
   String(text ?? '')
     .normalize('NFD')
@@ -37,6 +45,9 @@ export function PaymentNotices({ onIssued } = {}) {
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
+  // Phát hành nhiều phiếu: danh sách bảng Kế toán đã xác nhận (các dòng đang hiện theo ô tìm), null khi hộp đóng
+  const [batch, setBatch] = useState(null)
+  const [batchBusy, setBatchBusy] = useState(false)
   // Một Idempotency-Key cho mỗi bảng: bấm lại sau lỗi mạng không phát hành hai lần
   const keys = useRef(new Map())
 
@@ -76,6 +87,36 @@ export function PaymentNotices({ onIssued } = {}) {
     }
   }
 
+  // Phát hành lần lượt từng bảng bằng lệnh phát hành của bảng đó (mỗi bảng một Idempotency-Key, như nút của dòng); bảng
+  // lỗi không chặn bảng sau, được nêu kèm lý do. Màn Chi phí được báo một lần sau cùng.
+  async function issueAll() {
+    setBatchBusy(true)
+    setFailure(null)
+    setNotice('')
+    let done = 0
+    const failed = []
+    for (const item of batch) {
+      if (!keys.current.has(item.costStatementId)) keys.current.set(item.costStatementId, crypto.randomUUID())
+      try {
+        await postCostsStatementsByStatementIdPaymentNotice({
+          path: { statementId: item.costStatementId },
+          headers: { 'Idempotency-Key': keys.current.get(item.costStatementId) },
+        })
+        keys.current.delete(item.costStatementId)
+        done += 1
+      } catch (error) {
+        if (error?.status === 409) keys.current.delete(item.costStatementId)
+        failed.push(`${item.fullName}: ${problemOf(error)?.detail || problemOf(error)?.title || 'chưa phát hành được'}`)
+      }
+    }
+    const message = [`Đã phát hành ${done} phiếu báo phí.`, ...failed].join('\n')
+    setNotice(message)
+    setBatch(null)
+    setBatchBusy(false)
+    await load()
+    if (done) onIssued?.(null, message)
+  }
+
   const canIssue = can('PAYMENT_NOTICE', 'CREATE')
   const q = fold(query.trim())
   const shown = state.items.filter((item) => !q || fold(item.fullName).includes(q))
@@ -87,7 +128,7 @@ export function PaymentNotices({ onIssued } = {}) {
       <CardContent className="flex flex-col gap-4">
         {notice && (
           <Alert role="status">
-            <AlertDescription>{notice}</AlertDescription>
+            <AlertDescription className="whitespace-pre-line">{notice}</AlertDescription>
           </Alert>
         )}
         <ProblemAlert problem={failure} />
@@ -112,7 +153,14 @@ export function PaymentNotices({ onIssued } = {}) {
         )}
         {state.status === 'ready' && state.items.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="type-card-title">Phiếu báo phí chờ phát hành ({state.items.length})</h3>
+            <div className="flex flex-wrap items-center gap-3">
+              <h3 className="type-card-title">Phiếu báo phí chờ phát hành ({state.items.length})</h3>
+              {canIssue && shown.length > 1 && (
+                <Button size="sm" disabled={busyId !== null} onClick={() => setBatch(shown)}>
+                  Phát hành cả {shown.length} phiếu
+                </Button>
+              )}
+            </div>
             <InputGroup className="h-9 w-full border-2 border-foreground/60 bg-popover sm:w-72">
               <InputGroupAddon>
                 <SearchIcon aria-hidden="true" />
@@ -162,7 +210,7 @@ export function PaymentNotices({ onIssued } = {}) {
                           variant="outline"
                           size="sm"
                           aria-label={`Phát hành phiếu của ${item.fullName}`}
-                          disabled={busyId === item.costStatementId}
+                          disabled={busyId === item.costStatementId || batchBusy}
                           onClick={() => issue(item)}
                         >
                           Phát hành
@@ -194,6 +242,42 @@ export function PaymentNotices({ onIssued } = {}) {
               </div>
             )}
           </>
+        )}
+        {batch && (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open && !batchBusy) setBatch(null)
+            }}
+          >
+            <DialogContent showCloseButton={false}>
+              <DialogHeader>
+                <DialogTitle>Phát hành phiếu báo phí</DialogTitle>
+                <DialogDescription>
+                  {batch.length} phiếu. Mỗi bảng đã chốt được phát hành một phiếu (PDF và Excel); người thân xem, tải
+                  trên cổng.
+                </DialogDescription>
+              </DialogHeader>
+              <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto type-body-sm">
+                {batch.map((item) => (
+                  <li key={item.costStatementId} className="flex justify-between gap-3">
+                    <span>
+                      {item.fullName}, kỳ {item.period}
+                    </span>
+                    <span className="tabular-nums">{formatMoney(item.total)}</span>
+                  </li>
+                ))}
+              </ul>
+              <DialogFooter>
+                <Button type="button" variant="outline" disabled={batchBusy} onClick={() => setBatch(null)}>
+                  Quay lại
+                </Button>
+                <Button type="button" disabled={batchBusy} onClick={issueAll}>
+                  {batchBusy ? 'Đang phát hành…' : 'Xác nhận phát hành'}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         )}
       </CardContent>
     </Card>

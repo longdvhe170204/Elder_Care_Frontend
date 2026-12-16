@@ -120,7 +120,10 @@ function prnRowNote(order) {
   return null
 }
 
-function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onRecord }) {
+// Đơn dùng khi cần (PRN) hay định kỳ: bảng lọc theo một loại, cột số lần dùng 24 giờ chỉ có ở thuốc khi cần
+const isPrnRow = (p) => p.typeLabel === 'Khi cần (PRN)' || p.prescriptionType === 'PRN' || p.raw?.prescriptionType === 'PRN'
+
+function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onRecord, prn = false }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <Table>
@@ -129,8 +132,8 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
             <TableHead>Thuốc</TableHead>
             <TableHead>Loại</TableHead>
             <TableHead>Liều, giờ dùng</TableHead>
-            <TableHead>Dùng khi, chỉ định</TableHead>
-            <TableHead>Đã dùng 24 giờ</TableHead>
+            <TableHead>{prn ? 'Dùng khi, chỉ định' : 'Chỉ định'}</TableHead>
+            {prn && <TableHead>Đã dùng 24 giờ</TableHead>}
             <TableHead>Trạng thái</TableHead>
             <TableHead>
               <span className="sr-only">Thao tác</span>
@@ -177,6 +180,7 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
                   {p.indication && <span className="block text-slate-800 dark:text-slate-200">{p.indication}</span>}
                   {measure && <span className="block text-amber-800 dark:text-amber-300">Đo trước: {measure}</span>}
                 </TableCell>
+                {prn && (
                 <TableCell className="whitespace-nowrap text-xs tabular-nums">
                   {order ? (
                     <>
@@ -187,6 +191,7 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
                     <span className="text-slate-400">—</span>
                   )}
                 </TableCell>
+                )}
                 <TableCell className="text-xs">
                   <PrescriptionStatusBadge status={p.status} />
                   {p.awaitingReconciliation && <span className="mt-1 block font-semibold text-amber-700">Chờ nhập đơn mới</span>}
@@ -215,14 +220,14 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
   )
 }
 
-export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', now, onSaved, focus }) {
+export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', now, onSaved, focus, onResidentChange }) {
   const isDoctor = role === 'DOCTOR'
 
   const [resident, setResident] = useState(focus?.resident ?? null)
   const [board, setBoard] = useState(null)
   const [problem, setProblem] = useState(null)
   const [statusFilter, setStatusFilter] = useState('Tất cả')
-  const [typeFilter, setTypeFilter] = useState('ALL')
+  const [typeFilter, setTypeFilter] = useState('PERIODIC')
   const [page, setPage] = useState(1)
   const [selectedId, setSelectedId] = useState(focus?.prescriptionId ?? null)
   // Q-512: lô dùng khi cần chờ lập đơn (gia đình hướng dẫn sau lúc tiếp nhận); không có thì ẩn nút "Lập đơn dùng khi cần"
@@ -260,6 +265,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
 
   function pick(r) {
     setResident(r)
+    onResidentChange?.(r)
     setBoard(null)
     setProblem(null)
     setPage(1)
@@ -272,7 +278,13 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
     if (!focus) return undefined
     let cancelled = false
     loadPrescriptionBoard(focus.resident.id)
-      .then((b) => !cancelled && setBoard(b))
+      .then((b) => {
+        if (cancelled) return
+        setBoard(b)
+        // Mở thẳng một thuốc khi cần: lọc sang Khi cần để dòng đó hiện trong bảng
+        const target = (b.prescriptions ?? []).find((p) => p.id === focus.prescriptionId)
+        if (target && isPrnRow(target)) setTypeFilter('PRN')
+      })
       .catch((error) => !cancelled && setProblem(problemOf(error)))
     return () => {
       cancelled = true
@@ -315,8 +327,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
   const residentName = resident?.personalInfo?.fullName ?? `người cao tuổi mã ${resident?.id}`
   const prescriptions = (board?.prescriptions ?? []).filter((p) => {
     const matchStatus = statusFilter === 'Tất cả' || p.status === statusFilter
-    const isPrn = p.typeLabel === 'Khi cần (PRN)' || p.prescriptionType === 'PRN' || p.raw?.prescriptionType === 'PRN'
-    const matchType = typeFilter === 'ALL' || (typeFilter === 'PRN' ? isPrn : !isPrn)
+    const matchType = typeFilter === 'PRN' ? isPrnRow(p) : !isPrnRow(p)
     return matchStatus && matchType
   })
   const activeCount = (board?.prescriptions ?? []).filter((p) => p.status === 'ACTIVE' || p.status === 'Hiệu lực').length
@@ -630,7 +641,6 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
                   }}
                   className="h-9.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-xs dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
                 >
-                  <option value="ALL">Loại: Tất cả</option>
                   <option value="PERIODIC">Loại: Định kỳ</option>
                   <option value="PRN">Loại: Khi cần (PRN)</option>
                 </select>
@@ -676,7 +686,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
         )}
 
         {/* Trạng thái chưa chọn người cao tuổi */}
-        {!resident && <PrnOverview onPick={pick} />}
+        {!resident && <PrnOverview onPick={(r) => (pick(r), setTypeFilter('PRN'))} />}
 
         {!resident && (
           <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white/60 p-12 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900/50">
@@ -729,8 +739,9 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
               canRecord={canRecord}
               onOpen={(p) => setSelectedId(p.id)}
               onRecord={setRecordingPrn}
+              prn={typeFilter === 'PRN'}
             />
-            {totalPages > 1 && (
+            {prescriptions.length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white px-4 py-2.5 text-xs shadow-xs dark:border-slate-800 dark:bg-slate-900">
                 <span className="text-slate-500 font-medium">
                   Trang <strong className="text-slate-900 dark:text-slate-100">{safePage}</strong> / {totalPages} ({prescriptions.length} đơn)

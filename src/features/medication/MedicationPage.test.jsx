@@ -170,6 +170,25 @@ describe('MedicationPage', () => {
     expect(screen.queryByRole('button', { name: 'Đối chiếu thuốc' })).toBeNull()
   })
 
+  // Chọn cụ ở một tab thì sang tab khác vẫn giữ cụ đó, không phải tìm lại
+  it('chonCuOMotTab_sangTabKhac_vanGiuCuDangChon', async () => {
+    api.on('GET', '/me/permissions', json(200, [
+      { function: 'MEDICATION_ADMINISTRATION', operation: 'VIEW' },
+      { function: 'MEDICATION_RECONCILIATION', operation: 'VIEW' },
+      { function: 'MEDICATION_RECONCILIATION', operation: 'CREATE' },
+    ]))
+    const QUYEN = { id: 21, profileCode: 'NCT-2026-009021', personalInfo: { fullName: 'Trần Thị Quyên' } }
+    api.on('GET', '/residents', json(200, { items: [QUYEN] }))
+    api.on('GET', '/residents/21', json(200, QUYEN))
+    api.on('GET', '/residents/21/prescriptions', json(200, []))
+    api.on('GET', '/medications', json(200, []))
+    renderPage(<MedicationPage role="NURSING_STAFF" mode="newrx" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Quyên/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Thuốc của cụ' }))
+    expect(await screen.findByRole('button', { name: /Trần Thị Quyên/ })).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() => expect(api.calls('GET', '/residents/21/prescriptions').length).toBeGreaterThan(1))
+  })
+
   it('BF_01_khongCoQuyenXemDoiChieu_anTabDoiChieu', async () => {
     api.on('GET', '/me/permissions', json(200, [{ function: 'MEDICATION_ADMINISTRATION', operation: 'VIEW' }]))
     renderPage(<MedicationPage role="FLOOR_MANAGER" mode="reconciliation" residentId="9" />)

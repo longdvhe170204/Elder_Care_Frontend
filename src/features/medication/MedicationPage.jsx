@@ -407,6 +407,16 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   const [chosenMode, setMode] = useState(initialMode)
   // Mở một đơn ở tab Đơn thuốc từ cột "Dùng cho đơn" của tab Tiếp nhận thuốc
   const [orderFocus, setOrderFocus] = useState(null)
+  // Cụ đang chọn dùng chung cho các tab có danh sách chọn cụ: sang tab khác không phải tìm lại
+  const [picked, setPicked] = useState(() => (residentId ? { id: Number(residentId) } : null))
+  function pickResident(resident) {
+    setPicked(resident)
+    setOrderFocus(null)
+  }
+  function openOrder(resident, prescriptionId) {
+    setPicked(resident)
+    setOrderFocus({ resident, prescriptionId })
+  }
   // Phụ lục 27 dòng "Đối chiếu thuốc": Trưởng tầng, Nhân viên chăm sóc không xem phiếu (backend trả 403); ẩn tab, mở từ liên
   // kết có chế độ đối chiếu thì về vòng phát thuốc (test luồng BF-01 2026-11-29)
   const { can } = usePermissions()
@@ -863,19 +873,22 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
           role={role}
           canRecord={canRecord}
           onSaved={setAnnouncement}
+          initialResident={picked}
+          onResidentChange={pickResident}
           onOpenOrder={(resident, prescriptionId) => {
-            setOrderFocus({ resident, prescriptionId })
+            openOrder(resident, prescriptionId)
             setMode('prescriptions')
           }}
         />
       ) : mode === 'takeaway' ? (
-        <TakeAwayPanel canRecord={canRecord} onSaved={setAnnouncement} />
+        <TakeAwayPanel canRecord={canRecord} onSaved={setAnnouncement} initialResident={picked} onResidentChange={pickResident} />
       ) : mode === 'newrx' ? (
         <NewPrescriptionPanel
-          initialResident={residentId ? { id: Number(residentId) } : null}
+          initialResident={picked}
+          onResidentChange={pickResident}
           onSaved={setAnnouncement}
           onDone={(resident) => {
-            setOrderFocus({ resident })
+            openOrder(resident)
             setMode('prescriptions')
           }}
         />
@@ -893,9 +906,10 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
           role={role}
           canRecord={canRecord}
           onSaved={setAnnouncement}
-          focus={orderFocus}
+          focus={orderFocus ?? (picked ? { resident: picked } : null)}
+          onResidentChange={pickResident}
           onOpenFamily={() => setMode('family')}
-          onOpenOrder={(resident, prescriptionId) => setOrderFocus({ resident, prescriptionId })}
+          onOpenOrder={openOrder}
         />
       ) : !round ? (
         !problem && <p className="rounded-2xl border bg-card px-4 py-3 type-body-sm shadow-sm">Đang tải vòng phát thuốc…</p>

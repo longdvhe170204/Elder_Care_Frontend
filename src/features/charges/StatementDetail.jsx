@@ -28,7 +28,7 @@ import { residentFullName, residentLabel } from './useResidentDirectory'
 import { ACTOR_LABEL, blockers, nextStep, progressOf, stepsOf } from './statementProgress'
 import { StatementSteps } from './StatementSteps'
 
-// after: { exported, noticePending } của bảng lấy từ danh sách (BF-09 bước 9, 12) để thanh tiến độ nêu việc sau chốt
+// after: { exported, noticePending } của bảng lấy từ danh sách (BF-09 bước 6) để thanh tiến độ nêu việc sau chốt
 const ITEM_PAGE_SIZE = 10
 
 export function StatementDetail({ id, residents, Title, Description, onChanged, onDenied, onOpenBalance = null, after = {} }) {

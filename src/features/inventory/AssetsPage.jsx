@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { getAssetTypes, getAssets, getDepartments } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -14,6 +15,16 @@ import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import { AssetDetail, CreateAssetSheet } from './AssetParts'
 import { ASSET_FILTERS, flagLabels, statusLabel } from './assetLabels'
+import { SELECT } from './FormParts'
+
+// Tìm không phân biệt hoa thường, dấu (chủ dự án 2026-12-16)
+const fold = (text) =>
+  String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
 
 // Tài sản (019 T018 màn web; US4, FR-011 → FR-016; bố cục duyệt 2026-11-09 mục (8): danh sách, DetailLayout, lệnh trong
 // khung). Backend trả tài sản người xem được thấy (Quản lý viện, Hành chính mọi tài sản; Phụ trách bộ phận của bộ phận
@@ -25,6 +36,8 @@ import { ASSET_FILTERS, flagLabels, statusLabel } from './assetLabels'
 export function AssetsPage({ assetId = null } = {}) {
   const { can } = usePermissions()
   const [filter, setFilter] = useState('ALL')
+  const [search, setSearch] = useState('')
+  const [typeId, setTypeId] = useState('')
   const [assets, setAssets] = useState(null)
   const [types, setTypes] = useState(null)
   const [departments, setDepartments] = useState(null)
@@ -64,7 +77,13 @@ export function AssetsPage({ assetId = null } = {}) {
   const departmentName = (id) => departments?.find((d) => d.id === id)?.name ?? `Bộ phận mã ${id}`
   const statusesOf = (key) => ASSET_FILTERS.find(([k]) => k === key)[2]
   const inFilter = (statuses) => (a) => !statuses || statuses.includes(a.status)
-  const rows = (assets ?? []).filter(inFilter(statusesOf(filter)))
+  // Chủ dự án 2026-12-16: tài sản ghi tăng sau (id lớn hơn) lên đầu; tìm theo mã, tên; lọc theo loại
+  const term = fold(search.trim())
+  const shown = (assets ?? [])
+    .filter((a) => !term || fold(a.code).includes(term) || fold(a.name).includes(term))
+    .filter((a) => !typeId || a.typeId === Number(typeId))
+    .toSorted((a, b) => b.id - a.id)
+  const rows = shown.filter(inFilter(statusesOf(filter)))
   const current = (assets ?? []).find((a) => a.id === opened)
 
   function changed(message) {
@@ -123,10 +142,33 @@ export function AssetsPage({ assetId = null } = {}) {
       >
         {ASSET_FILTERS.map(([key, label, statuses]) => (
           <ToggleGroupItem key={key} value={key} className="h-11 px-4">
-            {`${label} ${(assets ?? []).filter(inFilter(statuses)).length}`}
+            {`${label} ${shown.filter(inFilter(statuses)).length}`}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
+      <div className="flex flex-wrap gap-3">
+        <Input
+          type="search"
+          aria-label="Tìm tài sản"
+          placeholder="Tìm theo mã hoặc tên"
+          className="h-11 w-full sm:w-72"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <select
+          aria-label="Loại tài sản"
+          className={`${SELECT} sm:w-60`}
+          value={typeId}
+          onChange={(e) => setTypeId(e.target.value)}
+        >
+          <option value="">Mọi loại</option>
+          {(types ?? []).map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      </div>
       <p role="status" className="empty:hidden type-body-sm">
         {announcement}
       </p>
