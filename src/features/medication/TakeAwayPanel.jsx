@@ -293,11 +293,11 @@ function ResidentTakeAway({ resident, canRecord, onSaved }) {
   )
 }
 
-export function TakeAwayPanel({ canRecord, onSaved }) {
-  const [resident, setResident] = useState(null)
+export function TakeAwayPanel({ canRecord, onSaved, initialResident = null, onResidentChange }) {
+  const [resident, setResident] = useState(initialResident)
   return (
     <div className="grid gap-4 lg:grid-cols-[20rem_1fr]">
-      <ResidentPicker onPick={setResident} selectedId={resident?.id} />
+      <ResidentPicker onPick={(r) => (setResident(r), onResidentChange?.(r))} selectedId={resident?.id} />
       {resident ? (
         <ResidentTakeAway key={resident.id} resident={resident} canRecord={canRecord} onSaved={onSaved} />
       ) : (
