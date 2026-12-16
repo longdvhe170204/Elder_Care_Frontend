@@ -40,7 +40,7 @@ const TO_RECONCILE = {
   status: 'PENDING_RECONCILIATION',
   approvedAmount: 1800000,
   actualAmount: 1850000,
-  allowedCommands: ['confirm-match', 'return-for-reconciliation', 'record-discrepancy'],
+  allowedCommands: ['confirm-match', 'return-for-reconciliation'],
 }
 
 const MEDICATION = {
@@ -144,7 +144,8 @@ describe('Yêu cầu mua sắm', () => {
     // Q-461: loại Thuốc đã bỏ; không còn nhãn "Đã nhận"; mức ưu tiên đổi tên để khỏi lẫn với Mua gấp theo bảng
     expect(medication).toHaveTextContent('Thuốc (loại đã bỏ)')
     expect(medication).not.toHaveTextContent('Đã nhận')
-    expect(medication).toHaveTextContent('Cần sớm')
+    // Bỏ hẳn mức ưu tiên (chủ dự án 2026-12-16): không nhập, không hiện
+    expect(medication).not.toHaveTextContent('Cần sớm')
     expect(screen.queryByRole('button', { name: 'Lập yêu cầu' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Chờ đối chiếu 1' }))
@@ -179,20 +180,20 @@ describe('Yêu cầu mua sắm', () => {
     expect(await screen.findByText('Đã duyệt yêu cầu #41')).toBeInTheDocument()
   })
 
-  it('FR_008a_ghiDaMua_batBuocChungTu_vuotSoDuocDuyet_batLyDo', async () => {
+  it('FR_008a_ghiDaMua_batBuocChungTu_Q543_vuotKhongCanLyDo', async () => {
     permissions(LEAD)
     const table = await renderPage('KITCHEN_STAFF')
     api.on('POST', '/files', json(201, { fileId: 701 }))
-    api.on(
-      'POST',
-      '/procurement-requests/42/record-purchased',
-      problem(422, 'REASON_REQUIRED', { detail: 'Vượt số được duyệt quá mức cho phép: cần lý do' }),
-    )
+    api.on('POST', '/procurement-requests/42/record-purchased', json(200, {}))
     const panel = await openRequest(table, 'Yêu cầu #42')
     fireEvent.click(within(panel).getByRole('button', { name: 'Ghi đã mua…' }))
     fireEvent.change(within(panel).getByLabelText('Số tiền thực tế'), { target: { value: '2500000' } })
     // Demo 2026-11-25: ô tiền dạng xxx.xxx.xxx đ
     expect(within(panel).getByLabelText('Số tiền thực tế')).toHaveValue('2.500.000')
+    // Q-543: vượt số được duyệt không cần lý do, không còn đánh dấu tự ứng
+    expect(within(panel).queryByLabelText(/Lý do vượt/)).not.toBeInTheDocument()
+    expect(within(panel).queryByLabelText(/tự ứng tiền túi/)).not.toBeInTheDocument()
+    expect(within(panel).queryByText(/%/)).not.toBeInTheDocument()
     fireEvent.change(within(panel).getByLabelText('Ngày mua'), { target: { value: '2026-11-05' } })
     fireEvent.change(within(panel).getByLabelText('Nhà cung cấp'), { target: { value: 'Chợ Bến Thành' } })
     fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đã mua' }))
@@ -201,7 +202,7 @@ describe('Yêu cầu mua sắm', () => {
     const file = new File(['%PDF'], 'hoa-don.pdf', { type: 'application/pdf' })
     fireEvent.change(within(panel).getByLabelText('Chứng từ'), { target: { files: [file] } })
     fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đã mua' }))
-    expect(await within(panel).findByText('Vượt số được duyệt quá mức cho phép: cần lý do')).toBeInTheDocument()
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests/42/record-purchased')).toHaveLength(1))
     const [, init] = api.calls('POST', '/procurement-requests/42/record-purchased')[0]
     expect(JSON.parse(init.body)).toEqual({
       actualAmount: 2500000,
@@ -209,102 +210,121 @@ describe('Yêu cầu mua sắm', () => {
       supplier: 'Chợ Bến Thành',
       receiptFileIds: [701],
     })
-    // Giá trị đã gõ giữ lại sau lỗi (DESIGN.md 9.2 điểm 4)
-    expect(within(panel).getByLabelText('Nhà cung cấp')).toHaveValue('Chợ Bến Thành')
-
-    // Q-463: nhập lý do vượt rồi gửi lại thì lý do đi cùng lệnh
-    api.on('POST', '/procurement-requests/42/record-purchased', json(200, {}))
-    fireEvent.change(within(panel).getByLabelText(/Lý do vượt số được duyệt/), { target: { value: 'Giá thịt tăng' } })
-    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đã mua' }))
-    await waitFor(() => expect(api.calls('POST', '/procurement-requests/42/record-purchased')).toHaveLength(2))
-    const [, again] = api.calls('POST', '/procurement-requests/42/record-purchased')[1]
-    expect(JSON.parse(again.body)).toMatchObject({ actualAmount: 2500000, reason: 'Giá thịt tăng' })
   })
 
-  it('Q463_khongVuot_khongHienOLyDoVuot', async () => {
-    permissions(LEAD)
-    const table = await renderPage('KITCHEN_STAFF')
-    const panel = await openRequest(table, 'Yêu cầu #42')
-    fireEvent.click(within(panel).getByRole('button', { name: 'Ghi đã mua…' }))
-    fireEvent.change(within(panel).getByLabelText('Số tiền thực tế'), { target: { value: '1700000' } })
-    expect(within(panel).queryByLabelText(/Lý do vượt số được duyệt/)).not.toBeInTheDocument()
-    fireEvent.change(within(panel).getByLabelText('Số tiền thực tế'), { target: { value: '1900000' } })
-    expect(within(panel).getByLabelText(/Lý do vượt số được duyệt/)).toBeInTheDocument()
-  })
-
-  it('Q463_quanLyVienChapNhanPhanVuot_batBuocLyDo', async () => {
-    permissions([
-      ['PURCHASE_REQUEST', 'VIEW'],
-      ['PURCHASE_REQUEST', 'APPROVE'],
-    ])
-    const excess = {
-      ...TO_RECONCILE,
-      id: 47,
-      actualAmount: 2100000,
-      excessReason: 'Giá thịt tăng',
-      excessApproved: false,
-      allowedCommands: ['approve-excess'],
-    }
-    api.on('GET', '/procurement-requests', json(200, [excess]))
-    api.on('POST', '/procurement-requests/47/approve-excess', json(200, {}))
-    const table = await renderPage('NURSING_HOME_MANAGER')
-    const panel = await openRequest(table, 'Yêu cầu #47')
-    expect(within(panel).getByText(/Chờ Quản lý viện chấp nhận. Lý do: Giá thịt tăng/)).toBeInTheDocument()
-    expect(within(panel).queryByRole('button', { name: 'Xác nhận khớp' })).not.toBeInTheDocument()
-    fireEvent.click(within(panel).getByRole('button', { name: 'Chấp nhận phần vượt…' }))
-    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận chấp nhận phần vượt' }))
-    expect(await within(panel).findByText('Nhập lý do')).toBeInTheDocument()
-    fireEvent.change(within(panel).getByLabelText('Lý do'), { target: { value: 'Giá chợ tăng thật' } })
-    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận chấp nhận phần vượt' }))
-    await waitFor(() => expect(api.calls('POST', '/procurement-requests/47/approve-excess')).toHaveLength(1))
-    const [, init] = api.calls('POST', '/procurement-requests/47/approve-excess')[0]
-    expect(JSON.parse(init.body)).toEqual({ reason: 'Giá chợ tăng thật' })
-  })
-
-  it('Q463_yeuCauHoanTien_giuLech_keToanXacNhanDaHoan', async () => {
+  // Q-543 (chủ dự án 2026-12-16): bỏ Lệch, chấp nhận phần vượt; Kế toán xác nhận khớp và trả, thu phần chênh trong một lệnh
+  function accountant(rows) {
     permissions([
       ['PURCHASE_REQUEST', 'VIEW'],
       ['PURCHASE_REQUEST', 'UPDATE'],
     ])
-    const refund = {
-      ...TO_RECONCILE,
-      id: 48,
-      status: 'DISCREPANCY',
-      discrepancyResolution: 'REQUEST_REFUND',
-      allowedCommands: ['confirm-refund'],
-    }
-    api.on('GET', '/procurement-requests', json(200, [refund]))
-    api.on('POST', '/procurement-requests/48/confirm-refund', json(200, {}))
-    const table = await renderPage('ACCOUNTANT')
-    const panel = await openRequest(table, 'Yêu cầu #48')
-    expect(within(panel).getByText('Lệch, chờ hoàn tiền')).toBeInTheDocument()
-    expect(within(panel).getByText(/Chờ bộ phận hoàn tiền/)).toBeInTheDocument()
-    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận đã hoàn tiền…' }))
-    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận đã hoàn' }))
-    await waitFor(() => expect(api.calls('POST', '/procurement-requests/48/confirm-refund')).toHaveLength(1))
-  })
+    api.on('GET', '/procurement-requests', json(200, rows))
+    api.on('POST', `/procurement-requests/${rows[0].id}/confirm-match`, json(200, {}))
+    return renderPage('ACCOUNTANT')
+  }
 
-  it('FR_008b_keToanDoiChieu_ghiLech_kemSoTien', async () => {
-    permissions([
-      ['PURCHASE_REQUEST', 'VIEW'],
-      ['PURCHASE_REQUEST', 'UPDATE'],
-    ])
-    const table = await renderPage('ACCOUNTANT')
-    api.on('POST', '/procurement-requests/43/record-discrepancy', json(200, {}))
+  function matchBody(id) {
+    const [, init] = api.calls('POST', `/procurement-requests/${id}/confirm-match`)[0]
+    return JSON.parse(init.body ?? '{}')
+  }
+
+  const BOUGHT = { ...TO_RECONCILE, purchasedOn: '2026-11-05', allowedCommands: ['confirm-match', 'return-for-reconciliation'] }
+
+  it('Q543_khongTamUng_traNguoiMuaToanBo_batNgayVaHinhThuc', async () => {
+    const table = await accountant([BOUGHT])
     const panel = await openRequest(table, 'Yêu cầu #43')
-    expect(within(panel).getByText('1.850.000 đ')).toBeInTheDocument()
-    expect(within(panel).getByRole('button', { name: 'Xác nhận khớp' })).toBeInTheDocument()
-    expect(within(panel).queryByRole('button', { name: 'Ghi đã mua…' })).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: /Ghi lệch/ })).not.toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận khớp…' }))
+    expect(within(panel).getByText('Viện trả cho người mua 1.850.000 đ')).toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đối chiếu' }))
+    expect(await within(panel).findByText('Chọn ngày')).toBeInTheDocument()
+    expect(within(panel).getByText('Chọn hình thức')).toBeInTheDocument()
+    expect(api.calls('POST', '/procurement-requests/43/confirm-match')).toHaveLength(0)
+    fireEvent.change(within(panel).getByLabelText('Ngày trả cho người mua'), { target: { value: '2026-11-04' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Chuyển khoản' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đối chiếu' }))
+    expect(await within(panel).findByText('Không trước ngày mua')).toBeInTheDocument()
+    fireEvent.change(within(panel).getByLabelText('Ngày trả cho người mua'), { target: { value: '2026-11-06' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đối chiếu' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests/43/confirm-match')).toHaveLength(1))
+    expect(matchBody(43)).toEqual({ settledOn: '2026-11-06', method: 'BANK_TRANSFER' })
+  })
 
-    fireEvent.click(within(panel).getByRole('button', { name: 'Ghi lệch…' }))
-    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu lệch' }))
-    expect(await within(panel).findByText('Nhập số tiền lệch')).toBeInTheDocument()
-    fireEvent.change(within(panel).getByLabelText('Số tiền lệch'), { target: { value: '50000' } })
-    fireEvent.change(within(panel).getByLabelText('Lý do'), { target: { value: 'Hóa đơn ghi 1.800.000' } })
-    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu lệch' }))
-    await waitFor(() => expect(api.calls('POST', '/procurement-requests/43/record-discrepancy')).toHaveLength(1))
-    const [, init] = api.calls('POST', '/procurement-requests/43/record-discrepancy')[0]
-    expect(JSON.parse(init.body)).toEqual({ discrepancyAmount: 50000, reason: 'Hóa đơn ghi 1.800.000' })
+  it('Q543_tamUngNhieuHonSoChi_boPhanHoanLai', async () => {
+    const advanced = { ...BOUGHT, advance: { amount: 2000000, date: '2026-11-04', method: 'CASH', recipientStaffId: 9 } }
+    const table = await accountant([advanced])
+    const panel = await openRequest(table, 'Yêu cầu #43')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận khớp…' }))
+    expect(within(panel).getByText('Bộ phận hoàn lại cho viện 150.000 đ')).toBeInTheDocument()
+    // Đã tạm ứng thì không có lựa chọn viện trả thẳng nhà cung cấp
+    expect(within(panel).queryByLabelText(/trả thẳng nhà cung cấp/)).not.toBeInTheDocument()
+    fireEvent.change(within(panel).getByLabelText('Ngày bộ phận hoàn tiền'), { target: { value: '2026-11-06' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Tiền mặt' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đối chiếu' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests/43/confirm-match')).toHaveLength(1))
+    expect(matchBody(43)).toEqual({ settledOn: '2026-11-06', method: 'CASH' })
+  })
+
+  it('Q543_tamUngDungSoChi_khongCanNgay', async () => {
+    const exact = { ...BOUGHT, advance: { amount: 1850000, date: '2026-11-04', method: 'CASH', recipientStaffId: 9 } }
+    const table = await accountant([exact])
+    const panel = await openRequest(table, 'Yêu cầu #43')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận khớp…' }))
+    expect(within(panel).getByText('Không có phần chênh')).toBeInTheDocument()
+    expect(within(panel).queryByLabelText(/^Ngày/)).not.toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đối chiếu' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests/43/confirm-match')).toHaveLength(1))
+    expect(matchBody(43)).toEqual({})
+  })
+
+  it('Q543_vienTraThangNhaCungCap_khongCanNgay', async () => {
+    const table = await accountant([BOUGHT])
+    const panel = await openRequest(table, 'Yêu cầu #43')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận khớp…' }))
+    fireEvent.click(within(panel).getByLabelText('Viện đã trả thẳng nhà cung cấp, người mua không bỏ tiền'))
+    expect(within(panel).queryByLabelText('Ngày trả cho người mua')).not.toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đối chiếu' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests/43/confirm-match')).toHaveLength(1))
+    expect(matchBody(43)).toEqual({ supplierPaidDirectly: true })
+  })
+
+  it('Q543_yeuCauCuOLechVaChoThanhToan_dongBangXacNhanKhop', async () => {
+    const old = [
+      { ...BOUGHT, id: 47, status: 'DISCREPANCY', allowedCommands: ['confirm-match'] },
+      { ...BOUGHT, id: 50, status: 'AWAITING_REIMBURSEMENT', selfAdvanced: true, allowedCommands: ['confirm-match'] },
+    ]
+    const table = await accountant(old)
+    // Không còn nhóm lọc Lệch, Chờ thanh toán; yêu cầu cũ vẫn ở Cần tôi xử lý
+    expect(screen.queryByRole('button', { name: /^Lệch/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Chờ thanh toán/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cần tôi xử lý 2' })).toBeInTheDocument()
+    const panel = await openRequest(table, 'Yêu cầu #50')
+    // Người mua tự ứng (mua gấp cũ): không có lựa chọn viện trả thẳng nhà cung cấp
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận khớp…' }))
+    expect(within(panel).getByText('Viện trả cho người mua 1.850.000 đ')).toBeInTheDocument()
+    expect(within(panel).queryByLabelText(/trả thẳng nhà cung cấp/)).not.toBeInTheDocument()
+  })
+
+  it('Q543_daDoiChieu_hienDaHoanVaTraThang', async () => {
+    permissions([['PURCHASE_REQUEST', 'VIEW']])
+    const refunded = {
+      ...BOUGHT,
+      id: 56,
+      status: 'RECONCILED',
+      allowedCommands: [],
+      refund: { amount: 150000, date: '2026-11-06', method: 'CASH' },
+    }
+    const direct = { ...BOUGHT, id: 57, status: 'RECONCILED', allowedCommands: [], supplierPaidDirectly: true }
+    api.on('GET', '/procurement-requests', json(200, [refunded, direct]))
+    const table = await renderPage('NURSING_HOME_MANAGER')
+    fireEvent.click(screen.getByRole('button', { name: 'Tất cả 2' }))
+    let panel = await openRequest(table, 'Yêu cầu #56')
+    expect(within(panel).getByText('Bộ phận đã hoàn lại')).toBeInTheDocument()
+    expect(within(panel).getByText('150.000 đ, 06/11/2026, tiền mặt')).toBeInTheDocument()
+    fireEvent.keyDown(panel, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    panel = await openRequest(table, 'Yêu cầu #57')
+    expect(within(panel).getByText('Viện đã trả thẳng nhà cung cấp')).toBeInTheDocument()
   })
 
   it('Q461_khongCoLoaiThuoc_vienKhongCapThuoc', async () => {
@@ -404,15 +424,6 @@ describe('Yêu cầu mua sắm', () => {
     expect(api.calls('POST', '/procurement-requests/42/record-purchased')).toHaveLength(0)
   })
 
-  it('BF18_vuotSoDuocDuyet_hienSoVaPhanTram', async () => {
-    permissions(LEAD)
-    const table = await renderPage('KITCHEN_STAFF')
-    const panel = await openRequest(table, 'Yêu cầu #42')
-    fireEvent.click(within(panel).getByRole('button', { name: 'Ghi đã mua…' }))
-    fireEvent.change(within(panel).getByLabelText('Số tiền thực tế'), { target: { value: '1980000' } })
-    expect(within(panel).getByText(/Vượt số được duyệt 180.000 đ \(10%\)/)).toBeInTheDocument()
-  })
-
   it('BF18_keToanDoiChieu_thayNgayMuaNhaCungCapChungTuVaCacBuoc', async () => {
     permissions([
       ['PURCHASE_REQUEST', 'VIEW'],
@@ -488,16 +499,6 @@ describe('Mua gấp theo bảng và chi tiền', () => {
     approvedAmount: 1800000,
     allowedCommands: ['record-advance'],
   }
-  const AWAITING = {
-    ...INGREDIENT,
-    id: 50,
-    status: 'AWAITING_REIMBURSEMENT',
-    approvedAmount: 1800000,
-    actualAmount: 1850000,
-    selfAdvanced: true,
-    allowedCommands: ['confirm-reimbursement'],
-  }
-
   async function pickLeadLine() {
     permissions(LEAD)
     api.on('GET', '/procurement-requests', json(200, []))
@@ -638,73 +639,6 @@ describe('Mua gấp theo bảng và chi tiền', () => {
     expect(within(panel).queryByRole('button', { name: 'Ghi đã đưa tiền…' })).not.toBeInTheDocument()
   })
 
-  it('Q465_ghiDaMua_tuUngTienTui_guiSelfAdvanced_chiKhiChuaDuaTien', async () => {
-    permissions(LEAD)
-    api.on('POST', '/files', json(201, { fileId: 702 }))
-    api.on('POST', '/procurement-requests/42/record-purchased', json(200, {}))
-    const table = await renderPage('KITCHEN_STAFF')
-    const panel = await openRequest(table, 'Yêu cầu #42')
-    fireEvent.click(within(panel).getByRole('button', { name: 'Ghi đã mua…' }))
-    fireEvent.change(within(panel).getByLabelText('Số tiền thực tế'), { target: { value: '1700000' } })
-    fireEvent.change(within(panel).getByLabelText('Ngày mua'), { target: { value: '2026-11-05' } })
-    fireEvent.change(within(panel).getByLabelText('Nhà cung cấp'), { target: { value: 'Chợ Bến Thành' } })
-    const file = new File(['%PDF'], 'hoa-don.pdf', { type: 'application/pdf' })
-    fireEvent.change(within(panel).getByLabelText('Chứng từ'), { target: { files: [file] } })
-    fireEvent.click(within(panel).getByLabelText('Tôi tự ứng tiền túi để mua; viện thanh toán lại sau khi đối chiếu'))
-    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đã mua' }))
-    await waitFor(() => expect(api.calls('POST', '/procurement-requests/42/record-purchased')).toHaveLength(1))
-    const [, init] = api.calls('POST', '/procurement-requests/42/record-purchased')[0]
-    expect(JSON.parse(init.body)).toMatchObject({ actualAmount: 1700000, selfAdvanced: true })
-  })
-
-  it('Q465_daCoGhiDaDuaTien_khongHienONhuTuUng', async () => {
-    permissions(LEAD)
-    const handed = {
-      ...APPROVED,
-      id: 53,
-      advance: { amount: 1800000, date: '2026-11-29', method: 'CASH', recipientStaffId: 9 },
-    }
-    api.on('GET', '/procurement-requests', json(200, [handed]))
-    const table = await renderPage('KITCHEN_STAFF')
-    const panel = await openRequest(table, 'Yêu cầu #53')
-    fireEvent.click(within(panel).getByRole('button', { name: 'Ghi đã mua…' }))
-    expect(within(panel).queryByLabelText(/Tôi tự ứng tiền túi/)).not.toBeInTheDocument()
-  })
-
-  it('Q465_choThanhToan_nhanDanDauDong_keToanXacNhanDaThanhToan', async () => {
-    permissions(LEAD)
-    api.on('GET', '/procurement-requests', json(200, [AWAITING]))
-    api.on('POST', '/procurement-requests/50/confirm-reimbursement', json(200, {}))
-    const table = await renderPage('ACCOUNTANT')
-    expect(screen.getByRole('button', { name: 'Chờ thanh toán 1' })).toBeInTheDocument()
-    expect(within(table).getByRole('row', { name: /Yêu cầu #50/ })).toHaveTextContent('Chờ thanh toán cho người mua')
-    const panel = await openRequest(table, 'Yêu cầu #50')
-    expect(within(panel).getByText('Cách chi tiền')).toBeInTheDocument()
-    expect(
-      within(panel).getByText('Người mua tự ứng tiền túi; Kế toán thanh toán lại sau khi đối chiếu'),
-    ).toBeInTheDocument()
-    fireEvent.click(within(panel).getByRole('button', { name: 'Xác nhận đã thanh toán cho người mua…' }))
-    expect(within(panel).getByLabelText('Số tiền thanh toán')).toHaveValue('1.850.000')
-    fireEvent.change(within(panel).getByLabelText('Ngày thanh toán'), { target: { value: '2026-11-29' } })
-    fireEvent.click(within(panel).getByRole('button', { name: 'Chuyển khoản' }))
-    fireEvent.change(within(panel).getByLabelText('Số tiền thanh toán'), { target: { value: '1700000' } })
-    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đã thanh toán' }))
-    expect(await within(panel).findByText('Nhập lý do thanh toán ít hơn số đã ghi mua')).toBeInTheDocument()
-    expect(api.calls('POST', '/procurement-requests/50/confirm-reimbursement')).toHaveLength(0)
-    fireEvent.change(within(panel).getByLabelText('Lý do thanh toán ít hơn số đã ghi mua'), {
-      target: { value: 'Hóa đơn thực tế thấp hơn' },
-    })
-    fireEvent.click(within(panel).getByRole('button', { name: 'Lưu đã thanh toán' }))
-    await waitFor(() => expect(api.calls('POST', '/procurement-requests/50/confirm-reimbursement')).toHaveLength(1))
-    const [, init] = api.calls('POST', '/procurement-requests/50/confirm-reimbursement')[0]
-    expect(JSON.parse(init.body)).toEqual({
-      reimbursedAmount: 1700000,
-      reimbursedOn: '2026-11-29',
-      method: 'BANK_TRANSFER',
-      reason: 'Hóa đơn thực tế thấp hơn',
-    })
-  })
-
   it('Q464_yeuCauMuaGapTheoBang_hienCanCuDuyetVaLyDo', async () => {
     permissions(LEAD)
     const done = {
@@ -727,9 +661,45 @@ describe('Mua gấp theo bảng và chi tiền', () => {
       within(panel).getByText('Mặc nhiên được duyệt theo bảng Hàng được phép mua gấp. Lý do: Hết gas giữa bữa'),
     ).toBeInTheDocument()
     expect(
-      within(panel).getByText('Người mua tự ứng tiền túi; Kế toán thanh toán lại sau khi đối chiếu'),
+      within(panel).getByText('Người mua tự ứng tiền túi; Kế toán trả lại khi đối chiếu'),
     ).toBeInTheDocument()
   })
+  // Test BF-18 trên web 2026-12-16: loại chưa có mục trong bảng thì chỉ cách làm tiếp; tên chỉ đọc nên không báo đỏ ở ô tên
+  // Chủ dự án 2026-12-16: lập xong gửi duyệt luôn, không phải mở lại yêu cầu bấm Gửi duyệt
+  it('BF18_luuVaGuiDuyet_lapRoiGuiLenhSubmit', async () => {
+    const created = { ...INGREDIENT, id: 60, status: 'DRAFT', version: 0, allowedCommands: ['submit', 'cancel'] }
+    api.on('POST', '/procurement-requests', () => {
+      api.on('GET', '/procurement-requests', json(200, [created]))
+      return json(201, {})
+    })
+    api.on('POST', '/procurement-requests/60/submit', json(200, {}))
+    const sheet = await pickLeadLine()
+    fireEvent.change(within(sheet).getByLabelText('Tên hàng hoặc dịch vụ'), { target: { value: 'Muối' } })
+    fireEvent.change(within(sheet).getByLabelText('Số lượng'), { target: { value: '2' } })
+    fireEvent.change(within(sheet).getByLabelText('Đơn giá dự kiến'), { target: { value: '10000' } })
+    fireEvent.change(within(sheet).getByLabelText('Lý do'), { target: { value: 'Hết muối' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu và gửi duyệt' }))
+    await waitFor(() => expect(api.calls('POST', '/procurement-requests/60/submit')).toHaveLength(1))
+    expect(api.calls('POST', '/procurement-requests')).toHaveLength(1)
+    expect(await screen.findByText('Đã gửi Quản lý viện duyệt yêu cầu #60')).toBeInTheDocument()
+  })
+
+  it('BF18_khongConMucUuTien', async () => {
+    const sheet = await pickLeadLine()
+    expect(within(sheet).queryByText(/Mức ưu tiên/)).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: 'Cần sớm' })).not.toBeInTheDocument()
+  })
+
+  it('BF18_muaGap_loaiChuaCoMuc_chiCachLamTiep_khongBaoDoOTen', async () => {
+    const sheet = await pickLeadLine()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Mua gấp theo bảng (không chờ duyệt)' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Khác' }))
+    expect(within(sheet).getByText(/hoặc chọn Chờ duyệt rồi mới mua/)).toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu và ghi mua gấp' }))
+    expect(await within(sheet).findByText('Chọn mục trong bảng mua gấp')).toBeInTheDocument()
+    expect(within(sheet).queryByText('Nhập tên hàng hoặc dịch vụ')).not.toBeInTheDocument()
+  })
+
   it('BF18_cachMuaGap_luuRoiMoNgayKhungMuaGap', async () => {
     const created = { ...URGENT_DRAFT, id: 60 }
     api.on('POST', '/procurement-requests', () => {
@@ -753,5 +723,38 @@ describe('Mua gấp theo bảng và chi tiền', () => {
     // Mở ngay yêu cầu vừa lưu ở khung Mua gấp theo bảng
     expect(await screen.findByLabelText('Lý do không chờ duyệt được')).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: /Yêu cầu #60/ })).toBeInTheDocument()
+  })
+})
+
+// Test BF-18 trên web 2026-12-16: Hành chính chọn được bộ phận Y tế, danh sách mua gấp trống vì Phụ trách bộ phận chỉ xem
+// bảng bộ phận mình; chỉ cho chọn bộ phận người đăng nhập đang phụ trách (leadStaffId theo /me), một bộ phận thì chọn sẵn
+describe('Bộ phận của người lập (BF-18)', () => {
+  beforeEach(() => {
+    permissions(LEAD)
+    api.on('GET', '/me', json(200, { accountId: 8, staffId: 9008, fullName: 'Bùi Thị Hạnh' }))
+    api.on(
+      'GET',
+      '/departments',
+      json(200, [
+        { id: 1, name: 'Y tế', leadStaffId: 9004, active: true },
+        { id: 4, name: 'Hành chính – Kế toán', leadStaffId: 9008, active: true },
+      ]),
+    )
+  })
+
+  it('BF18_chiChonBoPhanMinhPhuTrach_chonSanKhiChiMotBoPhan', async () => {
+    await renderPage('ADMINISTRATIVE_STAFF')
+    fireEvent.click(screen.getByRole('button', { name: 'Lập yêu cầu' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Lập yêu cầu mua sắm' })
+    const select = within(sheet).getByLabelText('Bộ phận')
+    await waitFor(() => expect(select).toHaveValue('4'))
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Chọn một bộ phận', 'Hành chính – Kế toán'])
+  })
+
+  it('BF18_khongPhuTrachBoPhanNao_khongCoNutLapYeuCau', async () => {
+    api.on('GET', '/me', json(200, { accountId: 9, staffId: 9009, fullName: 'Kế toán' }))
+    await renderPage('ADMINISTRATIVE_STAFF')
+    expect(await screen.findByText(/Bạn chưa phụ trách bộ phận nào/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Lập yêu cầu' })).not.toBeInTheDocument()
   })
 })

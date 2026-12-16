@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getAssetTypes, getDepartments, getProcurementRequests, getProcurementUrgentItems, getResidentsById } from '@/api'
+import {
+  getAssetTypes,
+  getDepartments,
+  getMe,
+  getProcurementRequests,
+  getProcurementUrgentItems,
+  getResidentsById,
+  postProcurementRequestsByIdByCommand,
+} from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -22,7 +30,6 @@ import {
   PROCUREMENT_STATUS_LABELS,
   inFilter,
   money,
-  priorityLabel,
   typeLabel,
   waitingFor,
 } from './procurementLabels'
@@ -59,6 +66,7 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
   const [assetTypes, setAssetTypes] = useState(null)
   const [announcement, setAnnouncement] = useState('')
   const [departments, setDepartments] = useState(null)
+  const [me, setMe] = useState(undefined)
   const [residents, setResidents] = useState({})
   const [urgentItems, setUrgentItems] = useState([])
   const [urgentOpen, setUrgentOpen] = useState(false)
@@ -110,6 +118,9 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
     getDepartments()
       .then(({ data }) => setDepartments(data))
       .catch(() => setDepartments([]))
+    getMe()
+      .then(({ data }) => setMe(data))
+      .catch(() => setMe(null))
   }, [load, loadUrgent])
 
   if (failure?.status === 403) return <PermissionDeniedState label="Yêu cầu mua sắm" />
@@ -120,12 +131,20 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
   const rows = (requests ?? []).filter(inFilter(current))
   const shown = (requests ?? []).find((r) => r.id === opened)
   // Kế toán không lập yêu cầu (Q-293); quyền lập theo vai trò và nhiệm vụ Phụ trách bộ phận, backend kiểm lại
-  const canCreate = can('PURCHASE_REQUEST', 'CREATE') && role !== 'ACCOUNTANT'
+  // Test BF-18 2026-12-16: chỉ lập cho bộ phận mình đang phụ trách (leadStaffId của bộ phận = staffId của /me); backend
+  // vẫn kiểm. Chưa biết /me thì để mọi bộ phận như cũ
+  const leadDepartments =
+    me?.staffId && departments ? departments.filter((d) => d.leadStaffId === me.staffId && d.active !== false) : null
+  const notLead = leadDepartments?.length === 0
+  const mayCreate = can('PURCHASE_REQUEST', 'CREATE') && role !== 'ACCOUNTANT'
+  const canCreate = mayCreate && !notLead
   // Bộ phận chọn sẵn: bộ phận lần trước; không có thì bộ phận duy nhất trong các yêu cầu người xem thấy (Phụ trách bộ phận
   // chỉ thấy yêu cầu của bộ phận mình)
   const ownDepartments = [...new Set((requests ?? []).map((r) => r.departmentId))]
+  const remembered = rememberedDepartment()
   const defaultDepartmentId =
-    rememberedDepartment() ||
+    (leadDepartments?.length === 1 && String(leadDepartments[0].id)) ||
+    (remembered && (!leadDepartments || leadDepartments.some((d) => String(d.id) === remembered)) && remembered) ||
     (role !== 'NURSING_HOME_MANAGER' && ownDepartments.length === 1 ? String(ownDepartments[0]) : '')
 
   function changed(message) {
@@ -144,6 +163,27 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
       } catch {
         // trình duyệt chặn lưu trữ: bỏ qua
       }
+    }
+    if (after?.submit) {
+      // Lưu và gửi duyệt: backend không trả mã yêu cầu vừa lập; yêu cầu Nháp mới nhất của bộ phận là yêu cầu vừa lưu
+      const target = after.id
+        ? data.find((r) => r.id === after.id)
+        : data
+            .filter((r) => r.status === 'DRAFT' && r.departmentId === after.departmentId)
+            .sort((a, b) => b.id - a.id)[0]
+      if (!target) return
+      try {
+        await postProcurementRequestsByIdByCommand({
+          path: { id: target.id, command: 'submit' },
+          headers: { 'Idempotency-Key': crypto.randomUUID() },
+          body: {},
+        })
+        setAnnouncement(`Đã gửi Quản lý viện duyệt yêu cầu #${target.id}`)
+      } catch (e) {
+        setAnnouncement(`Đã lưu yêu cầu #${target.id} ở Nháp nhưng chưa gửi duyệt được: ${problemOf(e).detail}`)
+      }
+      load()
+      return
     }
     if (after?.urgent) {
       // Backend không trả mã yêu cầu vừa lập; yêu cầu Nháp mới nhất của bộ phận là yêu cầu vừa lưu
@@ -206,6 +246,11 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
           </div>
         }
       />
+      {mayCreate && notLead && (
+        <p className="type-body-sm text-muted-foreground">
+          Bạn chưa phụ trách bộ phận nào nên chưa lập được yêu cầu. Nhờ Quản lý viện chỉ định nếu cần.
+        </p>
+      )}
       {urgentOpen && (
         <UrgentItemsSheet
           departments={departments}
@@ -217,7 +262,7 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
       {(creating || editing) && (
         <CreateProcurementSheet
           key={editing?.id ?? 'new'}
-          departments={departments}
+          departments={leadDepartments ?? departments}
           editing={editing}
           defaultDepartmentId={defaultDepartmentId}
           requests={requests ?? []}
@@ -307,9 +352,6 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
                   </TableCell>
                   <TableCell className="whitespace-normal tabular-nums">
                     {r.neededBy ? formatDateTime(r.neededBy) : r.neededOn ? formatDate(r.neededOn) : '—'}
-                    {r.priority && (
-                      <span className="block type-caption text-muted-foreground">{priorityLabel(r.priority)}</span>
-                    )}
                   </TableCell>
                   <TableCell className="whitespace-normal pr-4">
                     <StatusBadge status={PROCUREMENT_STATUS_LABELS[r.status] ?? r.status} />
