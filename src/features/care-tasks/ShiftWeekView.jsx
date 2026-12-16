@@ -5,8 +5,10 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { shiftBoard } from './shiftAssignment'
 import { dateOf, formatDate, nextDate, timeOf } from './shiftPlanning'
-import { partOf, publishedShifts, weekOf } from './shiftWeek'
+import { eachLimited, partOf, publishedShifts, weekOf } from './shiftWeek'
 
+// Mỗi ca ba request; tải cả tuần một lượt làm cạn kết nối database của backend, các màn khác đứng theo (2026-12-16)
+const SHIFTS_AT_ONCE = 2
 const DAY_NAMES = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 // Màu theo buổi của ca, luôn kèm giờ ca bằng chữ (DESIGN.md mục 1 điều 6); cặp nền, chữ lấy từ biến đã kiểm tương phản
 const TONES = {
@@ -41,9 +43,9 @@ export function ShiftWeekView({
   const [reload, setReload] = useState(0)
   const requestKey = `${weekKey}:${floorId}:${manager}:${revision}:${reload}`
 
-  // Tải từng ca song song và hiện ngay ca nào xong trước (mỗi ca cần nguồn, việc, phân công; backend trả nguồn và
-  // việc mất vài trăm mili giây mỗi ca nên chờ đủ cả tuần thì màn đứng vài giây). Lưu dữ liệu thô, bảng tính lúc
-  // hiển thị: danh mục loại công việc tải xong sau không làm tải lại cả tuần.
+  // Tải song song tối đa SHIFTS_AT_ONCE ca và hiện ngay ca nào xong trước (mỗi ca cần nguồn, việc, phân công; backend
+  // trả nguồn và việc mất vài trăm mili giây mỗi ca nên chờ đủ cả tuần thì màn đứng vài giây). Lưu dữ liệu thô, bảng
+  // tính lúc hiển thị: danh mục loại công việc tải xong sau không làm tải lại cả tuần.
   useEffect(() => {
     let current = true
     const week = weekOf(weekKey)
@@ -55,7 +57,7 @@ export function ShiftWeekView({
         const settle = (patch) =>
           current &&
           setState((old) => (old.key === requestKey ? { ...old, ...patch(old), waiting: old.waiting - 1 } : old))
-        mine.forEach((s) =>
+        const loadShift = (s) =>
           Promise.all([
             getShiftsByShiftIdSourceData({ path: { shiftId: s.id } }),
             getShiftsByShiftIdCareTasks({ path: { shiftId: s.id } }),
@@ -78,8 +80,8 @@ export function ShiftWeekView({
                   : {},
               ),
             () => settle((old) => ({ failures: [...old.failures, s] })),
-          ),
-        )
+          )
+        return eachLimited(mine, SHIFTS_AT_ONCE, loadShift, () => current)
       })
       .catch(() => current && setState({ key: requestKey, raw: [], failures: [], waiting: 0, error: true }))
     return () => {
