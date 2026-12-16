@@ -15,7 +15,7 @@ function downloadFile(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-// onExported: báo màn Chi phí tải lại danh sách để cột Việc tiếp theo bỏ "xuất file kế toán" (BF-09 bước 9)
+// onExported: báo màn Chi phí tải lại danh sách để cột Việc tiếp theo bỏ "xuất file kế toán" (BF-09 bước 6)
 export function AccountingExport({ periodId, download = downloadFile, onExported }) {
   const [scope, setScope] = useState('ALL')
   const [format, setFormat] = useState('XLSX')

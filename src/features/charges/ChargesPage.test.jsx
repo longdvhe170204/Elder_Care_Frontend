@@ -520,7 +520,7 @@ async function openPeriod() {
   await screen.findByRole('button', { name: 'Xem bảng của Nguyễn Thị Lan' })
 }
 
-// Q-486 (chủ dự án chốt 2026-11-30), BF-09 bước 6: Hành chính chọn bảng Mở rồi Gửi chốt một lệnh; bảng bị bỏ qua hiện lý do
+// Q-486 (chủ dự án chốt 2026-11-30), BF-09 bước 3: Hành chính chọn bảng Mở rồi Gửi chốt một lệnh; bảng bị bỏ qua hiện lý do
 it('Q471_hanhChinhGuiChotNhieuBang_hienBangBiBoQuaKemLyDo', async () => {
   api.on(
     'POST',
@@ -537,13 +537,29 @@ it('Q471_hanhChinhGuiChotNhieuBang_hienBangBiBoQuaKemLyDo', async () => {
   const dialog = screen.getByRole('dialog', { name: 'Gửi Quản lý viện chốt các bảng' })
   expect(api.calls('POST', '/costs/statements/batch-submit-for-finalization')).toHaveLength(0)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gửi' }))
-  expect(await screen.findByText(/Bảng #31 \(Nguyễn Thị Lan\) bị bỏ qua: Bảng còn khoản chưa kiểm tra/)).toBeInTheDocument()
+  // Báo một lần trong hộp Thông báo, câu rõ: chưa gửi được bảng nào, bảng nào vì sao; không có nút Xem Chờ chốt
+  const notice = await screen.findByRole('dialog', { name: 'Thông báo' })
+  expect(within(notice).getByText(/Chưa gửi bảng nào cho Quản lý viện duyệt\./)).toBeInTheDocument()
+  expect(within(notice).getByText(/Nguyễn Thị Lan: Bảng còn khoản chưa kiểm tra/)).toBeInTheDocument()
+  expect(within(notice).queryByRole('button', { name: 'Xem Chờ chốt' })).toBeNull()
+  expect(screen.getAllByText(/Bảng còn khoản chưa kiểm tra/)).toHaveLength(1)
+  expect(screen.queryByText(/bị bỏ qua|Bảng #31/)).toBeNull()
   const call = api.calls('POST', '/costs/statements/batch-submit-for-finalization')[0][1]
   expect(JSON.parse(call.body)).toEqual({ statementIds: [31] })
   expect(call.headers['Idempotency-Key']).toBeTruthy()
 })
 
-// Q-486, BF-09 bước 7: Quản lý viện chốt bảng Chờ chốt, gửi kèm tổng đã xem; tổng đã đổi (STATEMENT_CHANGED) thì tải lại
+// Q-486, BF-09 bước 4: Quản lý viện chốt bảng Chờ chốt, gửi kèm tổng đã xem; tổng đã đổi (STATEMENT_CHANGED) thì tải lại
+it('BF09_guiDuyetDuoc_baoDaGuiQuanLyVienDuyet', async () => {
+  api.on('POST', '/costs/statements/batch-submit-for-finalization', json(200, { succeededIds: [31], skipped: [] }))
+  await openPeriod()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn bảng của Nguyễn Thị Lan' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt bảng đã chọn' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Gửi Quản lý viện chốt các bảng' })).getByRole('button', { name: 'Xác nhận gửi' }))
+  const notice = await screen.findByRole('dialog', { name: 'Thông báo' })
+  expect(within(notice).getByText(/Đã gửi Quản lý viện duyệt 1 bảng\./)).toBeInTheDocument()
+})
+
 it('Q471_quanLyChotNhieuBang_guiKemTongDaXem_STATEMENT_CHANGED_taiLai', async () => {
   permissions(true)
   statement = { ...statement, status: 'AWAITING_FINALIZATION' }
@@ -605,7 +621,7 @@ it('BF09_cotViecTiepTheo_vaLocViecCuaToi_theoVaiTro', async () => {
   expect(within(table).getByText('Quản lý viện')).toBeInTheDocument()
 })
 
-// BF-09 bước 4: Hành chính kiểm tra khoản nháp của nhiều bảng một lệnh, người dùng tự chọn bảng
+// BF-09 bước 2: Hành chính kiểm tra khoản nháp của nhiều bảng một lệnh, người dùng tự chọn bảng
 it('BF09_hanhChinhKiemTraKhoanNhapNhieuBang_motLenh', async () => {
   api.on('POST', '/costs/items/check', json(200, { succeededIds: [1], skipped: [] }))
   await openPeriod()
@@ -613,9 +629,16 @@ it('BF09_hanhChinhKiemTraKhoanNhapNhieuBang_motLenh', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra khoản nháp của bảng đã chọn' }))
   const dialog = screen.getByRole('dialog', { name: 'Kiểm tra khoản nháp của các bảng' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận kiểm tra' }))
-  expect(await screen.findByText('Đã kiểm tra 1 khoản của 1 bảng.', { selector: 'div[role=status] p' })).toBeInTheDocument()
+  const notice = await screen.findByRole('dialog', { name: 'Thông báo' })
+  expect(within(notice).getByText(/Đã kiểm tra 1 khoản của 1 bảng\./)).toBeInTheDocument()
+  expect(screen.queryByRole('status')).toBeNull()
   const call = api.calls('POST', '/costs/items/check')[0][1]
   expect(JSON.parse(call.body)).toEqual({ itemIds: [1, 2] })
+  // Kiểm tra xong bảng vẫn Đang mở và vẫn được chọn: gửi chốt ngay, không phải chọn lại
+  fireEvent.click(within(notice).getByRole('button', { name: 'Đóng' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Thông báo' })).toBeNull())
+  expect(screen.getByRole('checkbox', { name: 'Chọn bảng của Nguyễn Thị Lan' })).toBeChecked()
+  expect(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt bảng đã chọn' })).toBeEnabled()
 })
 
 // BF-09: bảng còn khoản nháp thì nút gửi chốt khóa và nói lý do; chi tiết có thanh bốn bước và việc tiếp theo
@@ -627,7 +650,7 @@ it('BF09_chiTiet_thanhTienDo_nutGuiChotKhoaKemLyDo', async () => {
   expect(screen.getByText(/Còn 2 khoản nháp\. Kiểm tra hoặc hủy/)).toBeInTheDocument()
 })
 
-// BF-09 bước 9, 12: Kế toán làm việc sau chốt ngay ở màn Chi phí
+// BF-09 bước 6: Kế toán làm việc sau chốt ngay ở màn Chi phí
 it('BF09_keToan_viecSauChot_xuatFileVaPhatHanhPhieu', async () => {
   api.on('GET', '/me/permissions', () =>
     json(200, [

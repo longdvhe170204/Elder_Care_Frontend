@@ -18,7 +18,7 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { money } from './chargeLabels'
 
-// Q-486 (chủ dự án chốt 2026-11-30), BF-09 bước 4, 6, 7: Hành chính kiểm tra khoản nháp và gửi chốt nhiều bảng, Quản lý
+// Q-486 (chủ dự án chốt 2026-11-30), BF-09 bước 2, 3, 4: Hành chính kiểm tra khoản nháp và gửi chốt nhiều bảng, Quản lý
 // viện duyệt và chốt nhiều bảng một lệnh. Người dùng tự chọn bảng (hệ thống không chọn thay); mỗi bảng, mỗi khoản đi qua
 // đúng lệnh của nó nên bảng, khoản không đủ điều kiện bị bỏ qua kèm lý do. Quản lý viện gửi kèm tổng đã xem: tổng khác lúc
 // xem thì bảng bị bỏ qua STATEMENT_CHANGED và danh sách được tải lại.
@@ -48,7 +48,6 @@ export function StatementBatchActions({ actions, rows, selected, labelOf, onChan
   const [intent, setIntent] = useState(null)
   const [pending, setPending] = useState(false)
   const [problem, setProblem] = useState(null)
-  const [result, setResult] = useState(null)
   const chosen = rows.filter((row) => selected.includes(row.id))
   const labels = intent && ACTIONS[intent.action]
 
@@ -83,19 +82,26 @@ export function StatementBatchActions({ actions, rows, selected, labelOf, onChan
                 headers,
                 body: { statements: chosen.map((row) => ({ statementId: row.id, expectedTotal: row.total })) },
               })
+        const done = data.succeededIds?.length ?? 0
+        const submit = intent.action === 'SUBMIT'
         outcome = {
-          message: `Đã ${intent.action === 'SUBMIT' ? 'gửi Quản lý viện chốt' : 'duyệt và chốt'} ${data.succeededIds?.length ?? 0} bảng.`,
+          message: done
+            ? `Đã ${submit ? 'gửi Quản lý viện duyệt' : 'duyệt và chốt'} ${done} bảng.`
+            : submit
+              ? 'Chưa gửi bảng nào cho Quản lý viện duyệt.'
+              : 'Chưa chốt được bảng nào.',
           skipped: (data.skipped ?? []).map(
             (skip) =>
-              `Bảng #${skip.statementId} (${labelOf(skip.statementId)}) bị bỏ qua: ${skip.reason}${
-                skip.errorCode === 'STATEMENT_CHANGED' ? ' Danh sách đã được tải lại, hãy xem lại tổng mới.' : ''
+              `${labelOf(skip.statementId) || `Bảng số ${skip.statementId}`}: ${skip.reason}${
+                skip.errorCode === 'STATEMENT_CHANGED' ? '. Danh sách đã được tải lại, hãy xem lại tổng mới.' : ''
               }`,
           ),
         }
       }
-      setResult(outcome)
       setIntent(null)
-      onChanged(outcome.message)
+      // Báo một lần ở hộp Thông báo của màn: câu kết quả, rồi từng bảng, khoản chưa làm được kèm lý do. Kèm lệnh vừa làm để
+      // màn giữ lựa chọn sau Kiểm tra (bảng vẫn Đang mở, gửi chốt ngay không phải chọn lại)
+      onChanged([outcome.message, ...outcome.skipped].join('\n'), intent.action)
     } catch (error) {
       setProblem(problemOf(error))
     } finally {
@@ -105,10 +111,8 @@ export function StatementBatchActions({ actions, rows, selected, labelOf, onChan
 
   return (
     <>
+      {/* Nút đứng trước dòng chữ: chữ đổi độ dài khi tích chọn bảng nhưng nút không dời chỗ */}
       <div className="flex flex-wrap items-center gap-3">
-        <p className="type-body-sm text-muted-foreground">
-          {selected.length > 0 ? `Đã chọn ${selected.length} bảng` : 'Tích ô Chọn ở các bảng để làm nhiều bảng một lần'}
-        </p>
         {actions.map((action) => (
           <Button
             key={action}
@@ -116,22 +120,16 @@ export function StatementBatchActions({ actions, rows, selected, labelOf, onChan
             disabled={selected.length === 0}
             onClick={() => {
               setProblem(null)
-              setResult(null)
               setIntent({ action, nonce: crypto.randomUUID() })
             }}
           >
             {ACTIONS[action].open}
           </Button>
         ))}
+        <p className="type-body-sm text-muted-foreground">
+          {selected.length > 0 ? `Đã chọn ${selected.length} bảng` : 'Tích ô Chọn ở các bảng để làm nhiều bảng một lần'}
+        </p>
       </div>
-      {result && (
-        <div role="status" className="rounded-md border p-3 type-body-sm">
-          <p>{result.message}</p>
-          {result.skipped.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
-      )}
       {intent && (
         <Dialog
           open
