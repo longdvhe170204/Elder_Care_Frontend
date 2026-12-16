@@ -900,13 +900,7 @@ const formLine = (line) => ({
  * (Q-461). Chọn "Mua gấp theo bảng" thì mọi dòng chọn từ bảng; lưu xong trang mở ngay yêu cầu để ghi mua gấp
  * (onDone(message, { urgent: true, departmentId })).
  */
-export function CreateProcurementSheet({
-  departments,
-  editing = null,
-  defaultDepartmentId = '',
-  onClose,
-  onDone,
-}) {
+export function CreateProcurementSheet({ departments, editing = null, defaultDepartmentId = '', onClose, onDone }) {
   const [key] = useState(() => crypto.randomUUID())
   const [how, setHow] = useState('APPROVAL')
   const [departmentId, setDepartmentId] = useState(text(editing?.departmentId ?? defaultDepartmentId))
@@ -1050,6 +1044,12 @@ export function CreateProcurementSheet({
               {show('department') && <FieldError>{errors.department}</FieldError>}
             </Field>
             <Choices label="Loại yêu cầu" options={types} value={type} onChange={setType} error={show('type')} />
+            {!urgent && (
+              <p className="-mt-2 type-body-sm text-muted-foreground">
+                Tài sản là đồ dùng lâu dài cần theo dõi (máy, thiết bị, xe, đồ gỗ). Đồ ăn chọn Nguyên liệu; đồ tiêu dùng
+                (giấy, dép, găng tay) chọn Khác.
+              </p>
+            )}
             {!urgent && (
               <>
                 <TextField

@@ -136,6 +136,31 @@ describe('Tài sản', () => {
     expect(within(filtered).getByRole('row', { name: /BED-7/ })).toBeInTheDocument()
   })
 
+  // Chủ dự án 2026-12-16: tài sản mới ghi tăng (mua về) lên đầu; tìm theo mã, tên và lọc theo loại để khỏi lẫn giữa giường
+  it('BF18_taiSanMoiNhatLenDau_timTheoMaTen_locTheoLoai', async () => {
+    permissions(VIEW)
+    const table = await renderPage('OFFICE_STAFF')
+    const codes = () =>
+      within(screen.getByRole('table', { name: 'Tài sản' }))
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) => r.querySelector('button').textContent)
+    expect(table).toBeInTheDocument()
+    expect(codes()).toEqual(['TS-0014', 'BED-7', 'XE-01', 'TS-0011'])
+
+    fireEvent.change(screen.getByLabelText('Tìm tài sản'), { target: { value: 'xe lăn' } })
+    expect(codes()).toEqual(['TS-0011'])
+    fireEvent.change(screen.getByLabelText('Tìm tài sản'), { target: { value: 'bed' } })
+    expect(codes()).toEqual(['BED-7'])
+    fireEvent.change(screen.getByLabelText('Tìm tài sản'), { target: { value: '' } })
+
+    await screen.findByRole('option', { name: 'Thiết bị y tế' })
+    fireEvent.change(screen.getByLabelText('Loại tài sản'), { target: { value: '2' } })
+    expect(codes()).toEqual(['TS-0014', 'TS-0011'])
+    // Số đếm ở nút lọc trạng thái theo đúng tìm kiếm và loại đang chọn
+    expect(screen.getByRole('button', { name: 'Tất cả 2' })).toBeInTheDocument()
+  })
+
   it('FR_013_baoHong_batBuocMoTa_giuongCoNguoiBatBuocMucAnhHuong', async () => {
     permissions(LEAD)
     const table = await renderPage('DOCTOR')

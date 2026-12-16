@@ -830,6 +830,8 @@ describe('Mua gấp theo bảng và chi tiền', () => {
     expect(within(sheet).queryByRole('button', { name: 'Cần sớm' })).not.toBeInTheDocument()
     // Chủ dự án 2026-12-16: bỏ hẳn ô "Bổ sung cho yêu cầu"
     expect(within(sheet).queryByLabelText(/Bổ sung cho yêu cầu/)).not.toBeInTheDocument()
+    // Chủ dự án 2026-12-16: nhắc chọn đúng loại, đồ tiêu hao không lập thành tài sản
+    expect(within(sheet).getByText('Tài sản là đồ dùng lâu dài cần theo dõi (máy, thiết bị, xe, đồ gỗ). Đồ ăn chọn Nguyên liệu; đồ tiêu dùng (giấy, dép, găng tay) chọn Khác.')).toBeInTheDocument()
   })
 
   it('BF18_muaGap_loaiChuaCoMuc_chiCachLamTiep_khongBaoDoOTen', async () => {
