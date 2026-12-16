@@ -265,7 +265,6 @@ export function ProcurementRequestsPage({ role, requestId = null }) {
           departments={leadDepartments ?? departments}
           editing={editing}
           defaultDepartmentId={defaultDepartmentId}
-          requests={requests ?? []}
           onClose={() => {
             setCreating(false)
             setEditing(null)

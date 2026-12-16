@@ -6,9 +6,10 @@ export const PROCUREMENT_STATUS_LABELS = {
   PENDING_APPROVAL: 'Chờ duyệt',
   APPROVED: 'Đã duyệt',
   PENDING_RECONCILIATION: 'Chờ đối chiếu',
-  // Q-543 bỏ hai trạng thái này; nhãn giữ để đọc yêu cầu cũ (Kế toán đóng bằng Xác nhận khớp)
+  // Q-543 bỏ Lệch; nhãn giữ để đọc yêu cầu cũ (Kế toán đóng bằng Xác nhận khớp)
   DISCREPANCY: 'Lệch',
-  AWAITING_REIMBURSEMENT: 'Chờ thanh toán cho người mua',
+  // Q-543: khớp xong còn tiền chênh thì chờ Kế toán trả người mua hoặc bộ phận trả lại
+  AWAITING_REIMBURSEMENT: 'Chờ quyết toán',
   RECONCILED: 'Đã đối chiếu',
   REJECTED: 'Từ chối',
   CANCELLED: 'Đã hủy',
@@ -33,6 +34,7 @@ export const PROCUREMENT_FILTERS = [
   ['PENDING_APPROVAL', 'Chờ duyệt', ['PENDING_APPROVAL']],
   ['APPROVED', 'Đã duyệt', ['APPROVED']],
   ['PENDING_RECONCILIATION', 'Chờ đối chiếu', ['PENDING_RECONCILIATION']],
+  ['AWAITING_REIMBURSEMENT', 'Chờ quyết toán', ['AWAITING_REIMBURSEMENT']],
   ['DONE', 'Đã xong', ['RECONCILED', 'REJECTED', 'CANCELLED']],
 ]
 
@@ -88,7 +90,8 @@ export function lineAmount(line) {
   return Number.isFinite(quantity) && Number.isFinite(price) ? Math.round(quantity * price) : 0
 }
 
-// Q-543: phần chênh khi đối chiếu = số thực tế − số đã tạm ứng (chưa tạm ứng là 0); dương viện trả người mua, âm bộ phận hoàn
+// Q-543: người đi mua là người trả tiền hàng; phần chênh = số thực tế − số đã tạm ứng (chưa tạm ứng là 0; yêu cầu hủy sau
+// khi tạm ứng thì số thực tế là 0); dương Kế toán trả người mua, âm bộ phận trả lại
 export function settlementOf(request) {
   return (request.actualAmount ?? 0) - (request.advance?.amount ?? 0)
 }
@@ -136,11 +139,17 @@ export function waitingFor(request) {
       return 'Phụ trách bộ phận mua rồi ghi đã mua'
     case 'PENDING_RECONCILIATION':
     case 'DISCREPANCY':
-    case 'AWAITING_REIMBURSEMENT':
       return 'Kế toán đối chiếu chứng từ'
+    case 'AWAITING_REIMBURSEMENT':
+      return settlementLabel(settlementOf(request))
     default:
       return null
   }
+}
+
+// Chiều tiền của bước quyết toán (Q-543)
+export function settlementLabel(difference) {
+  return difference >= 0 ? `Kế toán trả người mua ${money(difference)}` : `bộ phận trả lại ${money(-difference)}`
 }
 
 // Hôm nay theo giờ Việt Nam, dạng yyyy-MM-dd cho thuộc tính max của ô ngày
