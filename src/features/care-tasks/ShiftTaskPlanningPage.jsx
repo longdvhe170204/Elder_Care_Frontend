@@ -505,8 +505,9 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   const weekShift = shift ? `ca ${timeOf(shift.startsAt)}` : ''
 
   // Chủ dự án 2026-12-09: gửi cả tuần. Mỗi ca cùng giờ, cùng tầng của các ngày còn lại tới Chủ nhật (chưa bắt đầu): chép người phụ trách
-  // của ca này vào chỗ còn trống (người đó phải có trong ca, đúng vai trò), giữ người đã chọn, rồi gửi việc của ca đó
-  async function sendWeek() {
+  // của ca này vào chỗ còn trống (người đó phải có trong ca, đúng vai trò), giữ người đã chọn, rồi gửi việc của ca đó.
+  // report(câu) báo đang ở ngày nào, bước nào: gửi cả tuần chạy hàng chục lệnh nối nhau, không báo thì trông như treo.
+  async function sendWeek(report = () => {}) {
     const result = { shifts: 0, assigned: 0, created: 0, failed: 0, missed: 0, missedDays: [] }
     const miss = (day) => {
       result.missed++
@@ -519,7 +520,9 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
         [CAREGIVER, NURSE].includes(a.role) &&
         residentAssignment(data.assignments, a.targetId, a.role)?.id === a.id,
     )
-    for (const day of weekDates) {
+    for (const [index, day] of weekDates.entries()) {
+      const step = `Ngày ${formatDate(day)} (${index + 1}/${weekDates.length})`
+      report(`${step}: đang tải ca`)
       let target
       try {
         target = (await shiftsOn(day, manager)).find(
@@ -538,7 +541,8 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
         ])
         const staffRoles = new Map((source.members ?? []).map((m) => [m.staffId, m.role]))
         const here = new Set(source.residents.filter(present).map((r) => r.residentId))
-        for (const a of mine) {
+        for (const [done, a] of mine.entries()) {
+          report(`${step}: chép người phụ trách ${done + 1}/${mine.length}`)
           if (!here.has(a.targetId) || residentAssignment(existing, a.targetId, a.role)) continue
           const role = staffRoles.get(a.staffId)
           if (!role || (a.role === NURSE && role !== NURSE)) {
@@ -564,6 +568,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
             miss(day)
           }
         }
+        report(`${step}: lập việc`)
         const { data: sent } = await postShiftsByShiftIdCareTasksPlanFromCarePlans({
           path: { shiftId: target.id },
           headers: { 'Idempotency-Key': crypto.randomUUID() },
