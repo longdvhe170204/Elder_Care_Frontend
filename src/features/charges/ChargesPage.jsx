@@ -376,14 +376,14 @@ export function ChargesPage({
               <AccountingExport periodId={periodId} onExported={() => changed('Đã xuất file kế toán.')} />
             )}
             {can('PAYMENT_NOTICE', 'VIEW') && (
-              <PaymentNotices onIssued={() => changed('Đã phát hành phiếu báo phí.')} />
+              <PaymentNotices onIssued={(_, message) => changed(message || 'Đã phát hành phiếu báo phí.')} />
             )}
           </div>
         </section>
       )}
       <ResultDialog open={!!announcement} title="Thông báo" onClose={() => setAnnouncement('')}>
-        {announcement}
-        {filter === 'MINE' && /gửi/i.test(announcement) && (
+        <span className="whitespace-pre-line">{announcement}</span>
+        {filter === 'MINE' && /^Đã gửi/.test(announcement) && (
           <Button
             variant="link"
             size="sm"
@@ -451,8 +451,8 @@ export function ChargesPage({
                 const row = (rows ?? []).find((item) => item.id === id)
                 return row ? residentFullName(residents, row.residentId) || residentLabel(residents, row.residentId) : ''
               }}
-              onChanged={(message) => {
-                setPicked([])
+              onChanged={(message, action) => {
+                if (action !== 'CHECK') setPicked([])
                 changed(message)
               }}
             />

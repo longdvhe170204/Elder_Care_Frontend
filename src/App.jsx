@@ -17,6 +17,7 @@ import { CarePlanPage } from '@/features/care-tasks/CarePlanPage'
 import { ShiftTaskPlanningPage } from '@/features/care-tasks/ShiftTaskPlanningPage'
 import { DayCareAttendancePage } from '@/features/care-tasks/DayCareAttendancePage'
 import { CareCatalogPage } from '@/features/care-tasks/CareCatalogPage'
+import { ActivitiesPage } from '@/features/activities/ActivitiesPage'
 import { ActivitySessionsPage } from '@/features/activities/ActivitySessionsPage'
 import { InterestGroupsPage } from '@/features/activities/InterestGroupsPage'
 import { NutritionCatalogPage } from '@/features/nutrition/catalog/NutritionCatalogPage'
@@ -87,6 +88,7 @@ const PAGES = {
   'care-task-planning': ShiftTaskPlanningPage,
   'day-care-attendance': DayCareAttendancePage,
   'care-catalogs': CareCatalogPage,
+  activities: ActivitiesPage,
   'activity-sessions': ActivitySessionsPage,
   'interest-groups': InterestGroupsPage,
   nutrition: NutritionCatalogPage,
@@ -253,9 +255,10 @@ function App() {
     window.history.replaceState(null, '', hashOf(nextPage, nextParams))
   }, [])
 
-  function navigate(nextPage, nextParams = {}) {
+  // returnParams: tham số để nút Quay lại mở lại màn hiện tại đúng chỗ (ví dụ người cao tuổi đã chọn ở màn Qua đời)
+  function navigate(nextPage, nextParams = {}, returnParams = params) {
     if (nextPage !== page || JSON.stringify(nextParams) !== JSON.stringify(params)) {
-      setTrail((current) => [...current, { page, params }].slice(-MAX_TRAIL))
+      setTrail((current) => [...current, { page, params: returnParams }].slice(-MAX_TRAIL))
     }
     show(nextPage, nextParams)
   }

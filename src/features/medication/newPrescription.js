@@ -1,5 +1,4 @@
 // Q-520: dữ liệu và chuyển đổi của lệnh Nhập đơn thuốc mới
-export const SOURCES = ['Đơn thuốc khám ngoài', 'Giấy ra viện', 'Thuốc đang dùng khi vào viện']
 export const OPEN = ['ACTIVE', 'SUSPENDED', 'PENDING_EFFECTIVE']
 export const SLOT = /^([01]\d|2[0-3]):[0-5]\d$/
 
@@ -46,7 +45,10 @@ export function lineToItem(line, header, medications) {
       prescribedAt: header.date,
       ...(header.fileId && { prescriptionFileId: header.fileId }),
     },
-    instructionNote: header.source,
+    // Ghi chú cách dùng (sau ăn…) để Điều dưỡng thấy ở từng liều
+    ...(line.note?.trim() && { instructionNote: line.note.trim() }),
+    // Dùng đến ngày chọn thẳng trên đơn; để trống là thuốc dùng lâu dài, không có ngày kết thúc
+    ...(line.endDate && { endedAt: line.endDate }),
   }
   return {
     prescription,

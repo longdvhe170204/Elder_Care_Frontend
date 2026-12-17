@@ -133,6 +133,14 @@ export const NAV_GROUPS = [
         roles: [DD, CS, HC],
         hiddenFor: [QL, TT],
       },
+      // Khai báo hoạt động (014 US1, UC-44): Trưởng tầng lập.
+      {
+        key: 'activities',
+        label: 'Khai báo hoạt động',
+        icon: 'CalendarDays',
+        functions: ['ACTIVITY_OUTING'],
+        roles: [TT],
+      },
       // Dòng "Hoạt động, ngoài viện", Phụ lục 27 (014 T009).
       {
         key: 'activity-sessions',

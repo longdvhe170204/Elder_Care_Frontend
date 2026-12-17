@@ -42,6 +42,8 @@ const FLOW_LABELS = {
   ALERT: 'Cảnh báo',
   INCIDENT: 'Sự cố',
   CALL_REMINDER: 'Nhắc gọi điện',
+  POST_DEATH: 'Qua đời',
+  COST_CLOSING: 'Chốt bảng chi phí',
 }
 const STEP_LABELS = {
   CONTACTS: 'Ghi người thân',
@@ -85,6 +87,7 @@ const STEP_LABELS = {
   RECEIVE_INCIDENT: 'Tiếp nhận',
   ASSIGN_INCIDENT: 'Giao người xử lý',
   RECORD_CALL: 'Gọi và ghi kết quả',
+  FINALIZE_STATEMENT: 'Duyệt và chốt bảng',
 }
 // Màn mở của các luồng có nguồn việc riêng (000 FR-075b): [màn, tham số theo mã đối tượng và việc]
 const OPEN_PAGES = {
@@ -107,6 +110,10 @@ const OPEN_PAGES = {
   INCIDENT: ['incidents', (id) => ({ incidentId: id })],
   // Khối "Cần gọi điện" ở đầu màn Thông báo
   CALL_REMINDER: ['notifications'],
+  // Q-542: việc sau qua đời chưa xong mở màn Qua đời đã chọn sẵn người cao tuổi
+  DEATH_RECORD: ['deaths', (id, item) => ({ residentId: item.residentId })],
+  // Q-542: bảng kỳ cuối, bảng bổ sung mở thẳng bảng; bảng tháng gộp mở đúng kỳ chi phí
+  COST_STATEMENT: ['charges', (id) => ({ statementId: id })],
 }
 // Web không có màn xác nhận giường sẵn sàng (003 T060 ở app nhân viên): chỉ nêu việc, không có nút Mở
 const APP_ONLY = new Set(['BED'])

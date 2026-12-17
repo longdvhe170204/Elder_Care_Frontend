@@ -164,7 +164,7 @@ export const POST_DEATH_ITEMS = {
   SETTLEMENT: 'Quyết toán số dư và tiền cọc',
 }
 
-export const POST_DEATH_STATUS = { NOT_COMPLETED: 'Chưa xong', COMPLETED: 'Đã xong', NOT_APPLICABLE: 'Không áp dụng' }
+export const POST_DEATH_STATUS = { NOT_COMPLETED: 'Chưa đạt', COMPLETED: 'Đạt', NOT_APPLICABLE: 'Không áp dụng' }
 
 export function labelOf(options, code) {
   return options.find(([key]) => key === code)?.[1] ?? code

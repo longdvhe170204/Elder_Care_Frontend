@@ -70,6 +70,30 @@ describe('PaymentNotices (017)', () => {
     expect(init.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
   })
 
+  // BF-09 bước 6: Kế toán phát hành phiếu của mọi bảng đang hiện bằng một lệnh xác nhận; bảng lỗi không chặn bảng sau
+  it('BF09_phatHanhCaNhieuPhieu_motLanXacNhan_bangLoiNeuLyDo', async () => {
+    const api = setup()
+    let issued = false
+    api.on('POST', '/costs/statements/42/payment-notice', () => {
+      issued = true
+      return json(201, { id: 1, noticeCode: 'PBP-202610-42' })
+    })
+    api.on(
+      'POST',
+      '/costs/statements/43/payment-notice',
+      problem(409, 'ALREADY_ISSUED', { detail: 'Bảng này đã có phiếu.' }),
+    )
+    api.on('GET', '/payment-notices/pending-issue', () => json(200, issued ? [PENDING[1]] : PENDING))
+    fireEvent.click(await screen.findByRole('button', { name: 'Phát hành cả 2 phiếu' }))
+    const dialog = screen.getByRole('dialog', { name: 'Phát hành phiếu báo phí' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận phát hành' }))
+    const status = await screen.findByRole('status')
+    expect(within(status).getByText(/Đã phát hành 1 phiếu báo phí./)).toBeInTheDocument()
+    expect(within(status).getByText(/Lê Văn Bình: Bảng này đã có phiếu./)).toBeInTheDocument()
+    expect(api.calls('POST', '/costs/statements/42/payment-notice')).toHaveLength(1)
+    expect(api.calls('POST', '/costs/statements/43/payment-notice')).toHaveLength(1)
+  })
+
   it('BR_M11_21_daPhatHanh_409_baoLoiVaGiuDong', async () => {
     const api = setup()
     api.on(
