@@ -4,7 +4,7 @@ import { json, mockRoutes, problem } from '@/test/fetchRoutes'
 import { ConsentTab } from './ConsentTab'
 
 // 001 T059 (US5; FR-010 → FR-016): tab Đồng ý trong khung chi tiết hồ sơ. Nút lệnh theo allowedCommands, ghi nhận kèm
-// bản ký tải lên, người ký thay phải có quyết định của Tòa án, rút lại kèm lý do và bằng chứng, tải bản ký qua backend.
+// bản ký tải lên (chỉ người cao tuổi ký), rút lại kèm lý do và bằng chứng, tải bản ký qua backend.
 
 let api
 
@@ -204,8 +204,8 @@ describe('ConsentTab', () => {
     expect(api.calls('POST', '/files')).toHaveLength(0)
   })
 
-  // relationship không bắt buộc trong api-012: thiếu thì ô người ký chỉ ghi họ tên, form không lỗi
-  it('người thân thiếu quan hệ: ô người ký chỉ ghi họ tên', async () => {
+  // relationship không bắt buộc trong api-012: thiếu thì dòng người thân chỉ ghi họ tên, form không lỗi
+  it('người thân thiếu quan hệ: vẫn chọn được xem sức khỏe theo họ tên', async () => {
     api.on('GET', '/residents/5/consents', json(200, []))
     api.on(
       'GET',
@@ -215,64 +215,20 @@ describe('ConsentTab', () => {
     open({ allowedCommands: ['RECORD_CONSENT'] })
 
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận bản đồng ý' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Người đại diện theo pháp luật' }))
-    expect(await screen.findByRole('option', { name: 'Phan Văn Tư' })).toBeInTheDocument()
+    expect(await screen.findByRole('checkbox', { name: /^Phan Văn Tư/ })).toBeInTheDocument()
   })
 
-  it('người đại diện theo pháp luật: bắt buộc chọn người ký và đủ quyết định của Tòa án, gửi kèm tệp quyết định', async () => {
+  // Chủ dự án yêu cầu 2026-12-18: bản đồng ý chỉ do người cao tuổi ký, bỏ người đại diện theo pháp luật và quyết định của Tòa án
+  it('không còn lựa chọn người đại diện theo pháp luật và ô quyết định của Tòa án', async () => {
     routes({ consents: [] })
-    api.on('POST', '/files', () => json(201, { fileId: 100 + api.calls('POST', '/files').length }))
-    api.on('POST', '/residents/5/consents', json(201, OLD))
     open({ allowedCommands: ['RECORD_CONSENT'] })
 
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận bản đồng ý' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Người đại diện theo pháp luật' }))
-    choose('Bản ký đã scan', pdf())
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu bản đồng ý' }))
-    expect(await screen.findByText('Chọn người thân là người ký')).toBeInTheDocument()
-    expect(screen.getByText('Nhập số quyết định')).toBeInTheDocument()
-    expect(screen.getByText('Chọn tệp quyết định của Tòa án')).toBeInTheDocument()
-    expect(api.calls('POST', '/residents/5/consents')).toHaveLength(0)
-
-    await screen.findByRole('option', { name: /^Lê Thị Hoa/ })
-    fireEvent.change(field('Người thân là người ký'), { target: { value: '41' } })
-    fireEvent.change(field('Số quyết định'), { target: { value: '12/2026/QĐ-TA' } })
-    fireEvent.change(field('Ngày quyết định'), { target: { value: '05/03/2026' } })
-    fireEvent.change(field('Tòa án'), { target: { value: 'Tòa án nhân dân quận 1' } })
-    choose('Bản scan quyết định', pdf('quyet-dinh.pdf'))
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu bản đồng ý' }))
-
-    await waitFor(() => expect(api.calls('POST', '/residents/5/consents')).toHaveLength(1))
-    const body = JSON.parse(api.calls('POST', '/residents/5/consents')[0][1].body)
-    expect(body.consenterType).toBe('LEGAL_REPRESENTATIVE')
-    expect(body.consenterFamilyMemberId).toBe(41)
-    expect(body.courtDecision).toMatchObject({
-      number: '12/2026/QĐ-TA',
-      date: '2026-03-05',
-      court: 'Tòa án nhân dân quận 1',
-    })
-    expect(body.courtDecision.fileId).toBeGreaterThan(0)
-    expect(body.evidenceFileId).not.toBe(body.courtDecision.fileId)
-  })
-
-  it('backend từ chối người ký thay không có quan hệ: báo tại ô người ký', async () => {
-    routes({ consents: [] })
-    api.on('POST', '/files', json(201, { fileId: 5 }))
-    api.on('POST', '/residents/5/consents', problem(409, 'INVALID_SIGNER'))
-    open({ allowedCommands: ['RECORD_CONSENT'] })
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận bản đồng ý' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Người đại diện theo pháp luật' }))
-    choose('Bản ký đã scan', pdf())
-    await screen.findByRole('option', { name: /^Trần Văn Minh/ })
-    fireEvent.change(field('Người thân là người ký'), { target: { value: '31' } })
-    fireEvent.change(field('Số quyết định'), { target: { value: '1' } })
-    fireEvent.change(field('Ngày quyết định'), { target: { value: '05/03/2026' } })
-    fireEvent.change(field('Tòa án'), { target: { value: 'TA' } })
-    choose('Bản scan quyết định', pdf('qd.pdf'))
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu bản đồng ý' }))
-
-    expect(await screen.findByText(/phải là người thân có quan hệ Hiệu lực/)).toBeInTheDocument()
+    await screen.findByRole('checkbox', { name: /^Trần Văn Minh/ })
+    expect(screen.queryByRole('button', { name: 'Người đại diện theo pháp luật' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Số quyết định/)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Tòa án/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Bản scan quyết định')).not.toBeInTheDocument()
   })
 
   it('tệp sai kiểu bị backend từ chối: báo tại ô tệp, không gửi bản đồng ý', async () => {

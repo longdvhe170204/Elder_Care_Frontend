@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import {
-  ApiError,
   getResidentsByIdConsents,
   getResidentsByResidentIdRelationships,
   postResidentsByIdConsents,
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { DateField } from '@/common/DateField'
 import { DiscardChangesDialog } from '@/common/DiscardChangesDialog'
@@ -18,17 +16,16 @@ import { displayDate, isoDate, todayIso } from '@/common/dateText'
 import { uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
-import { Choices } from '../admissions/FormParts'
 import { RELATIONSHIP_LABELS } from '../relatives/relationshipLabels'
 import { CONSENTER_LABELS } from './consentLabels'
 
 // Ghi nhận bản đồng ý chia sẻ dữ liệu (001 FR-010 → FR-013; nghiệp vụ 5.1; chủ dự án duyệt bố cục 2026-11-26): khung xl,
-// đầu, chân cố định; ba nhóm theo thứ tự tờ giấy (người ký, phạm vi, ngày ký và bản ký); không có dòng giải thích. Đã có
+// đầu, chân cố định; hai nhóm theo thứ tự tờ giấy (phạm vi, ngày ký và bản ký); chỉ người cao tuổi ký, bỏ người đại diện
+// theo pháp luật và quyết định của Tòa án (chủ dự án yêu cầu 2026-12-18); không có dòng giải thích. Đã có
 // bản Hiệu lực thì tóm tắt ở đầu, bản mới thay bản đó (FR-013). Mọi ô bắt đầu tắt (Q-307). Hỏi lại khi đóng chưa lưu.
 
 const FORM_ID = 'consent-record-form'
 const ACCEPT = 'application/pdf,image/jpeg,image/png'
-const POSITIVE_INTEGER = /^[1-9]\d{0,17}$/
 
 function uploadProblem(problem) {
   if (problem.errorCode === 'FILE_TYPE_NOT_ALLOWED') return 'Tệp phải là PDF, JPEG hoặc PNG'
@@ -121,10 +118,6 @@ function CheckCard({ checked, onToggle, title, detail }) {
 export function ConsentRecordSheet({ residentId, residentName, onClose, onDone }) {
   const [current, setCurrent] = useState(null)
   const [members, setMembers] = useState(null)
-  const [signer, setSigner] = useState('RESIDENT')
-  const [signerId, setSignerId] = useState('')
-  const [court, setCourt] = useState({ number: '', date: '', court: '' })
-  const [courtFile, setCourtFile] = useState(null)
   const [ids, setIds] = useState([])
   const [photo, setPhoto] = useState(false)
   const [notification, setNotification] = useState(false)
@@ -153,8 +146,7 @@ export function ConsentRecordSheet({ residentId, residentName, onClose, onDone }
     }
   }, [residentId])
 
-  const rep = signer === 'LEGAL_REPRESENTATIVE'
-  const dirty = !!(rep || evidence || ids.length || photo || notification)
+  const dirty = !!(evidence || ids.length || photo || notification)
   const requestClose = () => (dirty ? setConfirmClose(true) : onClose())
   const nameOf = (id) => members?.find((r) => r.familyMember.id === id)?.familyMember.fullName ?? `người thân mã ${id}`
 
@@ -170,15 +162,6 @@ export function ConsentRecordSheet({ residentId, residentName, onClose, onDone }
     if (!day) next.date = 'Nhập ngày đồng ý dạng DD/MM/YYYY'
     else if (day > today) next.date = 'Ngày đồng ý không ở tương lai'
     if (!evidence) next.evidence = 'Chọn tệp bản ký đã scan'
-    if (rep) {
-      if (!POSITIVE_INTEGER.test(signerId)) next.signerId = 'Chọn người thân là người ký'
-      if (!court.number.trim()) next.number = 'Nhập số quyết định'
-      const courtDay = isoDate(court.date)
-      if (!courtDay) next.courtDate = 'Nhập ngày quyết định dạng DD/MM/YYYY'
-      else if (courtDay > today) next.courtDate = 'Ngày quyết định không ở tương lai'
-      if (!court.court.trim()) next.courtName = 'Nhập tên Tòa án'
-      if (!courtFile) next.courtFile = 'Chọn tệp quyết định của Tòa án'
-    }
     return next
   }
 
@@ -192,24 +175,12 @@ export function ConsentRecordSheet({ residentId, residentName, onClose, onDone }
     let step = 'evidence'
     try {
       const evidenceFileId = await upload(evidence)
-      let courtDecision
-      if (rep) {
-        step = 'courtFile'
-        courtDecision = {
-          number: court.number.trim(),
-          date: isoDate(court.date),
-          court: court.court.trim(),
-          fileId: await upload(courtFile),
-        }
-      }
       step = 'save'
       const { data } = await postResidentsByIdConsents({
         path: { id: residentId },
         headers: { 'Idempotency-Key': key },
         body: {
-          consenterType: signer,
-          consenterFamilyMemberId: rep ? Number(signerId) : undefined,
-          courtDecision,
+          consenterType: 'RESIDENT',
           familyMemberIdsAllowedHealthView: ids,
           photoConsent: photo,
           notificationConsent: notification,
@@ -222,10 +193,6 @@ export function ConsentRecordSheet({ residentId, residentName, onClose, onDone }
       const problem = problemOf(error)
       const fileMessage = step === 'save' ? null : uploadProblem(problem)
       if (fileMessage) setErrors({ [step]: fileMessage })
-      else if (error instanceof ApiError && problem.errorCode === 'INVALID_SIGNER')
-        setErrors({ signerId: 'Người ký thay phải là người thân có quan hệ Hiệu lực với người cao tuổi' })
-      else if (error instanceof ApiError && problem.errorCode === 'COURT_DECISION_REQUIRED')
-        setErrors({ number: 'Cần đủ số, ngày, Tòa án và tệp quyết định của Tòa án' })
       else setFailure(problem)
     } finally {
       setBusy(false)
@@ -268,99 +235,7 @@ export function ConsentRecordSheet({ residentId, residentName, onClose, onDone }
 
             <div className="py-6">
               <FieldSet disabled={busy}>
-                <Choices
-                  label="01 · Người ký"
-                  required
-                  options={Object.entries(CONSENTER_LABELS)}
-                  value={signer}
-                  onChange={setSigner}
-                />
-                {rep && (
-                  <div className="mt-4 flex flex-col gap-4">
-                    <Field data-invalid={!!errors.signerId || undefined}>
-                      <FieldLabel htmlFor="consent-signer-id">
-                        Người thân là người ký <Required />
-                      </FieldLabel>
-                      <select
-                        id="consent-signer-id"
-                        className="h-11 w-full rounded-md border border-input bg-transparent px-3"
-                        value={signerId}
-                        onChange={(e) => setSignerId(e.target.value)}
-                        aria-invalid={!!errors.signerId || undefined}
-                      >
-                        <option value="">{members?.length ? 'Chọn người thân' : 'Chưa có người thân'}</option>
-                        {(members ?? []).map((r) => {
-                          // thiếu quan hệ thì chỉ ghi họ tên
-                          const relation = RELATIONSHIP_LABELS[r.relationship] ?? r.relationship
-                          return (
-                            <option key={r.familyMember.id} value={String(r.familyMember.id)}>
-                              {relation
-                                ? `${r.familyMember.fullName} (${relation.toLowerCase()})`
-                                : r.familyMember.fullName}
-                            </option>
-                          )
-                        })}
-                      </select>
-                      {errors.signerId && <FieldError>{errors.signerId}</FieldError>}
-                    </Field>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <Field data-invalid={!!errors.number || undefined}>
-                        <FieldLabel htmlFor="consent-court-number">
-                          Số quyết định <Required />
-                        </FieldLabel>
-                        <Input
-                          id="consent-court-number"
-                          className="h-11"
-                          placeholder="Ví dụ: 12/2026/QĐ-TA"
-                          value={court.number}
-                          onChange={(e) => setCourt({ ...court, number: e.target.value })}
-                          aria-invalid={!!errors.number || undefined}
-                        />
-                        {errors.number && <FieldError>{errors.number}</FieldError>}
-                      </Field>
-                      <Field data-invalid={!!errors.courtDate || undefined}>
-                        <FieldLabel htmlFor="consent-court-date">
-                          Ngày quyết định <Required />
-                        </FieldLabel>
-                        <DateField
-                          id="consent-court-date"
-                          max={todayIso()}
-                          value={court.date}
-                          onChange={(text) => setCourt({ ...court, date: text })}
-                          invalid={!!errors.courtDate}
-                        />
-                        {errors.courtDate && <FieldError>{errors.courtDate}</FieldError>}
-                      </Field>
-                    </div>
-                    <Field data-invalid={!!errors.courtName || undefined}>
-                      <FieldLabel htmlFor="consent-court-name">
-                        Tòa án <Required />
-                      </FieldLabel>
-                      <Input
-                        id="consent-court-name"
-                        className="h-11"
-                        placeholder="Ví dụ: Tòa án nhân dân Quận 1"
-                        value={court.court}
-                        onChange={(e) => setCourt({ ...court, court: e.target.value })}
-                        aria-invalid={!!errors.courtName || undefined}
-                      />
-                      {errors.courtName && <FieldError>{errors.courtName}</FieldError>}
-                    </Field>
-                    <FilePick
-                      id="consent-court-file"
-                      label="Bản scan quyết định"
-                      file={courtFile}
-                      onPick={setCourtFile}
-                      error={errors.courtFile}
-                    />
-                  </div>
-                )}
-              </FieldSet>
-            </div>
-
-            <div className="py-6">
-              <FieldSet disabled={busy}>
-                <FieldLegend className="type-label mb-4">02 · Phạm vi đồng ý</FieldLegend>
+                <FieldLegend className="type-label mb-4">01 · Phạm vi đồng ý</FieldLegend>
                 <div className="flex flex-col gap-1.5" role="group" aria-labelledby="consent-health-label">
                   <span id="consent-health-label" className="type-body-sm">
                     Người thân được xem sức khỏe
@@ -396,7 +271,7 @@ export function ConsentRecordSheet({ residentId, residentName, onClose, onDone }
 
             <div className="py-6">
               <FieldSet disabled={busy}>
-                <FieldLegend className="type-label mb-4">03 · Ngày ký và bản ký</FieldLegend>
+                <FieldLegend className="type-label mb-4">02 · Ngày ký và bản ký</FieldLegend>
                 <div className="flex flex-col gap-4">
                   <Field data-invalid={!!errors.date || undefined}>
                     <FieldLabel htmlFor="consent-date">
