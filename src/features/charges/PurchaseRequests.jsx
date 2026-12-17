@@ -42,10 +42,10 @@ const commands = {
   purchased: ['Ghi đã mua', api.postPurchaseAssistanceRequestsByIdRecordPurchased],
 }
 
-export function PurchaseRequests({ residentId, familyMode = false, sheetOnly = false }) {
+export function PurchaseRequests({ residentId, familyMode = false, sheetOnly = false, initialId = null }) {
   const { can, status: permissionStatus } = usePermissions()
   const [rows, setRows] = useState(null)
-  const [opened, setOpened] = useState(null)
+  const [opened, setOpened] = useState(initialId)
   const [failure, setFailure] = useState(null)
   const [denied, setDenied] = useState(false)
   const [revision, setRevision] = useState(0)

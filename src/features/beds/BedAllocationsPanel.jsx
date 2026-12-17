@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { getBedAllocations, getBedsSummary, getResidents, getResidentsById } from '@/api'
+import { getBedAllocations, getBedsSummary, getResidents } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
+import { loadResidentProfiles } from '@/common/residentProfiles'
 import { formatDateTime } from '@/common/dateTime'
 import { BedAllocationForm } from './BedAllocationForm'
 import { AllocationCorrectionForm } from './AllocationCorrectionForm'
@@ -34,14 +35,8 @@ export function BedAllocationsPanel({ canCreate }) {
   const [residents, setResidents] = useState({})
   useEffect(() => {
     let live = true
-    const ids = [...new Set(board.allocations.map((row) => row.residentId))]
-    Promise.all(
-      ids.map((id) =>
-        getResidentsById({ path: { id } })
-          .then(({ data }) => [id, data])
-          .catch(() => null),
-      ),
-    ).then((entries) => live && setResidents(Object.fromEntries(entries.filter(Boolean))))
+    const ids = board.allocations.map((row) => row.residentId)
+    loadResidentProfiles(ids, () => live).then((found) => live && setResidents(found))
     return () => {
       live = false
     }

@@ -1,6 +1,7 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   getPickupExceptions,
+  getResidentsById,
   getResidentsByResidentIdPickupList,
   getResidentsByResidentIdPickupRecords,
   getResidentsByResidentIdVisitPickupWishes,
@@ -144,7 +145,8 @@ function PickupRecordTable({ records, pickupList }) {
   )
 }
 
-export function PickupPage() {
+// residentId, exceptionId (kiểm thử 2026-12-15): mở từ Việc của tôi, vào thẳng ngoại lệ đang chờ duyệt
+export function PickupPage({ residentId = null, exceptionId = null } = {}) {
   const { can } = usePermissions()
   const [resident, setResident] = useState(null)
   const [pickupList, setPickupList] = useState(null)
@@ -185,6 +187,27 @@ export function PickupPage() {
       setFailure(problemOf(error))
     }
   }, [])
+
+  useEffect(() => {
+    if (!residentId) return
+    let live = true
+    getResidentsById({ path: { id: residentId } })
+      .then(({ data }) => {
+        if (!live) return
+        setResident({
+          id: data.id,
+          name: data.personalInfo.fullName,
+          code: data.profileCode,
+          residenceType: data.currentResidenceType,
+        })
+        setSelectedExceptionId(exceptionId)
+        load(data.id)
+      })
+      .catch((error) => live && setFailure(problemOf(error)))
+    return () => {
+      live = false
+    }
+  }, [residentId, exceptionId, load])
 
   function pick(next) {
     setResident(next)

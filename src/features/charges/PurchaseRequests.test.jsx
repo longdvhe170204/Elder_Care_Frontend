@@ -66,6 +66,12 @@ beforeEach(() => {
   api.postPurchaseAssistanceRequestsByIdAgree.mockResolvedValue({})
 })
 
+// Kiểm thử 2026-12-15: mở từ Việc của tôi của Quản lý viện thì vào thẳng đề nghị đó
+it('moTuViecCuaToi_hienNgayDeNghi', async () => {
+  render(<PurchaseRequests initialId={9} />)
+  expect(await screen.findByRole('heading', { name: 'Đề nghị #9' })).toBeInTheDocument()
+})
+
 it('FR_024_uploadsReceiptOnceAndKeepsIdempotencyKeyWhenRetrying', async () => {
   permissions.operations = ['VIEW', 'UPDATE']
   api.getPurchaseAssistanceRequests.mockResolvedValue({

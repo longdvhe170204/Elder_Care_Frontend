@@ -30,6 +30,9 @@ export async function publishedShifts(from, to, manager) {
     .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt) || (a.floorId ?? 0) - (b.floorId ?? 0))
 }
 
+// Chuyển ra src/common/eachLimited.js (màn khác cũng dùng); giữ tên cũ ở đây cho nơi đã import
+export { eachLimited } from '@/common/eachLimited'
+
 // Bảy ngày (YYYY-MM-DD) của tuần chứa ngày đã cho, từ thứ Hai tới Chủ nhật (chủ dự án 2026-12-09)
 export function weekOf(date) {
   const d = new Date(`${date}T00:00:00Z`)

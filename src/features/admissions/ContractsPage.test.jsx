@@ -60,12 +60,13 @@ beforeEach(() => {
     ),
   )
   api.on('GET', '/contracts', json(200, [DRAFT, PENDING, ACTIVE]))
-  for (const [id, name] of [
+  const profiles = [
     [5, 'Nguyễn Thị Lan'],
     [6, 'Lê Văn Hải'],
     [7, 'Phạm Thị Mai'],
-  ])
-    api.on('GET', `/residents/${id}`, json(200, { id, personalInfo: { fullName: name } }))
+  ].map(([id, name]) => ({ id, personalInfo: { fullName: name } }))
+  api.on('GET', '/residents', json(200, { items: profiles, nextCursor: null }))
+  for (const profile of profiles) api.on('GET', `/residents/${profile.id}`, json(200, profile))
   api.on(
     'GET',
     '/residents/6/relationships',
@@ -103,6 +104,30 @@ describe('ContractsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hiệu lực 1' }))
     expect(await screen.findByRole('button', { name: 'Phạm Thị Mai' })).toBeInTheDocument()
     expect(screen.getByText(/Quá hạn từ 30\/10\/2026/)).toBeInTheDocument()
+  })
+
+  // Tên người cao tuổi đọc một lần từ GET /residents; người không có trong trang đó (đã rời viện, trang sau) mới gọi riêng
+  it('tenNguoiCaoTuoi_docMotLanTuDanhSach_thieuThiGoiRiengTungId', async () => {
+    api.on(
+      'GET',
+      '/residents',
+      json(200, {
+        items: [
+          { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' } },
+          { id: 6, personalInfo: { fullName: 'Lê Văn Hải' } },
+        ],
+        nextCursor: 'trang-2',
+      }),
+    )
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Hiệu lực 1' }))
+    expect(await screen.findByRole('button', { name: 'Phạm Thị Mai' })).toBeInTheDocument()
+
+    expect(api.calls('GET', '/residents')).toHaveLength(1)
+    expect(api.calls('GET', '/residents/5')).toHaveLength(0)
+    expect(api.calls('GET', '/residents/6')).toHaveLength(0)
+    expect(api.calls('GET', '/residents/7')).toHaveLength(1)
   })
 
   // Q-482: không còn Gửi ký; hợp đồng Nháp ghi nhận đã ký trực tiếp, tải được PDF

@@ -386,10 +386,11 @@ it('Q_513_lichDaCongBoThangSau_hienImportVaXuatExcel', async () => {
   expect(api.calls('GET', '/shift-schedules/7/export')).toHaveLength(1)
 })
 
-it('Q_512_truongTang_khongCoNutMauCa_vaGiaoTruongTang', async () => {
+it('Q_545_truongTang_khongCoNutLapLich_mauCa_vaGiaoTruongTang', async () => {
   api.on('GET', '/shift-schedules', json(200, []))
   render(<ShiftsPage initialMonth="2026-11" role="FLOOR_MANAGER" />)
-  expect(await screen.findByRole('button', { name: 'Lập lịch tháng' })).toBeVisible()
+  expect(await screen.findByText('Chưa có lịch')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Lập lịch tháng' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Mẫu ca' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Giao Trưởng tầng' })).toBeNull()
 })

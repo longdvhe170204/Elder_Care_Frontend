@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { json, mockRoutes } from '@/test/fetchRoutes'
 import { ShiftWeekView } from './ShiftWeekView'
-import { publishedShifts, weekOf } from './shiftWeek'
+import { eachLimited, publishedShifts, weekOf } from './shiftWeek'
 
 // Tuần 07/12 – 13/12/2026, tầng 3: ca sáng thứ Hai (07:00 VN) đã phân, ca đêm thứ Ba (18:00 VN) chưa phân
 const MORNING = { id: 10, startsAt: '2026-12-07T00:00:00Z', endsAt: '2026-12-07T11:00:00Z', status: 'PUBLISHED' }
@@ -206,4 +206,28 @@ it('FR_033_lichTuan_quaThangTaiDuLich_vaBoCaTrung', async () => {
   expect(
     api.calls('GET', '/shift-schedules').map(([url]) => new URL(url, 'http://localhost').searchParams.get('month')),
   ).toEqual(['2026-11', '2026-12'])
+})
+
+it('eachLimited_khongQuaGioiHan_vaDungKhiRoiMan', async () => {
+  let running = 0
+  let most = 0
+  const seen = []
+  const work = async (x) => {
+    most = Math.max(most, ++running)
+    await Promise.resolve()
+    running--
+    seen.push(x)
+  }
+  await eachLimited([1, 2, 3, 4, 5], 2, work)
+  expect(seen).toEqual([1, 2, 3, 4, 5])
+  expect(most).toBe(2)
+
+  const started = []
+  await eachLimited(
+    [1, 2, 3],
+    1,
+    async (x) => started.push(x),
+    () => started.length < 1,
+  )
+  expect(started).toEqual([1])
 })

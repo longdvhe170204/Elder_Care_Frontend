@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getContracts, getResidentsById } from '@/api'
+import { getContracts } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -17,6 +17,7 @@ import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate } from '@/common/dateTime'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
+import { loadResidentProfiles } from '@/common/residentProfiles'
 import { CONTRACT_STATUS, RESIDENCE_TYPES, labelOf, plain } from './admissionLabels'
 import { ContractDetail, ContractSheet } from './ContractParts'
 
@@ -47,14 +48,17 @@ export function ContractsPage({ contractId = null } = {}) {
   const [page, setPage] = useState(0)
   const requested = useRef(new Set())
 
+  // Tên của cả danh sách tra một lần (GET /residents), người không có trong đó mới gọi riêng
   const loadNames = useCallback((rows) => {
-    for (const id of new Set(rows.map((c) => c.residentId))) {
-      if (requested.current.has(id)) continue
-      requested.current.add(id)
-      getResidentsById({ path: { id } })
-        .then(({ data }) => setNames((n) => ({ ...n, [id]: data.personalInfo?.fullName })))
-        .catch(() => {})
-    }
+    const ids = [...new Set(rows.map((c) => c.residentId))].filter((id) => !requested.current.has(id))
+    if (!ids.length) return
+    for (const id of ids) requested.current.add(id)
+    loadResidentProfiles(ids).then((found) =>
+      setNames((n) => ({
+        ...n,
+        ...Object.fromEntries(Object.entries(found).map(([id, profile]) => [id, profile.personalInfo?.fullName])),
+      })),
+    )
   }, [])
 
   const load = useCallback(
