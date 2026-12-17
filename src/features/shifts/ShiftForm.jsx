@@ -68,16 +68,14 @@ export function ShiftForm({ schedule, shift, etag, templates, staff, onDone }) {
   const [busy, setBusy] = useState(false)
   const stale = failure?.status === 412
   // Q-528: ca của tầng chỉ nhận Điều dưỡng, Nhân viên chăm sóc có tầng làm việc là tầng đó (người đã trong ca vẫn hiện để
-  // gỡ); backend kiểm lại, khu vực, toàn viện không lọc ở đây
-  const choices =
-    schedule.scopeType === 'FLOOR'
-      ? staff.filter(
-          (p) =>
-            (shift?.staff ?? []).some((m) => m.staffId === p.id) ||
-            (['điều dưỡng', 'nhân viên chăm sóc'].includes((p.position ?? '').trim().toLowerCase()) &&
-              p.workFloorId === schedule.scopeId),
-        )
-      : staff
+  // gỡ). Q-545: ca toàn viện nhận Điều dưỡng, Nhân viên chăm sóc của mọi tầng. Backend kiểm lại, khu vực không lọc ở đây
+  const fits = (p) => {
+    const position = (p.position ?? '').trim().toLowerCase()
+    if (schedule.scopeType === 'FACILITY') return ['điều dưỡng', 'nhân viên chăm sóc'].includes(position)
+    if (schedule.scopeType !== 'FLOOR') return true
+    return ['điều dưỡng', 'nhân viên chăm sóc'].includes(position) && p.workFloorId === schedule.scopeId
+  }
+  const choices = staff.filter((p) => (shift?.staff ?? []).some((m) => m.staffId === p.id) || fits(p))
   function changeMembers(id, checked) {
     setMembers(checked ? [...members, { staffId: id, onDutyDoctor: false }] : members.filter((m) => m.staffId !== id))
     if (!checked && lead === String(id)) setLead('')
@@ -193,20 +191,6 @@ export function ShiftForm({ schedule, shift, etag, templates, staff, onDone }) {
                   />
                   {person.fullName}
                 </label>
-                {member && (
-                  <label className="flex items-center gap-2 text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={!!member.onDutyDoctor}
-                      onChange={(e) =>
-                        setMembers(
-                          members.map((m) => (m.staffId === person.id ? { ...m, onDutyDoctor: e.target.checked } : m)),
-                        )
-                      }
-                    />
-                    Bác sĩ trực — {person.fullName}
-                  </label>
-                )}
               </div>
             )
           })}

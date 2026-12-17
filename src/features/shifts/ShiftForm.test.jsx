@@ -25,7 +25,7 @@ it('Q_528_caTang_chiHienDieuDuongVaChamSocCuaTang', () => {
     expect(screen.queryByLabelText(name)).not.toBeInTheDocument()
 })
 
-it('Q_528_lichToanVien_khongLoc', () => {
+it('Q_545_lichToanVien_hienDieuDuongVaChamSocMoiTang', () => {
   render(
     <ShiftForm
       schedule={{ id: 8, month: '2026-11', scopeType: 'FACILITY', scopeId: null }}
@@ -34,6 +34,7 @@ it('Q_528_lichToanVien_khongLoc', () => {
       onDone={vi.fn()}
     />,
   )
-  expect(screen.getByLabelText('Bác sĩ')).toBeInTheDocument()
-  expect(screen.getByLabelText('Trưởng tầng 5')).toBeInTheDocument()
+  for (const name of ['Điều dưỡng tầng 5', 'Chăm sóc tầng 5', 'Điều dưỡng tầng 6'])
+    expect(screen.getByLabelText(name)).toBeInTheDocument()
+  for (const name of ['Trưởng tầng 5', 'Bác sĩ']) expect(screen.queryByLabelText(name)).not.toBeInTheDocument()
 })

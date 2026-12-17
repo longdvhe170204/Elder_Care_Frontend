@@ -213,7 +213,7 @@ function ShiftWorkspace({ initialMonth, role, onNavigate }) {
                   </Button>
                 </>
               )}
-              {can('SHIFT_SCHEDULE', 'CREATE') && (
+              {role === 'NURSING_HOME_MANAGER' && can('SHIFT_SCHEDULE', 'CREATE') && (
                 <Button onClick={() => setPanel({ kind: 'schedule' })}>
                   <Plus aria-hidden="true" />
                   Lập lịch tháng
@@ -385,7 +385,7 @@ function ShiftWorkspace({ initialMonth, role, onNavigate }) {
                 }}
               />
             )}
-            {panel?.kind === 'schedule' && <ScheduleForm month={month} places={places} role={role} onDone={done} />}
+            {panel?.kind === 'schedule' && <ScheduleForm month={month} places={places} onDone={done} />}
             {panel?.kind === 'floorManagers' && (
               <FloorManagerPanel
                 staff={staff}
