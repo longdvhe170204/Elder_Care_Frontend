@@ -253,6 +253,54 @@ describe('MyWork', () => {
     expect(screen.getByRole('group', { name: 'Đổi ca (1)' })).toBeInTheDocument()
   })
 
+  // Kiểm thử 2026-12-15: Trưởng tầng, Quản lý viện nhận thông báo mà Việc của tôi trống
+  it('viecCuaTruongTangQuanLyVien_tenBuocVaManMo', async () => {
+    const item = (flow, type, id, steps) => ({
+      flow,
+      subject: { type, id },
+      residentId: 9105,
+      title: `${type} ${id}`,
+      steps: [steps],
+      since: '2026-12-15T02:00:00Z',
+    })
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 7,
+        items: [
+          item('CALL_REMINDER', 'CALL_REMINDER', 3, 'RECORD_CALL'),
+          item('COST_STATEMENT', 'COST_PERIOD', 1, 'FINALIZE_STATEMENTS'),
+          item('PURCHASE_ASSISTANCE', 'PURCHASE_ASSISTANCE_REQUEST', 81, 'DECIDE_PURCHASE_ASSISTANCE'),
+          item('PICKUP_EXCEPTION', 'PICKUP_EXCEPTION', 75, 'DECIDE_PICKUP_EXCEPTION'),
+          item('BED_READINESS', 'BED', 9107, 'CONFIRM_BED_READY'),
+          item('ALERT', 'ALERT', 2, 'RECEIVE_ALERT'),
+          item('INCIDENT', 'INCIDENT', 5, 'ASSIGN_INCIDENT'),
+        ],
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork onNavigate={onNavigate} />)
+
+    const costs = await screen.findByRole('group', { name: 'Chốt chi phí (1)' })
+    expect(within(costs).getByText('Chốt hoặc trả lại · chờ từ 15/12/2026')).toBeInTheDocument()
+    const opens = [
+      ['COST_PERIOD 1', 'charges', { periodId: 1 }],
+      ['PURCHASE_ASSISTANCE_REQUEST 81', 'charges', { workspace: 'purchases', purchaseId: 81 }],
+      ['PICKUP_EXCEPTION 75', 'pickups', { residentId: 9105, exceptionId: 75 }],
+      ['ALERT 2', 'alerts', { alertId: 2 }],
+      ['INCIDENT 5', 'incidents', { incidentId: 5 }],
+      ['CALL_REMINDER 3', 'notifications', undefined],
+    ]
+    for (const [title, page, params] of opens) {
+      fireEvent.click(screen.getByRole('button', { name: `Mở ${title}` }))
+      expect(onNavigate).toHaveBeenLastCalledWith(page, params)
+    }
+    // Web không có màn xác nhận giường: nêu việc, không có nút Mở
+    expect(screen.getByText('Xác nhận sẵn sàng · chờ từ 15/12/2026 · Làm trên app')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Mở BED 9107' })).toBeNull()
+  })
+
   // Q-515: phiếu đối chiếu chờ Bác sĩ xác nhận hoặc bị trả lại, Mở vào thẳng tab Đối chiếu thuốc của người đó
   it('Q515_phieuDoiChieu_moThangTabDoiChieuCuaNguoiDo', async () => {
     const item = (id, steps) => ({

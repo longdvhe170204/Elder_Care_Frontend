@@ -35,6 +35,13 @@ const FLOW_LABELS = {
   CARE_PLAN_REVIEW: 'Kế hoạch chăm sóc',
   RESIDENCY_CHANGE: 'Điều chỉnh hợp đồng',
   CARE_LEVEL_CHANGE: 'Đổi mức chăm sóc',
+  COST_STATEMENT: 'Chốt chi phí',
+  PURCHASE_ASSISTANCE: 'Đề nghị mua hộ',
+  PICKUP_EXCEPTION: 'Ngoại lệ đón',
+  BED_READINESS: 'Giường chờ sẵn sàng',
+  ALERT: 'Cảnh báo',
+  INCIDENT: 'Sự cố',
+  CALL_REMINDER: 'Nhắc gọi điện',
 }
 const STEP_LABELS = {
   CONTACTS: 'Ghi người thân',
@@ -69,8 +76,17 @@ const STEP_LABELS = {
   REVISE_CHANGE_REQUEST: 'Người đại diện không đồng ý: sửa, gửi lại hoặc hủy',
   SIGN_ADDENDUM: 'Ghi nhận phụ lục đã ký',
   CREATE_CARE_LEVEL_CHANGE_REQUEST: 'Lập yêu cầu đổi mức chăm sóc',
+  FINALIZE_STATEMENTS: 'Chốt hoặc trả lại',
+  DECIDE_PURCHASE_ASSISTANCE: 'Đồng ý hoặc từ chối',
+  DECIDE_PICKUP_EXCEPTION: 'Duyệt hoặc từ chối',
+  CONFIRM_BED_READY: 'Xác nhận sẵn sàng',
+  RECEIVE_ALERT: 'Tiếp nhận',
+  ASSIGN_ALERT: 'Giao người xử lý',
+  RECEIVE_INCIDENT: 'Tiếp nhận',
+  ASSIGN_INCIDENT: 'Giao người xử lý',
+  RECORD_CALL: 'Gọi và ghi kết quả',
 }
-// Màn mở của các luồng có nguồn việc riêng (000 FR-075b): [màn, tham số theo mã đối tượng]
+// Màn mở của các luồng có nguồn việc riêng (000 FR-075b): [màn, tham số theo mã đối tượng và việc]
 const OPEN_PAGES = {
   SHIFT_SWAP: ['shift-swaps'],
   HANDOVER: ['handovers'],
@@ -83,26 +99,39 @@ const OPEN_PAGES = {
   WEEKLY_MENU: ['nutrition'],
   // BF-08 (2026-12-14): mở thẳng chi tiết yêu cầu điều chỉnh hợp đồng
   RESIDENCY_CHANGE_REQUEST: ['residency-changes', (id) => ({ id })],
+  // Kiểm thử 2026-12-15: việc của Trưởng tầng, Quản lý viện trước đây chỉ có thông báo
+  COST_PERIOD: ['charges', (id) => ({ periodId: id })],
+  PURCHASE_ASSISTANCE_REQUEST: ['charges', (id) => ({ workspace: 'purchases', purchaseId: id })],
+  PICKUP_EXCEPTION: ['pickups', (id, item) => ({ residentId: item.residentId, exceptionId: id })],
+  ALERT: ['alerts', (id) => ({ alertId: id })],
+  INCIDENT: ['incidents', (id) => ({ incidentId: id })],
+  // Khối "Cần gọi điện" ở đầu màn Thông báo
+  CALL_REMINDER: ['notifications'],
 }
+// Web không có màn xác nhận giường sẵn sàng (003 T060 ở app nhân viên): chỉ nêu việc, không có nút Mở
+const APP_ONLY = new Set(['BED'])
 
 function WorkRow({ item, title = item.title, detail, onOpen }) {
+  const appOnly = APP_ONLY.has(item.subject.type)
   return (
     <div className="flex items-center gap-3 border-t px-2 py-2.5 first-of-type:border-t-0">
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="type-body">{title}</span>
         <span className="type-caption text-muted-foreground">
-          {`${detail ?? item.steps.map((s) => STEP_LABELS[s] ?? s).join(', ')} · chờ từ ${formatDate(item.since)}`}
+          {`${detail ?? item.steps.map((s) => STEP_LABELS[s] ?? s).join(', ')} · chờ từ ${formatDate(item.since)}${appOnly ? ' · Làm trên app' : ''}`}
         </span>
       </span>
-      <Button
-        variant="outline"
-        size="sm"
-        className="shrink-0"
-        aria-label={`Mở ${title}`}
-        onClick={() => onOpen(item)}
-      >
-        Mở →
-      </Button>
+      {!appOnly && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          aria-label={`Mở ${title}`}
+          onClick={() => onOpen(item)}
+        >
+          Mở →
+        </Button>
+      )}
     </div>
   )
 }
@@ -195,7 +224,7 @@ export function MyWork({ onNavigate, reloadKey }) {
       })
     else if (OPEN_PAGES[item.subject.type]) {
       const [page, params] = OPEN_PAGES[item.subject.type]
-      onNavigate?.(page, params?.(item.subject.id))
+      onNavigate?.(page, params?.(item.subject.id, item))
     } else if (item.subject.type === 'RESIDENT') {
       const id = item.subject.id
       if (item.steps[0] === 'BED') {

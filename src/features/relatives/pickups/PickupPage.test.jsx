@@ -188,6 +188,27 @@ describe('Quy trình đón', () => {
     expect(within(sheet).getByRole('option', { name: 'Hộ chiếu' })).toBeInTheDocument()
   })
 
+  // Kiểm thử 2026-12-15: Quản lý viện mở từ Việc của tôi thì vào thẳng ngoại lệ đang chờ
+  it('moTuViecCuaToi_hienNgayNgoaiLeChoDuyet', async () => {
+    permissions([
+      ['PICKUP', 'VIEW'],
+      ['PICKUP', 'APPROVE'],
+    ])
+    api.on(
+      'GET',
+      '/residents/5',
+      json(200, { id: 5, profileCode: 'NCT-0005', personalInfo: { fullName: 'Nguyễn Thị Lan' } }),
+    )
+    render(
+      <PermissionsProvider>
+        <PickupPage residentId={5} exceptionId={81} />
+      </PermissionsProvider>,
+    )
+
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Ngô Hàng Xóm')
+    expect(screen.getByText('Quy trình đón của Nguyễn Thị Lan')).toBeInTheDocument()
+  })
+
   it('FR_026_bangBanGhiDon_loai_canCu_trangThai', async () => {
     permissions([['PICKUP', 'VIEW']])
     const table = await openResident()

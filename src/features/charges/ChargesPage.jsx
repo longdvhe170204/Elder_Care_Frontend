@@ -72,6 +72,7 @@ function subline(code, row) {
 // residentId, workspace, until (demo 2026-11-26): mở từ điều kiện (a) của Kết thúc lưu trú, vào thẳng Gom chi phí của người
 // đó với khoảng ngày tự tính (BillingSources preset)
 // statementId (demo 2026-11-26): mở từ nút Xử lý của thông báo bảng chi phí, hiện ngay bảng đó
+// periodId, purchaseId (kiểm thử 2026-12-15): mở từ Việc của tôi, đúng kỳ còn bảng chờ chốt hoặc đúng đề nghị mua hộ
 const PAGE_SIZE = 8
 
 export function ChargesPage({
@@ -80,12 +81,14 @@ export function ChargesPage({
   workspace: initialWorkspace = 'statements',
   until = null,
   statementId = null,
+  periodId: initialPeriodId = null,
+  purchaseId = null,
   onNavigate = null,
 }) {
   const { status, can } = usePermissions()
   const canView = can('COST_ADJUSTMENT', 'VIEW')
   const [periods, setPeriods] = useState(null)
-  const [periodId, setPeriodId] = useState('')
+  const [periodId, setPeriodId] = useState(initialPeriodId ? String(initialPeriodId) : '')
   const [rows, setRows] = useState(null)
   // "Việc của tôi" mở sẵn cho Hành chính, Quản lý viện, Kế toán: chỉ bảng có việc tiếp theo thuộc vai trò đang đăng nhập
   const mine = Object.values(ROLE).includes(role)
@@ -235,7 +238,7 @@ export function ChargesPage({
         <Button variant="outline" onClick={() => setWorkspace('statements')}>
           Về bảng chi phí
         </Button>
-        <PurchaseRequests />
+        <PurchaseRequests initialId={purchaseId} />
       </div>
     )
 

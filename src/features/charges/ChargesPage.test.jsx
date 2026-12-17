@@ -100,6 +100,25 @@ it('moTuThongBao_hienNgayBangChiPhi', async () => {
   expect(await screen.findByRole('heading', { name: 'Nguyễn Thị Lan (NCT-0005)' })).toBeInTheDocument()
 })
 
+// Kiểm thử 2026-12-15: mở từ Việc của tôi thì chọn sẵn kỳ còn bảng chờ chốt
+it('moTuViecCuaToi_chonSanKy', async () => {
+  api.on(
+    'GET',
+    '/costs/periods',
+    json(200, [
+      { id: 10, month: '2026-10', fromDate: '2026-10-01', throughDate: '2026-10-31', status: 'AWAITING_FINALIZATION' },
+      { id: 11, month: '2026-11', fromDate: '2026-11-01', throughDate: '2026-11-30', status: 'OPEN' },
+    ]),
+  )
+  render(
+    <PermissionsProvider>
+      <ChargesPage periodId={11} />
+    </PermissionsProvider>,
+  )
+  await screen.findByRole('option', { name: /11\/2026/ })
+  expect(screen.getByLabelText('Kỳ chi phí')).toHaveValue('11')
+})
+
 async function openStatement() {
   render(
     <PermissionsProvider>
