@@ -65,6 +65,37 @@ it('boardShowsResidentNameNextToProfileCode', async () => {
   expect(screen.getByText('NCT11')).toBeInTheDocument()
 })
 
+// Tên của cả bảng đọc một lần từ GET /residents; người không có trong trang đó mới gọi riêng từng id
+it('boardReadsResidentListOnce_andFetchesOnlyMissingResidentsOneByOne', async () => {
+  const row = (id, residentId) => ({
+    id,
+    residentId,
+    status: 'ACTIVE',
+    startAt: '2026-10-24T08:00:00+07:00',
+    location: { label: 'Khu A – P201 – G2' },
+  })
+  api.on('GET', '/bed-allocations', json(200, [row(41, 11), row(42, 13), row(43, 11)]))
+  api.on(
+    'GET',
+    '/residents',
+    json(200, {
+      items: [{ id: 11, profileCode: 'NCT11', personalInfo: { fullName: 'Lê Văn Hải' } }],
+      nextCursor: 'trang-2',
+    }),
+  )
+  api.on(
+    'GET',
+    '/residents/13',
+    json(200, { id: 13, profileCode: 'NCT13', personalInfo: { fullName: 'Trần Thị Bình' } }),
+  )
+  render(<BedAllocationsPanel />)
+  expect(await screen.findByText('Trần Thị Bình')).toBeInTheDocument()
+  expect(screen.getAllByText('Lê Văn Hải')).toHaveLength(2)
+  expect(api.calls('GET', '/residents')).toHaveLength(1)
+  expect(api.calls('GET', '/residents/11')).toHaveLength(0)
+  expect(api.calls('GET', '/residents/13')).toHaveLength(1)
+})
+
 it('boardFallsBackToIdWhenResidentCannotBeRead', async () => {
   api.on('GET', '/residents/11', json(403, { status: 403 }))
   render(<BedAllocationsPanel />)

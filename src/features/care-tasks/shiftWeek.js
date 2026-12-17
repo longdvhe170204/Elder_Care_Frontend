@@ -30,15 +30,8 @@ export async function publishedShifts(from, to, manager) {
     .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt) || (a.floorId ?? 0) - (b.floorId ?? 0))
 }
 
-// Chạy work cho từng phần tử, tối đa limit phần tử cùng lúc; dừng lấy phần tử mới khi active() trả false (đã rời màn,
-// đổi tuần). work tự xử lý lỗi của mình.
-export function eachLimited(items, limit, work, active = () => true) {
-  let next = 0
-  const run = async () => {
-    while (next < items.length && active()) await work(items[next++])
-  }
-  return Promise.all(Array.from({ length: Math.min(limit, items.length) }, run))
-}
+// Chuyển ra src/common/eachLimited.js (màn khác cũng dùng); giữ tên cũ ở đây cho nơi đã import
+export { eachLimited } from '@/common/eachLimited'
 
 // Bảy ngày (YYYY-MM-DD) của tuần chứa ngày đã cho, từ thứ Hai tới Chủ nhật (chủ dự án 2026-12-09)
 export function weekOf(date) {

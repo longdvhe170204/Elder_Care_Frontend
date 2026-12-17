@@ -165,6 +165,54 @@ describe('AppShell', () => {
     vi.unstubAllGlobals()
   })
 
+  // Đổi màn chỉ tải lại số chưa xem, không đóng rồi mở lại luồng; chỉ vào hoặc rời màn Thông báo mới đổi luồng
+  it('doiMan_khongMoLaiLuong_chiVaoRoiManThongBaoMoDong', async () => {
+    const opened = []
+    let closed = 0
+    class FakeEventSource {
+      constructor(url) {
+        opened.push(url)
+      }
+      addEventListener() {}
+      close() {
+        closed += 1
+      }
+    }
+    vi.stubGlobal('EventSource', FakeEventSource)
+    const api = mockRoutes()
+    api.on('GET', '/me/notifications', json(200, { unreadCount: 0, unacknowledgedUrgentCount: 0, items: [] }))
+    const props = {
+      role: 'FLOOR_MANAGER',
+      hasFunction: () => true,
+      onRoleChange: () => {},
+      onPageChange: () => {},
+      session: { accountId: 19, fullName: 'Phan Văn Hùng' },
+    }
+    const tree = (page) => (
+      <AppShell {...props} page={page}>
+        <p>Nội dung</p>
+      </AppShell>
+    )
+    const { rerender } = render(tree('residents'))
+    await waitFor(() => expect(api.calls('GET', '/me/notifications')).toHaveLength(1))
+    expect(opened).toHaveLength(1)
+
+    rerender(tree('care-tasks'))
+    rerender(tree('medication'))
+    await waitFor(() => expect(api.calls('GET', '/me/notifications')).toHaveLength(3))
+    expect(opened).toHaveLength(1)
+    expect(closed).toBe(0)
+
+    rerender(tree('notifications'))
+    await waitFor(() => expect(api.calls('GET', '/me/notifications')).toHaveLength(4))
+    expect(closed).toBe(1)
+    expect(opened).toHaveLength(1)
+
+    rerender(tree('residents'))
+    await waitFor(() => expect(opened).toHaveLength(2))
+    vi.unstubAllGlobals()
+  })
+
   it('đăng nhập thật thì mục Thông báo có số chưa xem; bản mẫu không gọi API', async () => {
     const api = mockRoutes()
     api.on('GET', '/me/notifications', json(200, { unreadCount: 3, unacknowledgedUrgentCount: 0, items: [] }))

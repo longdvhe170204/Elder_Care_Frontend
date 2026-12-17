@@ -204,6 +204,8 @@ function useUnreadCount(enabled, page) {
   const [count, setCount] = useState(0)
   const [fresh, setFresh] = useState([])
   const known = useRef(null)
+  // Hàm tải của effect tải lại; luồng trực tiếp gọi qua đây để không phải mở lại mỗi lần đổi màn
+  const loader = useRef(null)
   useEffect(() => {
     if (!enabled) return undefined
     let live = true
@@ -218,22 +220,25 @@ function useUnreadCount(enabled, page) {
           known.current = Math.max(known.current ?? 0, ...items.map((n) => n.id))
         })
         .catch(() => {})
+    loader.current = load
     load()
     const reload = () => load()
     const timer = setInterval(reload, UNREAD_REFRESH_MS)
     window.addEventListener('focus', reload)
-    const source =
-      page !== 'notifications' && typeof EventSource !== 'undefined'
-        ? new EventSource(STREAM_URL, { withCredentials: true })
-        : null
-    source?.addEventListener('notification', () => load({ 'X-Background-Refresh': 'true' }))
     return () => {
       live = false
       clearInterval(timer)
       window.removeEventListener('focus', reload)
-      source?.close()
     }
   }, [enabled, page])
+  // Luồng chỉ mở lại khi đăng nhập/đăng xuất hoặc vào, rời màn Thông báo (màn đó tự mở luồng riêng), không theo từng màn
+  const onInbox = page === 'notifications'
+  useEffect(() => {
+    if (!enabled || onInbox || typeof EventSource === 'undefined') return undefined
+    const source = new EventSource(STREAM_URL, { withCredentials: true })
+    source.addEventListener('notification', () => loader.current?.({ 'X-Background-Refresh': 'true' }))
+    return () => source.close()
+  }, [enabled, onInbox])
   const dismiss = useCallback(() => setFresh([]), [])
   return [enabled ? count : 0, enabled ? fresh : [], dismiss]
 }
