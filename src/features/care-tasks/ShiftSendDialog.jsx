@@ -19,6 +19,8 @@ import { problemOf } from '@/common/problem'
 export function ShiftSendDialog({ open, onOpenChange, shiftId, context, board, onSent, weekLabel, onWeek }) {
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
+  // Bước đang chạy khi gửi (ca này, rồi từng ngày sau nếu gửi cả tuần)
+  const [progress, setProgress] = useState('')
   const [key] = useState(() => crypto.randomUUID())
   const [week, setWeek] = useState(!!onWeek)
   const staff = board.staffInvolved
@@ -27,18 +29,20 @@ export function ShiftSendDialog({ open, onOpenChange, shiftId, context, board, o
     setBusy(true)
     setFailure(null)
     try {
+      if (board.pending) setProgress('Ca này: lập việc')
       const { data } = board.pending
         ? await postShiftsByShiftIdCareTasksPlanFromCarePlans({
             path: { shiftId },
             headers: { 'Idempotency-Key': `${key}-${board.pending}` },
           })
         : { data: { created: 0, skipped: 0 } }
-      const weekResult = week && onWeek ? await onWeek() : null
+      const weekResult = week && onWeek ? await onWeek(setProgress) : null
       onSent(data, weekResult)
     } catch (error) {
       setFailure(problemOf(error))
     } finally {
       setBusy(false)
+      setProgress('')
     }
   }
 
@@ -84,6 +88,11 @@ export function ShiftSendDialog({ open, onOpenChange, shiftId, context, board, o
           </label>
         )}
         <ProblemAlert problem={failure} />
+        {busy && progress && (
+          <p role="status" className="type-body-sm text-muted-foreground tabular-nums">
+            {progress}
+          </p>
+        )}
         <p className="type-body-sm text-muted-foreground">
           Sau khi gửi, {staff} nhân viên trong ca sẽ nhìn thấy công việc trên ứng dụng.
         </p>
