@@ -195,7 +195,7 @@ export function ChargesPage({
     // Lập khoản của tháng chưa có kỳ thì máy chủ tạo kỳ mới: đọc lại để ô Kỳ chi phí có ngay kỳ đó
     setPeriodRevision((value) => value + 1)
   }
-  // Q-486: Quản lý viện duyệt và chốt nhiều bảng Chờ chốt; Hành chính gửi chốt nhiều bảng Đang mở (Q-545: không còn kiểm tra).
+  // Q-486: Quản lý viện duyệt và chốt nhiều bảng Chờ chốt; Hành chính gửi chốt nhiều bảng Đang mở (Q-555: không còn kiểm tra).
   // Người dùng tự chọn bảng.
   const batchActions = can('PERIOD_CLOSING', 'FINALIZE')
     ? ['FINALIZE']

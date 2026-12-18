@@ -25,8 +25,8 @@ function saveBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-// Q-546 (nhóm chốt 2026-12-18): sau lệnh gom kết thúc lưu trú, hiện mọi khoản của lần gom theo kỳ (bảng chưa chốt và
-// bảng chốt từ lúc lập bảng kỳ cuối); một nút gửi Quản lý viện chốt mọi bảng đang mở (lệnh gửi chốt nhiều bảng có
+// Q-556 (nhóm chốt 2026-12-18): sau lệnh gom kết thúc lưu trú, hiện mọi khoản của lần gom theo kỳ (bảng chưa chốt và
+// bảng chốt từ lúc lập hồ sơ kết thúc); một nút gửi Quản lý viện chốt mọi bảng đang mở (lệnh gửi chốt nhiều bảng có
 // sẵn), một nút xuất bảng kê PDF cho người thân đối chiếu (không phải bảng quyết toán). `summary`: câu kết quả gom.
 export function EndingCostsDialog({ residentId, summary, onClose, onChanged = () => {} }) {
   const [data, setData] = useState(null)

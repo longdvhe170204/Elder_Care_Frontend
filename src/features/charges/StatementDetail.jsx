@@ -68,7 +68,7 @@ export function StatementDetail({
     }
   }, [id, revision, onDenied])
 
-  // Q-545 (2026-12-18): lệnh của cả bảng; Duyệt và chốt bảng có khoản mua hộ vượt số đã đồng ý thì bắt một lý do
+  // Q-555 (2026-12-18): lệnh của cả bảng; Duyệt và chốt bảng có khoản mua hộ vượt số đã đồng ý thì bắt một lý do
   function open(operation, ids = []) {
     setItemId(null)
     setProblem(null)

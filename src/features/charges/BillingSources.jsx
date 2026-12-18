@@ -67,7 +67,7 @@ function billingContract(contracts) {
 
 // preset (demo 2026-11-26, E): mở từ điều kiện (a) của Kết thúc lưu trú { residentId, until }: chọn sẵn người cao tuổi,
 // khoảng ngày tự tính từ ngày bắt đầu hợp đồng tới ngày kết thúc dự kiến, không có ô chọn ngày; backend vẫn bỏ qua ngày
-// ngoài thời gian tính phí và nguồn đã có khoản nên gom lại không lập trùng. Q-546 (2026-12-18): gom xong hiện mọi khoản của
+// ngoài thời gian tính phí và nguồn đã có khoản nên gom lại không lập trùng. Q-556 (2026-12-18): gom xong hiện mọi khoản của
 // lần gom kết thúc lưu trú theo kỳ (EndingCostsDialog) thay cho hộp kết quả
 export function BillingSources({ onChanged = () => {}, preset = null }) {
   const [filter, setFilter] = useState({

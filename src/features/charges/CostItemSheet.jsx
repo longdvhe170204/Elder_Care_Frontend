@@ -106,7 +106,7 @@ export function CostItemSheet({ id, onClose, onAction, canUpdate, statementStatu
             )}
             {statementStatus !== 'FINALIZED' && (
               <div className="flex flex-wrap gap-2">
-                {/* Q-545: không còn duyệt, trả lại, bỏ kiểm tra từng khoản; chỉ hủy khoản nháp */}
+                {/* Q-555: không còn duyệt, trả lại, bỏ kiểm tra từng khoản; chỉ hủy khoản nháp */}
                 {canUpdate && item.status === 'DRAFT' && (
                   <Button variant="destructive" onClick={() => onAction('CANCEL', item)}>
                     Hủy khoản

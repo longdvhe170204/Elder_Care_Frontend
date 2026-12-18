@@ -145,7 +145,7 @@ it('gomToanBo_boQuaNgayLuuTru_neuNgayVaGiaiThich', async () => {
   ).toBeInTheDocument()
 })
 
-// Q-546 (nhóm chốt 2026-12-18): gom kết thúc lưu trú hiện mọi khoản của lần gom theo kỳ, một nút gửi chốt mọi bảng
+// Q-556 (nhóm chốt 2026-12-18): gom kết thúc lưu trú hiện mọi khoản của lần gom theo kỳ, một nút gửi chốt mọi bảng
 // đang mở, một nút xuất bảng kê PDF
 const ending = {
   residentId: 42,
@@ -180,7 +180,7 @@ async function gatherForEnding() {
   return screen.findByRole('dialog', { name: 'Chi phí kết thúc lưu trú' })
 }
 
-it('Q546_gomKetThuc_hienMoiKhoanTheoKy', async () => {
+it('Q556_gomKetThuc_hienMoiKhoanTheoKy', async () => {
   const dialog = await gatherForEnding()
   expect(getCostsResidentsByResidentIdEndingCosts).toHaveBeenCalledWith({ path: { residentId: 42 } })
   expect(dialog).toHaveTextContent('Tháng 10/2026')
@@ -193,7 +193,7 @@ it('Q546_gomKetThuc_hienMoiKhoanTheoKy', async () => {
   expect(dialog).toHaveTextContent(/lập 1 khoản/)
 })
 
-it('Q546_guiChotTatCa_chiGuiBangDangMoSauXacNhan', async () => {
+it('Q556_guiChotTatCa_chiGuiBangDangMoSauXacNhan', async () => {
   postCostsStatementsBatchSubmitForFinalization.mockResolvedValue({ data: { succeededIds: [8], skipped: [] } })
   await gatherForEnding()
   fireEvent.click(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt tất cả' }))
@@ -205,7 +205,7 @@ it('Q546_guiChotTatCa_chiGuiBangDangMoSauXacNhan', async () => {
   expect(getCostsResidentsByResidentIdEndingCosts).toHaveBeenCalledTimes(2)
 })
 
-it('Q546_xuatBangKe_taiFilePdf', async () => {
+it('Q556_xuatBangKe_taiFilePdf', async () => {
   const blob = new Blob(['%PDF-'])
   getCostsResidentsByResidentIdEndingCostsFile.mockResolvedValue({ data: blob })
   URL.createObjectURL = vi.fn(() => 'blob:x')

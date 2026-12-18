@@ -131,8 +131,8 @@ async function openStatement() {
   await screen.findByRole('heading', { name: 'Nguyễn Thị Lan (NCT-0005)' })
 }
 
-// Q-545 (góp ý team 2026-12-18): không tích từng khoản, không Kiểm tra, Duyệt, bộ lọc; chỉ lệnh của cả bảng
-it('Q545_hanhChinh_khongTichKhoan_khongKiemTra_khongBoLoc', async () => {
+// Q-555 (góp ý team 2026-12-18): không tích từng khoản, không Kiểm tra, Duyệt, bộ lọc; chỉ lệnh của cả bảng
+it('Q555_hanhChinh_khongTichKhoan_khongKiemTra_khongBoLoc', async () => {
   await openStatement()
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Kiểm tra|Lọc khoản|theo bộ lọc/ })).not.toBeInTheDocument()
@@ -142,7 +142,7 @@ it('Q545_hanhChinh_khongTichKhoan_khongKiemTra_khongBoLoc', async () => {
   expect(screen.queryByRole('button', { name: 'Bỏ kiểm tra' })).not.toBeInTheDocument()
 })
 
-it('Q545_quanLy_chiDuyetVaChotHoacTraLaiBang_khongDuyetTungKhoan', async () => {
+it('Q555_quanLy_chiDuyetVaChotHoacTraLaiBang_khongDuyetTungKhoan', async () => {
   permissions(true)
   statement = { ...statement, status: 'AWAITING_FINALIZATION', items: [{ ...event, status: 'CHECKED' }, manual] }
   api.on('POST', '/costs/statements/31/return', json(200, {}))
@@ -246,8 +246,8 @@ it('FR_018_xem_lich_su_kiem_tra_cua_tung_khoan', async () => {
   expect(screen.queryByText('Lịch sử tính lại')).not.toBeInTheDocument()
 })
 
-// Q-545: bảng có khoản mua hộ vượt số đã đồng ý thì Duyệt và chốt bắt nhập một lý do cho cả bảng
-it('Q545_chotBangCoKhoanVuot_batBuocLyDo', async () => {
+// Q-555: bảng có khoản mua hộ vượt số đã đồng ý thì Duyệt và chốt bắt nhập một lý do cho cả bảng
+it('Q555_chotBangCoKhoanVuot_batBuocLyDo', async () => {
   permissions(true)
   statement = {
     ...statement,
@@ -270,7 +270,7 @@ it('Q545_chotBangCoKhoanVuot_batBuocLyDo', async () => {
   expect(call.headers['If-Match']).toBe('"3"')
 })
 
-it('Q545_chotBangKhongCoKhoanVuot_khongHoiLyDo', async () => {
+it('Q555_chotBangKhongCoKhoanVuot_khongHoiLyDo', async () => {
   permissions(true)
   statement = { ...statement, status: 'AWAITING_FINALIZATION', items: [{ ...event, status: 'CHECKED' }, manual] }
   api.on('POST', '/costs/statements/31/finalize', json(200, {}))
@@ -477,7 +477,7 @@ it('chiTietBang_khoanLayTenLamTieuDe_tongKhongLapLaiKhiMotLoai', async () => {
   expect(screen.getByRole('button', { name: 'Xem khoản #1' })).not.toHaveTextContent('#')
   expect(screen.queryByText(/·/)).toBeNull()
   expect(screen.queryByText(/^Dịch vụ: /)).toBeNull()
-  // Q-545: bỏ bộ lọc khoản
+  // Q-555: bỏ bộ lọc khoản
   expect(screen.queryByRole('button', { name: /Lọc khoản/ })).toBeNull()
   expect(screen.queryByLabelText('Cách lập khoản')).toBeNull()
 })
@@ -650,8 +650,8 @@ it('BF09_cotViecTiepTheo_vaLocViecCuaToi_theoVaiTro', async () => {
   expect(within(table).getByText('Quản lý viện')).toBeInTheDocument()
 })
 
-// Q-545 (thay BF-09 bước 2): danh sách không còn lệnh kiểm tra khoản nháp nhiều bảng
-it('Q545_danhSach_khongConLenhKiemTraNhieuBang', async () => {
+// Q-555 (thay BF-09 bước 2): danh sách không còn lệnh kiểm tra khoản nháp nhiều bảng
+it('Q555_danhSach_khongConLenhKiemTraNhieuBang', async () => {
   await openPeriod()
   expect(screen.queryByRole('button', { name: /Kiểm tra khoản nháp/ })).toBeNull()
   expect(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt bảng đã chọn' })).toBeInTheDocument()

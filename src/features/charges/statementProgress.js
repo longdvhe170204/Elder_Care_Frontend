@@ -1,6 +1,6 @@
 // BF-09 (2026-12-03): một nguồn duy nhất cho "việc tiếp theo" của bảng chi phí, dùng ở danh sách, chi tiết bảng và bộ lọc
 // "Việc của tôi". Chỉ đọc trạng thái, không chọn khoản thay người dùng (Q-306, Q-307).
-// Luồng (Q-545, 2026-12-18): Hành chính gửi Quản lý viện chốt (gửi là kiểm tra mọi khoản nháp) → Quản lý viện duyệt và
+// Luồng (Q-555, 2026-12-18): Hành chính gửi Quản lý viện chốt (gửi là kiểm tra mọi khoản nháp) → Quản lý viện duyệt và
 // chốt cả bảng một lệnh hoặc trả lại bảng → Kế toán xuất file, phát hành phiếu.
 
 export const ROLE = {
@@ -50,7 +50,7 @@ export function nextStep(row, { noticePending } = {}) {
   return { actor: ROLE.ACCOUNTANT, text: text.charAt(0).toUpperCase() + text.slice(1) }
 }
 
-// Ba bước của bảng để hiện thanh tiến độ ở chi tiết (Q-545: không còn bước kiểm tra khoản)
+// Ba bước của bảng để hiện thanh tiến độ ở chi tiết (Q-555: không còn bước kiểm tra khoản)
 export function stepsOf(statement, progress, { exported, noticePending } = {}) {
   const status = statement.status
   const sent = status !== 'OPEN'

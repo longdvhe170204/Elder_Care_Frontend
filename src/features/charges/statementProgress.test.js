@@ -15,18 +15,18 @@ const row = (status, progress = {}) => ({
 })
 
 describe('BF-09 việc tiếp theo của bảng chi phí', () => {
-  // Q-545 (2026-12-18): không còn bước kiểm tra; bảng mở chỉ còn việc gửi chốt, trừ khi có khoản thiếu đơn giá
-  it('Q545_bangMo_conNhap_hanhChinhGuiChotLuon', () => {
+  // Q-555 (2026-12-18): không còn bước kiểm tra; bảng mở chỉ còn việc gửi chốt, trừ khi có khoản thiếu đơn giá
+  it('Q555_bangMo_conNhap_hanhChinhGuiChotLuon', () => {
     expect(nextStep(row('OPEN', { draftItems: 3 }))).toEqual({ actor: 'OFFICE_STAFF', text: 'Gửi Quản lý viện chốt' })
   })
 
-  it('Q545_bangMo_thieuDonGia_boSungTruocKhiGui', () => {
+  it('Q555_bangMo_thieuDonGia_boSungTruocKhiGui', () => {
     expect(nextStep(row('OPEN', { draftItems: 3, unpricedItems: 1 })).text).toBe(
       'Bổ sung đơn giá cho 1 khoản rồi gửi Quản lý viện chốt',
     )
   })
 
-  it('Q545_choChot_khoanNhapTay_vanDuyetVaChotMotLenh', () => {
+  it('Q555_choChot_khoanNhapTay_vanDuyetVaChotMotLenh', () => {
     const step = nextStep(row('AWAITING_FINALIZATION', { checkedItems: 2, checkedItemsNeedingOwnApproval: 1 }))
     expect(step).toEqual({ actor: 'NURSING_HOME_MANAGER', text: 'Duyệt và chốt bảng' })
   })
@@ -44,7 +44,7 @@ describe('BF-09 việc tiếp theo của bảng chi phí', () => {
     expect(nextStep(row('FINALIZED', { exported: true }), { noticePending: false }).done).toBe(true)
   })
 
-  it('Q545_chiTiet_demKhoanBoKhoanHuy_chiThieuDonGiaChanGuiChot', () => {
+  it('Q555_chiTiet_demKhoanBoKhoanHuy_chiThieuDonGiaChanGuiChot', () => {
     const progress = progressOf([
       { status: 'DRAFT', origin: 'EVENT_BASED' },
       { status: 'CHECKED', origin: 'MANUAL' },
@@ -59,7 +59,7 @@ describe('BF-09 việc tiếp theo của bảng chi phí', () => {
     expect(blockers({ status: 'AWAITING_FINALIZATION' }, progress).finalize).toMatch(/Còn 1 khoản nháp.*Trả lại bảng/)
   })
 
-  it('Q545_thanhTienDo_baBuoc_buocDangLamTheoTrangThai', () => {
+  it('Q555_thanhTienDo_baBuoc_buocDangLamTheoTrangThai', () => {
     const progress = progressOf([{ status: 'CHECKED', origin: 'EVENT_BASED' }])
     const steps = stepsOf({ status: 'AWAITING_FINALIZATION' }, progress)
     expect(steps.map((step) => step.key)).toEqual(['submit', 'finalize', 'after'])
