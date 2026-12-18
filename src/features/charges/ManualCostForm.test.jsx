@@ -55,6 +55,8 @@ it('FR_021_sendsManualItemWithEvidenceUploadedOnce', async () => {
     ),
   )
   expect(await screen.findByRole('status')).toHaveTextContent('Đã lập khoản nhập tay nháp')
+  // Q-555: không còn duyệt từng khoản
+  expect(screen.getByRole('status')).toHaveTextContent('duyệt cùng lệnh chốt bảng')
   expect(uploadFile).toHaveBeenCalledExactlyOnceWith(file)
 })
 

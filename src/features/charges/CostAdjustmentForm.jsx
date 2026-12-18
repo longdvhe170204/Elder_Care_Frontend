@@ -46,7 +46,7 @@ export function CostAdjustmentForm({ itemId, sourceChangeId, onCreated = () => {
   if (done)
     return (
       <p role="status" className="type-body-sm">
-        Đã lập khoản điều chỉnh nháp. Khoản cần được kiểm tra, duyệt và chốt.
+        Đã lập khoản điều chỉnh nháp. Khoản được Quản lý viện duyệt cùng lệnh chốt bảng.
       </p>
     )
   return (
