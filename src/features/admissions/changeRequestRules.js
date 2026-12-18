@@ -5,24 +5,12 @@ import { PERIODS_OF_RESIDENCE } from './admissionLabels'
 // kèm bằng chứng trước khi gửi Quản lý viện duyệt (chủ dự án yêu cầu 2026-11-20; api-004
 // ResidencyChangeRepresentativeConfirmation). Hàm thuần, không gọi API; backend vẫn kiểm lại khi lưu, gửi duyệt và duyệt.
 
+// Cách xác nhận: chỉ còn gặp trực tiếp (Q-549); hai giá trị cũ để hiển thị xác nhận đã ghi trước đó
 export const CONFIRMATION_METHODS = [
   ['IN_PERSON', 'Gặp trực tiếp'],
   ['PHONE', 'Gọi điện'],
   ['MESSAGE', 'Tin nhắn'],
 ]
-
-// Bằng chứng phù hợp với từng cách xác nhận (backend nhận PDF, JPG, PNG đến 10 MB)
-export const EVIDENCE_HINTS = {
-  IN_PERSON: 'Bản scan hoặc ảnh chụp giấy xác nhận nội dung thay đổi có chữ ký người đại diện.',
-  PHONE: 'Ảnh chụp nhật ký cuộc gọi hoặc biên bản ghi nhận cuộc gọi có chữ ký người gọi.',
-  MESSAGE: 'Ảnh chụp tin nhắn (Zalo, SMS, email) người đại diện đồng ý nội dung thay đổi.',
-}
-
-export const NOTE_SUGGESTIONS = {
-  IN_PERSON: 'Người đại diện đã đọc nội dung thay đổi, ngày hiệu lực và đồng ý tại viện.',
-  PHONE: 'Đã gọi điện cho người đại diện; người đại diện đồng ý nội dung thay đổi và ngày hiệu lực.',
-  MESSAGE: 'Người đại diện trả lời đồng ý nội dung thay đổi và ngày hiệu lực qua tin nhắn.',
-}
 
 // dayOfWeek của backend: 1 là thứ Hai, 7 là Chủ nhật
 export const WEEKDAYS = [
@@ -38,7 +26,6 @@ export const WEEKDAYS = [
 export const EVIDENCE_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
 export const EVIDENCE_ACCEPT = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png'
 export const NOTE_MAX = 500
-const MAX_FILE_BYTES = 10 * 1024 * 1024
 
 // Ngày theo giờ máy, dạng yyyy-mm-dd
 export function isoDate(date = new Date()) {
@@ -120,7 +107,7 @@ export function validateChange({ types, value, date, contract, today }) {
     const rows = value.arrivalSchedule ?? []
     if (resultType && resultType !== 'DAY_CARE')
       errors.arrivalSchedule = 'Chỉ hợp đồng bán trú có lịch đến (BR-M02-16)'
-    else if (rows.length === 0) errors.arrivalSchedule = 'Thêm ít nhất một ngày đến'
+    else if (rows.length === 0) errors.arrivalSchedule = 'Chọn ít nhất một ngày đến'
     else {
       const bad = rows.findIndex(
         (r) =>
@@ -131,22 +118,17 @@ export function validateChange({ types, value, date, contract, today }) {
           !r.departureTime ||
           r.departureTime <= r.arrivalTime,
       )
-      if (bad >= 0) errors.arrivalSchedule = `Ngày đến số ${bad + 1}: chọn thứ, giờ đến và giờ về; giờ về phải sau giờ đến`
+      if (bad >= 0) errors.arrivalSchedule = 'Chọn giờ đến và giờ về; giờ về phải sau giờ đến'
     }
   }
   return errors
 }
 
-// Lỗi theo ô của phần xác nhận với người đại diện; existingFileId là bằng chứng đã đính kèm trước đó
-export function validateConfirmation({ method, confirmedOn, file, existingFileId, note }, today = isoDate()) {
+// Lỗi theo ô của phần xác nhận trực tiếp với người đại diện (Q-549: chỉ gặp trực tiếp, không bằng chứng)
+export function validateConfirmation({ confirmedOn, note }, today = isoDate()) {
   const errors = {}
-  if (!method) errors.method = 'Chọn cách xác nhận với người đại diện'
   if (!confirmedOn) errors.confirmedOn = 'Nhập ngày xác nhận'
   else if (confirmedOn > today) errors.confirmedOn = 'Ngày xác nhận không được sau hôm nay'
-  if (file) {
-    if (!EVIDENCE_TYPES.includes(file.type)) errors.evidence = 'Bằng chứng phải là tệp PDF, JPG hoặc PNG'
-    else if (file.size > MAX_FILE_BYTES) errors.evidence = 'Tệp bằng chứng quá 10 MB'
-  } else if (!existingFileId) errors.evidence = 'Đính kèm bằng chứng xác nhận'
   if ((note ?? '').length > NOTE_MAX) errors.note = `Ghi chú tối đa ${NOTE_MAX} ký tự`
   return errors
 }
@@ -178,21 +160,7 @@ export const ADDENDUM_STATUS = {
 }
 
 // Cảnh báo không chặn của yêu cầu (FR-043h; api-004 ResidencyChangeRequest.warnings). Lỗi 409 dùng mô tả của backend.
-export const WARNING_LABELS = {
-  RESIDENT_OPINION_MISSING: 'Chưa ghi ý kiến người cao tuổi',
-  RESIDENT_OPINION_OUTDATED: 'Ý kiến người cao tuổi ghi trước khi nội dung thay đổi',
-}
-
-export const OPINIONS = [
-  ['AGREE', 'Đồng ý'],
-  ['DISAGREE', 'Không đồng ý'],
-  ['UNABLE_TO_EXPRESS', 'Chưa nói được'],
-]
-
-export const OPINION_SOURCES = [
-  ['RESIDENT', 'Người cao tuổi tự nói'],
-  ['STAFF_OBSERVATION', 'Nhân viên ghi nhận'],
-]
+export const WARNING_LABELS = {}
 
 // Số ngày báo Quản lý viện khi phụ lục chưa ký (CFG-M02-18, mặc định 7 ngày); web chỉ dùng để tô cảnh báo
 export const SIGNATURE_OVERDUE_DAYS = 7

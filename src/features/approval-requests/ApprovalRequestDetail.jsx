@@ -10,6 +10,7 @@ import {
   postApprovalRequestsByIdReturnToDraft,
   postApprovalRequestsByIdSubmit,
 } from '@/api'
+import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -26,7 +27,6 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { problemOf } from '@/common/problem'
 import { formatDate, formatDateTime } from '@/common/dateTime'
-import { ResidentOpinions } from '@/features/admissions/ChangeActions'
 import { ChangeContent } from '@/features/admissions/ChangeParts'
 import { confirmationRequestText } from '@/features/admissions/changeRequestRules'
 import { DisposalContent } from '@/features/belongings/DisposalContent'
@@ -46,7 +46,8 @@ import { useRequestSubject } from './requestSubject'
 
 const TEXT_MAX = 2000
 
-// Demo 2026-11-26 (E): Duyệt, Từ chối, Trả về nháp hỏi lại bằng hộp xác nhận giữa màn; Hủy thì không đổi gì
+// Từ chối, Trả về nháp mở hộp nhập ý kiến giữa màn (demo 2026-11-26, E); Hủy thì không đổi gì. Duyệt gửi ngay
+// (kiểm thử BF-08 2026-12-18, D), chỉ mở hộp khi backend đòi ý kiến (tự duyệt, FR-035)
 const CONFIRM_TITLES = {
   approve: 'Duyệt yêu cầu này?',
   reject: 'Từ chối yêu cầu này?',
@@ -99,8 +100,10 @@ function EffectiveLine({ request, change }) {
   return null
 }
 
+// Diễn biến thu gọn, bấm nút mới mở (D yêu cầu 2026-12-18)
 function Timeline({ request }) {
   const [items, setItems] = useState(null)
+  const [open, setOpen] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -118,18 +121,30 @@ function Timeline({ request }) {
   if (!items || items.length === 0) return null
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-      <h3 className="type-card-title font-bold text-foreground">Diễn biến</h3>
-      <ul aria-label="Diễn biến" className="flex flex-col gap-2 border-l-2 pl-3">
-        {items.map((entry) => (
-          <li key={entry.id} className="flex flex-col">
-            <span className="font-semibold text-foreground">{ACTION_LABELS[entry.action] ?? entry.action}</span>
-            <span className="type-caption text-muted-foreground tabular-nums">
-              {formatDateTime(entry.occurredAt)}, {actorLabel(entry.actor)}
-            </span>
-            {entry.reason && <span className="type-caption text-foreground">{entry.reason}</span>}
-          </li>
-        ))}
-      </ul>
+      <h3 className="type-card-title font-bold text-foreground">
+        <button
+          type="button"
+          aria-expanded={open}
+          className="flex min-h-11 w-full items-center justify-between gap-2 text-left"
+          onClick={() => setOpen((v) => !v)}
+        >
+          {`Diễn biến (${items.length})`}
+          <ChevronDown aria-hidden="true" className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </h3>
+      {open && (
+        <ul aria-label="Diễn biến" className="flex flex-col gap-2 border-l-2 pl-3">
+          {items.map((entry) => (
+            <li key={entry.id} className="flex flex-col">
+              <span className="font-semibold text-foreground">{ACTION_LABELS[entry.action] ?? entry.action}</span>
+              <span className="type-caption text-muted-foreground tabular-nums">
+                {formatDateTime(entry.occurredAt)}, {actorLabel(entry.actor)}
+              </span>
+              {entry.reason && <span className="type-caption text-foreground">{entry.reason}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }
@@ -225,6 +240,7 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
       const p = problemOf(error)
       if (error instanceof ApiError && error.status === 422 && field) {
         setErrors({ [field]: p.detail || p.title })
+        if (command === postApprovalRequestsByIdApprove) setConfirming('approve')
       } else {
         setConfirming(null)
         setFailure(p)
@@ -236,7 +252,7 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
     }
   }
 
-  // Bấm nút: mở hộp xác nhận kèm ô nhập ý kiến (bắt buộc khi từ chối, trả về nháp hoặc tự duyệt)
+  // Bấm Từ chối, Trả về nháp: mở hộp nhập ý kiến (bắt buộc); Duyệt gửi ngay, tự duyệt thiếu ý kiến thì mở hộp kèm lỗi
   function ask(command) {
     setErrors({})
     setConfirming(command)
@@ -341,8 +357,6 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
               <p className="text-foreground">{confirmationRequestText(change.confirmationRequest)}</p>
             </section>
           )}
-          {/* Người duyệt cần thấy ý kiến của chính người cao tuổi (BF-08 bước 1c, BR-M01-15); chỉ xem */}
-          <ResidentOpinions request={{ approvalRequestId: request.id, status: request.status }} canRecord={false} />
           {onNavigate && (
             <Button
               variant="outline"
@@ -379,7 +393,11 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
         <section className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
           <div className="flex flex-wrap gap-2">
             {allowed.includes('approve') && (
-              <Button className="h-10 px-5 font-semibold" disabled={busy} onClick={() => ask('approve')}>
+              <Button
+                className="h-10 px-5 font-semibold"
+                disabled={busy}
+                onClick={() => run(postApprovalRequestsByIdApprove, {}, 'comment')}
+              >
                 Duyệt
               </Button>
             )}

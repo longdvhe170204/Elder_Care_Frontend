@@ -111,6 +111,12 @@ export const postServicesByIdPriceVersions = (params) => request('POST', '/servi
 /** Hợp đồng Hiệu lực có đơn giá đã ghi khác phiên bản mới nhất (FR-036) */
 export const getServicesByIdMismatchedPriceContracts = (params) => request('GET', '/services/{id}/mismatched-price-contracts', params)
 
+/** Loại phòng kèm phí lưu trú để đề nghị đổi loại phòng */
+export const getResidencyChangeRequestsRoomTypeOptions = (params) => request('GET', '/residency-change-requests/room-type-options', params)
+
+/** Dịch vụ người đại diện đề nghị thêm được */
+export const getResidencyChangeRequestsServiceOptions = (params) => request('GET', '/residency-change-requests/service-options', params)
+
 /** Danh sách yêu cầu thay đổi lưu trú (FR-038) */
 export const getResidencyChangeRequests = (params) => request('GET', '/residency-change-requests', params)
 
