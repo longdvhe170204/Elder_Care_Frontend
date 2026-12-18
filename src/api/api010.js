@@ -51,11 +51,17 @@ export const postCostsStatementsBatchSubmitForFinalization = (params) => request
 /** Chốt nhiều bảng một lệnh (Quản lý viện); tổng bảng khác lúc xem thì bỏ qua STATEMENT_CHANGED (Q-469) (FR-030, BR-M11-06) */
 export const postCostsStatementsBatchFinalize = (params) => request('POST', '/costs/statements/batch-finalize', params)
 
-/** Trả lại bảng Chờ chốt (Quản lý viện; lý do; chọn khoản về Nháp) (FR-015) */
+/** Trả lại bảng Chờ chốt (Quản lý viện; lý do); itemIds rỗng thì mọi khoản Đã kiểm tra, Đã duyệt về Nháp (Q-555) (FR-015) */
 export const postCostsStatementsByIdReturn = (params) => request('POST', '/costs/statements/{id}/return', params)
 
-/** Chốt bảng (Quản lý viện); hoặc toàn bộ, hoặc không (FR-030, FR-033, FR-034a, FR-040, FR-042, BR-M11-06) */
+/** Duyệt và chốt bảng (Quản lý viện); duyệt mọi khoản Đã kiểm tra cùng lệnh (Q-555); hoặc toàn bộ, hoặc không (FR-030, FR-033, FR-034a, FR-040, FR-042, BR-M11-06) */
 export const postCostsStatementsByIdFinalize = (params) => request('POST', '/costs/statements/{id}/finalize', params)
+
+/** Chi phí cho lần thanh toán cuối khi kết thúc lưu trú (Q-556); mọi bảng chưa chốt và bảng chốt từ lúc lập hồ sơ kết thúc, theo tháng, kèm khoản chưa hủy (FR-034) */
+export const getCostsResidentsByResidentIdEndingCosts = (params) => request('GET', '/costs/residents/{residentId}/ending-costs', params)
+
+/** Bảng kê PDF chi phí kết thúc lưu trú cho người thân đối chiếu (Q-556); không phải bảng quyết toán (FR-034) */
+export const getCostsResidentsByResidentIdEndingCostsFile = (params) => request('GET', '/costs/residents/{residentId}/ending-costs/file', params)
 
 /** Kỳ chi phí của viện và trạng thái (FR-001) */
 export const getCostsPeriods = (params) => request('GET', '/costs/periods', params)
