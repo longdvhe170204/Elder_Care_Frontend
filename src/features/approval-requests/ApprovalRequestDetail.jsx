@@ -28,7 +28,6 @@ import { StatusBadge } from '@/common/StatusBadge'
 import { problemOf } from '@/common/problem'
 import { formatDate, formatDateTime } from '@/common/dateTime'
 import { ChangeContent } from '@/features/admissions/ChangeParts'
-import { confirmationRequestText } from '@/features/admissions/changeRequestRules'
 import { DisposalContent } from '@/features/belongings/DisposalContent'
 import {
   ACTION_LABELS,
@@ -347,16 +346,6 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
             compact
             boxed
           />
-          {/* Kiểm thử BF-08 2026-12-14: người đại diện xác nhận trên ứng dụng (1b) cũng phải hiện cho người duyệt */}
-          {change?.confirmationRequest && confirmationRequestText(change.confirmationRequest) && (
-            <section
-              aria-label="Xác nhận của người đại diện trên ứng dụng"
-              className="flex flex-col gap-1.5 rounded-xl border border-border/80 bg-card p-4 shadow-2xs"
-            >
-              <h3 className="type-card-title font-bold text-foreground">Xác nhận với người đại diện</h3>
-              <p className="text-foreground">{confirmationRequestText(change.confirmationRequest)}</p>
-            </section>
-          )}
           {onNavigate && (
             <Button
               variant="outline"

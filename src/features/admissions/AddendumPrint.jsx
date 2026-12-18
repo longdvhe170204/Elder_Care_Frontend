@@ -64,7 +64,7 @@ export function AddendumPrint({ id, onNavigate = () => {} }) {
         </header>
         <p className="type-body">{`Người cao tuổi: ${residentName || `mã ${request.residentId}`}`}</p>
         <ChangeContent
-          content={{ ...request, representativeConfirmation: null }}
+          content={request}
           headingClassName="type-card-title"
           variant="cards"
         />

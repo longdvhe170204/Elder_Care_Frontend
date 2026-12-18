@@ -93,15 +93,14 @@ describe('ApprovalInbox', () => {
   })
 
   // Demo 2026-11-26: mở từ thông báo (Xử lý) thì hiện ngay chi tiết yêu cầu đó
-  // Góp ý test BF-08 (2026-12-13): người duyệt thấy ý kiến người cao tuổi, tên người ghi xác nhận; phụ lục chưa ký thì
-  // ghi Chờ ký phụ lục, không ghi Chờ hiệu lực
-  it('dieuChinhHopDong_khongConYKienNguoiCaoTuoi_tenNguoiGhi_choKyPhuLuc', async () => {
+  // Góp ý test BF-08 (2026-12-13): phụ lục chưa ký thì ghi Chờ ký phụ lục, không ghi Chờ hiệu lực; không còn xác nhận
+  // với người đại diện (Q-555)
+  it('dieuChinhHopDong_khongConYKienNguoiCaoTuoi_khongConXacNhan_choKyPhuLuc', async () => {
     const content = {
       contractId: 9,
       changeTypes: ['DURATION'],
       previousValue: { endDate: '2027-12-31' },
       newValue: { endDate: '2028-06-30' },
-      representativeConfirmation: { method: 'PHONE', confirmedOn: '2026-12-13', recordedBy: 81 },
     }
     const approved = request({ type: 'M02.RESIDENCY_CHANGE', status: 'APPROVED', content, allowedCommands: [] })
     api.on('GET', isList('AWAITING_MY_APPROVAL'), json(200, { items: [approved], nextCursor: null }))
@@ -112,7 +111,6 @@ describe('ApprovalInbox', () => {
         ...content,
         approvalRequestId: 7,
         status: 'APPROVED',
-        representativeConfirmation: { ...content.representativeConfirmation, recordedBy: 'Bùi Thị Hạnh' },
         addendum: { id: 3, addendumNo: 2, status: 'PENDING_SIGNATURE', effectiveDate: '2026-12-14' },
       }),
     )
@@ -120,7 +118,7 @@ describe('ApprovalInbox', () => {
 
     expect(await within(panel).findByText(/Chờ ký phụ lục; dự kiến hiệu lực ngày/)).toBeInTheDocument()
     expect(within(panel).queryByText(/^Chờ hiệu lực ngày/)).not.toBeInTheDocument()
-    expect(await within(panel).findByText(/Bùi Thị Hạnh/)).toBeInTheDocument()
+    expect(within(panel).queryByText('Xác nhận với người đại diện')).not.toBeInTheDocument()
     // D chốt 2026-12-18: bỏ ý kiến người cao tuổi khỏi BF-08 (Q-547)
     expect(within(panel).queryByRole('region', { name: 'Ý kiến người cao tuổi' })).not.toBeInTheDocument()
   })
