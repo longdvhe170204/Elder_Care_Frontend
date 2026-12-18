@@ -94,7 +94,7 @@ describe('ApprovalInbox', () => {
 
   // Demo 2026-11-26: mở từ thông báo (Xử lý) thì hiện ngay chi tiết yêu cầu đó
   // Góp ý test BF-08 (2026-12-13): phụ lục chưa ký thì ghi Chờ ký phụ lục, không ghi Chờ hiệu lực; không còn xác nhận
-  // với người đại diện (Q-555)
+  // với người đại diện (Q-557)
   it('dieuChinhHopDong_khongConYKienNguoiCaoTuoi_khongConXacNhan_choKyPhuLuc', async () => {
     const content = {
       contractId: 9,

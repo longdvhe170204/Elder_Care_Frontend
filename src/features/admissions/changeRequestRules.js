@@ -2,7 +2,7 @@ import { formatDate } from '@/common/dateTime'
 import { PERIODS_OF_RESIDENCE } from './admissionLabels'
 
 // Kiểm tra và gợi ý cho form yêu cầu thay đổi lưu trú (004 FR-037 → FR-041). Không còn bước xác nhận với người đại diện
-// (Q-555). Hàm thuần, không gọi API; backend vẫn kiểm lại khi lưu, gửi duyệt và duyệt.
+// (Q-557). Hàm thuần, không gọi API; backend vẫn kiểm lại khi lưu, gửi duyệt và duyệt.
 
 // dayOfWeek của backend: 1 là thứ Hai, 7 là Chủ nhật
 export const WEEKDAYS = [
@@ -158,7 +158,7 @@ export function displayStatus(r, requestLabels, now = new Date()) {
 
 // Tiến trình của một yêu cầu theo BF-08 (DESIGN.md 7.2 change-progress). Chỉ đọc trạng thái đã ghi của yêu cầu và phụ lục,
 // không tự suy bước chưa có dữ liệu (Q-306, Q-307). Mọi yêu cầu đều phải ký phụ lục (Q-492, bỏ thay đổi nhỏ);
-// không còn bước xác nhận với người đại diện (Q-555). Ý kiến người cao tuổi không chặn luồng nên không là một bước. Yêu cầu Từ chối, Hủy, Được thay thế không có tiến trình (null).
+// không còn bước xác nhận với người đại diện (Q-557). Ý kiến người cao tuổi không chặn luồng nên không là một bước. Yêu cầu Từ chối, Hủy, Được thay thế không có tiến trình (null).
 // state: done, current, todo, failed (Áp dụng không thành).
 const STEP_LABELS = {
   draft: 'Lập yêu cầu',

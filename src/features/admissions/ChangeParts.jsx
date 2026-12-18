@@ -71,7 +71,7 @@ import { TimeField } from '@/common/TimeField'
 
 // Yêu cầu thay đổi lưu trú (004 T047; US5, FR-037 → FR-047). Lập, sửa ở Nháp; gửi duyệt ở màn này hoặc màn Yêu cầu phê
 // duyệt (api-000). Giá trị trước và ảnh hưởng chi phí do hệ thống điền (FR-038). Không còn bước xác nhận với người đại diện
-// trước khi gửi duyệt (Q-555, D chốt 2026-12-18): gia đình đồng ý bằng việc ký phụ lục.
+// trước khi gửi duyệt (Q-557, D chốt 2026-12-18): gia đình đồng ý bằng việc ký phụ lục.
 
 
 // Nội dung thay đổi (trước, sau theo loại) và ảnh hưởng chi phí; dùng ở màn này và màn Yêu cầu phê duyệt (nội dung yêu cầu

@@ -6,7 +6,7 @@ import { ChangeRequestsPage } from './ChangeRequestsPage'
 
 // 004 T047 (US5; FR-037 → FR-047): lập yêu cầu thay đổi lưu trú ở Nháp (loại thay đổi, giá trị mới, ngày hiệu lực mong muốn,
 // lý do), xem giá trị trước và ảnh hưởng chi phí, sửa Nháp kèm If-Match, gửi duyệt ngay (không còn bước xác nhận với người
-// đại diện, Q-555; api-000 submit); duyệt, từ chối dùng màn Yêu cầu phê duyệt. Bảng yêu cầu lọc theo trạng thái
+// đại diện, Q-557; api-000 submit); duyệt, từ chối dùng màn Yêu cầu phê duyệt. Bảng yêu cầu lọc theo trạng thái
 // (GET /residency-change-requests), chọn dòng để mở; mã yêu cầu là approvalRequestId.
 
 let api
@@ -103,7 +103,7 @@ describe('ChangeRequestsPage', () => {
     expect(screen.getByText(/Đặc biệt/)).toBeInTheDocument()
     expect(screen.getByText(/5\.000\.000/)).toBeInTheDocument()
     expect(screen.getByText(/8\.000\.000/)).toBeInTheDocument()
-    // Q-555: không còn xác nhận với người đại diện, Nháp gửi duyệt ngay
+    // Q-557: không còn xác nhận với người đại diện, Nháp gửi duyệt ngay
     expect(screen.queryByText('Chưa xác nhận với người đại diện')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ghi xác nhận trực tiếp' })).not.toBeInTheDocument()
@@ -246,7 +246,7 @@ describe('ChangeRequestsPage', () => {
     expect(api.calls('POST', '/approval-requests/12/submit')[0][1].headers['If-Match']).toBe('"4"')
   })
 
-  // BF-08 bước 1: Bác sĩ không tự gửi duyệt (backend chặn 403, FR_039a); Q-555 không còn nút xác nhận
+  // BF-08 bước 1: Bác sĩ không tự gửi duyệt (backend chặn 403, FR_039a); Q-557 không còn nút xác nhận
   it('bacSi_xemNhap_baoDaChuyenHanhChinh_khongGuiDuyet', async () => {
     api.on(
       'GET',

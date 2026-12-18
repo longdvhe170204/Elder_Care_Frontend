@@ -11,7 +11,7 @@ const states = (progress) => progress.steps.map((s) => s.state)
 const BASE = { status: 'DRAFT' }
 
 describe('changeSteps', () => {
-  // Q-555: không còn bước xác nhận với người đại diện; gia đình đồng ý bằng việc ký phụ lục
+  // Q-557: không còn bước xác nhận với người đại diện; gia đình đồng ý bằng việc ký phụ lục
   it('Nháp: bước hiện tại là Gửi duyệt, 2 trên 4, không có bước Xác nhận người đại diện', () => {
     const p = changeSteps(BASE)
     expect(names(p)).toEqual(['Lập yêu cầu', 'Gửi duyệt', 'Ký phụ lục', 'Áp dụng'])
