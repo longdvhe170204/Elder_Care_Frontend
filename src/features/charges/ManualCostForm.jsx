@@ -33,7 +33,7 @@ const fields = [
   ['unit', 'Đơn vị', { type: 'text', maxLength: 40 }],
 ]
 
-/** FR-021, BR-M11-04: khoản nhập tay chỉ cho mục ngoài danh mục; lý do bắt buộc; Quản lý viện duyệt từng khoản. */
+/** FR-021, BR-M11-04: khoản nhập tay chỉ cho mục ngoài danh mục; lý do bắt buộc; duyệt cùng lệnh chốt bảng (Q-555). */
 export function ManualCostForm({ today = todayIso(), onCreated = () => {} }) {
   const [values, setValues] = useState(empty)
   const residents = useResidentDirectory()
@@ -103,7 +103,7 @@ export function ManualCostForm({ today = todayIso(), onCreated = () => {} }) {
   if (done)
     return (
       <p role="status" className="type-body-sm">
-        Đã lập khoản nhập tay nháp. Khoản cần được kiểm tra và Quản lý viện duyệt từng khoản.
+        Đã lập khoản nhập tay nháp. Khoản được Quản lý viện duyệt cùng lệnh chốt bảng.
       </p>
     )
   return (

@@ -93,15 +93,14 @@ describe('ApprovalInbox', () => {
   })
 
   // Demo 2026-11-26: mở từ thông báo (Xử lý) thì hiện ngay chi tiết yêu cầu đó
-  // Góp ý test BF-08 (2026-12-13): người duyệt thấy ý kiến người cao tuổi, tên người ghi xác nhận; phụ lục chưa ký thì
-  // ghi Chờ ký phụ lục, không ghi Chờ hiệu lực
-  it('dieuChinhHopDong_hienYKienNguoiCaoTuoi_tenNguoiGhi_choKyPhuLuc', async () => {
+  // Góp ý test BF-08 (2026-12-13): phụ lục chưa ký thì ghi Chờ ký phụ lục, không ghi Chờ hiệu lực; không còn xác nhận
+  // với người đại diện (Q-557)
+  it('dieuChinhHopDong_khongConYKienNguoiCaoTuoi_khongConXacNhan_choKyPhuLuc', async () => {
     const content = {
       contractId: 9,
       changeTypes: ['DURATION'],
       previousValue: { endDate: '2027-12-31' },
       newValue: { endDate: '2028-06-30' },
-      representativeConfirmation: { method: 'PHONE', confirmedOn: '2026-12-13', recordedBy: 81 },
     }
     const approved = request({ type: 'M02.RESIDENCY_CHANGE', status: 'APPROVED', content, allowedCommands: [] })
     api.on('GET', isList('AWAITING_MY_APPROVAL'), json(200, { items: [approved], nextCursor: null }))
@@ -112,23 +111,16 @@ describe('ApprovalInbox', () => {
         ...content,
         approvalRequestId: 7,
         status: 'APPROVED',
-        representativeConfirmation: { ...content.representativeConfirmation, recordedBy: 'Bùi Thị Hạnh' },
         addendum: { id: 3, addendumNo: 2, status: 'PENDING_SIGNATURE', effectiveDate: '2026-12-14' },
       }),
-    )
-    api.on(
-      'GET',
-      '/residency-change-requests/7/resident-opinions',
-      json(200, [{ id: 1, opinion: 'DISAGREE', source: 'RESIDENT', recordedAt: '2026-12-13T02:00:00Z' }]),
     )
     const panel = await openDetail(approved)
 
     expect(await within(panel).findByText(/Chờ ký phụ lục; dự kiến hiệu lực ngày/)).toBeInTheDocument()
     expect(within(panel).queryByText(/^Chờ hiệu lực ngày/)).not.toBeInTheDocument()
-    expect(await within(panel).findByText(/Bùi Thị Hạnh/)).toBeInTheDocument()
-    const opinions = within(panel).getByRole('region', { name: 'Ý kiến người cao tuổi' })
-    expect(await within(opinions).findByText('Không đồng ý')).toBeInTheDocument()
-    expect(within(opinions).queryByRole('button', { name: /Ghi ý kiến/ })).not.toBeInTheDocument()
+    expect(within(panel).queryByText('Xác nhận với người đại diện')).not.toBeInTheDocument()
+    // D chốt 2026-12-18: bỏ ý kiến người cao tuổi khỏi BF-08 (Q-547)
+    expect(within(panel).queryByRole('region', { name: 'Ý kiến người cao tuổi' })).not.toBeInTheDocument()
   })
 
   it('moTuThongBao_hienNgayChiTietYeuCau', async () => {
@@ -222,23 +214,23 @@ describe('ApprovalInbox', () => {
     )
     const panel = await openDetail()
 
+    // Kiểm thử BF-08 2026-12-18: Duyệt gửi ngay, không hỏi lại
     fireEvent.click(await within(panel).findByRole('button', { name: 'Duyệt' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận' }))
     expect(await within(panel).findByText('Áp dụng ngày 19/10/2026')).toBeInTheDocument()
+    expect(screen.queryByText('Duyệt yêu cầu này?')).not.toBeInTheDocument()
     expect(JSON.parse(api.calls('POST', '/approval-requests/7/approve')[0][1].body)).toEqual({})
     expect(screen.getAllByRole('row', { hidden: true })[1]).toHaveTextContent('Đã áp dụng')
   })
 
-  // Demo 2026-11-26: bấm Duyệt hiện hộp xác nhận giữa màn; Hủy thì không đổi gì, Xác nhận mới gửi lệnh
-  it('duyet_hienHopXacNhan_huyThiKhongGui', async () => {
+  // Kiểm thử BF-08 2026-12-18 (thay demo 2026-11-26): chỉ Từ chối, Trả về nháp mở hộp nhập ý kiến; bấm Từ chối rồi Hủy thì không gửi
+  it('tuChoi_hienHopYKien_huyThiKhongGui', async () => {
     api.on('GET', isList('AWAITING_MY_APPROVAL'), json(200, PAGE))
-    api.on('POST', '/approval-requests/7/approve', () => json(200, request({ allowedCommands: [] }), { ETag: '"2"' }))
     const panel = await openDetail()
-    fireEvent.click(await within(panel).findByRole('button', { name: 'Duyệt' }))
-    expect(await screen.findByText('Duyệt yêu cầu này?')).toBeInTheDocument()
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Từ chối' }))
+    expect(await screen.findByText('Từ chối yêu cầu này?')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Hủy' }))
-    await waitFor(() => expect(screen.queryByText('Duyệt yêu cầu này?')).not.toBeInTheDocument())
-    expect(api.calls('POST', '/approval-requests/7/approve')).toHaveLength(0)
+    await waitFor(() => expect(screen.queryByText('Từ chối yêu cầu này?')).not.toBeInTheDocument())
+    expect(api.calls('POST', '/approval-requests/7/reject')).toHaveLength(0)
   })
 
   it('FR_035_tuDuyetKhongYKien_422_baoTaiOYKien', async () => {
@@ -248,9 +240,10 @@ describe('ApprovalInbox', () => {
     )
     const panel = await openDetail()
 
+    // Tự duyệt thiếu ý kiến: backend trả 422, mở hộp nhập ý kiến kèm lỗi tại ô
     fireEvent.click(await within(panel).findByRole('button', { name: 'Duyệt' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận' }))
     expect(await screen.findByText('Tự duyệt phải ghi ý kiến')).toBeInTheDocument()
+    expect(screen.getByText('Duyệt yêu cầu này?')).toBeInTheDocument()
     expect(screen.getByLabelText('Ý kiến')).toHaveAttribute('aria-invalid', 'true')
   })
 
@@ -267,7 +260,6 @@ describe('ApprovalInbox', () => {
     )
 
     fireEvent.click(await within(panel).findByRole('button', { name: 'Duyệt' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận' }))
     expect(await within(panel).findByText('Yêu cầu đã được người khác xử lý')).toBeInTheDocument()
     await waitFor(() => expect(api.calls('GET', '/approval-requests/7')).toHaveLength(2))
     expect(within(panel).queryByRole('button', { name: 'Duyệt' })).not.toBeInTheDocument()
@@ -323,6 +315,11 @@ describe('ApprovalInbox', () => {
     )
 
     expect(await within(panel).findByText('Áp dụng ngày 20/10/2026 (áp dụng bù)')).toBeInTheDocument()
+    // D yêu cầu 2026-12-18: Diễn biến thu gọn, bấm nút mới mở
+    const toggle = await within(panel).findByRole('button', { name: /Diễn biến/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(panel).queryByRole('list', { name: 'Diễn biến' })).not.toBeInTheDocument()
+    fireEvent.click(toggle)
     const timeline = await within(panel).findByRole('list', { name: 'Diễn biến' })
     expect(timeline).toHaveTextContent('Gửi duyệt')
     expect(timeline).toHaveTextContent('19/10/2026 08:05')

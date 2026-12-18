@@ -1,7 +1,7 @@
 // BF-09 (2026-12-03): một nguồn duy nhất cho "việc tiếp theo" của bảng chi phí, dùng ở danh sách, chi tiết bảng và bộ lọc
 // "Việc của tôi". Chỉ đọc trạng thái, không chọn khoản thay người dùng (Q-306, Q-307).
-// Luồng: Hành chính kiểm tra khoản → Hành chính gửi Quản lý viện chốt → Quản lý viện duyệt riêng khoản nhập tay, mua hộ,
-// điều chỉnh rồi duyệt và chốt bảng (khoản theo sự kiện được duyệt cùng lệnh chốt) → Kế toán xuất file, phát hành phiếu.
+// Luồng (Q-555, 2026-12-18): Hành chính gửi Quản lý viện chốt (gửi là kiểm tra mọi khoản nháp) → Quản lý viện duyệt và
+// chốt cả bảng một lệnh hoặc trả lại bảng → Kế toán xuất file, phát hành phiếu.
 
 export const ROLE = {
   OFFICE_STAFF: 'OFFICE_STAFF',
@@ -14,18 +14,12 @@ export const ACTOR_LABEL = {
   ACCOUNTANT: 'Kế toán',
 }
 
-// Khoản phải duyệt riêng: nhập tay, mua hộ, điều chỉnh (trừ bổ sung muộn theo nguồn), cùng điều kiện với máy chủ
-export const needsOwnApproval = (item) =>
-  item.origin !== 'EVENT_BASED' && !(item.origin === 'ADJUSTMENT' && item.billingSource && item.originalItemId == null)
-
 // Đếm khoản từ chi tiết bảng theo cùng dạng progress của danh sách
 export function progressOf(items = []) {
   const live = items.filter((item) => item.status !== 'CANCELLED')
-  const checked = live.filter((item) => item.status === 'CHECKED')
   return {
     draftItems: live.filter((item) => item.status === 'DRAFT').length,
-    checkedItems: checked.length,
-    checkedItemsNeedingOwnApproval: checked.filter(needsOwnApproval).length,
+    checkedItems: live.filter((item) => item.status === 'CHECKED').length,
     approvedItems: live.filter((item) => item.status === 'APPROVED').length,
     unpricedItems: live.filter((item) => item.flags?.includes('MISSING_UNIT_PRICE')).length,
     totalItems: live.length,
@@ -40,25 +34,13 @@ export function progressOf(items = []) {
  */
 export function nextStep(row, { noticePending } = {}) {
   const p = row.progress ?? {}
-  const draft = p.draftItems ?? 0
-  const own = p.checkedItemsNeedingOwnApproval ?? 0
   const unpriced = p.unpricedItems ?? 0
-  if (row.status === 'OPEN') {
-    if (draft > 0)
-      return {
-        actor: ROLE.OFFICE_STAFF,
-        text: `Kiểm tra ${draft} khoản nháp${unpriced ? `, ${unpriced} khoản thiếu đơn giá` : ''}`,
-      }
-    return { actor: ROLE.OFFICE_STAFF, text: 'Gửi Quản lý viện chốt' }
-  }
-  if (row.status === 'AWAITING_FINALIZATION') {
-    if (own > 0)
-      return {
-        actor: ROLE.NURSING_HOME_MANAGER,
-        text: `Duyệt riêng ${own} khoản nhập tay, mua hộ, điều chỉnh rồi chốt`,
-      }
-    return { actor: ROLE.NURSING_HOME_MANAGER, text: 'Duyệt và chốt bảng' }
-  }
+  if (row.status === 'OPEN')
+    return {
+      actor: ROLE.OFFICE_STAFF,
+      text: unpriced ? `Bổ sung đơn giá cho ${unpriced} khoản rồi gửi Quản lý viện chốt` : 'Gửi Quản lý viện chốt',
+    }
+  if (row.status === 'AWAITING_FINALIZATION') return { actor: ROLE.NURSING_HOME_MANAGER, text: 'Duyệt và chốt bảng' }
   const exported = p.exported === true
   const todo = []
   if (!exported) todo.push('xuất file kế toán')
@@ -68,39 +50,25 @@ export function nextStep(row, { noticePending } = {}) {
   return { actor: ROLE.ACCOUNTANT, text: text.charAt(0).toUpperCase() + text.slice(1) }
 }
 
-// Bốn bước của bảng để hiện thanh tiến độ ở chi tiết
+// Ba bước của bảng để hiện thanh tiến độ ở chi tiết (Q-555: không còn bước kiểm tra khoản)
 export function stepsOf(statement, progress, { exported, noticePending } = {}) {
   const status = statement.status
   const sent = status !== 'OPEN'
   const finalized = status === 'FINALIZED'
-  const checkedAll = progress.draftItems === 0
   const afterDone = finalized && exported === true && noticePending !== true
   return [
-    {
-      key: 'check',
-      actor: ROLE.OFFICE_STAFF,
-      label: 'Kiểm tra khoản',
-      detail: checkedAll
-        ? `${progress.totalItems} khoản đã kiểm tra`
-        : `Còn ${progress.draftItems}/${progress.totalItems} khoản nháp`,
-      state: checkedAll || sent ? 'done' : 'current',
-    },
     {
       key: 'submit',
       actor: ROLE.OFFICE_STAFF,
       label: 'Gửi chốt',
-      detail: sent ? 'Đã gửi Quản lý viện' : 'Gửi Quản lý viện chốt',
-      state: sent ? 'done' : checkedAll ? 'current' : 'todo',
+      detail: sent ? 'Đã gửi Quản lý viện' : `${progress.totalItems} khoản, gửi Quản lý viện chốt`,
+      state: sent ? 'done' : 'current',
     },
     {
       key: 'finalize',
       actor: ROLE.NURSING_HOME_MANAGER,
       label: 'Duyệt và chốt',
-      detail: finalized
-        ? 'Đã chốt, đã trừ số dư'
-        : progress.checkedItemsNeedingOwnApproval
-          ? `${progress.checkedItemsNeedingOwnApproval} khoản cần duyệt riêng`
-          : 'Khoản theo sự kiện được duyệt cùng lệnh chốt',
+      detail: finalized ? 'Đã chốt, đã trừ số dư' : 'Duyệt cả bảng một lệnh',
       state: finalized ? 'done' : sent ? 'current' : 'todo',
     },
     {
@@ -122,14 +90,10 @@ export function stepsOf(statement, progress, { exported, noticePending } = {}) {
 // Lý do lệnh của bảng chưa làm được, để nói trước thay vì để máy chủ trả lỗi
 export function blockers(statement, progress) {
   const result = {}
-  if (statement.status === 'OPEN' && progress.draftItems > 0)
-    result.submit = `Còn ${progress.draftItems} khoản nháp. Kiểm tra hoặc hủy các khoản này trước khi gửi chốt.`
-  if (statement.status === 'AWAITING_FINALIZATION') {
-    const reasons = []
-    if (progress.draftItems > 0) reasons.push(`${progress.draftItems} khoản nháp`)
-    if (progress.checkedItemsNeedingOwnApproval > 0)
-      reasons.push(`${progress.checkedItemsNeedingOwnApproval} khoản nhập tay, mua hộ, điều chỉnh chưa duyệt riêng`)
-    if (reasons.length) result.finalize = `Còn ${reasons.join(', ')}. Mở từng khoản và bấm Duyệt khoản, hoặc trả lại bảng.`
-  }
+  if (statement.status === 'OPEN' && progress.unpricedItems > 0)
+    result.submit = `Còn ${progress.unpricedItems} khoản chưa có đơn giá. Lập điều chỉnh hoặc hủy các khoản này trước khi gửi chốt.`
+  // Khoản về Nháp khi bảng Chờ chốt chỉ do nguồn đổi (BR-M11-05): trả lại bảng để Hành chính gửi lại
+  if (statement.status === 'AWAITING_FINALIZATION' && progress.draftItems > 0)
+    result.finalize = `Còn ${progress.draftItems} khoản nháp do nguồn đổi. Trả lại bảng để Hành chính gửi lại.`
   return result
 }

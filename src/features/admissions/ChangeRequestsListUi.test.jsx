@@ -145,8 +145,9 @@ describe('ChangeRequestSheet: form lập yêu cầu', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Lập yêu cầu điều chỉnh' }))
     const dialog = await screen.findByRole('dialog')
     const checkboxes = within(dialog).getAllByRole('checkbox')
-    expect(checkboxes.length).toBeGreaterThanOrEqual(6)
-    for (const box of checkboxes.slice(0, 6)) expect(box.closest('label').querySelector('svg')).not.toBeNull()
+    // Loại không áp dụng bị ẩn (D yêu cầu 2026-12-18): mọi ô đang hiện đều có biểu tượng
+    expect(checkboxes.length).toBeGreaterThanOrEqual(4)
+    for (const box of checkboxes) expect(box.closest('label').querySelector('svg')).not.toBeNull()
   })
 
   it('nutHuy_vaLuu_oCuoiForm', async () => {
@@ -165,6 +166,20 @@ describe('ChangeRequestSheet: form lập yêu cầu', () => {
     // Hàng nút nằm ngoài khung cuộn của thân form (không sticky: sticky từng bị kéo lên đè giữa form, kiểm thử 2026-12-14)
     expect(save.closest('.overflow-y-auto')).toBeNull()
     expect(save.parentElement.className).not.toMatch(/sticky/)
+  })
+
+  it('motCot_rong768px_khoiXepTheoThuTuNhap', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập yêu cầu điều chỉnh' }))
+    const dialog = await screen.findByRole('dialog')
+    // DESIGN.md mục 0, bố cục riêng 6.45.0: form Lập, Sửa yêu cầu 768px (6.63.0), mọi khối trên một cột dọc
+    expect(dialog.className).toMatch(/sm:max-w-3xl/)
+    const headings = within(dialog)
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent)
+    expect(headings).toEqual(['Đối tượng áp dụng', 'Nội dung điều chỉnh', 'Thời gian & Lý do'])
+    const column = within(dialog).getByText('Đối tượng áp dụng').closest('section').parentElement
+    expect(column.className).not.toMatch(/grid-cols-2/)
   })
 })
 

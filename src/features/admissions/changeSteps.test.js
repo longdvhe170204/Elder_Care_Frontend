@@ -8,81 +8,49 @@ import { changeSteps, displayStatus } from './changeRequestRules'
 const names = (progress) => progress.steps.map((s) => s.label)
 const states = (progress) => progress.steps.map((s) => s.state)
 
-const BASE = {
-  status: 'DRAFT',
-  representativeConfirmationRequired: true,
-}
+const BASE = { status: 'DRAFT' }
 
 describe('changeSteps', () => {
-  it('Nháp chưa xác nhận người đại diện: bước hiện tại là Xác nhận, 2 trên 5', () => {
+  // Q-557: không còn bước xác nhận với người đại diện; gia đình đồng ý bằng việc ký phụ lục
+  it('Nháp: bước hiện tại là Gửi duyệt, 2 trên 4, không có bước Xác nhận người đại diện', () => {
     const p = changeSteps(BASE)
-    expect(names(p)).toEqual(['Lập yêu cầu', 'Xác nhận người đại diện', 'Gửi duyệt', 'Ký phụ lục', 'Áp dụng'])
-    expect(states(p)).toEqual(['done', 'current', 'todo', 'todo', 'todo'])
+    expect(names(p)).toEqual(['Lập yêu cầu', 'Gửi duyệt', 'Ký phụ lục', 'Áp dụng'])
+    expect(states(p)).toEqual(['done', 'current', 'todo', 'todo'])
     expect(p.position).toBe(2)
-    expect(p.total).toBe(5)
-    expect(p.current.label).toBe('Xác nhận người đại diện')
-  })
-
-  it('Nháp đã ghi xác nhận trực tiếp: bước hiện tại là Gửi duyệt (chưa gửi thì chưa tới lượt duyệt)', () => {
-    const p = changeSteps({ ...BASE, representativeConfirmation: { method: 'PHONE' } })
-    expect(states(p)).toEqual(['done', 'done', 'current', 'todo', 'todo'])
+    expect(p.total).toBe(4)
     expect(p.current.label).toBe('Gửi duyệt')
   })
 
-  it('Nháp người đại diện đã đồng ý trên ứng dụng: xác nhận đã xong', () => {
-    const p = changeSteps({ ...BASE, confirmationRequest: { status: 'ACCEPTED' } })
-    expect(states(p)).toEqual(['done', 'done', 'current', 'todo', 'todo'])
-  })
-
-  it('Nháp người đại diện không đồng ý hoặc đang chờ: xác nhận vẫn là bước hiện tại', () => {
-    expect(changeSteps({ ...BASE, confirmationRequest: { status: 'DECLINED' } }).current.label).toBe(
-      'Xác nhận người đại diện',
-    )
-    expect(changeSteps({ ...BASE, confirmationRequest: { status: 'AWAITING' } }).current.label).toBe(
-      'Xác nhận người đại diện',
-    )
-  })
-
-  it('Chờ duyệt: bước hiện tại là Duyệt, 3 trên 5', () => {
-    const p = changeSteps({ ...BASE, status: 'PENDING_APPROVAL', representativeConfirmation: { method: 'PHONE' } })
-    expect(states(p)).toEqual(['done', 'done', 'current', 'todo', 'todo'])
-    expect(p.position).toBe(3)
+  it('Chờ duyệt: bước hiện tại là Duyệt, 2 trên 4', () => {
+    const p = changeSteps({ ...BASE, status: 'PENDING_APPROVAL' })
+    expect(states(p)).toEqual(['done', 'current', 'todo', 'todo'])
+    expect(p.position).toBe(2)
     expect(p.current.label).toBe('Duyệt')
   })
 
-  it('Đã duyệt, phụ lục Chờ ký: bước hiện tại là Ký phụ lục, 4 trên 5', () => {
-    const p = changeSteps({
-      ...BASE,
-      status: 'APPROVED',
-      representativeConfirmation: { method: 'PHONE' },
-      addendum: { status: 'PENDING_SIGNATURE' },
-    })
-    expect(states(p)).toEqual(['done', 'done', 'done', 'current', 'todo'])
+  it('Đã duyệt, phụ lục Chờ ký: bước hiện tại là Ký phụ lục, 3 trên 4', () => {
+    const p = changeSteps({ ...BASE, status: 'APPROVED', addendum: { status: 'PENDING_SIGNATURE' } })
+    expect(states(p)).toEqual(['done', 'done', 'current', 'todo'])
     expect(p.current.label).toBe('Ký phụ lục')
-    expect(p.position).toBe(4)
+    expect(p.position).toBe(3)
   })
 
   it('Đã duyệt, phụ lục Chờ hiệu lực: ký đã xong, bước hiện tại là Áp dụng', () => {
     const p = changeSteps({ ...BASE, status: 'APPROVED', addendum: { status: 'PENDING_EFFECTIVE' } })
-    expect(states(p)).toEqual(['done', 'done', 'done', 'done', 'current'])
+    expect(states(p)).toEqual(['done', 'done', 'done', 'current'])
     expect(p.current.label).toBe('Áp dụng')
   })
 
   it('Đã áp dụng: mọi bước xong, không còn bước hiện tại', () => {
     const p = changeSteps({ ...BASE, status: 'APPLIED', addendum: { status: 'APPLIED' } })
-    expect(states(p)).toEqual(['done', 'done', 'done', 'done', 'done'])
+    expect(states(p)).toEqual(['done', 'done', 'done', 'done'])
     expect(p.current).toBeNull()
-    expect(p.position).toBe(5)
+    expect(p.position).toBe(4)
   })
 
   it('Áp dụng không thành: bước Áp dụng ghi là failed', () => {
     const p = changeSteps({ ...BASE, status: 'APPLY_FAILED', addendum: { status: 'PENDING_EFFECTIVE' } })
-    expect(states(p)).toEqual(['done', 'done', 'done', 'done', 'failed'])
-  })
-
-  it('người đại diện tự gửi qua cổng (không cần xác nhận thêm): bỏ bước Xác nhận, vẫn có Ký phụ lục', () => {
-    const p = changeSteps({ ...BASE, representativeConfirmationRequired: false })
-    expect(names(p)).toEqual(['Lập yêu cầu', 'Gửi duyệt', 'Ký phụ lục', 'Áp dụng'])
+    expect(states(p)).toEqual(['done', 'done', 'done', 'failed'])
   })
 
   it.each(['REJECTED', 'CANCELLED', 'SUPERSEDED'])('%s: không hiện tiến trình', (status) => {

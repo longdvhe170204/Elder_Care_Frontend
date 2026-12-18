@@ -1,7 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { pickResident } from '@/test/pickResident'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { getCostsBillingSources, postCostsItemsFromEvents } from '@/api'
+import {
+  getCostsBillingSources,
+  getCostsResidentsByResidentIdEndingCosts,
+  getCostsResidentsByResidentIdEndingCostsFile,
+  postCostsItemsFromEvents,
+  postCostsStatementsBatchSubmitForFinalization,
+} from '@/api'
 import { BillingSources } from './BillingSources'
 
 // Demo 2026-11-25 (E, chờ chủ dự án duyệt Q-307 khi review PR): một nút gom mọi nguồn chưa lập khoản của mọi loại
@@ -9,6 +15,9 @@ import { BillingSources } from './BillingSources'
 vi.mock('@/api', () => ({
   getCostsBillingSources: vi.fn(),
   postCostsItemsFromEvents: vi.fn(),
+  getCostsResidentsByResidentIdEndingCosts: vi.fn(),
+  getCostsResidentsByResidentIdEndingCostsFile: vi.fn(),
+  postCostsStatementsBatchSubmitForFinalization: vi.fn(),
   getContracts: vi.fn().mockResolvedValue({
     data: [
       { id: 3, status: 'ENDED', startDate: '2025-01-01' },
@@ -33,6 +42,7 @@ const day = (date, existingItemId) => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  getCostsResidentsByResidentIdEndingCosts.mockResolvedValue({ data: { residentId: 42, total: 0, statements: [] } })
   getCostsBillingSources.mockImplementation(({ query }) =>
     Promise.resolve({
       data:
@@ -133,4 +143,78 @@ it('gomToanBo_boQuaNgayLuuTru_neuNgayVaGiaiThich', async () => {
   expect(
     screen.getByText(/Ngày ngoài thời gian tính phí là ngày sau ngày kết thúc lưu trú, trước ngày bắt đầu hợp đồng/),
   ).toBeInTheDocument()
+})
+
+// Q-556 (nhóm chốt 2026-12-18): gom kết thúc lưu trú hiện mọi khoản của lần gom theo kỳ, một nút gửi chốt mọi bảng
+// đang mở, một nút xuất bảng kê PDF
+const ending = {
+  residentId: 42,
+  total: 1300000,
+  statements: [
+    {
+      id: 7,
+      period: '2026-10',
+      statementType: 'REGULAR',
+      finalPeriod: false,
+      status: 'AWAITING_FINALIZATION',
+      total: 300000,
+      items: [{ id: 1, description: 'Suất ăn người thân', costType: 'SERVICE', incurredOn: '2026-10-05', quantity: 2, unit: 'suất', unitPrice: 150000, amount: 300000 }],
+    },
+    {
+      id: 8,
+      period: '2026-11',
+      statementType: 'REGULAR',
+      finalPeriod: true,
+      status: 'OPEN',
+      total: 1000000,
+      items: [{ id: 2, description: 'Phí lưu trú', costType: 'RESIDENCY_FEE', incurredOn: '2026-11-01', quantity: 1, unit: 'ngày', unitPrice: 1000000, amount: 1000000 }],
+    },
+  ],
+}
+
+async function gatherForEnding() {
+  getCostsResidentsByResidentIdEndingCosts.mockResolvedValue({ data: ending })
+  render(<BillingSources preset={{ residentId: 42, until: '2026-11-28' }} />)
+  await screen.findByText(/Khoảng ngày: 01\/11\/2026/)
+  fireEvent.click(screen.getByRole('button', { name: 'Gom toàn bộ chi phí chưa lập' }))
+  return screen.findByRole('dialog', { name: 'Chi phí kết thúc lưu trú' })
+}
+
+it('Q556_gomKetThuc_hienMoiKhoanTheoKy', async () => {
+  const dialog = await gatherForEnding()
+  expect(getCostsResidentsByResidentIdEndingCosts).toHaveBeenCalledWith({ path: { residentId: 42 } })
+  expect(dialog).toHaveTextContent('Tháng 10/2026')
+  expect(dialog).toHaveTextContent('Chờ chốt')
+  expect(dialog).toHaveTextContent('Tháng 11/2026')
+  expect(dialog).toHaveTextContent('Bảng kỳ cuối')
+  expect(dialog).toHaveTextContent('Suất ăn người thân')
+  expect(dialog).toHaveTextContent('Phí lưu trú')
+  expect(dialog).toHaveTextContent(/Tổng cộng.*1\.300\.000/)
+  expect(dialog).toHaveTextContent(/lập 1 khoản/)
+})
+
+it('Q556_guiChotTatCa_chiGuiBangDangMoSauXacNhan', async () => {
+  postCostsStatementsBatchSubmitForFinalization.mockResolvedValue({ data: { succeededIds: [8], skipped: [] } })
+  await gatherForEnding()
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt tất cả' }))
+  expect(postCostsStatementsBatchSubmitForFinalization).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận gửi chốt' }))
+  await waitFor(() => expect(postCostsStatementsBatchSubmitForFinalization).toHaveBeenCalled())
+  expect(postCostsStatementsBatchSubmitForFinalization.mock.calls[0][0].body).toEqual({ statementIds: [8] })
+  expect(await screen.findByText('Đã gửi Quản lý viện chốt 1 bảng.')).toBeInTheDocument()
+  expect(getCostsResidentsByResidentIdEndingCosts).toHaveBeenCalledTimes(2)
+})
+
+it('Q556_xuatBangKe_taiFilePdf', async () => {
+  const blob = new Blob(['%PDF-'])
+  getCostsResidentsByResidentIdEndingCostsFile.mockResolvedValue({ data: blob })
+  URL.createObjectURL = vi.fn(() => 'blob:x')
+  URL.revokeObjectURL = vi.fn()
+  await gatherForEnding()
+  fireEvent.click(screen.getByRole('button', { name: 'Xuất bảng kê PDF' }))
+  await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledWith(blob))
+  expect(getCostsResidentsByResidentIdEndingCostsFile).toHaveBeenCalledWith({
+    path: { residentId: 42 },
+    responseType: 'blob',
+  })
 })

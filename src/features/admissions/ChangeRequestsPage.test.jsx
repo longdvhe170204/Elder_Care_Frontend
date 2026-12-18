@@ -5,8 +5,8 @@ import { PermissionsProvider } from '@/common/permissions/permissions'
 import { ChangeRequestsPage } from './ChangeRequestsPage'
 
 // 004 T047 (US5; FR-037 → FR-047): lập yêu cầu thay đổi lưu trú ở Nháp (loại thay đổi, giá trị mới, ngày hiệu lực mong muốn,
-// lý do), xem giá trị trước và ảnh hưởng chi phí, sửa Nháp kèm If-Match. Hành chính xác nhận với người đại diện kèm bằng chứng
-// rồi mới gửi duyệt (2026-11-20; api-000 submit); duyệt, từ chối dùng màn Yêu cầu phê duyệt. Bảng yêu cầu lọc theo trạng thái
+// lý do), xem giá trị trước và ảnh hưởng chi phí, sửa Nháp kèm If-Match, gửi duyệt ngay (không còn bước xác nhận với người
+// đại diện, Q-557; api-000 submit); duyệt, từ chối dùng màn Yêu cầu phê duyệt. Bảng yêu cầu lọc theo trạng thái
 // (GET /residency-change-requests), chọn dòng để mở; mã yêu cầu là approvalRequestId.
 
 let api
@@ -23,16 +23,6 @@ const REQUEST = {
   approvalRequestId: 12,
   status: 'DRAFT',
   requestedBy: 'Hoàng Thu Hà',
-  representativeConfirmationRequired: true,
-}
-
-const CONFIRMATION = {
-  method: 'PHONE',
-  confirmedOn: '2026-11-19',
-  evidenceFileId: 70,
-  note: 'Người đại diện đồng ý qua điện thoại',
-  recordedBy: 'Lê Hành Chính',
-  recordedAt: '2026-11-19T03:00:00Z',
 }
 
 function renderPage() {
@@ -45,7 +35,7 @@ function renderPage() {
 
 // Dòng yêu cầu là nút ghi họ tên người cao tuổi (DESIGN.md 5.1, 9.2 điểm 10)
 async function openRequest() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }, { timeout: 3000 }))
   await screen.findByText('Sau đợt đánh giá mới')
 }
 
@@ -113,12 +103,11 @@ describe('ChangeRequestsPage', () => {
     expect(screen.getByText(/Đặc biệt/)).toBeInTheDocument()
     expect(screen.getByText(/5\.000\.000/)).toBeInTheDocument()
     expect(screen.getByText(/8\.000\.000/)).toBeInTheDocument()
-    // ở cột Trạng thái của bảng; trong chi tiết hiện nhãn trạng thái ở đầu khối
-    expect(screen.getAllByText('Chưa xác nhận với người đại diện')).toHaveLength(1)
-    expect(screen.getByText('Chưa xác nhận')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Gửi duyệt' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Ghi xác nhận trực tiếp' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Gửi người đại diện xác nhận' })).toBeInTheDocument()
+    // Q-557: không còn xác nhận với người đại diện, Nháp gửi duyệt ngay
+    expect(screen.queryByText('Chưa xác nhận với người đại diện')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ghi xác nhận trực tiếp' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Gửi người đại diện xác nhận' })).not.toBeInTheDocument()
   })
 
   // BF-08: cột Ngày hiệu lực hiện ngày thực tế (của phụ lục); chưa có thì ghi rõ là ngày mong muốn
@@ -232,101 +221,22 @@ describe('ChangeRequestsPage', () => {
     expect(within(dialog).queryByText('Xác nhận với người đại diện')).not.toBeInTheDocument()
   })
 
-  it('ghiXacNhanTrucTiep_taiBangChung_guiNoiDungCuKemXacNhanVaIfMatch', async () => {
-    api.on('POST', '/files', json(201, { fileId: 77 }))
-    api.on('PUT', '/residency-change-requests/12', json(200, {}))
+  it('tienTrinh_buocDaXongVaBuocTiepTheo_inDam', async () => {
+    // D yêu cầu 2026-12-18: tô đậm bước đã xong và bước tiếp theo
     renderPage()
     await openRequest()
-    fireEvent.click(screen.getByRole('button', { name: 'Ghi xác nhận trực tiếp' }))
-    const dialog = await screen.findByRole('dialog')
-    await within(dialog).findByRole('option', { name: 'Trần Văn Nam' })
-    fireEvent.change(within(dialog).getByLabelText('Người đại diện đã xác nhận'), { target: { value: '44' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Gọi điện' }))
-    fireEvent.change(within(dialog).getByLabelText('Ngày xác nhận'), { target: { value: '2026-11-19' } })
-
-    // thiếu bằng chứng thì báo tại ô, chưa gửi
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu xác nhận' }))
-    expect(await within(dialog).findByText('Đính kèm bằng chứng xác nhận')).toBeInTheDocument()
-    expect(api.calls('PUT', '/residency-change-requests/12')).toHaveLength(0)
-
-    fireEvent.change(within(dialog).getByLabelText('Bằng chứng xác nhận'), {
-      target: { files: [new File(['x'], 'cuoc-goi.png', { type: 'image/png' })] },
-    })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dùng ghi chú gợi ý' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu xác nhận' }))
-
-    await waitFor(() => expect(api.calls('PUT', '/residency-change-requests/12')).toHaveLength(1))
-    const call = api.calls('PUT', '/residency-change-requests/12')[0][1]
-    expect(call.headers['If-Match']).toBe('"2"')
-    const body = JSON.parse(call.body)
-    expect(body).toMatchObject({
-      contractId: 31,
-      changeTypes: ['CARE_LEVEL'],
-      newValue: { careLevel: 'SPECIAL' },
-      requestedEffectiveDate: '2026-11-20',
-      reason: 'Sau đợt đánh giá mới',
-      representativeConfirmation: {
-        method: 'PHONE',
-        confirmedOn: '2026-11-19',
-        evidenceFileId: 77,
-        representativeFamilyMemberId: 44,
-      },
-    })
-    expect(body.representativeConfirmation.note).toMatch(/Đã gọi điện cho người đại diện/)
+    const done = screen.getByText('Lập yêu cầu', { selector: 'strong' })
+    expect(done.closest('p')).toHaveTextContent('Đã xong: Lập yêu cầu. Tiếp theo: Gửi duyệt. Còn lại: Ký phụ lục, Áp dụng.')
+    expect(screen.getByText('Gửi duyệt', { selector: 'strong' })).toBeInTheDocument()
+    expect(screen.queryByText('Ký phụ lục', { selector: 'strong' })).not.toBeInTheDocument()
   })
 
-  it('xacNhan_tepSaiKieu_ngayTuongLai_baoTaiO', async () => {
-    renderPage()
-    await openRequest()
-    fireEvent.click(screen.getByRole('button', { name: 'Ghi xác nhận trực tiếp' }))
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.change(within(dialog).getByLabelText('Ngày xác nhận'), { target: { value: '2999-01-01' } })
-    fireEvent.change(within(dialog).getByLabelText('Bằng chứng xác nhận'), {
-      target: { files: [new File(['x'], 'ghi-am.mp3', { type: 'audio/mpeg' })] },
-    })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu xác nhận' }))
-    expect(await within(dialog).findByText('Ngày xác nhận không được sau hôm nay')).toBeInTheDocument()
-    expect(within(dialog).getByText('Bằng chứng phải là tệp PDF, JPG hoặc PNG')).toBeInTheDocument()
-    expect(api.calls('POST', '/files')).toHaveLength(0)
-  })
-
-  it('FR_043c_bangYeuCau_hienTrangThaiXacNhanCuaNguoiDaiDien', async () => {
-    api.on(
-      'GET',
-      '/residency-change-requests',
-      json(200, [{ ...REQUEST, confirmationRequest: { id: 3, status: 'AWAITING', sentAt: '2026-11-20T02:00:00Z' } }]),
-    )
-    renderPage()
-    expect(await screen.findByText('Chờ người đại diện trả lời')).toBeInTheDocument()
-  })
-
-  it('suaNhapDaCoXacNhan_canhBaoSeBoXacNhan', async () => {
-    api.on(
-      'GET',
-      '/residency-change-requests/12',
-      json(200, { ...REQUEST, representativeConfirmation: CONFIRMATION }, { ETag: '"4"' }),
-    )
-    renderPage()
-    await openRequest()
-    fireEvent.click(screen.getByRole('button', { name: 'Sửa yêu cầu nháp' }))
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText(/sẽ bỏ xác nhận của người đại diện/)).toBeInTheDocument()
-  })
-
-  it('daXacNhan_hienXacNhan_guiDuyetKemIfMatch', async () => {
-    api.on(
-      'GET',
-      '/residency-change-requests/12',
-      json(200, { ...REQUEST, representativeConfirmation: CONFIRMATION }, { ETag: '"4"' }),
-    )
+  it('Q555_nhap_guiDuyetNgay_kemIfMatch', async () => {
+    api.on('GET', '/residency-change-requests/12', json(200, REQUEST, { ETag: '"4"' }))
     api.on('POST', '/approval-requests/12/submit', json(200, {}))
     renderPage()
     await openRequest()
 
-    // Xác nhận với người đại diện: mỗi thông tin một dòng (góp ý test BF-08 2026-11-30)
-    expect(screen.getByText('Cách xác nhận')).toBeInTheDocument()
-    expect(screen.getByText('Lê Hành Chính, lúc 19/11/2026 10:00')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Xem bằng chứng' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Gửi duyệt' }))
     // Khung gửi duyệt (FR-043h): không có cảnh báo thì gửi ngay ở khung
     const sheet = await screen.findByRole('dialog')
@@ -336,65 +246,8 @@ describe('ChangeRequestsPage', () => {
     expect(api.calls('POST', '/approval-requests/12/submit')[0][1].headers['If-Match']).toBe('"4"')
   })
 
-  it('FR_043c_guiNguoiDaiDienXacNhan_kemIfMatch_taiLai', async () => {
-    api.on(
-      'POST',
-      '/residency-change-requests/12/send-for-confirmation',
-      json(200, { ...REQUEST, confirmationRequest: { id: 3, status: 'AWAITING', sentAt: '2026-11-20T02:00:00Z' } }),
-    )
-    renderPage()
-    await openRequest()
-    expect(screen.queryByText(/Gửi người đại diện xác nhận trên ứng dụng/)).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi người đại diện xác nhận' }))
-
-    await waitFor(() => expect(api.calls('POST', '/residency-change-requests/12/send-for-confirmation')).toHaveLength(1))
-    expect(api.calls('POST', '/residency-change-requests/12/send-for-confirmation')[0][1].headers['If-Match']).toBe('"2"')
-  })
-
-  it('FR_043c_nguoiDaiDienKhongDongY_hienLyDo_choGuiLai', async () => {
-    api.on(
-      'GET',
-      '/residency-change-requests/12',
-      json(
-        200,
-        {
-          ...REQUEST,
-          confirmationRequest: {
-            id: 3,
-            status: 'DECLINED',
-            sentAt: '2026-11-19T02:00:00Z',
-            respondedAt: '2026-11-20T02:00:00Z',
-            declineReason: 'Gia đình muốn giữ mức cũ',
-          },
-        },
-        { ETag: '"2"' },
-      ),
-    )
-    renderPage()
-    await openRequest()
-    expect(screen.getByText(/Người đại diện không đồng ý .* Lý do: Gia đình muốn giữ mức cũ/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Gửi lại cho người đại diện' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Gửi duyệt' })).not.toBeInTheDocument()
-  })
-
-  it('FR_043c_nguoiDaiDienDongY_choGuiDuyet', async () => {
-    api.on(
-      'GET',
-      '/residency-change-requests/12',
-      json(
-        200,
-        { ...REQUEST, confirmationRequest: { id: 3, status: 'ACCEPTED', respondedAt: '2026-11-20T02:00:00Z' } },
-        { ETag: '"2"' },
-      ),
-    )
-    renderPage()
-    await openRequest()
-    expect(screen.getByText(/Người đại diện đã đồng ý trên ứng dụng/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Gửi người đại diện xác nhận' })).not.toBeInTheDocument()
-  })
-
-  it('bacSi_xemNhapChuaXacNhan_baoDaChuyenHanhChinh_khongGuiDuyet', async () => {
+  // BF-08 bước 1: Bác sĩ không tự gửi duyệt (backend chặn 403, FR_039a); Q-557 không còn nút xác nhận
+  it('bacSi_xemNhap_baoDaChuyenHanhChinh_khongGuiDuyet', async () => {
     api.on(
       'GET',
       '/me/permissions',
@@ -422,7 +275,8 @@ describe('ChangeRequestsPage', () => {
     const dialog = screen.getByRole('dialog')
     await within(dialog).findByRole('option', { name: /HD-031/ })
     fireEvent.change(within(dialog).getByLabelText('Hợp đồng'), { target: { value: '31' } })
-    expect(await within(dialog).findByText(/Chưa có lần đánh giá lại ra mức khác mức của hợp đồng/)).toBeInTheDocument()
+    // D yêu cầu 2026-12-18: Mức chăm sóc vẫn hiện, khóa tới khi Bác sĩ đánh giá lại ra mức khác
+    expect(await within(dialog).findByText('Chờ Bác sĩ đánh giá lại ra mức khác mức của hợp đồng')).toBeInTheDocument()
     expect(within(dialog).getByRole('checkbox', { name: 'Mức chăm sóc' })).toBeDisabled()
   })
 
@@ -505,6 +359,184 @@ describe('ChangeRequestsPage', () => {
     })
   })
 
+  it('hienTai_duoiTungLoaiThayDoi_boDongTomTatHopDong_giaTriDangCoBiMo', async () => {
+    // D yêu cầu 2026-12-18: giá trị hiện tại hiện ngay dưới ô giá trị mới; không cho chọn lại giá trị đang có
+    api.on(
+      'GET',
+      '/contracts',
+      json(200, [
+        {
+          id: 31,
+          residentId: 5,
+          contractNumber: 'HD-031',
+          status: 'ACTIVE',
+          residenceType: 'LONG_TERM_RESIDENTIAL',
+          careLevel: 'REGULAR',
+          roomTypeId: 1,
+          startDate: '2026-01-01',
+          endDate: '2027-12-31',
+        },
+      ]),
+    )
+    api.on('GET', '/beds', json(200, { beds: [], residentsWithoutBed: [] }))
+    api.on('GET', '/rooms', json(200, [{ id: 101, roomTypeId: 1 }]))
+    api.on('GET', '/room-types', json(200, [{ id: 1, name: 'Phòng bốn giường' }]))
+    api.on('GET', '/bed-allocations', json(200, []))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập yêu cầu điều chỉnh' }))
+    const dialog = screen.getByRole('dialog')
+    await within(dialog).findByRole('option', { name: /HD-031/ })
+    fireEvent.change(within(dialog).getByLabelText('Hợp đồng'), { target: { value: '31' } })
+    expect(within(dialog).queryByText(/^Hiện tại: Nội trú dài hạn, mức/)).not.toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Loại lưu trú' }))
+    expect(within(dialog).getByText('Hiện tại: Nội trú dài hạn')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Nội trú dài hạn (hiện tại)' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Bán trú' })).toBeEnabled()
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Ngày kết thúc' }))
+    expect(within(dialog).getByText('Hiện tại: 31/12/2027')).toBeInTheDocument()
+
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: 'Mức chăm sóc' }))
+    expect(within(dialog).getByText('Hiện tại: Thường xuyên')).toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Loại phòng' }))
+    expect(await within(dialog).findByText('Hiện tại: Phòng bốn giường')).toBeInTheDocument()
+  })
+
+  it('loaiThayDoi_anLoaiKhongApDung_hienKhiDoiLoaiLuuTru', async () => {
+    // D yêu cầu 2026-12-18: hợp đồng nội trú không hiện Lịch đến; chọn đổi sang Bán trú thì Lịch đến hiện, Loại phòng ẩn
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập yêu cầu điều chỉnh' }))
+    const dialog = screen.getByRole('dialog')
+    await within(dialog).findByRole('option', { name: /HD-031/ })
+    fireEvent.change(within(dialog).getByLabelText('Hợp đồng'), { target: { value: '31' } })
+    expect(within(dialog).queryByRole('checkbox', { name: 'Lịch đến' })).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('checkbox', { name: 'Loại phòng' })).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Chỉ hợp đồng bán trú có lịch đến/)).not.toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Loại lưu trú' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bán trú' }))
+    expect(within(dialog).getByRole('checkbox', { name: 'Lịch đến' })).toBeChecked()
+    expect(within(dialog).queryByRole('checkbox', { name: 'Loại phòng' })).not.toBeInTheDocument()
+
+    // Bỏ Loại lưu trú thì bỏ luôn loại kèm, Lịch đến ẩn lại
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Loại lưu trú' }))
+    expect(within(dialog).queryByRole('checkbox', { name: 'Lịch đến' })).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('checkbox', { name: 'Loại phòng' })).not.toBeChecked()
+  })
+
+  it('lichDen_tichThu_motGioChung_guiMoiNgayMotDong', async () => {
+    // D yêu cầu 2026-12-18: lịch đến chọn bằng nút thứ, một giờ đến, giờ về chung; không thêm dòng
+    api.on(
+      'GET',
+      '/contracts',
+      json(200, [
+        {
+          id: 31,
+          residentId: 5,
+          contractNumber: 'HD-031',
+          status: 'ACTIVE',
+          residenceType: 'DAY_CARE',
+          careLevel: 'REGULAR',
+          arrivalSchedule: [{ dayOfWeek: 1, arrivalTime: '07:30', departureTime: '16:30' }],
+        },
+      ]),
+    )
+    api.on('POST', '/residency-change-requests', json(201, REQUEST))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập yêu cầu điều chỉnh' }))
+    const dialog = screen.getByRole('dialog')
+    await within(dialog).findByRole('option', { name: /HD-031/ })
+    fireEvent.change(within(dialog).getByLabelText('Hợp đồng'), { target: { value: '31' } })
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Lịch đến' }))
+    expect(within(dialog).queryByRole('button', { name: 'Thêm ngày đến' })).not.toBeInTheDocument()
+    const days = within(dialog).getByRole('group', { name: 'Ngày đến trong tuần' })
+    fireEvent.click(within(days).getByRole('button', { name: 'Thứ Hai' }))
+    fireEvent.click(within(days).getByRole('button', { name: 'Thứ Tư' }))
+    fireEvent.click(within(days).getByRole('button', { name: 'Thứ Sáu' }))
+    fireEvent.click(within(days).getByRole('button', { name: 'Thứ Sáu' }))
+    expect(within(days).getByRole('button', { name: 'Thứ Hai' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(days).getByRole('button', { name: 'Thứ Sáu' })).toHaveAttribute('aria-pressed', 'false')
+    // Giờ lấy sẵn theo lịch hiện tại
+    expect(within(dialog).getByLabelText('Giờ đến')).toHaveValue('07:30')
+    expect(within(dialog).getByLabelText('Giờ về')).toHaveValue('16:30')
+    fireEvent.change(within(dialog).getByLabelText('Ngày hiệu lực mong muốn'), { target: { value: '2026-11-20' } })
+    fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Đổi ngày đến' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu yêu cầu' }))
+    await waitFor(() => expect(api.calls('POST', '/residency-change-requests')).toHaveLength(1))
+    expect(JSON.parse(api.calls('POST', '/residency-change-requests')[0][1].body).newValue.arrivalSchedule).toEqual([
+      { dayOfWeek: 1, arrivalTime: '07:30', departureTime: '16:30' },
+      { dayOfWeek: 3, arrivalTime: '07:30', departureTime: '16:30' },
+    ])
+  })
+
+  it('doiMuc_phongHienTaiKhongHopMucMoi_batBuocKemLoaiPhong_choGiuongCungLoaiOTangDungMuc', async () => {
+    // Q-546: mức của phòng theo tầng (Q-480); đổi mức mà phòng hiện tại không cho phép mức mới thì phải đổi phòng
+    api.on(
+      'GET',
+      '/contracts',
+      json(200, [
+        {
+          id: 31,
+          residentId: 5,
+          contractNumber: 'HD-031',
+          status: 'ACTIVE',
+          residenceType: 'LONG_TERM_RESIDENTIAL',
+          careLevel: 'REGULAR',
+          roomTypeId: 1,
+        },
+      ]),
+    )
+    api.on('GET', '/bed-allocations', json(200, [{ id: 7, residentId: 5, status: 'ACTIVE', location: { roomId: 101 } }]))
+    api.on(
+      'GET',
+      '/beds',
+      json(200, {
+        beds: [
+          { id: 9102, code: 'G2', location: { roomId: 101, label: 'Phòng 101 – G2' } },
+          { id: 9301, code: 'G1', location: { roomId: 301, label: 'Phòng 301 – G1' } },
+        ],
+        residentsWithoutBed: [],
+      }),
+    )
+    api.on(
+      'GET',
+      '/rooms',
+      json(200, [
+        { id: 101, roomTypeId: 1, allowedCareLevels: ['REGULAR'] },
+        { id: 301, roomTypeId: 1, allowedCareLevels: ['SPECIAL'] },
+      ]),
+    )
+    api.on('GET', '/room-types', json(200, [{ id: 1, name: 'Phòng bốn giường' }]))
+    api.on('POST', '/residency-change-requests', json(201, REQUEST))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lập yêu cầu điều chỉnh' }))
+    const dialog = screen.getByRole('dialog')
+    await within(dialog).findByRole('option', { name: /HD-031/ })
+    fireEvent.change(within(dialog).getByLabelText('Hợp đồng'), { target: { value: '31' } })
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: 'Mức chăm sóc' }))
+    fireEvent.change(within(dialog).getByLabelText('Ngày hiệu lực mong muốn'), { target: { value: '2026-11-20' } })
+    fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Đánh giá lại lên mức đặc biệt' } })
+    await waitFor(() => expect(api.calls('GET', '/bed-allocations').length).toBeGreaterThan(0))
+    // D yêu cầu 2026-12-18: Loại phòng tự chọn, khóa, ghi lý do bắt buộc
+    const bedType = await within(dialog).findByRole('checkbox', { name: 'Loại phòng' })
+    await waitFor(() => expect(bedType).toBeChecked())
+    expect(bedType).toBeDisabled()
+    expect(within(dialog).getByText('Bắt buộc vì phòng hiện tại không cho phép mức mới')).toBeInTheDocument()
+    const roomType = await within(dialog).findByLabelText('Loại phòng mới')
+    fireEvent.change(roomType, { target: { value: '1' } })
+    const bed = within(dialog).getByLabelText('Giường trong loại phòng mới')
+    expect(within(bed).getByRole('option', { name: 'Phòng 301 – G1' })).toBeInTheDocument()
+    expect(within(bed).queryByRole('option', { name: 'Phòng 101 – G2' })).not.toBeInTheDocument()
+    fireEvent.change(bed, { target: { value: '9301' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu yêu cầu' }))
+    await waitFor(() => expect(api.calls('POST', '/residency-change-requests')).toHaveLength(1))
+    const body = JSON.parse(api.calls('POST', '/residency-change-requests')[0][1].body)
+    expect(body.changeTypes).toEqual(expect.arrayContaining(['CARE_LEVEL', 'BED']))
+    expect(body.newValue).toMatchObject({ careLevel: 'SPECIAL', newBedId: 9301 })
+  })
+
   it('R22_loaiPhong_chiHienLoaiPhongKhac_vaGiuongCuaLoaiDo', async () => {
     api.on(
       'GET',
@@ -559,7 +591,9 @@ describe('ChangeRequestsPage', () => {
     const roomType = await within(dialog).findByLabelText('Loại phòng mới')
     await within(roomType).findByRole('option', { name: 'Phòng đôi' })
     expect(within(roomType).queryByRole('option', { name: 'Phòng bốn giường' })).not.toBeInTheDocument()
-    expect(within(dialog).getByText(/Chuyển giường trực tiếp/)).toBeInTheDocument()
+    // Kiểm thử 2026-12-18: bỏ chữ giải thích dưới ô Loại phòng mới, ô Giường
+    expect(within(dialog).queryByText(/Chuyển giường trực tiếp/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/Giữ trước giường này/)).not.toBeInTheDocument()
 
     fireEvent.change(roomType, { target: { value: '2' } })
     const bed = within(dialog).getByLabelText('Giường trong loại phòng mới')
@@ -574,6 +608,71 @@ describe('ChangeRequestsPage', () => {
     expect(JSON.parse(api.calls('POST', '/residency-change-requests')[0][1].body)).toMatchObject({
       changeTypes: ['BED'],
       newValue: { newBedId: 9201 },
+    })
+  })
+
+  it('Q548_giaDinhDeNghiLoaiPhong_hanhChinhSuaNhap_chonSanLoaiPhong_chonGiuong', async () => {
+    const wish = { ...REQUEST, changeTypes: ['BED'], newValue: { preferredRoomTypeId: 2 }, previousValue: {}, costImpact: [] }
+    api.on('GET', '/residency-change-requests', json(200, [wish]))
+    api.on('GET', '/residency-change-requests/12', json(200, wish, { ETag: '"2"' }))
+    api.on(
+      'GET',
+      '/contracts',
+      json(200, [
+        {
+          id: 31,
+          residentId: 5,
+          contractNumber: 'HD-031',
+          status: 'ACTIVE',
+          residenceType: 'LONG_TERM_RESIDENTIAL',
+          careLevel: 'REGULAR',
+          roomTypeId: 1,
+        },
+      ]),
+    )
+    api.on(
+      'GET',
+      '/beds',
+      json(200, {
+        beds: [
+          { id: 9101, code: 'G1', location: { roomId: 101, label: 'Phòng 101 – G1' } },
+          { id: 9201, code: 'G1', location: { roomId: 201, label: 'Phòng 201 – G1' } },
+        ],
+        residentsWithoutBed: [],
+      }),
+    )
+    api.on(
+      'GET',
+      '/rooms',
+      json(200, [
+        { id: 101, roomTypeId: 1 },
+        { id: 201, roomTypeId: 2 },
+      ]),
+    )
+    api.on(
+      'GET',
+      '/room-types',
+      json(200, [
+        { id: 1, name: 'Phòng bốn giường' },
+        { id: 2, name: 'Phòng đôi' },
+      ]),
+    )
+    api.on('PUT', '/residency-change-requests/12', json(200, {}))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa yêu cầu nháp' }))
+
+    const dialog = await screen.findByRole('dialog')
+    const roomType = await within(dialog).findByLabelText('Loại phòng mới')
+    await waitFor(() => expect(roomType).toHaveValue('2'))
+    expect(within(dialog).getByText('Gia đình mong muốn: Phòng đôi')).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('Giường trong loại phòng mới'), { target: { value: '9201' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu yêu cầu' }))
+
+    await waitFor(() => expect(api.calls('PUT', '/residency-change-requests/12')).toHaveLength(1))
+    expect(JSON.parse(api.calls('PUT', '/residency-change-requests/12')[0][1].body)).toMatchObject({
+      changeTypes: ['BED'],
+      newValue: { newBedId: 9201, preferredRoomTypeId: 2 },
     })
   })
 
@@ -672,8 +771,10 @@ describe('ChangeRequestsPage', () => {
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Loại lưu trú' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bán trú' }))
 
-    expect(within(dialog).getByRole('checkbox', { name: 'Loại phòng' })).not.toBeChecked()
+    expect(within(dialog).queryByRole('checkbox', { name: 'Loại phòng' })).not.toBeInTheDocument()
     expect(within(dialog).getByRole('checkbox', { name: 'Lịch đến' })).toBeChecked()
+    expect(within(dialog).getByRole('checkbox', { name: 'Lịch đến' })).toBeDisabled()
+    expect(within(dialog).getByText('Bắt buộc khi đổi sang Bán trú')).toBeInTheDocument()
     // Loại DURATION hiện tên "Ngày kết thúc" (trước là "Thời hạn"; kiểm thử BF-08 2026-12-14)
     expect(within(dialog).getByRole('checkbox', { name: 'Ngày kết thúc' })).not.toBeChecked()
   })
@@ -746,19 +847,10 @@ describe('ChangeRequestsPage: giao diện danh sách và khung chi tiết', () =
     renderPage()
     await openRequest()
     const panel = screen.getByRole('dialog')
-    expect(within(panel).getByText('Bước 2 trên 5: Xác nhận người đại diện')).toBeInTheDocument()
+    expect(within(panel).getByText('Bước 2 trên 4: Gửi duyệt')).toBeInTheDocument()
     const bar = within(panel).getByRole('progressbar', { name: 'Tiến trình yêu cầu' })
     expect(bar).toHaveAttribute('aria-valuenow', '2')
-    expect(bar).toHaveAttribute('aria-valuemax', '5')
-  })
-
-  it('A_chiTiet_chuaXacNhanNguoiDaiDien_laAlertChuY_khongPhaiChuDo', async () => {
-    renderPage()
-    await openRequest()
-    const panel = screen.getByRole('dialog')
-    const badge = within(panel).getByText('Chưa xác nhận')
-    expect(badge.className).toMatch(/bg-warning/)
-    expect(panel.innerHTML).not.toMatch(/text-destructive/)
+    expect(bar).toHaveAttribute('aria-valuemax', '4')
   })
 
   it('A_chiTiet_nutChinhDuyNhatOChanKhung', async () => {
@@ -766,16 +858,9 @@ describe('ChangeRequestsPage: giao diện danh sách và khung chi tiết', () =
     await openRequest()
     const panel = screen.getByRole('dialog')
     const footer = within(panel).getByRole('group', { name: 'Lệnh của yêu cầu' })
-    expect(within(footer).getByRole('button', { name: 'Gửi người đại diện xác nhận' })).toBeInTheDocument()
+    expect(within(footer).getByRole('button', { name: 'Gửi duyệt' })).toBeInTheDocument()
     // một nút chính (nền xanh đêm), các nút còn lại là nút phụ
     expect(footer.querySelectorAll('button.bg-primary')).toHaveLength(1)
   })
 
-  it('A_ghiXacNhanTrucTiep_oChonTepDungFileInput', async () => {
-    renderPage()
-    await openRequest()
-    fireEvent.click(screen.getByRole('button', { name: 'Ghi xác nhận trực tiếp' }))
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByLabelText('Bằng chứng xác nhận')).toHaveAttribute('data-slot', 'file-input')
-  })
 })

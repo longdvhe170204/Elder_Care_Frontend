@@ -195,12 +195,12 @@ export function ChargesPage({
     // Lập khoản của tháng chưa có kỳ thì máy chủ tạo kỳ mới: đọc lại để ô Kỳ chi phí có ngay kỳ đó
     setPeriodRevision((value) => value + 1)
   }
-  // Q-486: Quản lý viện duyệt và chốt nhiều bảng Chờ chốt; Hành chính kiểm tra khoản nháp và gửi chốt nhiều bảng Đang mở.
+  // Q-486: Quản lý viện duyệt và chốt nhiều bảng Chờ chốt; Hành chính gửi chốt nhiều bảng Đang mở (Q-555: không còn kiểm tra).
   // Người dùng tự chọn bảng.
   const batchActions = can('PERIOD_CLOSING', 'FINALIZE')
     ? ['FINALIZE']
     : role !== 'ACCOUNTANT' && can('PERIOD_CLOSING', 'UPDATE')
-      ? [...(can('COST_ADJUSTMENT', 'UPDATE') ? ['CHECK'] : []), 'SUBMIT']
+      ? ['SUBMIT']
       : []
   const batchStatus = batchActions.includes('FINALIZE') ? 'AWAITING_FINALIZATION' : 'OPEN'
   const pickable = batchActions.length ? (rows ?? []).filter((row) => row.status === batchStatus) : []
@@ -271,7 +271,7 @@ export function ChargesPage({
     <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
       <PageHeader
         title="Chi phí"
-        subtitle="Hành chính kiểm tra khoản và gửi chốt, Quản lý viện duyệt và chốt, Kế toán xuất file và phát hành phiếu báo phí."
+        subtitle="Hành chính gửi chốt bảng, Quản lý viện duyệt và chốt, Kế toán xuất file và phát hành phiếu báo phí."
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -451,8 +451,8 @@ export function ChargesPage({
                 const row = (rows ?? []).find((item) => item.id === id)
                 return row ? residentFullName(residents, row.residentId) || residentLabel(residents, row.residentId) : ''
               }}
-              onChanged={(message, action) => {
-                if (action !== 'CHECK') setPicked([])
+              onChanged={(message) => {
+                setPicked([])
                 changed(message)
               }}
             />

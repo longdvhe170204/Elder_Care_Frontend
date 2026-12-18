@@ -17,6 +17,7 @@ import {
   putContractsById,
 } from '@/api'
 import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { ProblemAlert } from '@/common/ProblemAlert'
@@ -569,23 +570,81 @@ export function ContractDetail({
         </section>
       )}
       {addenda.length > 0 && (
+        // Kiểm thử BF-08 2026-12-18: phụ lục kẻ bảng; xem bản in (màn In phụ lục, thẻ mới) và bản đã ký (tệp đã tải lên)
         <section className="flex flex-col gap-2">
-          <h3 className="type-label">Phụ lục</h3>
-          <ul className="flex flex-col gap-1">
-            {addenda.map((a) => (
-              <li key={a.id} className="type-body-sm">
-                {`Hiệu lực ${formatDate(a.effectiveDate)}`}
-                {(a.changeTypes ?? []).map((type) => (
-                  <span key={type} className="block">
-                    {`${labelOf(CHANGE_TYPES, type)}: ${changeValueText(type, a.contentBefore, bedNames)} → ${changeValueText(type, a.contentAfter, bedNames)}`}
-                  </span>
-                ))}
-                <span className="block type-caption text-muted-foreground">
-                  {ADDENDUM_STATUS[a.status] ?? a.status}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <h3 id="contract-addenda" className="type-label">
+            Phụ lục
+          </h3>
+          <div className="overflow-x-auto rounded-xl border">
+            <Table aria-labelledby="contract-addenda" className="type-body-sm">
+              <TableHeader>
+                <TableRow className="bg-muted/50">
+                  <TableHead className="w-12">Số</TableHead>
+                  <TableHead className="w-24">Hiệu lực</TableHead>
+                  <TableHead>Nội dung thay đổi</TableHead>
+                  <TableHead className="w-28">Trạng thái</TableHead>
+                  <TableHead className="w-28">Xem</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {addenda.map((a) => {
+                  const no = a.addendumNo != null ? String(a.addendumNo).padStart(2, '0') : null
+                  const name = no ? `phụ lục số ${no}` : `phụ lục hiệu lực ${formatDate(a.effectiveDate)}`
+                  return (
+                    <TableRow key={a.id} className="align-top">
+                      <TableCell className="tabular-nums font-semibold">{no ?? '—'}</TableCell>
+                      <TableCell className="tabular-nums">{formatDate(a.effectiveDate)}</TableCell>
+                      <TableCell className="whitespace-normal">
+                        <dl className="flex flex-col gap-1.5">
+                          {(a.changeTypes ?? []).map((type) => (
+                            <div key={type}>
+                              <dt className="font-semibold text-foreground">{labelOf(CHANGE_TYPES, type)}</dt>
+                              <dd className="text-muted-foreground">
+                                {`${changeValueText(type, a.contentBefore, bedNames)} → ${changeValueText(type, a.contentAfter, bedNames)}`}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </TableCell>
+                      <TableCell>{ADDENDUM_STATUS[a.status] ?? a.status}</TableCell>
+                      <TableCell>
+                        <div className="flex flex-col items-start gap-1">
+                          {a.approvalRequestId && (
+                            <Button
+                              type="button"
+                              variant="link"
+                              className="h-auto p-0"
+                              aria-label={`Bản in ${name}`}
+                              onClick={() =>
+                                window.open(
+                                  `${window.location.pathname}#addendum-print?id=${a.approvalRequestId}`,
+                                  '_blank',
+                                  'noopener',
+                                )
+                              }
+                            >
+                              Bản in
+                            </Button>
+                          )}
+                          {a.signedFileId && (
+                            <Button
+                              type="button"
+                              variant="link"
+                              className="h-auto p-0"
+                              aria-label={`Bản đã ký ${name}`}
+                              onClick={() => openFile(a.signedFileId).catch((e) => setFailure(problemOf(e)))}
+                            >
+                              Bản đã ký
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
         </section>
       )}
     </div>

@@ -36,9 +36,15 @@ export async function uploadFile(file) {
 // Nạp nội dung tệp vào bộ nhớ trình duyệt, trả URL tạm (ví dụ ảnh nhận diện); nơi gọi giải phóng bằng
 // URL.revokeObjectURL khi không dùng nữa
 export async function loadFileUrl(id) {
+  return (await loadFile(id)).url
+}
+
+// Như loadFileUrl, kèm kiểu nội dung để nơi gọi chọn cách hiện (ảnh hay PDF)
+export async function loadFile(id) {
   const response = await fetch(`${BASE_URL}/${encodeURIComponent(id)}`, { credentials: 'include' })
   if (!response.ok) throw await failure(response)
-  return URL.createObjectURL(await response.blob())
+  const blob = await response.blob()
+  return { url: URL.createObjectURL(blob), type: blob.type }
 }
 
 // Mở nội dung tệp ở thẻ mới

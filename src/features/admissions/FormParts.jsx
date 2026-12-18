@@ -12,7 +12,8 @@ import { allResidents } from '@/common/allResidents'
 // chọn người cao tuổi. Không dùng chung với feature khác (frontend/README mục 4 điều 1).
 
 // required: thêm dấu * sau nhãn (form Lập đăng ký, 2026-11-26); aria-label của nhóm vẫn là nhãn chữ
-export function Choices({ label, options, value, onChange, error, required = false }) {
+// current: giá trị đang có, hiện mờ kèm "(hiện tại)", không chọn được (D yêu cầu 2026-12-18, BF-08)
+export function Choices({ label, options, value, onChange, error, required = false, current }) {
   return (
     <Field data-invalid={!!error || undefined}>
       <FieldLabel className="font-semibold text-foreground">
@@ -31,8 +32,8 @@ export function Choices({ label, options, value, onChange, error, required = fal
         className="flex-wrap"
       >
         {options.map(([code, text]) => (
-          <ToggleGroupItem key={code} value={code} className="h-11 px-4">
-            {text}
+          <ToggleGroupItem key={code} value={code} disabled={code === current} className="h-11 px-4">
+            {code === current ? `${text} (hiện tại)` : text}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
