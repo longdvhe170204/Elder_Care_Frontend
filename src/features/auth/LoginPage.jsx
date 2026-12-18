@@ -12,8 +12,8 @@ import { cn } from 'cn'
 import illustration from '@/assets/login-illustration.svg'
 import { ForgotPassword } from './ForgotPassword'
 
-// Đăng nhập web cho nhân viên và người thân (002 T045; UC-70; FR-006, FR-008, FR-014, FR-014a; chủ dự án chọn một màn
-// chung, 2026-10-20). Bố cục hai cột theo Figma "Đăng nhập · Web · Minh họa cắt giấy" của chủ dự án (2026-11-26):
+// Đăng nhập web, chỉ cho nhân viên (002 T045; UC-70; FR-006, FR-008, FR-014, FR-014a; chủ dự án 2026-12-19 sửa Q-305:
+// người thân, người cao tuổi dùng ứng dụng di động, backend trả 403 WEB_NOT_ALLOWED). Bố cục hai cột theo Figma "Đăng nhập · Web · Minh họa cắt giấy" của chủ dự án (2026-11-26):
 // trái nền xanh có hình minh họa, phải form. Thông báo lỗi lấy từ máy chủ, không nói tên có tồn tại hay không.
 // Tài khoản do viện cấp, không tự đăng ký (Q-341).
 
@@ -206,10 +206,12 @@ export function LoginPage({ onNavigate = goTo }) {
           />
           {!resetAvailable && (
             <p className="text-center text-xs text-muted-foreground">
-              Quên mật khẩu? Nhân viên liên hệ Quản lý viện; người thân liên hệ Hành chính của viện để được cấp lại sau
-              khi xác minh danh tính.
+              Quên mật khẩu? Liên hệ Quản lý viện để được cấp lại.
             </p>
           )}
+          <p className="text-center text-xs text-muted-foreground">
+            Người thân, người cao tuổi đăng nhập trên ứng dụng di động Elder_Care.
+          </p>
         </>
       )}
     </LoginShell>

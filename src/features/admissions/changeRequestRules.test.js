@@ -1,6 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import { serviceChoices, supplementLevelError, validateChange } from './changeRequestRules'
 
+it('FR_043_banTruChiDungMucCoBan', () => {
+  const contract = { residenceType: 'DAY_CARE', careLevel: 'BASIC' }
+  const value = { careLevel: 'SPECIAL' }
+  expect(validateChange({ contract, types: ['CARE_LEVEL'], value }).careLevel).toContain('cơ bản')
+  expect(validateChange({
+    contract: { residenceType: 'LONG_TERM_RESIDENTIAL', careLevel: 'REGULAR' },
+    types: ['RESIDENCE_TYPE'],
+    value: { residenceType: 'DAY_CARE' },
+  }).residenceType).toContain('cơ bản')
+  const combined = {
+    contract: { residenceType: 'LONG_TERM_RESIDENTIAL', careLevel: 'REGULAR' },
+    types: ['RESIDENCE_TYPE', 'CARE_LEVEL'],
+  }
+  const switching = { residenceType: 'DAY_CARE', careLevel: 'SPECIAL' }
+  expect(validateChange({ ...combined, value: switching }).careLevel).toContain('cơ bản')
+  expect(validateChange({ ...combined, value: { ...switching, careLevel: 'BASIC' } }).careLevel).toBeUndefined()
+})
+
 // Q-462: đổi loại lưu trú thì kỳ tính phí sau thay đổi phải hợp loại mới
 describe('validateChange kỳ tính phí khi đổi loại lưu trú', () => {
   const dayCare = { residenceType: 'DAY_CARE', residencyFeeBillingPeriod: 'SESSION', startDate: '2026-01-01' }

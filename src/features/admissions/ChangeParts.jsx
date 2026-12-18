@@ -665,7 +665,14 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
   }, [subjectId])
 
   const assessedLevel = assessedLevelFor(assessment, contract)
-  const careLevelBlocked = !assessedLevel && !assessmentHidden
+  const resultType = (activeTypes.includes('RESIDENCE_TYPE') && value.residenceType) || contract?.residenceType
+  const dayCare = resultType === 'DAY_CARE'
+  const careLevelBlocked =
+    dayCare && (contract?.careLevel === 'BASIC' || (!assessmentHidden && assessedLevel !== 'BASIC'))
+      ? 'Bán trú chỉ áp dụng mức chăm sóc cơ bản.'
+      : !assessedLevel && !assessmentHidden
+        ? 'Chờ Bác sĩ đánh giá lại ra mức khác mức của hợp đồng'
+        : null
 
   const set = (patch) => setValue((v) => ({ ...v, ...patch }))
   // Bỏ Loại lưu trú thì bỏ luôn loại kèm bắt buộc của nó (D yêu cầu 2026-12-18)
@@ -988,19 +995,12 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
               <FieldLabel className={REQUIRED}>Loại thay đổi</FieldLabel>
               <div className="grid items-start gap-1 sm:grid-cols-2">
                 {CHANGE_TYPES.map(([code, text]) => {
-                  const resultType = (types.includes('RESIDENCE_TYPE') && value.residenceType) || contract?.residenceType
-                  const blockedReason =
-                    code === 'BED' && resultType === 'DAY_CARE'
-                        ? types.includes('RESIDENCE_TYPE') && value.residenceType === 'DAY_CARE'
-                          ? 'Bán trú không có giường, không chọn loại phòng.'
-                          : 'Người cao tuổi đang ở diện bán trú, không có giường nội trú để thay đổi giường.'
-                        : code === 'ARRIVAL_SCHEDULE' && resultType && resultType !== 'DAY_CARE'
-                          ? 'Chỉ hợp đồng bán trú có lịch đến (BR-M02-16).'
-                          : null
-                  // Loại không áp dụng thì ẩn (D yêu cầu 2026-12-18); loại đã lưu trong nháp vẫn hiện để bỏ chọn được.
-                  // Mức chăm sóc vẫn hiện, khóa tới khi Bác sĩ đánh giá lại ra mức khác
-                  const waitsAssessment = code === 'CARE_LEVEL' && careLevelBlocked && !types.includes(code)
-                  if (blockedReason && !types.includes(code) && !waitsAssessment) return null
+                  // Loại không áp dụng thì ẩn, trừ loại đã lưu trong nháp để người dùng có thể bỏ chọn.
+                  const unavailable =
+                    (code === 'BED' && dayCare) ||
+                    (code === 'ARRIVAL_SCHEDULE' && resultType && !dayCare)
+                  if (unavailable && !types.includes(code)) return null
+                  const careLevelReason = code === 'CARE_LEVEL' && !types.includes(code) ? careLevelBlocked : null
                   const requiredReason = companions.includes(code)
                     ? COMPANION_REASONS[code]
                     : code === 'BED' && levelNeedsRoom
@@ -1014,7 +1014,7 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
                         <input
                           type="checkbox"
                           className="size-4 accent-primary"
-                          disabled={locked || waitsAssessment}
+                          disabled={locked || !!careLevelReason}
                           checked={types.includes(code)}
                           onChange={() => toggleType(code)}
                         />
@@ -1022,8 +1022,8 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
                         {text}
                       </label>
                       {locked && <span className="type-caption text-muted-foreground">{requiredReason}</span>}
-                      {waitsAssessment && (
-                        <span className="type-caption text-muted-foreground">Chờ Bác sĩ đánh giá lại ra mức khác mức của hợp đồng</span>
+                      {careLevelReason && (
+                        <span className="type-caption text-muted-foreground">{careLevelReason}</span>
                       )}
                     </div>
                   )
@@ -1042,12 +1042,17 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
                 value={value.residenceType ?? ''}
                 onChange={(v) => {
                   // Tự chọn loại kèm bắt buộc của loại lưu trú mới, bỏ loại kèm của lựa chọn trước (FR-041)
-                  setTypes((t) => withCompanions(t, contract?.residenceType, value.residenceType, v))
+                  setTypes((t) => {
+                    const next = withCompanions(t, contract?.residenceType, value.residenceType, v)
+                    return v === 'DAY_CARE' && (contract?.careLevel === 'BASIC' || effectiveValue.careLevel !== 'BASIC')
+                      ? next.filter((code) => code !== 'CARE_LEVEL')
+                      : next
+                  })
                   // Q-462: kỳ đã chọn không hợp loại mới thì bỏ, người dùng chọn lại (không tự chọn thay)
                   const keepPeriod = (PERIODS_OF_RESIDENCE[v] ?? []).includes(value.residencyFeeBillingPeriod)
                   set({ residenceType: v, residencyFeeBillingPeriod: keepPeriod ? value.residencyFeeBillingPeriod : undefined })
                 }}
-                error={shown('residenceType')}
+                error={dayCare ? errors.residenceType : shown('residenceType')}
               />
               {currentResidenceType && (
                 <FieldDescription>{`Hiện tại: ${labelOf(RESIDENCE_TYPES, currentResidenceType)}`}</FieldDescription>
@@ -1074,7 +1079,7 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
             <>
               <Choices
                 label="Mức chăm sóc mới"
-                options={CARE_LEVELS}
+                options={dayCare ? CARE_LEVELS.filter(([code]) => code === 'BASIC') : CARE_LEVELS}
                 current={currentCareLevel}
                 value={value.careLevel ?? ''}
                 onChange={(v) => set({ careLevel: v })}

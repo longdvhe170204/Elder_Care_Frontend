@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getFamilyPortalResidents, getMe, postAuthLogout } from '@/api'
-import { ArrowLeftRight, Bell, CalendarCheck, House, LogOut, Menu, UserRound } from 'lucide-react'
+import { Bell, CalendarCheck, House, LogOut, Menu, UserRound } from 'lucide-react'
 import { SessionGuard } from '@/common/SessionGuard'
-import { hasBothPortals, homeOf } from '@/common/session'
 import { LeafMark } from '@/common/layout/AppShell'
 import { DEMO_PORTAL_CONFIRMATIONS, DEMO_PORTAL_NOTIFICATIONS, DEMO_PORTAL_VIEWER, DEMO_RESIDENTS } from '@/common/demoData'
 import { cn } from '@/lib/utils'
@@ -25,6 +24,7 @@ import { LiveNotificationsPage } from './live/LiveNotificationsPage'
 import { FamilyRightsPage } from './live/FamilyRightsPage'
 import { LiveVisitsPage } from './live/LiveVisitsPage'
 
+// Không còn đường vào từ 2026-12-19: chủ dự án chặn người thân trên web (sửa Q-305), rootPage không mở màn này.
 // Cổng người thân, bản web (DESIGN.md 2.3): đăng nhập xong vào Trang chủ, là trang giới thiệu viện; các màn khác
 // đi từ đầu trang (máy tính) hoặc thanh dưới (điện thoại). Đầu trang cùng kiểu với trang giới thiệu: dải nền trời,
 // logo, các mục, người đăng nhập. App mobile làm sau theo DESIGN.md 15. Có phiên người thân thật (GET /me) thì bọc
@@ -131,7 +131,7 @@ function Badge({ count }) {
   )
 }
 
-function Header({ viewer, page, badge, onNavigate, onLogout, canSwitchPortal }) {
+function Header({ viewer, page, badge, onNavigate, onLogout }) {
   return (
     <header className="sticky top-0 z-10 border-b border-foreground/10 bg-landing-sky px-4 sm:px-8">
       <div className="mx-auto flex h-16 max-w-[1120px] items-center gap-4">
@@ -172,18 +172,6 @@ function Header({ viewer, page, badge, onNavigate, onLogout, canSwitchPortal }) 
             <Badge count={badge} />
           </button>
           <span className="hidden type-caption sm:inline">{viewer.name}</span>
-          {/* Tài khoản vừa là người thân vừa là nhân viên đổi sang cổng nhân viên (Q-462) */}
-          {canSwitchPortal && (
-            <button
-              type="button"
-              onClick={() => window.location.assign('/choose-portal')}
-              aria-label="Đổi cổng"
-              title="Đổi cổng: nhân viên của viện hoặc người thân"
-              className="flex size-11 items-center justify-center rounded-full hover:bg-card/40"
-            >
-              <ArrowLeftRight className="size-5" aria-hidden="true" />
-            </button>
-          )}
           <button
             type="button"
             onClick={onLogout}
@@ -216,10 +204,9 @@ export function FamilyPortal({ onExit, belongings }) {
     getMe()
       .then(({ data }) => {
         if (cancelled) return
-        // Phiên ở cổng nhân viên hoặc chưa chọn cổng thì không vào cổng người thân (Q-462)
-        const home = homeOf(data)
-        if (home !== '/family') {
-          window.location.assign(home)
+        // Phiên nhân viên thì không vào cổng người thân (Q-462)
+        if (data.type !== 'FAMILY_MEMBER') {
+          window.location.assign('/')
           return
         }
         setSession(data)
@@ -268,7 +255,6 @@ export function FamilyPortal({ onExit, belongings }) {
         badge={badge}
         onNavigate={navigate}
         onLogout={logout}
-        canSwitchPortal={hasBothPortals(session)}
       />
 
       <div id="main-content" tabIndex={-1} className="outline-none">

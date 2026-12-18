@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { PortalBelongings } from '@/features/belongings/PortalBelongings'
-import { FamilyPortal } from '@/features/family-portal/FamilyPortal'
+import { LoginPage } from '@/features/auth/LoginPage'
+import App from './App.jsx'
 import { rootPage } from './rootPage'
 
-// BF-14 test web 2026-11-23: cổng người thân thật (/family) luôn ghi "Chưa có dữ liệu đồ gửi" vì main.jsx không truyền
-// phần đồ gửi của 013 vào FamilyPortal (chỉ bản mẫu trong App.jsx có truyền)
+// Chủ dự án 2026-12-19 (sửa Q-305): web chỉ dành cho nhân viên, không còn cổng người thân
 describe('rootPage', () => {
-  it('FR_030_congNguoiThan_coPhanDoGui', () => {
-    const page = rootPage('/family')
-    expect(page.type).toBe(FamilyPortal)
-    expect(page.props.belongings).toBe(PortalBelongings)
+  it('Q305_web_khongMoCongNguoiThan', () => {
+    expect(rootPage('/family').type).toBe(App)
+    expect(rootPage('/choose-portal').type).toBe(App)
+    expect(rootPage('/login').type).toBe(LoginPage)
   })
 })
