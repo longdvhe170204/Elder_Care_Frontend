@@ -141,8 +141,10 @@ describe('ApplicationsPage', () => {
     renderPage()
     const dialog = await pickMai()
     fireEvent.change(within(dialog).getByLabelText(/^Ngày đăng ký/), { target: { value: '06/11/2026' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Đặc biệt' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bán trú' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cơ bản' }))
+    expect(within(dialog).queryByRole('button', { name: 'Thường xuyên' })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Đặc biệt' })).toBeNull()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu đăng ký' }))
 
     expect(await within(dialog).findByRole('alert')).toBeInTheDocument()
@@ -204,11 +206,17 @@ describe('ApplicationsPage', () => {
     renderPage(onNavigate)
     const dialog = await pickMai()
     fireEvent.change(within(dialog).getByLabelText(/^Ngày đăng ký/), { target: { value: '06/11/2026' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Đặc biệt' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bán trú' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cơ bản' }))
+    expect(within(dialog).queryByRole('button', { name: 'Thường xuyên' })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Đặc biệt' })).toBeNull()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu đăng ký' }))
 
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('admission-workspace', { id: 32 }))
+    expect(JSON.parse(api.calls('POST', '/admission-applications')[0][1].body)).toMatchObject({
+      desiredResidenceType: 'DAY_CARE',
+      expectedCareLevel: 'BASIC',
+    })
   })
 
   it('FR_006_khongCoQuyenTao_anNutLapDangKy', async () => {

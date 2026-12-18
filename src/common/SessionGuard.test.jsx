@@ -51,7 +51,16 @@ describe('SessionGuard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục làm việc' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(api.calls('GET', '/me')).toHaveLength(1)
+    expect(api.calls('GET', '/me').filter(([, init]) => !new Headers(init.headers).has('X-Background-Refresh'))).toHaveLength(1)
+  })
+
+  it('BR_M15_15_phienBiThayThe_tuKhoaManHinhKhongGiaHanPhien', async () => {
+    api.on('GET', '/me', json(401, { status: 401, errorCode: 'SESSION_EXPIRED' }))
+    renderGuard()
+    advance(30_000)
+    expect(await screen.findByRole('dialog', { name: 'Phiên đăng nhập đã hết' })).toBeInTheDocument()
+    expect(new Headers(api.calls('GET', '/me')[0][1].headers).get('X-Background-Refresh')).toBe('true')
+    expect(screen.getByText(/thiết bị khác/)).toBeInTheDocument()
   })
 
   it('hetPhien_dangNhapLaiCungTaiKhoan_giuPhanDangNhap', async () => {

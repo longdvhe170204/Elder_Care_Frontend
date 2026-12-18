@@ -918,7 +918,9 @@ export function ContractSheet({
         ? 'Nhập ngày có thật, dạng DD/MM/YYYY'
         : startDate && endDate < startDate && 'Ngày kết thúc không trước ngày bắt đầu'
       : type === 'SHORT_TERM_RESIDENTIAL' && 'Nội trú ngắn ngày cần ngày kết thúc',
-    level: !!residentId && !level && 'Cần đánh giá đầu vào trước khi lập hợp đồng',
+    level:
+      (!!residentId && !level && 'Cần đánh giá đầu vào trước khi lập hợp đồng') ||
+      (type === 'DAY_CARE' && level && level !== 'BASIC' && 'Bán trú chỉ áp dụng mức chăm sóc cơ bản.'),
     roomType: residential && !roomTypeId && 'Chọn loại phòng',
     period: type && !period && 'Chọn kỳ tính phí lưu trú',
     // FR-019: hợp đồng bán trú cần ít nhất một ngày đến; dòng nào cũng đủ thứ, giờ đến, giờ về
