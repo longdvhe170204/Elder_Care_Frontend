@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockers, needsOwnApproval, nextStep, progressOf, stepsOf } from './statementProgress'
+import { blockers, nextStep, progressOf, stepsOf } from './statementProgress'
 
 const row = (status, progress = {}) => ({
   status,
@@ -15,21 +15,20 @@ const row = (status, progress = {}) => ({
 })
 
 describe('BF-09 việc tiếp theo của bảng chi phí', () => {
-  it('bangMo_conNhap_hanhChinhKiemTra_neuThieuDonGia', () => {
-    expect(nextStep(row('OPEN', { draftItems: 3, unpricedItems: 1 }))).toEqual({
-      actor: 'OFFICE_STAFF',
-      text: 'Kiểm tra 3 khoản nháp, 1 khoản thiếu đơn giá',
-    })
+  // Q-545 (2026-12-18): không còn bước kiểm tra; bảng mở chỉ còn việc gửi chốt, trừ khi có khoản thiếu đơn giá
+  it('Q545_bangMo_conNhap_hanhChinhGuiChotLuon', () => {
+    expect(nextStep(row('OPEN', { draftItems: 3 }))).toEqual({ actor: 'OFFICE_STAFF', text: 'Gửi Quản lý viện chốt' })
   })
 
-  it('bangMo_daKiemTraHet_hanhChinhGuiQuanLyChot', () => {
-    expect(nextStep(row('OPEN', { checkedItems: 2 })).text).toBe('Gửi Quản lý viện chốt')
+  it('Q545_bangMo_thieuDonGia_boSungTruocKhiGui', () => {
+    expect(nextStep(row('OPEN', { draftItems: 3, unpricedItems: 1 })).text).toBe(
+      'Bổ sung đơn giá cho 1 khoản rồi gửi Quản lý viện chốt',
+    )
   })
 
-  it('choChot_conKhoanDuyetRieng_quanLyDuyetRiengRoiChot', () => {
+  it('Q545_choChot_khoanNhapTay_vanDuyetVaChotMotLenh', () => {
     const step = nextStep(row('AWAITING_FINALIZATION', { checkedItems: 2, checkedItemsNeedingOwnApproval: 1 }))
-    expect(step.actor).toBe('NURSING_HOME_MANAGER')
-    expect(step.text).toBe('Duyệt riêng 1 khoản nhập tay, mua hộ, điều chỉnh rồi chốt')
+    expect(step).toEqual({ actor: 'NURSING_HOME_MANAGER', text: 'Duyệt và chốt bảng' })
   })
 
   it('choChot_chiKhoanTheoSuKien_quanLyDuyetVaChotMotLenh', () => {
@@ -45,33 +44,26 @@ describe('BF-09 việc tiếp theo của bảng chi phí', () => {
     expect(nextStep(row('FINALIZED', { exported: true }), { noticePending: false }).done).toBe(true)
   })
 
-  it('khoanDuyetRieng_nhapTayMuaHoDieuChinh_truBoSungMuonTheoNguon', () => {
-    expect(needsOwnApproval({ origin: 'EVENT_BASED' })).toBe(false)
-    expect(needsOwnApproval({ origin: 'MANUAL' })).toBe(true)
-    expect(needsOwnApproval({ origin: 'PURCHASE_ASSISTANCE' })).toBe(true)
-    expect(needsOwnApproval({ origin: 'ADJUSTMENT', originalItemId: 9 })).toBe(true)
-    expect(needsOwnApproval({ origin: 'ADJUSTMENT', billingSource: { sourceId: 'x' }, originalItemId: null })).toBe(
-      false,
-    )
-  })
-
-  it('chiTiet_demKhoanBoKhoanHuy_vaNeuLyDoChuaGuiDuoc', () => {
+  it('Q545_chiTiet_demKhoanBoKhoanHuy_chiThieuDonGiaChanGuiChot', () => {
     const progress = progressOf([
       { status: 'DRAFT', origin: 'EVENT_BASED' },
       { status: 'CHECKED', origin: 'MANUAL' },
       { status: 'CANCELLED', origin: 'EVENT_BASED' },
     ])
-    expect(progress).toMatchObject({ draftItems: 1, checkedItems: 1, checkedItemsNeedingOwnApproval: 1, totalItems: 2 })
-    expect(blockers({ status: 'OPEN' }, progress).submit).toMatch(/Còn 1 khoản nháp/)
-    expect(blockers({ status: 'AWAITING_FINALIZATION' }, { ...progress, draftItems: 0 }).finalize).toMatch(
-      /1 khoản nhập tay, mua hộ, điều chỉnh chưa duyệt riêng/,
+    expect(progress).toMatchObject({ draftItems: 1, checkedItems: 1, unpricedItems: 0, totalItems: 2 })
+    expect(blockers({ status: 'OPEN' }, progress).submit).toBeUndefined()
+    expect(blockers({ status: 'OPEN' }, { ...progress, unpricedItems: 1 }).submit).toMatch(
+      /Còn 1 khoản chưa có đơn giá/,
     )
+    expect(blockers({ status: 'AWAITING_FINALIZATION' }, { ...progress, draftItems: 0 }).finalize).toBeUndefined()
+    expect(blockers({ status: 'AWAITING_FINALIZATION' }, progress).finalize).toMatch(/Còn 1 khoản nháp.*Trả lại bảng/)
   })
 
-  it('thanhTienDo_bonBuoc_buocDangLamTheoTrangThai', () => {
+  it('Q545_thanhTienDo_baBuoc_buocDangLamTheoTrangThai', () => {
     const progress = progressOf([{ status: 'CHECKED', origin: 'EVENT_BASED' }])
     const steps = stepsOf({ status: 'AWAITING_FINALIZATION' }, progress)
-    expect(steps.map((step) => step.state)).toEqual(['done', 'done', 'current', 'todo'])
+    expect(steps.map((step) => step.key)).toEqual(['submit', 'finalize', 'after'])
+    expect(steps.map((step) => step.state)).toEqual(['done', 'current', 'todo'])
     const after = stepsOf({ status: 'FINALIZED' }, progress, { exported: true, noticePending: false })
     expect(after.every((step) => step.state === 'done')).toBe(true)
   })
