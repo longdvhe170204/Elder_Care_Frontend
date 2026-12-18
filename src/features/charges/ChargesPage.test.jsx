@@ -232,6 +232,8 @@ it('FR_018_xem_lich_su_kiem_tra_cua_tung_khoan', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Xem khoản #3' }))
   expect(await screen.findByText('Tài khoản #70')).toBeInTheDocument()
   expect(screen.getByText('02/11/2026 08:00')).toBeInTheDocument()
+  // Góp ý team 2026-12-18: bỏ mục Lịch sử tính lại (hiện mã lý do thô, số trước sau như nhau)
+  expect(screen.queryByText('Lịch sử tính lại')).not.toBeInTheDocument()
 })
 
 it('FR_024_duyet_rieng_khoan_vuot_bat_buoc_ly_do', async () => {

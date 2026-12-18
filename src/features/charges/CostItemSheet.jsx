@@ -104,16 +104,6 @@ export function CostItemSheet({ id, onClose, onAction, canUpdate, canApprove, st
             ) : (
               <p>Chưa có lệnh kiểm tra, duyệt được ghi.</p>
             )}
-            <h3 className="type-card-title">Lịch sử tính lại</h3>
-            {item.recalculationHistory?.length ? (
-              item.recalculationHistory.map((entry, index) => (
-                <p key={index}>
-                  {entry.cause}: {money(entry.before?.amount)} → {money(entry.after?.amount)}
-                </p>
-              ))
-            ) : (
-              <p>Chưa có lần tính lại.</p>
-            )}
             {statementStatus !== 'FINALIZED' && (
               <div className="flex flex-wrap gap-2">
                 {canApprove && item.status === 'CHECKED' && (
