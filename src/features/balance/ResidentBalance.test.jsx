@@ -132,16 +132,26 @@ describe('ResidentBalance (017)', () => {
     expect(await screen.findByText('NCT7K2M9X4A')).toBeInTheDocument()
     // Phương án A (2026-12-04): dòng phụ ghi số dư âm là Còn nợ, chi phí chưa chốt, số dư cọc; số tiền trong span riêng
     expect(screen.getByText('Còn nợ', { selector: '[data-slot=badge]' })).toBeInTheDocument()
-    expect(screen.getByText('1.250.000 đ').parentElement).toHaveTextContent('Còn nợ 1.250.000 đ')
     expect(screen.getByText('400.000 đ').parentElement).toHaveTextContent('Chi phí chưa chốt 400.000 đ')
     expect(screen.getByText('3.000.000 đ')).toBeInTheDocument()
   })
 
   // Audit 2026-12-04, Q-499: cạnh tình trạng ghi số cần nộp thêm (cọc còn thiếu + chi phí chưa chốt − số dư), cùng số
   // popup Ghi nhận tiền nộp điền sẵn; đủ tiền thì không ghi
-  it('Q499_hienCanNopThem_canhTinhTrang', async () => {
+  // Góp ý team 2026-12-18: nhãn Còn nợ một dòng, dòng dưới ghi Cần nộp thêm; không lặp "Còn nợ <số>" (số dư âm đã ở trên)
+  it('Q499_hienCanNopThem_duoiNhanTinhTrang', async () => {
     setup()
-    expect(await screen.findByText('Cần nộp thêm 1.650.000 đ')).toBeInTheDocument()
+    const line = await screen.findByText('Cần nộp thêm 1.650.000 đ')
+    const badge = screen.getByText('Còn nợ', { selector: '[data-slot=badge]' })
+    expect(badge.parentElement).toContainElement(line)
+    expect(badge.parentElement).toHaveClass('flex-col')
+    expect(screen.queryByText(/Còn nợ 1\.250\.000/)).not.toBeInTheDocument()
+  })
+
+  it('anSoTien_vanHienConNo_khiKhongXemDuoc_canNopThem', async () => {
+    setup({ balance: { ...BALANCE, hiddenFields: ['paymentCode'] } })
+    expect(await screen.findByText('Còn nợ 1.250.000 đ')).toBeInTheDocument()
+    expect(screen.queryByText(/Cần nộp thêm/)).not.toBeInTheDocument()
   })
 
   it('Q499_duTien_khongHienCanNopThem', async () => {

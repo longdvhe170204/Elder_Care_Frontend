@@ -168,19 +168,22 @@ export function ResidentBalance({ residentId, fullName, profileCode, residentSta
               <div className="grid gap-3 rounded-lg border bg-muted/40 px-4 py-3 sm:grid-cols-3 sm:gap-0 sm:divide-x">
                 <div className="flex flex-col gap-1 sm:pr-5">
                   <span className="type-caption text-muted-foreground">Tình trạng</span>
-                  <div className="flex flex-wrap items-center gap-2">
+                  {/* Góp ý team 2026-12-18: nhãn tình trạng một dòng, số cần nộp ở dòng dưới; người xem đủ chỉ thấy Cần nộp
+                      thêm (đã gồm phần nợ, số dư âm ghi ở trên), người bị ẩn trường thấy Còn nợ */}
+                  <div className="flex flex-col items-start gap-1">
                     {balance.status && (
                       <Badge variant={STATUS_TONES[balance.status] ?? 'neutral'}>{statusLabel}</Badge>
                     )}
-                    {fullView && amountToPay(balance) > 0 && (
+                    {fullView && amountToPay(balance) > 0 ? (
                       <span className="type-body-sm font-medium tabular-nums text-foreground">
                         Cần nộp thêm {formatMoney(amountToPay(balance))}
                       </span>
-                    )}
-                    {balance.debt != null && (
-                      <span className="type-body-sm font-medium tabular-nums text-foreground">
-                        Còn nợ <span>{formatMoney(balance.debt)}</span>
-                      </span>
+                    ) : (
+                      balance.debt != null && (
+                        <span className="type-body-sm font-medium tabular-nums text-foreground">
+                          {`Còn nợ ${formatMoney(balance.debt)}`}
+                        </span>
+                      )
                     )}
                     {balance.daysCovered != null && (
                       <span className="type-body-sm font-medium text-foreground">
