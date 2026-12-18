@@ -29,8 +29,6 @@ import { AdminPage } from '@/features/admin/AdminPage'
 import { ApprovalInbox } from '@/features/approval-requests/ApprovalInbox'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { AuditLogTable } from '@/features/audit-log/AuditLogTable'
-import { FamilyPortal } from '@/features/family-portal/FamilyPortal'
-import { PortalBelongings } from '@/features/belongings/PortalBelongings'
 import { HandoverPage } from '@/features/handover/HandoverPage'
 import { BalancePage } from '@/features/balance/BalancePage'
 import { ResidenceRegistrationPage } from '@/features/residence-registration/ResidenceRegistrationPage'
@@ -282,8 +280,6 @@ function App() {
   }
 
   if (checking) return null
-  if (role === 'FAMILY_MEMBER')
-    return <FamilyPortal onExit={() => changeRole('FLOOR_MANAGER')} belongings={PortalBelongings} />
 
   const Page = PAGES[page]
   const item = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.key === menuPageOf(page))

@@ -65,20 +65,32 @@ describe('LoginPage', () => {
     expect(second.headers['X-Device-Id']).toBe(first.headers['X-Device-Id'])
   })
 
-  it('FR_006_buocDoiMatKhau_chuyenSangDoiMatKhau_nguoiThan_sangCong', async () => {
+  it('FR_006_buocDoiMatKhau_chuyenSangDoiMatKhau_xongVaoKhungNhanVien', async () => {
     let call = 0
     api.on('POST', '/auth/login', () =>
       ++call === 1
         ? json(200, { mustChangePassword: true, user: user({ mustChangePassword: true }) })
-        : json(200, { mustChangePassword: false, user: user({ type: 'FAMILY_MEMBER', roles: ['AC-10'] }) }),
+        : json(200, { mustChangePassword: false, user: user() }),
     )
     const navigate = vi.fn()
     render(<LoginPage onNavigate={navigate} />)
 
     fill('nv-a', 'tam123456')
     await waitFor(() => expect(navigate).toHaveBeenLastCalledWith('/change-password'))
+    fill('nv-a', 'dung12345')
+    await waitFor(() => expect(navigate).toHaveBeenLastCalledWith('/'))
+  })
+
+  it('Q305_nguoiThan_biTuChoi_hienLyDo', async () => {
+    const detail = 'Web chỉ dành cho nhân viên của viện.'
+    api.on('POST', '/auth/login', problem(403, 'WEB_NOT_ALLOWED', { detail }))
+    const navigate = vi.fn()
+    render(<LoginPage onNavigate={navigate} />)
+
     fill('nt-b', 'dung12345')
-    await waitFor(() => expect(navigate).toHaveBeenLastCalledWith('/family'))
+
+    expect(await screen.findByText(detail)).toBeInTheDocument()
+    expect(navigate).not.toHaveBeenCalled()
   })
 
   it('FR_008_khoaTam_hienGioMo', async () => {
