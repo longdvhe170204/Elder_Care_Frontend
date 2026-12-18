@@ -13,22 +13,17 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { money } from './chargeLabels'
 
 const ACTIONS = {
-  CHECK: ['Xác nhận kiểm tra chi phí', 'Xác nhận kiểm tra'],
-  APPROVE: ['Xác nhận duyệt chi phí', 'Xác nhận duyệt'],
   SUBMIT: ['Gửi Quản lý viện chốt bảng', 'Xác nhận gửi'],
   FINALIZE: ['Duyệt và chốt bảng', 'Xác nhận duyệt và chốt'],
   RETURN_STATEMENT: ['Trả lại bảng cho Hành chính', 'Xác nhận trả lại bảng'],
-  RETURN: ['Xác nhận trả lại khoản', 'Xác nhận trả lại khoản'],
-  UNCHECK: ['Xác nhận bỏ kiểm tra', 'Xác nhận bỏ kiểm tra'],
   CANCEL: ['Xác nhận hủy khoản', 'Xác nhận hủy khoản'],
 }
 // Q-467: Hành chính không chốt bảng nào, kể cả bảng kỳ cuối; bảng kỳ cuối cũng gửi Quản lý viện chốt
 const NOTES = {
-  SUBMIT: 'Bảng chuyển sang Chờ chốt, Quản lý viện được báo. Bảng còn khoản nháp thì không gửi được.',
+  SUBMIT: 'Bảng chuyển sang Chờ chốt, Quản lý viện được báo; các khoản nháp coi như đã kiểm tra.',
   FINALIZE:
-    'Khoản theo sự kiện đã kiểm tra được duyệt cùng lệnh. Bảng khóa lại, tổng bảng trừ ngay vào số dư, người thân có quyền xem chi phí được báo, Kế toán xuất file và phát hành phiếu báo phí.',
-  RETURN_STATEMENT:
-    'Bảng về Đang mở để Hành chính sửa. Chọn khoản cần sửa trước khi trả lại: khoản được chọn về Nháp.',
+    'Mọi khoản của bảng được duyệt cùng lệnh. Bảng khóa lại, tổng bảng trừ ngay vào số dư, người thân có quyền xem chi phí được báo, Kế toán xuất file và phát hành phiếu báo phí.',
+  RETURN_STATEMENT: 'Bảng về Đang mở để Hành chính sửa, mọi khoản về Nháp.',
 }
 
 export function ChargeConfirmation({
@@ -43,7 +38,7 @@ export function ChargeConfirmation({
   onReload,
   onClose,
 }) {
-  const required = ['RETURN_STATEMENT', 'RETURN', 'UNCHECK', 'CANCEL'].includes(intent.operation) || intent.excess
+  const required = ['RETURN_STATEMENT', 'CANCEL'].includes(intent.operation) || intent.excess
   const labels = ACTIONS[intent.operation]
   const reasonLabel = intent.excess ? 'Lý do chấp nhận phần vượt (bắt buộc)' : 'Lý do (bắt buộc)'
   return (
@@ -71,23 +66,15 @@ export function ChargeConfirmation({
           <p className="type-body-sm">
             Tổng bảng: <span className="tabular-nums">{money(statement.total)}</span>.
           </p>
-          {intent.ids?.length > 0 && (
-            <p className="type-body-sm">Khoản được chọn: {intent.ids.map((id) => `#${id}`).join(', ')}.</p>
-          )}
-          {intent.filter && (
-            <p className="type-body-sm">
-              Áp dụng theo bộ lọc hiện tại của bảng. Khoản không đủ điều kiện sẽ bị bỏ qua kèm lý do.
-            </p>
-          )}
           {intent.operation === 'FINALIZE' && (
             <p className="type-body-sm">
               Sau khi chốt, bảng và khoản đã chốt không sửa trực tiếp. Sai sót xử lý bằng khoản điều chỉnh ở mục Biến
               động sau chốt.
             </p>
           )}
-          {intent.operation === 'RETURN_STATEMENT' && intent.ids?.length === 0 && (
+          {intent.excess && (
             <p className="type-body-sm text-(--warning-foreground)">
-              Chưa chọn khoản nào: bảng về Đang mở, các khoản giữ nguyên trạng thái.
+              Bảng có khoản mua hộ vượt số người đại diện đã đồng ý. Người đại diện được báo kèm lý do.
             </p>
           )}
           {required && (

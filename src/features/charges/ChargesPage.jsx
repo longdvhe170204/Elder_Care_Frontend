@@ -195,12 +195,12 @@ export function ChargesPage({
     // Lập khoản của tháng chưa có kỳ thì máy chủ tạo kỳ mới: đọc lại để ô Kỳ chi phí có ngay kỳ đó
     setPeriodRevision((value) => value + 1)
   }
-  // Q-486: Quản lý viện duyệt và chốt nhiều bảng Chờ chốt; Hành chính kiểm tra khoản nháp và gửi chốt nhiều bảng Đang mở.
+  // Q-486: Quản lý viện duyệt và chốt nhiều bảng Chờ chốt; Hành chính gửi chốt nhiều bảng Đang mở (Q-545: không còn kiểm tra).
   // Người dùng tự chọn bảng.
   const batchActions = can('PERIOD_CLOSING', 'FINALIZE')
     ? ['FINALIZE']
     : role !== 'ACCOUNTANT' && can('PERIOD_CLOSING', 'UPDATE')
-      ? [...(can('COST_ADJUSTMENT', 'UPDATE') ? ['CHECK'] : []), 'SUBMIT']
+      ? ['SUBMIT']
       : []
   const batchStatus = batchActions.includes('FINALIZE') ? 'AWAITING_FINALIZATION' : 'OPEN'
   const pickable = batchActions.length ? (rows ?? []).filter((row) => row.status === batchStatus) : []
@@ -451,8 +451,8 @@ export function ChargesPage({
                 const row = (rows ?? []).find((item) => item.id === id)
                 return row ? residentFullName(residents, row.residentId) || residentLabel(residents, row.residentId) : ''
               }}
-              onChanged={(message, action) => {
-                if (action !== 'CHECK') setPicked([])
+              onChanged={(message) => {
+                setPicked([])
                 changed(message)
               }}
             />

@@ -11,7 +11,7 @@ import { COMMAND, COST_TYPE, ITEM_STATUS, money, ORIGIN } from './chargeLabels'
 import { usePermissions } from '@/common/permissions/permissions'
 import { CostAdjustmentForm } from './CostAdjustmentForm'
 
-export function CostItemSheet({ id, onClose, onAction, canUpdate, canApprove, statementStatus, onDenied, onAdjusted }) {
+export function CostItemSheet({ id, onClose, onAction, canUpdate, statementStatus, onDenied, onAdjusted }) {
   const { can } = usePermissions()
   const [adjusting, setAdjusting] = useState(false)
   const [item, setItem] = useState(null)
@@ -106,19 +106,7 @@ export function CostItemSheet({ id, onClose, onAction, canUpdate, canApprove, st
             )}
             {statementStatus !== 'FINALIZED' && (
               <div className="flex flex-wrap gap-2">
-                {canApprove && item.status === 'CHECKED' && (
-                  <Button onClick={() => onAction('APPROVE', item)}>Duyệt khoản</Button>
-                )}
-                {canApprove && ['CHECKED', 'APPROVED'].includes(item.status) && (
-                  <Button variant="outline" onClick={() => onAction('RETURN', item)}>
-                    Trả lại khoản
-                  </Button>
-                )}
-                {canUpdate && item.status === 'CHECKED' && statementStatus === 'OPEN' && (
-                  <Button variant="outline" onClick={() => onAction('UNCHECK', item)}>
-                    Bỏ kiểm tra
-                  </Button>
-                )}
+                {/* Q-545: không còn duyệt, trả lại, bỏ kiểm tra từng khoản; chỉ hủy khoản nháp */}
                 {canUpdate && item.status === 'DRAFT' && (
                   <Button variant="destructive" onClick={() => onAction('CANCEL', item)}>
                     Hủy khoản
