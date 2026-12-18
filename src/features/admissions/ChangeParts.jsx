@@ -321,6 +321,12 @@ export function ChangeRequestView({
 
         <ChangeContent content={request} variant="cards" />
 
+        {draft && canUpdate && !canConfirm && (
+          <p className="type-caption text-muted-foreground leading-relaxed">
+            Yêu cầu đã chuyển Hành chính: Hành chính hoàn thiện rồi gửi Quản lý viện duyệt.
+          </p>
+        )}
+
         {warnings.length > 0 && (
           <Alert variant="attention" aria-label="Cảnh báo của yêu cầu">
             {warnings.map((w) => (
@@ -388,7 +394,8 @@ export function ChangeRequestView({
               Ghi nhận phụ lục đã ký
             </Button>
           )}
-          {draft && canUpdate && (
+          {/* Bác sĩ không tự gửi duyệt: Hành chính hoàn thiện rồi gửi (BF-08 bước 1) */}
+          {draft && canUpdate && canConfirm && (
             <Button
               className="h-10 flex-1 min-w-[140px] font-bold shadow-xs hover:shadow-sm transition-all"
               disabled={!etag}

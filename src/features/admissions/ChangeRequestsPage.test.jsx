@@ -246,8 +246,8 @@ describe('ChangeRequestsPage', () => {
     expect(api.calls('POST', '/approval-requests/12/submit')[0][1].headers['If-Match']).toBe('"4"')
   })
 
-  // Q-555: không còn chờ Hành chính xác nhận; người có quyền sửa gửi duyệt ngay (backend FR_039a cho Bác sĩ gửi)
-  it('bacSi_xemNhap_guiDuyetNgay_khongConNutXacNhan', async () => {
+  // BF-08 bước 1: Bác sĩ không tự gửi duyệt (backend chặn 403, FR_039a); Q-555 không còn nút xác nhận
+  it('bacSi_xemNhap_baoDaChuyenHanhChinh_khongGuiDuyet', async () => {
     api.on(
       'GET',
       '/me/permissions',
@@ -258,7 +258,8 @@ describe('ChangeRequestsPage', () => {
     )
     renderPage()
     await openRequest()
-    expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeInTheDocument()
+    expect(screen.getByText(/Yêu cầu đã chuyển Hành chính/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Gửi duyệt' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ghi xác nhận trực tiếp' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Gửi người đại diện xác nhận' })).not.toBeInTheDocument()
   })
