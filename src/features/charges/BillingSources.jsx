@@ -9,6 +9,7 @@ import { ResultDialog } from '@/common/ResultDialog'
 import { formatDate } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { controlClass } from './chargeLabels'
+import { EndingCostsDialog } from './EndingCostsDialog'
 import { ResidentField } from './ResidentField'
 import { useResidentDirectory } from './useResidentDirectory'
 
@@ -66,7 +67,8 @@ function billingContract(contracts) {
 
 // preset (demo 2026-11-26, E): mở từ điều kiện (a) của Kết thúc lưu trú { residentId, until }: chọn sẵn người cao tuổi,
 // khoảng ngày tự tính từ ngày bắt đầu hợp đồng tới ngày kết thúc dự kiến, không có ô chọn ngày; backend vẫn bỏ qua ngày
-// ngoài thời gian tính phí và nguồn đã có khoản nên gom lại không lập trùng
+// ngoài thời gian tính phí và nguồn đã có khoản nên gom lại không lập trùng. Q-546 (2026-12-18): gom xong hiện mọi khoản của
+// lần gom kết thúc lưu trú theo kỳ (EndingCostsDialog) thay cho hộp kết quả
 export function BillingSources({ onChanged = () => {}, preset = null }) {
   const [filter, setFilter] = useState({
     residentId: preset ? String(preset.residentId) : '',
@@ -256,7 +258,19 @@ export function BillingSources({ onChanged = () => {}, preset = null }) {
         </div>
       </form>
       {collectHint && <p className="type-body-sm text-destructive">{collectHint}</p>}
-      {collected && (
+      {collected && preset && (
+        <EndingCostsDialog
+          residentId={preset.residentId}
+          summary={
+            collected.length === 0
+              ? 'Mọi nguồn trong khoảng ngày đã có khoản, không còn gì để gom.'
+              : `Đã gom: lập ${collected.reduce((sum, t) => sum + t.created, 0)} khoản, bỏ qua ${collected.reduce((sum, t) => sum + t.skipped.length, 0)} nguồn.`
+          }
+          onClose={() => setCollected(null)}
+          onChanged={onChanged}
+        />
+      )}
+      {collected && !preset && (
         <ResultDialog open title="Đã gom chi phí" onClose={() => setCollected(null)}>
           {collected.length === 0 ? (
             <p>Mọi nguồn trong khoảng ngày đã có khoản, không còn gì để gom.</p>
