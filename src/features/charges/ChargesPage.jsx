@@ -271,7 +271,7 @@ export function ChargesPage({
     <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
       <PageHeader
         title="Chi phí"
-        subtitle="Hành chính kiểm tra khoản và gửi chốt, Quản lý viện duyệt và chốt, Kế toán xuất file và phát hành phiếu báo phí."
+        subtitle="Hành chính gửi chốt bảng, Quản lý viện duyệt và chốt, Kế toán xuất file và phát hành phiếu báo phí."
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
