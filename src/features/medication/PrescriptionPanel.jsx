@@ -26,7 +26,7 @@ import { recordEffectiveness, recordPrn } from './prnApi'
 import { STATUS_FILTERS, ingredientText } from './prescriptionView'
 import { ResidentPicker } from './ResidentPicker'
 import { printMedicationList } from './printMedicationList'
-import { openFile } from '@/common/files'
+import { OriginalPrescriptionDialog } from './OriginalPrescriptionDialog'
 
 // Màn Đơn thuốc (spec 006 User Story 1; FR-004 → FR-017): bố cục Master-Detail 2 cột:
 // - Cột trái: Tìm kiếm, phân trang tối đa 8 người và danh sách người cao tuổi.
@@ -123,7 +123,7 @@ function prnRowNote(order) {
 // Đơn dùng khi cần (PRN) hay định kỳ: bảng lọc theo một loại, cột số lần dùng 24 giờ chỉ có ở thuốc khi cần
 const isPrnRow = (p) => p.typeLabel === 'Khi cần (PRN)' || p.prescriptionType === 'PRN' || p.raw?.prescriptionType === 'PRN'
 
-function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onRecord, prn = false }) {
+function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onRecord, onViewDoc, prn = false }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <Table>
@@ -198,6 +198,23 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
                   {note && <span className="mt-1 block text-slate-600 dark:text-slate-400">{note}</span>}
                 </TableCell>
                 <TableCell className="text-right">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                  {p.raw?.prescriber?.prescriptionFileId && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 rounded-xl px-3 text-xs font-semibold"
+                      aria-label={`Xem đơn gốc của ${p.drug}`}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onViewDoc(p)
+                      }}
+                    >
+                      <FileText className="size-3.5" aria-hidden="true" />
+                      Đơn gốc
+                    </Button>
+                  )}
                   {canRecord && order?.canAdministerNow && order.available && (
                     <Button
                       size="sm"
@@ -210,6 +227,7 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
                       Ghi lần dùng
                     </Button>
                   )}
+                  </div>
                 </TableCell>
               </TableRow>
             )
@@ -237,6 +255,8 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
   const [commanding, setCommanding] = useState(null)
   const [recordingPrn, setRecordingPrn] = useState(null)
   const [effectingPrn, setEffectingPrn] = useState(null)
+  // Thuốc đang mở popup xem đơn gốc (Q-520)
+  const [viewingDoc, setViewingDoc] = useState(null)
   const [allergenMap, setAllergenMap] = useState(() => new Map())
 
   useEffect(() => {
@@ -453,7 +473,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
                     className="h-7 rounded-lg px-2 text-[11px]"
                     onClick={(e) => {
                       e.stopPropagation()
-                      openFile(p.raw.prescriber.prescriptionFileId).catch(() => {})
+                      setViewingDoc(p)
                     }}
                   >
                     Xem đơn gốc
@@ -739,6 +759,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
               canRecord={canRecord}
               onOpen={(p) => setSelectedId(p.id)}
               onRecord={setRecordingPrn}
+              onViewDoc={setViewingDoc}
               prn={typeFilter === 'PRN'}
             />
             {prescriptions.length > 0 && (
@@ -804,6 +825,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
           await saved(`Đã ${{ SUSPEND: 'tạm dừng', RESUME: 'tiếp tục', RESUME_TEMPORARILY: 'tiếp tục tạm', DISCONTINUE: 'ngừng', EXTEND: 'gia hạn' }[command]} đơn #${p.id} (${p.drug}).`)
         }}
       />
+      <OriginalPrescriptionDialog order={viewingDoc} orders={board?.prescriptions ?? []} onClose={() => setViewingDoc(null)} />
       <PrnActionSheets
         recording={recordingPrn}
         effecting={effectingPrn}

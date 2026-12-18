@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowRight, ChevronDown, ChevronRight, FilePlus2, Search, X } from 'lucide-react'
 import {
   getApprovalRequestsById,
+  getBedAllocations,
   getBeds,
   getContracts,
   getContractsByIdContent,
@@ -21,11 +22,10 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { FileInput } from '@/common/FileInput'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate, formatDateTime } from '@/common/dateTime'
-import { openFile, uploadFile } from '@/common/files'
+import { openFile } from '@/common/files'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import {
@@ -45,10 +45,7 @@ import {
 } from './admissionLabels'
 import {
   CONFIRMATION_METHODS,
-  EVIDENCE_ACCEPT,
-  EVIDENCE_HINTS,
   NOTE_MAX,
-  NOTE_SUGGESTIONS,
   WEEKDAYS,
   isoDate,
   requiredCompanions,
@@ -75,7 +72,6 @@ import { Choices, DialogShell, InfoRows, ReasonField, SectionCard } from './Form
 import {
   ReasonCommandSheet,
   RepresentativeSelect,
-  ResidentOpinions,
   SignatureSheet,
   SubmitSheet,
 } from './ChangeActions'
@@ -325,7 +321,6 @@ export function ChangeRequestView({
   canUpdate,
   canConfirm,
   canApprove = false,
-  canRecordOpinion = false,
   residentName,
   contractNumber,
   Title = 'h2',
@@ -334,6 +329,7 @@ export function ChangeRequestView({
   onConfirm,
   onReload,
   onSubmitted,
+  onNotice,
   onPrint,
 }) {
   const [busy, setBusy] = useState(false)
@@ -374,6 +370,7 @@ export function ChangeRequestView({
         headers: { ...newKey(), 'If-Match': etag },
       })
       onReload()
+      onNotice?.('Đã gửi người đại diện xác nhận trên ứng dụng.')
     } catch (e) {
       setFailure(problemOf(e))
     } finally {
@@ -492,8 +489,6 @@ export function ChangeRequestView({
           </Alert>
         )}
 
-        <ResidentOpinions request={request} canRecord={canRecordOpinion} onChanged={onReload} />
-
         {addendum ? (
           <SectionCard
             title={addendumNoText(addendum.addendumNo)}
@@ -504,7 +499,9 @@ export function ChangeRequestView({
               <Alert variant="attention">
                 <AlertTitle>{`${addendumNoText(addendum.addendumNo)} chờ ký`}</AlertTitle>
                 <AlertDescription>
-                  In phụ lục cho người đại diện ký rồi ghi nhận bản đã ký; chưa ký thì phụ lục chưa có hiệu lực.
+                  {canUpdate
+                    ? 'In phụ lục cho người đại diện ký rồi ghi nhận bản đã ký; chưa ký thì phụ lục chưa có hiệu lực.'
+                    : 'Hành chính in phụ lục cho người đại diện ký và ghi nhận bản đã ký; chưa ký thì phụ lục chưa có hiệu lực.'}
                 </AlertDescription>
               </Alert>
             )}
@@ -551,7 +548,8 @@ export function ChangeRequestView({
               {sent ? 'Gửi lại cho người đại diện' : 'Gửi người đại diện xác nhận'}
             </Button>
           )}
-          {pendingSignature && canConfirm && (
+          {/* Q-554: chỉ Hành chính ghi nhận phụ lục đã ký, Quản lý viện chỉ xem */}
+          {pendingSignature && canUpdate && canConfirm && (
             <Button
               className="h-10 flex-1 min-w-[150px] font-bold shadow-xs hover:shadow-sm transition-all"
               disabled={!etag}
@@ -587,7 +585,8 @@ export function ChangeRequestView({
               Ghi xác nhận trực tiếp
             </Button>
           )}
-          {addendum && onPrint && (
+          {/* Hành chính in phụ lục cho người đại diện ký; Quản lý viện không in (kiểm thử BF-08 2026-12-18) */}
+          {addendum && onPrint && canUpdate && (
             <Button
               variant="outline"
               className="h-10 flex-1 min-w-[110px] font-semibold border-border/80 shadow-2xs hover:bg-accent"
@@ -642,6 +641,13 @@ export function ChangeRequestView({
 
 const ARRIVAL_ROW = { dayOfWeek: 1, arrivalTime: '07:30', departureTime: '17:00' }
 
+// Lý do loại kèm bắt buộc khi đổi loại lưu trú (FR-041), hiện cạnh ô đã khóa
+const COMPANION_REASONS = {
+  ARRIVAL_SCHEDULE: 'Bắt buộc khi đổi sang Bán trú',
+  DURATION: 'Bắt buộc khi đổi sang Nội trú ngắn ngày',
+  BED: 'Bắt buộc khi đổi từ Bán trú sang nội trú',
+}
+
 const REQUIRED = "font-semibold text-foreground after:ml-1 after:text-destructive after:content-['*']"
 const LABEL = 'font-semibold text-foreground'
 
@@ -655,7 +661,9 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
   // phòng khác (FR-043l, R22); null là chưa tải, {} là không đọc được (khi đó không lọc, backend vẫn kiểm)
   const [roomTypeOf, setRoomTypeOf] = useState(null)
   const [roomTypes, setRoomTypes] = useState([])
-  const [newRoomTypeId, setNewRoomTypeId] = useState(null)
+  // Q-548: người đại diện đề nghị đổi loại phòng chỉ chọn loại phòng mong muốn; Hành chính chọn sẵn loại đó rồi chọn giường
+  const wishedRoomTypeId = request?.newValue?.preferredRoomTypeId ?? null
+  const [newRoomTypeId, setNewRoomTypeId] = useState(wishedRoomTypeId)
   // Phụ lục 27: trong những người lập được yêu cầu, chỉ Bác sĩ không xem được hợp đồng; Bác sĩ chọn người cao tuổi và chỉ
   // lập yêu cầu đổi mức chăm sóc (FR-039). Hành chính xác nhận với người đại diện, kèm bằng chứng (2026-11-20)
   const { status: permissionStatus, can } = usePermissions()
@@ -669,6 +677,7 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
   const [residentSearch, setResidentSearch] = useState('')
   // Kiểm thử 2026-12-17: mở từ việc "Lập yêu cầu đổi mức chăm sóc" thì chọn sẵn loại Mức chăm sóc và mức mới
   const [types, setTypes] = useState(request?.changeTypes ?? (preset ? ['CARE_LEVEL'] : []))
+  const [arrivalTimes, setArrivalTimes] = useState(null)
   const [value, setValue] = useState(request?.newValue ?? (preset?.careLevel ? { careLevel: preset.careLevel } : {}))
   const [date, setDate] = useState(request?.requestedEffectiveDate ?? '')
   const [reason, setReason] = useState(request?.reason ?? '')
@@ -712,11 +721,14 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
 
   const activeTypes = seesContracts ? types : ['CARE_LEVEL']
   const wantsBed = activeTypes.includes('BED')
+  // D chốt 2026-12-18, Q-546: đổi mức cần biết mức được phép của phòng hiện tại (theo tầng, Q-480) nên cũng tải phòng, giường
+  const wantsLevelRoom = seesContracts && activeTypes.includes('CARE_LEVEL')
+  const needsRooms = wantsBed || wantsLevelRoom
 
   // Giường mới chọn trong các giường đang Trống (bảng giường api-003), lọc theo loại phòng mới; chỉ tải khi chọn loại
   // thay đổi Loại phòng
   useEffect(() => {
-    if (!wantsBed || emptyBeds !== null) return
+    if (!needsRooms || emptyBeds !== null) return
     getBeds({ query: { status: ['EMPTY'] } })
       .then(({ data }) => setEmptyBeds(data.beds ?? []))
       .catch((e) => {
@@ -737,7 +749,7 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
         )
       })
       .catch(() => setRoomTypeOf({}))
-  }, [wantsBed, emptyBeds])
+  }, [needsRooms, emptyBeds])
 
   // Kiểm thử BF-08 (2026-12-14): danh sách trả bản gốc của hợp đồng; form phải theo nội dung đang hiệu lực hôm nay (đã
   // áp phụ lục: loại lưu trú, mức, dịch vụ, loại phòng, lịch đến), nếu không sẽ so và chặn sai
@@ -771,6 +783,19 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
     const resName = r.personalInfo?.fullName ?? `Mã ${r.id}`
     return plain(resName).includes(kw)
   })
+  // Phòng của phân bổ đang hiệu lực (api-003); không đọc được thì không kiểm ở web, backend vẫn kiểm lúc gửi duyệt
+  const [currentRoom, setCurrentRoom] = useState(null)
+  const levelResidentId = wantsLevelRoom ? contract?.residentId : null
+  useEffect(() => {
+    let live = true
+    if (!levelResidentId) return
+    getBedAllocations({ query: { residentId: levelResidentId, status: 'ACTIVE' } })
+      .then(({ data }) => live && setCurrentRoom({ residentId: levelResidentId, roomId: data?.[0]?.location?.roomId ?? null }))
+      .catch(() => live && setCurrentRoom(null))
+    return () => {
+      live = false
+    }
+  }, [levelResidentId])
   const contractServiceIds = new Set((contract?.services ?? []).map((s) => s.serviceId))
   // Dấu thuộc gói theo hợp đồng hiện hành (R19): chỉ dòng có trong hợp đồng mang dấu thuộc gói
   const inPackageIds = new Set((contract?.services ?? []).filter((s) => s.inPackage).map((s) => s.serviceId))
@@ -781,6 +806,11 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
   const knowsRoomTypes = !!roomTypeOf && Object.keys(roomTypeOf).length > 0
   const roomTypeOfBed = (bed) => roomTypeOf?.[bed?.location?.roomId]?.id ?? null
   const currentRoomTypeId = contract?.roomTypeId ?? null
+  const currentRoomTypeName = roomTypes.find((t) => t.id === currentRoomTypeId)?.name ?? null
+  // Giá trị hiện hành sau các phụ lục (api-004 Contract.current*), hiện dưới từng ô giá trị mới (D yêu cầu 2026-12-18)
+  const currentResidenceType = contract?.currentResidenceType ?? contract?.residenceType ?? null
+  const currentCareLevel = contract?.currentCareLevel ?? contract?.careLevel ?? null
+  const currentEndDate = contract?.currentEndDate ?? contract?.endDate ?? null
   const chosenRoomTypeId =
     newRoomTypeId ?? (value.newBedId ? roomTypeOfBed((emptyBeds ?? []).find((b) => b.id === value.newBedId)) : null)
 
@@ -812,7 +842,13 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
   const careLevelBlocked = !assessedLevel && !assessmentHidden
 
   const set = (patch) => setValue((v) => ({ ...v, ...patch }))
-  const toggleType = (type) => setTypes((t) => (t.includes(type) ? t.filter((x) => x !== type) : [...t, type]))
+  // Bỏ Loại lưu trú thì bỏ luôn loại kèm bắt buộc của nó (D yêu cầu 2026-12-18)
+  const toggleType = (type) =>
+    setTypes((t) =>
+      t.includes(type)
+        ? t.filter((x) => x !== type && !(type === 'RESIDENCE_TYPE' && companions.includes(x)))
+        : [...t, type],
+    )
   const pickedServices = value.services ?? []
   const lineOf = (id) => pickedServices.find((s) => s.serviceId === id)
   const toggleService = (id) =>
@@ -824,8 +860,24 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
           { serviceId: id, action: contractServiceIds.has(id) ? 'REMOVE' : 'ADD' },
         ],
     })
-  const setRow = (i, patch) =>
-    set({ arrivalSchedule: (value.arrivalSchedule ?? []).map((r, j) => (j === i ? { ...r, ...patch } : r)) })
+  // Lịch đến: tích thứ, một giờ đến, giờ về chung cho mọi ngày (D yêu cầu 2026-12-18); giờ mặc định theo lịch hiện tại
+  const schedule = value.arrivalSchedule ?? []
+  const currentSlot = contract?.arrivalSchedule?.find((r) => r.dayOfWeek)
+  const slot = arrivalTimes ?? {
+    arrivalTime: schedule[0]?.arrivalTime ?? currentSlot?.arrivalTime ?? ARRIVAL_ROW.arrivalTime,
+    departureTime: schedule[0]?.departureTime ?? currentSlot?.departureTime ?? ARRIVAL_ROW.departureTime,
+  }
+  const setSlot = (patch) => {
+    const next = { ...slot, ...patch }
+    setArrivalTimes(next)
+    set({ arrivalSchedule: schedule.map((r) => ({ ...r, ...next })) })
+  }
+  const toggleDay = (d) =>
+    set({
+      arrivalSchedule: schedule.some((r) => r.dayOfWeek === d)
+        ? schedule.filter((r) => r.dayOfWeek !== d)
+        : [...schedule, { dayOfWeek: d, ...slot }].sort((a, b) => a.dayOfWeek - b.dayOfWeek),
+    })
 
   // Mức chăm sóc mới luôn là mức theo đánh giá (FR-043j), không chọn tay
   const effectiveValue = assessedLevel && !assessmentHidden ? { ...value, careLevel: assessedLevel } : value
@@ -844,9 +896,21 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
     const levels = roomTypeOf?.[bed?.location?.roomId]?.levels
     return !levelAfter || !levels?.length || levels.includes(levelAfter)
   }
+  // D chốt 2026-12-18, Q-546 (thay Q-19): đổi mức mà phòng hiện tại không cho phép mức mới thì phải kèm Loại phòng; được chọn giường
+  // cùng loại phòng ở tầng có mức mới
+  const currentRoomLevels =
+    currentRoom && currentRoom.residentId === contract?.residentId ? roomTypeOf?.[currentRoom.roomId]?.levels : null
+  const levelNeedsRoom =
+    activeTypes.includes('CARE_LEVEL') &&
+    typeAfter !== 'DAY_CARE' &&
+    !!levelAfter &&
+    !!currentRoomLevels?.length &&
+    !currentRoomLevels.includes(levelAfter)
+  // Phòng hiện tại không hợp mức mới thì tự chọn Loại phòng (Q-546; D yêu cầu 2026-12-18), ô bị khóa
+  if (levelNeedsRoom && !types.includes('BED')) setTypes([...types, 'BED'])
   const otherRoomTypes = roomTypes.filter(
     (t) =>
-      t.id !== currentRoomTypeId &&
+      (t.id !== currentRoomTypeId || levelNeedsRoom) &&
       servesTypeAfter(t) &&
       (emptyBeds ?? []).some((b) => roomTypeOfBed(b) === t.id && bedFitsLevel(b)),
   )
@@ -865,6 +929,11 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
       (activeTypes.includes('SERVICE')
         ? { services: changeErrors.services || supplementError }
         : { careLevel: changeErrors.careLevel || supplementError })),
+    types:
+      changeErrors.types ||
+      (levelNeedsRoom &&
+        !activeTypes.includes('BED') &&
+        'Phòng hiện tại không cho phép mức chăm sóc mới: chọn kèm Loại phòng và giường ở tầng có mức này'),
     newRoomTypeId: activeTypes.includes('BED') && knowsRoomTypes && !chosenRoomTypeId && 'Chọn loại phòng mới',
     reason: !reason.trim() && 'Nhập lý do',
   }
@@ -891,7 +960,7 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
       RESIDENCE_TYPE: ['residenceType', 'residencyFeeBillingPeriod'],
       CARE_LEVEL: ['careLevel'],
       DURATION: ['endDate'],
-      BED: ['newBedId'],
+      BED: ['newBedId', 'preferredRoomTypeId'],
       SERVICE: ['services'],
       ARRIVAL_SCHEDULE: ['arrivalSchedule'],
     }
@@ -927,7 +996,7 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
   return (
     <DialogShell
       icon={FilePlus2}
-      maxWidth="sm:max-w-5xl"
+      maxWidth="sm:max-w-3xl"
       onClose={onClose}
       title={editing ? 'Sửa yêu cầu điều chỉnh hợp đồng' : 'Lập yêu cầu điều chỉnh hợp đồng'}
       description={
@@ -950,7 +1019,7 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
         </>
       }
     >
-      <div className="grid items-start gap-3 md:grid-cols-2">
+      <div className="flex flex-col gap-3">
         <SectionCard title="Đối tượng áp dụng" className="p-3">
           <FieldGroup className="gap-3">
           {!seesContracts && (
@@ -1080,26 +1149,13 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
                   </option>
                 ))}
               </select>
-              {contract && (
-                <FieldDescription>
-                  {[
-                    contract.residenceType && `Hiện tại: ${labelOf(RESIDENCE_TYPES, contract.residenceType)}`,
-                    contract.careLevel && `mức ${labelOf(CARE_LEVELS, contract.careLevel)}`,
-                    contract.startDate && `bắt đầu ${formatDate(contract.startDate)}`,
-                    (contract.currentEndDate ?? contract.endDate) &&
-                    `kết thúc ${formatDate(contract.currentEndDate ?? contract.endDate)}`,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}
-                </FieldDescription>
-              )}
               {shown('contract') && <FieldError>{shown('contract')}</FieldError>}
             </Field>
           )}
           </FieldGroup>
         </SectionCard>
 
-        <SectionCard title="Nội dung điều chỉnh" className="md:col-start-2 md:row-span-2 md:row-start-1">
+        <SectionCard title="Nội dung điều chỉnh">
           <FieldGroup>
           {seesContracts && (
             <Field data-invalid={!!shown('types') || undefined}>
@@ -1108,16 +1164,23 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
                 {CHANGE_TYPES.map(([code, text]) => {
                   const resultType = (types.includes('RESIDENCE_TYPE') && value.residenceType) || contract?.residenceType
                   const blockedReason =
-                    code === 'CARE_LEVEL' && careLevelBlocked
-                      ? 'Chưa có lần đánh giá lại ra mức khác mức của hợp đồng; Bác sĩ đánh giá lại trước.'
-                      : code === 'BED' && resultType === 'DAY_CARE'
+                    code === 'BED' && resultType === 'DAY_CARE'
                         ? types.includes('RESIDENCE_TYPE') && value.residenceType === 'DAY_CARE'
                           ? 'Bán trú không có giường, không chọn loại phòng.'
                           : 'Người cao tuổi đang ở diện bán trú, không có giường nội trú để thay đổi giường.'
                         : code === 'ARRIVAL_SCHEDULE' && resultType && resultType !== 'DAY_CARE'
                           ? 'Chỉ hợp đồng bán trú có lịch đến (BR-M02-16).'
                           : null
-                  const blocked = !!blockedReason && !types.includes(code)
+                  // Loại không áp dụng thì ẩn (D yêu cầu 2026-12-18); loại đã lưu trong nháp vẫn hiện để bỏ chọn được.
+                  // Mức chăm sóc vẫn hiện, khóa tới khi Bác sĩ đánh giá lại ra mức khác
+                  const waitsAssessment = code === 'CARE_LEVEL' && careLevelBlocked && !types.includes(code)
+                  if (blockedReason && !types.includes(code) && !waitsAssessment) return null
+                  const requiredReason = companions.includes(code)
+                    ? COMPANION_REASONS[code]
+                    : code === 'BED' && levelNeedsRoom
+                      ? 'Bắt buộc vì phòng hiện tại không cho phép mức mới'
+                      : null
+                  const locked = !!requiredReason && types.includes(code)
                   const Icon = CHANGE_TYPE_ICONS[code]
                   return (
                     <div key={code} className="flex flex-col">
@@ -1125,14 +1188,17 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
                         <input
                           type="checkbox"
                           className="size-4 accent-primary"
-                          disabled={blocked}
+                          disabled={locked || waitsAssessment}
                           checked={types.includes(code)}
                           onChange={() => toggleType(code)}
                         />
                         <Icon aria-hidden className={`size-4 ${CHANGE_TYPE_TONES[code]}`} />
                         {text}
                       </label>
-                      {blocked && <span className="type-caption text-muted-foreground">{blockedReason}</span>}
+                      {locked && <span className="type-caption text-muted-foreground">{requiredReason}</span>}
+                      {waitsAssessment && (
+                        <span className="type-caption text-muted-foreground">Chờ Bác sĩ đánh giá lại ra mức khác mức của hợp đồng</span>
+                      )}
                     </div>
                   )
                 })}
@@ -1146,6 +1212,7 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
               <Choices
                 label="Loại lưu trú mới"
                 options={RESIDENCE_TYPES}
+                current={currentResidenceType}
                 value={value.residenceType ?? ''}
                 onChange={(v) => {
                   // Tự chọn loại kèm bắt buộc của loại lưu trú mới, bỏ loại kèm của lựa chọn trước (FR-041)
@@ -1156,12 +1223,8 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
                 }}
                 error={shown('residenceType')}
               />
-              {companions.length > 0 && (
-                <FieldDescription>
-                  {`Loại này cần chọn kèm: ${companions
-                    .map((t) => labelOf(CHANGE_TYPES, t))
-                    .join(', ')} (kiểm khi duyệt).`}
-                </FieldDescription>
+              {currentResidenceType && (
+                <FieldDescription>{`Hiện tại: ${labelOf(RESIDENCE_TYPES, currentResidenceType)}`}</FieldDescription>
               )}
               {value.residenceType && (
                 <>
@@ -1186,10 +1249,14 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
               <Choices
                 label="Mức chăm sóc mới"
                 options={CARE_LEVELS}
+                current={currentCareLevel}
                 value={value.careLevel ?? ''}
                 onChange={(v) => set({ careLevel: v })}
                 error={shown('careLevel')}
               />
+              {currentCareLevel && (
+                <FieldDescription>{`Hiện tại: ${labelOf(CARE_LEVELS, currentCareLevel)}`}</FieldDescription>
+              )}
               <FieldDescription>
                 Chọn đúng mức của lần đánh giá lại gần nhất do Bác sĩ xác nhận; hệ thống kiểm khi lưu.
               </FieldDescription>
@@ -1199,6 +1266,9 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
             <Field data-invalid={!!shown('careLevel') || undefined}>
               <FieldLabel className={LABEL}>Mức chăm sóc mới</FieldLabel>
               <p className="type-body-sm">{assessedLevel ? labelOf(CARE_LEVELS, assessedLevel) : 'Chưa có'}</p>
+              {currentCareLevel && (
+                <FieldDescription>{`Hiện tại: ${labelOf(CARE_LEVELS, currentCareLevel)}`}</FieldDescription>
+              )}
               <FieldDescription>
                 {assessment
                   ? `Theo đánh giá${assessment.confirmedBy ? ` của ${assessment.confirmedBy}` : ''} ngày ${formatDate(assessment.confirmedAt)}`
@@ -1220,6 +1290,11 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
                 value={value.endDate ?? ''}
                 onChange={(e) => set({ endDate: e.target.value })}
               />
+              {contract && (
+                <FieldDescription>
+                  {currentEndDate ? `Hiện tại: ${formatDate(currentEndDate)}` : 'Hiện tại: không có ngày kết thúc'}
+                </FieldDescription>
+              )}
               {shown('endDate') && <FieldError>{shown('endDate')}</FieldError>}
             </Field>
           )}
@@ -1238,7 +1313,11 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
                 }}
               >
                 <option value="">
-                  {otherRoomTypes.length ? 'Chọn loại phòng khác loại phòng hiện tại' : 'Không có loại phòng khác còn giường trống'}
+                  {otherRoomTypes.length
+                    ? levelNeedsRoom
+                      ? 'Chọn loại phòng có giường ở tầng đúng mức mới'
+                      : 'Chọn loại phòng khác loại phòng hiện tại'
+                    : 'Không có loại phòng khác còn giường trống'}
                 </option>
                 {otherRoomTypes.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -1246,10 +1325,10 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
                   </option>
                 ))}
               </select>
-              <FieldDescription>
-                Chỉ dùng khi đổi sang loại phòng khác (đổi phí lưu trú, phải ký phụ lục). Chuyển sang giường khác cùng loại
-                phòng thì dùng Chuyển giường trực tiếp ở màn Giường, không cần lập yêu cầu.
-              </FieldDescription>
+              {currentRoomTypeName && <FieldDescription>{`Hiện tại: ${currentRoomTypeName}`}</FieldDescription>}
+              {wishedRoomTypeId && roomTypes.some((t) => t.id === wishedRoomTypeId) && (
+                <FieldDescription>{`Gia đình mong muốn: ${roomTypes.find((t) => t.id === wishedRoomTypeId).name}`}</FieldDescription>
+              )}
               {shown('newRoomTypeId') && <FieldError>{shown('newRoomTypeId')}</FieldError>}
             </Field>
           )}
@@ -1279,9 +1358,6 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
                   </option>
                 ))}
               </select>
-              <FieldDescription>
-                Giữ trước giường này tới ngày hiệu lực; giường phải còn trống và hợp mức chăm sóc lúc duyệt.
-              </FieldDescription>
               {shown('newBedId') && <FieldError>{shown('newBedId')}</FieldError>}
             </Field>
           )}
@@ -1331,10 +1407,8 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
                         <input type="checkbox" checked={!!line} onChange={() => toggleService(s.id)} />
                         {`${inContract ? 'Bớt' : 'Thêm'} ${s.name}`}
                       </label>
-                      {line && (
-                        <span className="type-caption text-muted-foreground">
-                          {inPackageIds.has(s.id) ? 'Thuộc gói' : 'Ngoài gói'}
-                        </span>
+                      {line && inPackageIds.has(s.id) && (
+                        <span className="type-caption text-muted-foreground">Thuộc gói</span>
                       )}
                     </div>
                   )
@@ -1365,65 +1439,48 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
           {activeTypes.includes('ARRIVAL_SCHEDULE') && (
             <Field data-invalid={!!shown('arrivalSchedule') || undefined}>
               <FieldLabel className={LABEL}>Lịch đến theo tuần</FieldLabel>
-              {(value.arrivalSchedule ?? []).map((row, i) => (
-                <div key={i} className="flex flex-wrap items-center gap-2">
-                  <select
-                    aria-label={`Thứ dòng ${i + 1}`}
-                    className={`${SELECT} w-32`}
-                    value={row.dayOfWeek ?? ''}
-                    onChange={(e) => setRow(i, { dayOfWeek: Number(e.target.value) })}
-                  >
-                    {WEEKDAYS.map(([d, text]) => (
-                      <option key={d} value={d}>
-                        {text}
-                      </option>
-                    ))}
-                  </select>
-                  <TimeField
-                    aria-label={`Giờ đến dòng ${i + 1}`}
-                    className="w-32"
-                    value={row.arrivalTime ?? ''}
-                    onChange={(v) => setRow(i, { arrivalTime: v })}
-                  />
-                  <TimeField
-                    aria-label={`Giờ về dòng ${i + 1}`}
-                    className="w-32"
-                    value={row.departureTime ?? ''}
-                    onChange={(v) => setRow(i, { departureTime: v })}
-                  />
-                  <Button
-                    variant="ghost"
-                    className="h-11"
-                    onClick={() => set({ arrivalSchedule: value.arrivalSchedule.filter((_, j) => j !== i) })}
-                  >
-                    Bỏ ngày này
-                  </Button>
-                </div>
-              ))}
-              <Button
-                variant="outline"
-                className="h-11 self-start"
-                onClick={() => {
-                  const rows = value.arrivalSchedule ?? []
-                  const last = rows[rows.length - 1]
-                  // Gợi ý dòng mới: ngày kế tiếp, cùng giờ với dòng trước
-                  set({
-                    arrivalSchedule: [
-                      ...rows,
-                      last ? { ...last, dayOfWeek: (last.dayOfWeek % 7) + 1 } : { ...ARRIVAL_ROW },
-                    ],
-                  })
-                }}
-              >
-                Thêm ngày đến
-              </Button>
+              {contract?.arrivalSchedule?.length > 0 && (
+                <FieldDescription>
+                  {`Hiện tại: ${contract.arrivalSchedule
+                    .map((r) => `${r.dayOfWeek ? labelOf(WEEKDAYS, r.dayOfWeek) : formatDate(r.date)} ${r.arrivalTime ?? ''}–${r.departureTime ?? ''}`)
+                    .join('; ')}`}
+                </FieldDescription>
+              )}
+              <div role="group" aria-label="Ngày đến trong tuần" className="flex flex-wrap gap-2">
+                {WEEKDAYS.map(([d, text]) => {
+                  const on = schedule.some((r) => r.dayOfWeek === d)
+                  return (
+                    <Button
+                      key={d}
+                      type="button"
+                      variant={on ? 'default' : 'outline'}
+                      aria-label={text}
+                      aria-pressed={on}
+                      className="h-11 min-w-12 px-3"
+                      onClick={() => toggleDay(d)}
+                    >
+                      {d === 7 ? 'CN' : `T${d + 1}`}
+                    </Button>
+                  )
+                })}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2 type-body-sm">
+                  Giờ đến
+                  <TimeField aria-label="Giờ đến" className="w-32" value={slot.arrivalTime} onChange={(v) => setSlot({ arrivalTime: v })} />
+                </label>
+                <label className="flex items-center gap-2 type-body-sm">
+                  Giờ về
+                  <TimeField aria-label="Giờ về" className="w-32" value={slot.departureTime} onChange={(v) => setSlot({ departureTime: v })} />
+                </label>
+              </div>
               {shown('arrivalSchedule') && <FieldError>{shown('arrivalSchedule')}</FieldError>}
             </Field>
           )}
           </FieldGroup>
         </SectionCard>
 
-        <SectionCard title="Thời gian & Lý do" className="gap-2 p-3 md:col-start-1">
+        <SectionCard title="Thời gian & Lý do" className="gap-2 p-3">
           <FieldGroup className="gap-3">
           <Field data-invalid={!!shown('date') || undefined}>
             <FieldLabel htmlFor="change-date" className={REQUIRED}>
@@ -1470,9 +1527,8 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
 // Ghi xác nhận trực tiếp với người đại diện kèm bằng chứng (FR-043a), mở từ màn chi tiết yêu cầu ở Nháp; gửi lại nội dung
 // yêu cầu như đang có cùng representativeConfirmation (PUT kèm If-Match), không đổi nội dung thay đổi.
 export function ConfirmationSheet({ request, etag, onClose, onDone }) {
-  const [method, setMethod] = useState('IN_PERSON')
+  // Chỉ ghi khi người đại diện đồng ý tại viện, không kèm bằng chứng (Q-549, D chốt 2026-12-18)
   const [confirmedOn, setConfirmedOn] = useState(isoDate())
-  const [evidence, setEvidence] = useState(null)
   const [note, setNote] = useState('')
   const [representative, setRepresentative] = useState(null)
   const [submitted, setSubmitted] = useState(false)
@@ -1480,7 +1536,7 @@ export function ConfirmationSheet({ request, etag, onClose, onDone }) {
   const [failure, setFailure] = useState(null)
 
   const errors = {
-    ...validateConfirmation({ method, confirmedOn, file: evidence, existingFileId: null, note }),
+    ...validateConfirmation({ confirmedOn, note }),
     representative: !representative && 'Chọn người đại diện đã xác nhận',
   }
   const shown = (key) => (submitted ? errors[key] || null : null)
@@ -1491,7 +1547,6 @@ export function ConfirmationSheet({ request, etag, onClose, onDone }) {
     setBusy(true)
     setFailure(null)
     try {
-      const evidenceFileId = await uploadFile(evidence)
       await putResidencyChangeRequestsById({
         path: { id: request.approvalRequestId },
         headers: { ...newKey(), 'If-Match': etag },
@@ -1502,9 +1557,8 @@ export function ConfirmationSheet({ request, etag, onClose, onDone }) {
           requestedEffectiveDate: request.requestedEffectiveDate,
           reason: request.reason,
           representativeConfirmation: {
-            method,
+            method: 'IN_PERSON',
             confirmedOn,
-            evidenceFileId,
             representativeFamilyMemberId: representative,
             ...(note.trim() ? { note: note.trim() } : {}),
           },
@@ -1521,7 +1575,7 @@ export function ConfirmationSheet({ request, etag, onClose, onDone }) {
   return (
     <DialogShell
       title="Ghi xác nhận trực tiếp"
-      description="Dùng khi người đại diện đã đồng ý nội dung thay đổi tại viện, qua điện thoại hoặc tin nhắn."
+      description="Người đại diện đã đồng ý nội dung thay đổi tại viện."
       onClose={onClose}
       footer={
         <>
@@ -1545,13 +1599,6 @@ export function ConfirmationSheet({ request, etag, onClose, onDone }) {
               error={shown('representative')}
               label="Người đại diện đã xác nhận"
             />
-            <Choices
-              label="Cách xác nhận"
-              options={CONFIRMATION_METHODS}
-              value={method}
-              onChange={setMethod}
-              error={shown('method')}
-            />
             <Field data-invalid={!!shown('confirmedOn') || undefined}>
               <FieldLabel htmlFor="change-confirmed-on" className={LABEL}>
                 Ngày xác nhận
@@ -1568,20 +1615,8 @@ export function ConfirmationSheet({ request, etag, onClose, onDone }) {
             </Field>
           </FieldGroup>
         </SectionCard>
-        <SectionCard title="Bằng chứng & Ghi chú">
+        <SectionCard title="Ghi chú">
           <FieldGroup>
-            <Field data-invalid={!!shown('evidence') || undefined}>
-              <FieldLabel htmlFor="change-evidence" className={LABEL}>
-                Bằng chứng xác nhận
-              </FieldLabel>
-              <FileInput
-                id="change-evidence"
-                accept={EVIDENCE_ACCEPT}
-                onChange={(e) => setEvidence(e.target.files?.[0] ?? null)}
-              />
-              <FieldDescription>{`${EVIDENCE_HINTS[method] ?? ''} PDF, JPG hoặc PNG, tối đa 10 MB.`}</FieldDescription>
-              {shown('evidence') && <FieldError>{shown('evidence')}</FieldError>}
-            </Field>
             <Field data-invalid={!!shown('note') || undefined}>
               <FieldLabel htmlFor="change-confirmation-note" className={LABEL}>
                 Ghi chú xác nhận
@@ -1590,20 +1625,11 @@ export function ConfirmationSheet({ request, etag, onClose, onDone }) {
                 id="change-confirmation-note"
                 rows={2}
                 maxLength={NOTE_MAX}
-                placeholder={NOTE_SUGGESTIONS[method]}
+                placeholder="Ghi chú thêm, nếu có"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
               />
               <FieldDescription>{`${note.length}/${NOTE_MAX} ký tự`}</FieldDescription>
-              {!note.trim() && (
-                <Button
-                  variant="outline"
-                  className="h-10 self-start"
-                  onClick={() => setNote(NOTE_SUGGESTIONS[method] ?? '')}
-                >
-                  Dùng ghi chú gợi ý
-                </Button>
-              )}
               {shown('note') && <FieldError>{shown('note')}</FieldError>}
             </Field>
           </FieldGroup>

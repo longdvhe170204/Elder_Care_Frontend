@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileUp, Plus, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
+import { Eye, EyeOff, FileUp, Plus, Trash2 } from 'lucide-react'
 import { postResidentsByResidentIdPrescriptionsNewPrescription } from '@/api/api006'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,16 +9,13 @@ import { loadFileUrl, uploadFile } from '@/common/files'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { loadPrescriptionBoard } from './prescriptions'
+import { PrescriptionDocViewer } from './PrescriptionDocViewer'
 import { ResidentPicker } from './ResidentPicker'
 import { todayVN } from './doseRound'
 import { OPEN, SLOT, lineToItem, ordersToStop, splitTimes } from './newPrescription'
 
 // Q-520: nhập đơn thuốc mới thay phiếu đối chiếu. Cả đơn nhập một lần; lưu là thuốc theo đơn cũ ngừng hết, thuốc mới
 // dùng ngay; thuốc dùng khi cần theo dặn gia đình giữ hoặc ngừng theo ý kiến bác sĩ khám trên danh sách thuốc in.
-// Phóng to ảnh đơn gốc để đọc khi nhập: 100% là vừa khung, mỗi bước 25%
-const ZOOM_MIN = 100
-const ZOOM_MAX = 300
-const ZOOM_STEP = 25
 const emptyLine = () => ({ name: '', strength: '', dose: '1', unit: 'viên', times: '08:00', note: '', endDate: '', qty: '', expiry: '' })
 
 export function NewPrescriptionPanel({ initialResident = null, onResidentChange, onSaved, onDone }) {
@@ -33,7 +30,8 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
   })
   // Ảnh/PDF đơn gốc: tải lên ngay, xem cạnh bảng thuốc khi nhập; lưu đơn thì gắn vào thuốc (Q-520)
   const [doc, setDoc] = useState(null)
-  const [zoom, setZoom] = useState(ZOOM_MIN)
+  // Đơn gốc chỉ mở khi người nhập bấm xem, để bảng thuốc đủ rộng
+  const [showDoc, setShowDoc] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [lines, setLines] = useState([emptyLine()])
   const [prnMarks, setPrnMarks] = useState({})
@@ -68,7 +66,7 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
       const fileId = await uploadFile(file)
       const url = await loadFileUrl(fileId).catch(() => URL.createObjectURL(file))
       setDoc({ name: file.name, type: file.type, url })
-      setZoom(ZOOM_MIN)
+      setShowDoc(false)
       setHeader((h) => ({ ...h, fileId }))
     } catch (e) {
       setProblem(problemOf(e))
@@ -83,6 +81,7 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
     setBoard(null)
     setLines([emptyLine()])
     setDoc(null)
+    setShowDoc(false)
     setHeader((h) => ({ ...h, fileId: null }))
     setPrnMarks({})
     setIssues([])
@@ -241,10 +240,18 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
                 onChange={(e) => chooseFile(e.target.files?.[0])}
               />
             </label>
-            {doc && <span className="type-body-sm text-muted-foreground">Đơn gốc: {doc.name} · lưu kèm thuốc khi lưu đơn</span>}
+            {doc && (
+              <>
+                <Button type="button" variant="outline" size="sm" aria-pressed={showDoc} onClick={() => setShowDoc((v) => !v)}>
+                  {showDoc ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+                  {showDoc ? 'Ẩn đơn gốc' : 'Xem đơn gốc'}
+                </Button>
+                <span className="type-body-sm text-muted-foreground">Đơn gốc: {doc.name} · lưu kèm thuốc khi lưu đơn</span>
+              </>
+            )}
           </div>
 
-          <div className={cn('grid gap-4', doc && 'xl:grid-cols-[minmax(0,1fr)_380px]')}>
+          <div className={cn('grid gap-4', doc && showDoc && 'xl:grid-cols-[minmax(0,1fr)_380px]')}>
           <div className="flex flex-col gap-2">
             <h3 className="type-label">Các thuốc trong đơn ({filled.length})</h3>
             <datalist id="new-rx-catalog">
@@ -303,7 +310,7 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
                         <TableCell>
                           <Input aria-label={`Dùng đến ngày dòng ${i + 1}`} type="date" value={l.endDate} onChange={(e) => setLine(i, { endDate: e.target.value })} aria-invalid={errs.endDate ? true : undefined} />
                           {errs.endDate ? cellError(errs.endDate) : (
-                            <span className="text-xs font-normal text-muted-foreground">{endHint(l.endDate) ?? 'Trống là dùng lâu dài'}</span>
+                            <span className="text-xs font-normal text-muted-foreground">{endHint(l.endDate)}</span>
                           )}
                         </TableCell>
                         <TableCell>
@@ -335,38 +342,7 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
               </Button>
             </div>
           </div>
-          {doc && (
-            <figure className="flex flex-col gap-1">
-              <figcaption className="flex items-center justify-between gap-2">
-                <span className="type-label">Đơn gốc</span>
-                {doc.type !== 'application/pdf' && (
-                  <span className="flex items-center gap-1">
-                    <Button type="button" variant="outline" size="icon-sm" aria-label="Thu nhỏ đơn" disabled={zoom <= ZOOM_MIN} onClick={() => setZoom((z) => Math.max(ZOOM_MIN, z - ZOOM_STEP))}>
-                      <ZoomOut className="size-4" aria-hidden />
-                    </Button>
-                    <span className="type-body-sm w-12 text-center tabular-nums" aria-live="polite">{`${zoom}%`}</span>
-                    <Button type="button" variant="outline" size="icon-sm" aria-label="Phóng to đơn" disabled={zoom >= ZOOM_MAX} onClick={() => setZoom((z) => Math.min(ZOOM_MAX, z + ZOOM_STEP))}>
-                      <ZoomIn className="size-4" aria-hidden />
-                    </Button>
-                    <Button type="button" variant="ghost" size="sm" disabled={zoom === ZOOM_MIN} onClick={() => setZoom(ZOOM_MIN)}>
-                      Vừa khung
-                    </Button>
-                  </span>
-                )}
-              </figcaption>
-              {doc.type === 'application/pdf' ? (
-                <iframe title="Đơn thuốc gốc" src={doc.url} className="h-[480px] w-full rounded-xl border" />
-              ) : (
-                <div className="h-[480px] overflow-auto rounded-xl border">
-                  {zoom === ZOOM_MIN ? (
-                    <img src={doc.url} alt="Ảnh đơn thuốc gốc" className="h-full w-full object-contain" />
-                  ) : (
-                    <img src={doc.url} alt="Ảnh đơn thuốc gốc" className="h-auto max-w-none" style={{ width: `${zoom}%` }} />
-                  )}
-                </div>
-              )}
-            </figure>
-          )}
+          {doc && showDoc && <PrescriptionDocViewer key={doc.url} url={doc.url} type={doc.type} />}
           </div>
 
           {prnOrders.length > 0 && (

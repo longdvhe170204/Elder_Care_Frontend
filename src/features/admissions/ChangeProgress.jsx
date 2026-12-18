@@ -17,11 +17,19 @@ export function ChangeProgress({ progress }) {
   const headline = current
     ? `Bước ${position} trên ${total}: ${current.label}${failed ? ' không thành' : ''}`
     : `Đã xong ${total} bước`
+  // Bước đã xong và bước tiếp theo in đậm (D yêu cầu 2026-12-18)
   const done = steps.filter((s) => s.state === 'done').map((s) => s.label)
-  const left = steps.filter((s) => s.state === 'todo').map((s) => s.label)
-  const caption = [done.length > 0 && `Đã xong: ${done.join(', ')}.`, left.length > 0 && `Còn lại: ${left.join(', ')}.`]
-    .filter(Boolean)
-    .join(' ')
+  const todo = steps.filter((s) => s.state === 'todo').map((s) => s.label)
+  const next = current && !failed ? current.label : todo[0]
+  const left = todo.filter((label) => label !== next)
+  const strong = (labels) =>
+    labels.map((label, i) => (
+      <span key={label}>
+        {i > 0 && ', '}
+        <strong className="font-semibold text-foreground">{label}</strong>
+      </span>
+    ))
+  const caption = done.length > 0 || next || left.length > 0
 
   return (
     <div className="flex flex-col gap-2.5 rounded-xl border border-border/80 bg-muted/40 p-3.5 shadow-2xs">
@@ -40,7 +48,13 @@ export function ChangeProgress({ progress }) {
         ))}
       </div>
       <p className="type-label font-bold text-foreground">{headline}</p>
-      {caption && <p className="type-caption text-muted-foreground leading-relaxed">{caption}</p>}
+      {caption && (
+        <p className="type-caption text-muted-foreground leading-relaxed">
+          {done.length > 0 && <>Đã xong: {strong(done)}. </>}
+          {next && <>Tiếp theo: {strong([next])}. </>}
+          {left.length > 0 && <>Còn lại: {left.join(', ')}.</>}
+        </p>
+      )}
     </div>
   )
 }

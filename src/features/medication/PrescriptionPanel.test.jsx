@@ -99,6 +99,52 @@ describe('PrescriptionPanel', () => {
     expect(within(detail).getByRole('button', { name: 'Xem đơn gốc' })).toBeTruthy()
   })
 
+  it('Q520_bamXemDonGoc_moPopupGiuaMan_thuocCungDonVaAnhPhongTo', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:don', revokeObjectURL: () => {} }))
+    const rx = { type: 'EXTERNAL', facilityName: 'BV Bạch Mai', prescriberName: 'Nguyễn Văn A', prescribedAt: '2026-12-10', prescriptionFileId: 77 }
+    api.on('GET', '/residents/9/prescriptions', json(200, [
+      { ...ACTIVE, prescriber: rx, instructionNote: 'Sau ăn', endedAt: '2026-12-31' },
+      { ...ACTIVE, id: 8, medicationId: 2, prescriber: rx },
+      { ...ACTIVE, id: 9, prescriber: { ...rx, prescriptionFileId: 99 } },
+    ]))
+    api.on('GET', '/files/77', new Response(new Blob(['img'], { type: 'image/jpeg' }), { status: 200, headers: { 'Content-Type': 'image/jpeg' } }))
+    render(<PrescriptionPanel role="NURSING_STAFF" onSaved={() => {}} focus={{ resident: RESIDENT, prescriptionId: 7 }} />)
+    fireEvent.click(within(await lastDialog()).getByRole('button', { name: 'Xem đơn gốc' }))
+    const popup = await screen.findByRole('dialog', { name: /^Đơn gốc/ })
+    expect(within(popup).getByText('Đơn gốc · BV Bạch Mai')).toBeTruthy()
+    expect(within(popup).getByText('Bác sĩ Nguyễn Văn A · Kê ngày 10/12/2026')).toBeTruthy()
+    // Chỉ thuốc cùng tệp đơn gốc
+    expect(within(popup).getByText('Thuốc đã nhập từ đơn này (2)')).toBeTruthy()
+    expect(within(popup).getByText('Ghi chú: Sau ăn')).toBeTruthy()
+    expect(within(popup).getByText('Dùng đến 31/12/2026')).toBeTruthy()
+    const img = await within(popup).findByAltText('Ảnh đơn thuốc gốc')
+    fireEvent.click(within(popup).getByRole('button', { name: 'Phóng to đơn' }))
+    expect(img.style.width).toBe('125%')
+  })
+
+  it('Q520_bangThuoc_dongCoDonGoc_coNutDonGoc_moPopup', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:don', revokeObjectURL: () => {} }))
+    api.on('GET', '/residents/9/prescriptions', json(200, [
+      { ...ACTIVE, prescriber: { type: 'EXTERNAL', facilityName: 'BV Bạch Mai', prescriptionFileId: 77 } },
+      { ...ACTIVE, id: 8, medicationId: 2, prescriber: { type: 'INTERNAL' } },
+    ]))
+    api.on('GET', '/files/77', new Response(new Blob(['img'], { type: 'image/jpeg' }), { status: 200, headers: { 'Content-Type': 'image/jpeg' } }))
+    render(<PrescriptionPanel role="NURSING_STAFF" onSaved={() => {}} focus={{ resident: RESIDENT }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem đơn gốc của Amlodipin 5mg' }))
+    expect(screen.queryByRole('button', { name: /Xem đơn gốc của Amoxicillin/ })).toBeNull()
+    const popup = await screen.findByRole('dialog', { name: /^Đơn gốc/ })
+    expect(await within(popup).findByAltText('Ảnh đơn thuốc gốc')).toBeTruthy()
+  })
+
+  it('Q520_taiDonGocLoi_baoLoiTrongPopup', async () => {
+    api.on('GET', '/residents/9/prescriptions', json(200, [{ ...ACTIVE, prescriber: { type: 'EXTERNAL', facilityName: 'BV Bạch Mai', prescriptionFileId: 77 } }]))
+    api.on('GET', '/files/77', problem(403, 'FORBIDDEN', { detail: 'Không có quyền xem tệp' }))
+    render(<PrescriptionPanel role="NURSING_STAFF" onSaved={() => {}} focus={{ resident: RESIDENT, prescriptionId: 7 }} />)
+    fireEvent.click(within(await lastDialog()).getByRole('button', { name: 'Xem đơn gốc' }))
+    const popup = await screen.findByRole('dialog', { name: /^Đơn gốc/ })
+    expect(await within(popup).findByText(/Không có quyền xem tệp/)).toBeTruthy()
+  })
+
   it('moTuTiepNhanThuoc_chonSanNguoiVaMoDungDon', async () => {
     render(<PrescriptionPanel role="NURSING_STAFF" onSaved={() => {}} focus={{ resident: RESIDENT, prescriptionId: 7 }} />)
     const detail = await lastDialog()

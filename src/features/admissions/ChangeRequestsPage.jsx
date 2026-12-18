@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { PageHeader } from '@/common/PageHeader'
+import { CenterNotice } from '@/common/CenterNotice'
 import { PermissionDeniedState } from '@/common/PageState'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { formatDate } from '@/common/dateTime'
@@ -74,6 +75,8 @@ export function ChangeRequestsPage({ id: initialId, createFor, careLevel, onNavi
   )
   const [confirming, setConfirming] = useState(null)
   const [announcement, setAnnouncement] = useState('')
+  const [notice, setNotice] = useState('')
+  const closeNotice = useCallback(() => setNotice(''), [])
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
   const [dateFilter, setDateFilter] = useState('')
@@ -180,16 +183,17 @@ export function ChangeRequestsPage({ id: initialId, createFor, careLevel, onNavi
               canUpdate={can('RESIDENCY_CHANGE_REQUEST', 'UPDATE')}
               canConfirm={can('ADMISSION_CONTRACT_DEPOSIT', 'VIEW')}
               canApprove={can('RESIDENCY_CHANGE_REQUEST', 'APPROVE')}
-              canRecordOpinion={can('RESIDENCY_CHANGE_REQUEST', 'CREATE') || can('RESIDENCY_CHANGE_REQUEST', 'UPDATE')}
               onPrint={(r) => onNavigate('addendum-print', { id: r.approvalRequestId })}
               onEdit={(request) => setSheet({ request, etag: shown.etag })}
               onConfirm={(request) => setConfirming({ request, etag: shown.etag })}
               onReload={() => open(shown.request.approvalRequestId)}
               onSubmitted={changed}
+              onNotice={setNotice}
               Title={DialogTitle}
               Description={DialogDescription}
             />
           )}
+          <CenterNotice message={notice} onClose={closeNotice} />
         </DialogContent>
       </Dialog>
       <PageHeader
