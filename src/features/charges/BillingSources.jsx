@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { getContracts, getCostsBillingSources, postCostsItemsFromEvents } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card } from '@/components/ui/card'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { ProblemDialog } from '@/common/ProblemDialog'
 import { ResultDialog } from '@/common/ResultDialog'
 import { formatDate } from '@/common/dateTime'
@@ -87,6 +88,7 @@ export function BillingSources({ onChanged = () => {}, preset = null }) {
     }
   }, [preset])
   const residents = useResidentDirectory()
+  const fieldId = useId()
   const [loaded, setLoaded] = useState(null)
   const [rows, setRows] = useState(null)
   const [selected, setSelected] = useState([])
@@ -193,10 +195,11 @@ export function BillingSources({ onChanged = () => {}, preset = null }) {
           disabled={pending}
           onChange={(value) => change('residentId', value)}
         />
-        <label className="type-body-sm">
-          Loại nguồn
+        <Field>
+          <FieldLabel htmlFor={`${fieldId}-type`}>Loại nguồn</FieldLabel>
           <select
-            className={controlClass}
+            id={`${fieldId}-type`}
+            className={`${controlClass} w-full`}
             value={filter.type}
             disabled={pending}
             onChange={(e) => change('type', e.target.value)}
@@ -207,7 +210,7 @@ export function BillingSources({ onChanged = () => {}, preset = null }) {
               </option>
             ))}
           </select>
-        </label>
+        </Field>
         {preset ? (
           <p className="type-body-sm sm:col-span-2">
             {filter.from
@@ -216,19 +219,23 @@ export function BillingSources({ onChanged = () => {}, preset = null }) {
           </p>
         ) : (
           <>
-            <label className="type-body-sm">
-              Từ ngày
+            <Field>
+              <FieldLabel htmlFor={`${fieldId}-from`}>Từ ngày</FieldLabel>
               <Input
+                id={`${fieldId}-from`}
+                className="h-11"
                 type="date"
                 required
                 value={filter.from}
                 disabled={pending}
                 onChange={(e) => change('from', e.target.value)}
               />
-            </label>
-            <label className="type-body-sm">
-              Đến ngày
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${fieldId}-to`}>Đến ngày</FieldLabel>
               <Input
+                id={`${fieldId}-to`}
+                className="h-11"
                 type="date"
                 required
                 min={filter.from}
@@ -236,7 +243,7 @@ export function BillingSources({ onChanged = () => {}, preset = null }) {
                 disabled={pending}
                 onChange={(e) => change('to', e.target.value)}
               />
-            </label>
+            </Field>
           </>
         )}
         <div className="flex flex-wrap gap-2 sm:col-span-2">
@@ -247,10 +254,6 @@ export function BillingSources({ onChanged = () => {}, preset = null }) {
             Tra cứu nguồn
           </Button>
         </div>
-        <p className="type-caption text-muted-foreground sm:col-span-2">
-          Gom toàn bộ: tra mọi loại nguồn trong khoảng ngày và lập khoản Nháp cho các nguồn chưa có khoản. Tra cứu
-          nguồn: xem và chọn từng nguồn của một loại.
-        </p>
       </form>
       {collectHint && <p className="type-body-sm text-destructive">{collectHint}</p>}
       {collected && (
