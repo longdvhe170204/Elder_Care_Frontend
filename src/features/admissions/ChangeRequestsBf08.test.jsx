@@ -19,13 +19,6 @@ const BASE = {
   requestedEffectiveDate: '2026-11-25',
   reason: 'Gia đình đề nghị giặt là riêng',
   approvalRequestId: 12,
-  representativeConfirmationRequired: true,
-  representativeConfirmation: {
-    method: 'PHONE',
-    confirmedOn: '2026-11-19',
-    evidenceFileId: 70,
-    representativeFamilyMemberId: 44,
-  },
 }
 
 const PENDING_SIGNATURE = {
@@ -135,7 +128,7 @@ describe('BF-08 sửa đổi', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xem yêu cầu mã 12' }))
 
     const panel = await screen.findByRole('dialog')
-    expect(within(panel).getByText('Bước 4 trên 5: Ký phụ lục')).toBeInTheDocument()
+    expect(within(panel).getByText('Bước 3 trên 4: Ký phụ lục')).toBeInTheDocument()
     const alert = within(panel).getByRole('alert')
     expect(alert.className).toMatch(/bg-warning/)
     expect(within(alert).getByText(/Phụ lục số 02 chờ ký/)).toBeInTheDocument()
@@ -285,19 +278,10 @@ describe('BF-08 sửa đổi', () => {
     api.on('GET', '/residency-change-requests/12', json(200, pending, { ETag: '"6"' }))
     api.on('GET', '/approval-requests/12', json(200, { id: 12, allowedCommands: [] }))
     renderPage({ id: 12 })
-    expect(await screen.findByText('Xác nhận với người đại diện')).toBeInTheDocument()
+    expect(await screen.findByText('Gia đình đề nghị giặt là riêng')).toBeInTheDocument()
     await waitFor(() => expect(api.calls('GET', '/approval-requests/12')).toHaveLength(1))
     expect(screen.queryByRole('button', { name: 'Trả về nháp' })).not.toBeInTheDocument()
     expect(screen.queryByText('Ý kiến người cao tuổi')).not.toBeInTheDocument()
-  })
-
-  it('FR043a_chiTietXacNhan_hienTenNguoiDaiDienDaXacNhan', async () => {
-    const draft = { ...BASE, status: 'DRAFT' }
-    api.on('GET', '/residency-change-requests', json(200, [draft]))
-    api.on('GET', '/residency-change-requests/12', json(200, draft, { ETag: '"2"' }))
-    renderPage({ id: 12 })
-    expect(await screen.findByText('Người đại diện xác nhận')).toBeInTheDocument()
-    expect(await screen.findByText('Trần Văn Nam')).toBeInTheDocument()
   })
 
   it('W6_huyYeuCauNhap_guiLyDo', async () => {

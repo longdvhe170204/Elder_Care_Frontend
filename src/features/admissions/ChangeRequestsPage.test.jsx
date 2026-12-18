@@ -5,8 +5,8 @@ import { PermissionsProvider } from '@/common/permissions/permissions'
 import { ChangeRequestsPage } from './ChangeRequestsPage'
 
 // 004 T047 (US5; FR-037 → FR-047): lập yêu cầu thay đổi lưu trú ở Nháp (loại thay đổi, giá trị mới, ngày hiệu lực mong muốn,
-// lý do), xem giá trị trước và ảnh hưởng chi phí, sửa Nháp kèm If-Match. Hành chính xác nhận với người đại diện kèm bằng chứng
-// rồi mới gửi duyệt (2026-11-20; api-000 submit); duyệt, từ chối dùng màn Yêu cầu phê duyệt. Bảng yêu cầu lọc theo trạng thái
+// lý do), xem giá trị trước và ảnh hưởng chi phí, sửa Nháp kèm If-Match, gửi duyệt ngay (không còn bước xác nhận với người
+// đại diện, Q-557; api-000 submit); duyệt, từ chối dùng màn Yêu cầu phê duyệt. Bảng yêu cầu lọc theo trạng thái
 // (GET /residency-change-requests), chọn dòng để mở; mã yêu cầu là approvalRequestId.
 
 let api
@@ -23,16 +23,6 @@ const REQUEST = {
   approvalRequestId: 12,
   status: 'DRAFT',
   requestedBy: 'Hoàng Thu Hà',
-  representativeConfirmationRequired: true,
-}
-
-const CONFIRMATION = {
-  method: 'PHONE',
-  confirmedOn: '2026-11-19',
-  evidenceFileId: 70,
-  note: 'Người đại diện đồng ý qua điện thoại',
-  recordedBy: 'Lê Hành Chính',
-  recordedAt: '2026-11-19T03:00:00Z',
 }
 
 function renderPage() {
@@ -45,7 +35,7 @@ function renderPage() {
 
 // Dòng yêu cầu là nút ghi họ tên người cao tuổi (DESIGN.md 5.1, 9.2 điểm 10)
 async function openRequest() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }, { timeout: 3000 }))
   await screen.findByText('Sau đợt đánh giá mới')
 }
 
@@ -113,12 +103,11 @@ describe('ChangeRequestsPage', () => {
     expect(screen.getByText(/Đặc biệt/)).toBeInTheDocument()
     expect(screen.getByText(/5\.000\.000/)).toBeInTheDocument()
     expect(screen.getByText(/8\.000\.000/)).toBeInTheDocument()
-    // ở cột Trạng thái của bảng; trong chi tiết hiện nhãn trạng thái ở đầu khối
-    expect(screen.getAllByText('Chưa xác nhận với người đại diện')).toHaveLength(1)
-    expect(screen.getByText('Chưa xác nhận')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Gửi duyệt' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Ghi xác nhận trực tiếp' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Gửi người đại diện xác nhận' })).toBeInTheDocument()
+    // Q-557: không còn xác nhận với người đại diện, Nháp gửi duyệt ngay
+    expect(screen.queryByText('Chưa xác nhận với người đại diện')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ghi xác nhận trực tiếp' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Gửi người đại diện xác nhận' })).not.toBeInTheDocument()
   })
 
   // BF-08: cột Ngày hiệu lực hiện ngày thực tế (của phụ lục); chưa có thì ghi rõ là ngày mong muốn
@@ -232,98 +221,22 @@ describe('ChangeRequestsPage', () => {
     expect(within(dialog).queryByText('Xác nhận với người đại diện')).not.toBeInTheDocument()
   })
 
-  it('ghiXacNhanTrucTiep_gapTrucTiep_khongBangChung_guiNoiDungCuKemXacNhanVaIfMatch', async () => {
-    // D yêu cầu 2026-12-18 (Q-549): chỉ ghi xác nhận khi gặp trực tiếp, không còn gọi điện, tin nhắn, bằng chứng
-    api.on('PUT', '/residency-change-requests/12', json(200, {}))
-    renderPage()
-    await openRequest()
-    fireEvent.click(screen.getByRole('button', { name: 'Ghi xác nhận trực tiếp' }))
-    const dialog = await screen.findByRole('dialog')
-    await within(dialog).findByRole('option', { name: 'Trần Văn Nam' })
-    expect(within(dialog).queryByRole('button', { name: 'Gọi điện' })).not.toBeInTheDocument()
-    expect(within(dialog).queryByRole('button', { name: 'Tin nhắn' })).not.toBeInTheDocument()
-    expect(within(dialog).queryByLabelText('Bằng chứng xác nhận')).not.toBeInTheDocument()
-    expect(within(dialog).queryByRole('button', { name: 'Dùng ghi chú gợi ý' })).not.toBeInTheDocument()
-    expect(within(dialog).getByLabelText('Ghi chú xác nhận')).toHaveAttribute('placeholder', 'Ghi chú thêm, nếu có')
-    fireEvent.change(within(dialog).getByLabelText('Người đại diện đã xác nhận'), { target: { value: '44' } })
-    fireEvent.change(within(dialog).getByLabelText('Ngày xác nhận'), { target: { value: '2026-11-19' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu xác nhận' }))
-
-    await waitFor(() => expect(api.calls('PUT', '/residency-change-requests/12')).toHaveLength(1))
-    expect(api.calls('POST', '/files')).toHaveLength(0)
-    const call = api.calls('PUT', '/residency-change-requests/12')[0][1]
-    expect(call.headers['If-Match']).toBe('"2"')
-    const body = JSON.parse(call.body)
-    expect(body).toMatchObject({
-      contractId: 31,
-      changeTypes: ['CARE_LEVEL'],
-      newValue: { careLevel: 'SPECIAL' },
-      requestedEffectiveDate: '2026-11-20',
-      reason: 'Sau đợt đánh giá mới',
-      representativeConfirmation: { method: 'IN_PERSON', confirmedOn: '2026-11-19', representativeFamilyMemberId: 44 },
-    })
-    expect(body.representativeConfirmation).not.toHaveProperty('evidenceFileId')
-    expect(body.representativeConfirmation).not.toHaveProperty('note')
-  })
-
   it('tienTrinh_buocDaXongVaBuocTiepTheo_inDam', async () => {
     // D yêu cầu 2026-12-18: tô đậm bước đã xong và bước tiếp theo
     renderPage()
     await openRequest()
     const done = screen.getByText('Lập yêu cầu', { selector: 'strong' })
-    expect(done.closest('p')).toHaveTextContent('Đã xong: Lập yêu cầu. Tiếp theo: Xác nhận người đại diện. Còn lại: Gửi duyệt, Ký phụ lục, Áp dụng.')
-    expect(screen.getByText('Xác nhận người đại diện', { selector: 'strong' })).toBeInTheDocument()
+    expect(done.closest('p')).toHaveTextContent('Đã xong: Lập yêu cầu. Tiếp theo: Gửi duyệt. Còn lại: Ký phụ lục, Áp dụng.')
+    expect(screen.getByText('Gửi duyệt', { selector: 'strong' })).toBeInTheDocument()
     expect(screen.queryByText('Ký phụ lục', { selector: 'strong' })).not.toBeInTheDocument()
   })
 
-  it('xacNhan_ngayTuongLai_baoTaiO', async () => {
-    renderPage()
-    await openRequest()
-    fireEvent.click(screen.getByRole('button', { name: 'Ghi xác nhận trực tiếp' }))
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.change(within(dialog).getByLabelText('Ngày xác nhận'), { target: { value: '2999-01-01' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu xác nhận' }))
-    expect(await within(dialog).findByText('Ngày xác nhận không được sau hôm nay')).toBeInTheDocument()
-    expect(api.calls('PUT', '/residency-change-requests/12')).toHaveLength(0)
-  })
-
-  it('FR_043c_bangYeuCau_hienTrangThaiXacNhanCuaNguoiDaiDien', async () => {
-    api.on(
-      'GET',
-      '/residency-change-requests',
-      json(200, [{ ...REQUEST, confirmationRequest: { id: 3, status: 'AWAITING', sentAt: '2026-11-20T02:00:00Z' } }]),
-    )
-    renderPage()
-    expect(await screen.findByText('Chờ người đại diện trả lời')).toBeInTheDocument()
-  })
-
-  it('suaNhapDaCoXacNhan_canhBaoSeBoXacNhan', async () => {
-    api.on(
-      'GET',
-      '/residency-change-requests/12',
-      json(200, { ...REQUEST, representativeConfirmation: CONFIRMATION }, { ETag: '"4"' }),
-    )
-    renderPage()
-    await openRequest()
-    fireEvent.click(screen.getByRole('button', { name: 'Sửa yêu cầu nháp' }))
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText(/sẽ bỏ xác nhận của người đại diện/)).toBeInTheDocument()
-  })
-
-  it('daXacNhan_hienXacNhan_guiDuyetKemIfMatch', async () => {
-    api.on(
-      'GET',
-      '/residency-change-requests/12',
-      json(200, { ...REQUEST, representativeConfirmation: CONFIRMATION }, { ETag: '"4"' }),
-    )
+  it('Q555_nhap_guiDuyetNgay_kemIfMatch', async () => {
+    api.on('GET', '/residency-change-requests/12', json(200, REQUEST, { ETag: '"4"' }))
     api.on('POST', '/approval-requests/12/submit', json(200, {}))
     renderPage()
     await openRequest()
 
-    // Xác nhận với người đại diện: mỗi thông tin một dòng (góp ý test BF-08 2026-11-30)
-    expect(screen.getByText('Cách xác nhận')).toBeInTheDocument()
-    expect(screen.getByText('Lê Hành Chính, lúc 19/11/2026 10:00')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Xem bằng chứng' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Gửi duyệt' }))
     // Khung gửi duyệt (FR-043h): không có cảnh báo thì gửi ngay ở khung
     const sheet = await screen.findByRole('dialog')
@@ -333,68 +246,8 @@ describe('ChangeRequestsPage', () => {
     expect(api.calls('POST', '/approval-requests/12/submit')[0][1].headers['If-Match']).toBe('"4"')
   })
 
-  it('FR_043c_guiNguoiDaiDienXacNhan_kemIfMatch_taiLai', async () => {
-    api.on(
-      'POST',
-      '/residency-change-requests/12/send-for-confirmation',
-      json(200, { ...REQUEST, confirmationRequest: { id: 3, status: 'AWAITING', sentAt: '2026-11-20T02:00:00Z' } }),
-    )
-    renderPage()
-    await openRequest()
-    expect(screen.queryByText(/Gửi người đại diện xác nhận trên ứng dụng/)).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi người đại diện xác nhận' }))
-
-    await waitFor(() => expect(api.calls('POST', '/residency-change-requests/12/send-for-confirmation')).toHaveLength(1))
-    expect(api.calls('POST', '/residency-change-requests/12/send-for-confirmation')[0][1].headers['If-Match']).toBe('"2"')
-    // Gửi xong hiện hộp báo giữa màn, tự ẩn sau 5 giây
-    expect(await screen.findByRole('status', { name: 'Đã gửi' })).toHaveTextContent('Đã gửi người đại diện xác nhận trên ứng dụng.')
-    await waitFor(() => expect(screen.queryByRole('status', { name: 'Đã gửi' })).not.toBeInTheDocument(), { timeout: 6000 })
-  }, 10000)
-
-  it('FR_043c_nguoiDaiDienKhongDongY_hienLyDo_choGuiLai', async () => {
-    api.on(
-      'GET',
-      '/residency-change-requests/12',
-      json(
-        200,
-        {
-          ...REQUEST,
-          confirmationRequest: {
-            id: 3,
-            status: 'DECLINED',
-            sentAt: '2026-11-19T02:00:00Z',
-            respondedAt: '2026-11-20T02:00:00Z',
-            declineReason: 'Gia đình muốn giữ mức cũ',
-          },
-        },
-        { ETag: '"2"' },
-      ),
-    )
-    renderPage()
-    await openRequest()
-    expect(screen.getByText(/Người đại diện không đồng ý .* Lý do: Gia đình muốn giữ mức cũ/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Gửi lại cho người đại diện' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Gửi duyệt' })).not.toBeInTheDocument()
-  })
-
-  it('FR_043c_nguoiDaiDienDongY_choGuiDuyet', async () => {
-    api.on(
-      'GET',
-      '/residency-change-requests/12',
-      json(
-        200,
-        { ...REQUEST, confirmationRequest: { id: 3, status: 'ACCEPTED', respondedAt: '2026-11-20T02:00:00Z' } },
-        { ETag: '"2"' },
-      ),
-    )
-    renderPage()
-    await openRequest()
-    expect(screen.getByText(/Người đại diện đã đồng ý trên ứng dụng/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Gửi người đại diện xác nhận' })).not.toBeInTheDocument()
-  })
-
-  it('bacSi_xemNhapChuaXacNhan_baoDaChuyenHanhChinh_khongGuiDuyet', async () => {
+  // BF-08 bước 1: Bác sĩ không tự gửi duyệt (backend chặn 403, FR_039a); Q-557 không còn nút xác nhận
+  it('bacSi_xemNhap_baoDaChuyenHanhChinh_khongGuiDuyet', async () => {
     api.on(
       'GET',
       '/me/permissions',
@@ -994,19 +847,10 @@ describe('ChangeRequestsPage: giao diện danh sách và khung chi tiết', () =
     renderPage()
     await openRequest()
     const panel = screen.getByRole('dialog')
-    expect(within(panel).getByText('Bước 2 trên 5: Xác nhận người đại diện')).toBeInTheDocument()
+    expect(within(panel).getByText('Bước 2 trên 4: Gửi duyệt')).toBeInTheDocument()
     const bar = within(panel).getByRole('progressbar', { name: 'Tiến trình yêu cầu' })
     expect(bar).toHaveAttribute('aria-valuenow', '2')
-    expect(bar).toHaveAttribute('aria-valuemax', '5')
-  })
-
-  it('A_chiTiet_chuaXacNhanNguoiDaiDien_laAlertChuY_khongPhaiChuDo', async () => {
-    renderPage()
-    await openRequest()
-    const panel = screen.getByRole('dialog')
-    const badge = within(panel).getByText('Chưa xác nhận')
-    expect(badge.className).toMatch(/bg-warning/)
-    expect(panel.innerHTML).not.toMatch(/text-destructive/)
+    expect(bar).toHaveAttribute('aria-valuemax', '4')
   })
 
   it('A_chiTiet_nutChinhDuyNhatOChanKhung', async () => {
@@ -1014,7 +858,7 @@ describe('ChangeRequestsPage: giao diện danh sách và khung chi tiết', () =
     await openRequest()
     const panel = screen.getByRole('dialog')
     const footer = within(panel).getByRole('group', { name: 'Lệnh của yêu cầu' })
-    expect(within(footer).getByRole('button', { name: 'Gửi người đại diện xác nhận' })).toBeInTheDocument()
+    expect(within(footer).getByRole('button', { name: 'Gửi duyệt' })).toBeInTheDocument()
     // một nút chính (nền xanh đêm), các nút còn lại là nút phụ
     expect(footer.querySelectorAll('button.bg-primary')).toHaveLength(1)
   })

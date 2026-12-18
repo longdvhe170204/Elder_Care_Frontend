@@ -1,16 +1,8 @@
-import { formatDate, formatDateTime } from '@/common/dateTime'
+import { formatDate } from '@/common/dateTime'
 import { PERIODS_OF_RESIDENCE } from './admissionLabels'
 
-// Kiểm tra và gợi ý cho form yêu cầu thay đổi lưu trú (004 FR-037 → FR-041) và phần Hành chính xác nhận với người đại diện
-// kèm bằng chứng trước khi gửi Quản lý viện duyệt (chủ dự án yêu cầu 2026-11-20; api-004
-// ResidencyChangeRepresentativeConfirmation). Hàm thuần, không gọi API; backend vẫn kiểm lại khi lưu, gửi duyệt và duyệt.
-
-// Cách xác nhận: chỉ còn gặp trực tiếp (Q-549); hai giá trị cũ để hiển thị xác nhận đã ghi trước đó
-export const CONFIRMATION_METHODS = [
-  ['IN_PERSON', 'Gặp trực tiếp'],
-  ['PHONE', 'Gọi điện'],
-  ['MESSAGE', 'Tin nhắn'],
-]
+// Kiểm tra và gợi ý cho form yêu cầu thay đổi lưu trú (004 FR-037 → FR-041). Không còn bước xác nhận với người đại diện
+// (Q-557). Hàm thuần, không gọi API; backend vẫn kiểm lại khi lưu, gửi duyệt và duyệt.
 
 // dayOfWeek của backend: 1 là thứ Hai, 7 là Chủ nhật
 export const WEEKDAYS = [
@@ -25,7 +17,6 @@ export const WEEKDAYS = [
 
 export const EVIDENCE_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
 export const EVIDENCE_ACCEPT = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png'
-export const NOTE_MAX = 500
 
 // Ngày theo giờ máy, dạng yyyy-mm-dd
 export function isoDate(date = new Date()) {
@@ -124,32 +115,6 @@ export function validateChange({ types, value, date, contract, today }) {
   return errors
 }
 
-// Lỗi theo ô của phần xác nhận trực tiếp với người đại diện (Q-549: chỉ gặp trực tiếp, không bằng chứng)
-export function validateConfirmation({ confirmedOn, note }, today = isoDate()) {
-  const errors = {}
-  if (!confirmedOn) errors.confirmedOn = 'Nhập ngày xác nhận'
-  else if (confirmedOn > today) errors.confirmedOn = 'Ngày xác nhận không được sau hôm nay'
-  if ((note ?? '').length > NOTE_MAX) errors.note = `Ghi chú tối đa ${NOTE_MAX} ký tự`
-  return errors
-}
-
-// Trạng thái xác nhận với người đại diện của yêu cầu cần xác nhận (FR-043a, FR-043c); null khi không cần xác nhận. done:
-// đã đủ để gửi duyệt; attention: cần Hành chính làm tiếp.
-export function confirmationState(r) {
-  if (!r.representativeConfirmationRequired) return null
-  if (r.representativeConfirmation) return { text: 'Đã ghi xác nhận trực tiếp', done: true }
-  switch (r.confirmationRequest?.status) {
-    case 'ACCEPTED':
-      return { text: 'Người đại diện đã đồng ý', done: true }
-    case 'AWAITING':
-      return { text: 'Chờ người đại diện trả lời', done: false }
-    case 'DECLINED':
-      return { text: 'Người đại diện không đồng ý', done: false, attention: true }
-    default:
-      return { text: 'Chưa xác nhận với người đại diện', done: false, attention: true }
-  }
-}
-
 // Trạng thái phụ lục (004 FR-043d, FR-043f; api-004 Addendum.status)
 export const ADDENDUM_STATUS = {
   PENDING_SIGNATURE: 'Chờ ký',
@@ -193,26 +158,22 @@ export function displayStatus(r, requestLabels, now = new Date()) {
 
 // Tiến trình của một yêu cầu theo BF-08 (DESIGN.md 7.2 change-progress). Chỉ đọc trạng thái đã ghi của yêu cầu và phụ lục,
 // không tự suy bước chưa có dữ liệu (Q-306, Q-307). Mọi yêu cầu đều phải ký phụ lục (Q-492, bỏ thay đổi nhỏ);
-// yêu cầu người đại diện tự gửi qua cổng không cần xác nhận thêm (representativeConfirmationRequired = false). Ý kiến người
-// cao tuổi không chặn luồng nên không là một bước. Yêu cầu Từ chối, Hủy, Được thay thế không có tiến trình (null).
+// không còn bước xác nhận với người đại diện (Q-557). Ý kiến người cao tuổi không chặn luồng nên không là một bước. Yêu cầu Từ chối, Hủy, Được thay thế không có tiến trình (null).
 // state: done, current, todo, failed (Áp dụng không thành).
 const STEP_LABELS = {
   draft: 'Lập yêu cầu',
-  confirm: 'Xác nhận người đại diện',
   approve: 'Duyệt',
   sign: 'Ký phụ lục',
   apply: 'Áp dụng',
 }
 
 export function changeSteps(r) {
-  const needsConfirmation = !!r.representativeConfirmationRequired
-  const confirmed = !!r.representativeConfirmation || r.confirmationRequest?.status === 'ACCEPTED'
-  const keys = ['draft', needsConfirmation && 'confirm', 'approve', 'sign', 'apply'].filter(Boolean)
+  const keys = ['draft', 'approve', 'sign', 'apply']
 
   let currentKey
   switch (r.status) {
     case 'DRAFT':
-      currentKey = needsConfirmation && !confirmed ? 'confirm' : 'approve'
+      currentKey = 'approve'
       break
     case 'PENDING_APPROVAL':
       currentKey = 'approve'
@@ -307,20 +268,4 @@ export function serviceChoices(catalog, contractLines, level) {
     items: (catalog ?? []).filter((s) => s.type === type && s.status === 'ACTIVE' && !inContract.has(s.id)),
   })).filter((g) => g.items.length > 0)
   return { removable, addGroups }
-}
-
-// Lần gửi người đại diện xác nhận trên ứng dụng mới nhất (FR-043c) thành một câu
-export function confirmationRequestText(r) {
-  switch (r.status) {
-    case 'AWAITING':
-      return `Đã gửi người đại diện xác nhận trên ứng dụng lúc ${formatDateTime(r.sentAt)}, đang chờ trả lời.`
-    case 'ACCEPTED':
-      return `Người đại diện đã đồng ý trên ứng dụng lúc ${formatDateTime(r.respondedAt)}.`
-    case 'DECLINED':
-      return `Người đại diện không đồng ý lúc ${formatDateTime(r.respondedAt)}. Lý do: ${r.declineReason ?? '—'}`
-    case 'SUPERSEDED':
-      return 'Nội dung đã sửa sau lần gửi người đại diện: cần gửi lại để người đại diện xác nhận.'
-    default:
-      return null
-  }
 }

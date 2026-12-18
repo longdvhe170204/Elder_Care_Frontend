@@ -11,20 +11,17 @@ import {
   getResidents,
   getResidentsById,
   getResidentsByIdAssessments,
-  getResidentsByResidentIdRelationships,
   getServices,
   postResidencyChangeRequests,
-  postResidencyChangeRequestsByIdSendForConfirmation,
   putResidencyChangeRequestsById,
 } from '@/api'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
-import { formatDate, formatDateTime } from '@/common/dateTime'
+import { formatDate } from '@/common/dateTime'
 import { openFile } from '@/common/files'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
@@ -44,14 +41,9 @@ import {
   plain,
 } from './admissionLabels'
 import {
-  CONFIRMATION_METHODS,
-  NOTE_MAX,
   WEEKDAYS,
-  isoDate,
   requiredCompanions,
   validateChange,
-  validateConfirmation,
-  confirmationState,
   ADDENDUM_STATUS,
   WARNING_LABELS,
   addendumNoText,
@@ -62,7 +54,6 @@ import {
   supplementLevelError,
   SUPPLEMENT_LEVEL,
   SUPPLEMENT_LEVEL_HINT,
-  confirmationRequestText,
 } from './changeRequestRules'
 import { CHANGE_TYPE_ICONS, CHANGE_TYPE_TONES } from './changeTypeIcons'
 
@@ -71,7 +62,6 @@ import { ChangeProgress } from './ChangeProgress'
 import { Choices, DialogShell, InfoRows, ReasonField, SectionCard } from './FormParts'
 import {
   ReasonCommandSheet,
-  RepresentativeSelect,
   SignatureSheet,
   SubmitSheet,
 } from './ChangeActions'
@@ -80,46 +70,9 @@ import { arrivalScheduleDiff } from './arrivalSchedule'
 import { TimeField } from '@/common/TimeField'
 
 // Yêu cầu thay đổi lưu trú (004 T047; US5, FR-037 → FR-047). Lập, sửa ở Nháp; gửi duyệt ở màn này hoặc màn Yêu cầu phê
-// duyệt (api-000). Giá trị trước và ảnh hưởng chi phí do hệ thống điền (FR-038). Yêu cầu do Hành chính hoặc Bác sĩ lập chỉ
-// gửi Quản lý viện duyệt được khi Hành chính đã xác nhận với người đại diện, kèm bằng chứng (chủ dự án yêu cầu 2026-11-20).
+// duyệt (api-000). Giá trị trước và ảnh hưởng chi phí do hệ thống điền (FR-038). Không còn bước xác nhận với người đại diện
+// trước khi gửi duyệt (Q-557, D chốt 2026-12-18): gia đình đồng ý bằng việc ký phụ lục.
 
-// Họ tên người thân theo quan hệ của người cao tuổi (kể cả quan hệ đã kết thúc); null khi chưa tải hoặc không xem được
-function useFamilyMemberName(residentId, familyMemberId) {
-  const [name, setName] = useState(null)
-  useEffect(() => {
-    let live = true
-    if (!residentId || !familyMemberId) return
-    getResidentsByResidentIdRelationships({ path: { residentId } })
-      .then(({ data }) => {
-        const found = (data ?? []).find((r) => r.familyMember?.id === familyMemberId)
-        if (live) setName(found?.familyMember?.fullName ?? null)
-      })
-      .catch(() => { })
-    return () => {
-      live = false
-    }
-  }, [residentId, familyMemberId])
-  return name
-}
-
-// Xác nhận với người đại diện, mỗi thông tin một dòng (góp ý test BF-08 2026-11-30); recordedBy là tên ở api-004, là mã
-// tài khoản trong nội dung thô của api-000. Người đã xác nhận (R16) lấy tên theo quan hệ của người cao tuổi; không xem
-// được tên thì hiện mã.
-function ConfirmationDetails({ c, confirmerName }) {
-  const recorder = typeof c.recordedBy === 'string' ? c.recordedBy : null
-  const recordedAt = c.recordedAt ? formatDateTime(c.recordedAt) : null
-  const rows = [
-    ['Cách xác nhận', labelOf(CONFIRMATION_METHODS, c.method)],
-    ['Ngày xác nhận', formatDate(c.confirmedOn)],
-    c.representativeFamilyMemberId && [
-      'Người đại diện xác nhận',
-      confirmerName ?? `Người thân mã ${c.representativeFamilyMemberId}`,
-    ],
-    (recorder || recordedAt) && ['Người ghi', [recorder, recordedAt && `lúc ${recordedAt}`].filter(Boolean).join(', ')],
-    c.note && ['Ghi chú', c.note],
-  ].filter(Boolean)
-  return <InfoRows rows={rows} className="gap-y-1.5" />
-}
 
 // Nội dung thay đổi (trước, sau theo loại) và ảnh hưởng chi phí; dùng ở màn này và màn Yêu cầu phê duyệt (nội dung yêu cầu
 // phê duyệt loại M02.RESIDENCY_CHANGE cùng các trường changeTypes, previousValue, newValue, costImpact).
@@ -198,15 +151,12 @@ export function ChangeContent({
   content,
   headingClassName = 'type-card-title',
   variant = 'plain',
-  showConfirmation = true,
   compact = false,
   boxed = false,
 }) {
   const cards = variant === 'cards'
   const wrapCards = cards || boxed
   const types = content.changeTypes ?? []
-  const confirmation = showConfirmation ? content.representativeConfirmation : null
-  const confirmerName = useFamilyMemberName(content.residentId, confirmation?.representativeFamilyMemberId)
   const needsNames =
     types.includes('BED') ||
     types.includes('SERVICE') ||
@@ -281,35 +231,6 @@ export function ChangeContent({
             {costBody}
           </section>
         ))}
-      {confirmation &&
-        (wrapCards ? (
-          <SectionCard title="Xác nhận với người đại diện">
-            <ConfirmationDetails c={confirmation} confirmerName={confirmerName} />
-            {confirmation.evidenceFileId && (
-              <Button
-                variant="outline"
-                className="h-10 self-start rounded-lg"
-                onClick={() => openFile(confirmation.evidenceFileId).catch(() => {})}
-              >
-                Xem bằng chứng
-              </Button>
-            )}
-          </SectionCard>
-        ) : (
-          <section className="flex flex-col gap-2">
-            <h3 className={headingClassName}>Xác nhận với người đại diện</h3>
-            <ConfirmationDetails c={confirmation} confirmerName={confirmerName} />
-            {confirmation.evidenceFileId && (
-              <Button
-                variant="outline"
-                className="h-11 self-start"
-                onClick={() => openFile(confirmation.evidenceFileId).catch(() => {})}
-              >
-                Xem bằng chứng
-              </Button>
-            )}
-          </section>
-        ))}
     </>
   )
 }
@@ -326,14 +247,10 @@ export function ChangeRequestView({
   Title = 'h2',
   Description = 'p',
   onEdit,
-  onConfirm,
   onReload,
   onSubmitted,
-  onNotice,
   onPrint,
 }) {
-  const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState(null)
   // Khung lệnh đang mở: sign, submit, return-to-draft, cancel (BF-08 sửa đổi)
   const [action, setAction] = useState(null)
 
@@ -355,28 +272,7 @@ export function ChangeRequestView({
   }, [decidable, request.approvalRequestId, commandsKey])
 
   const draft = request.status === 'DRAFT'
-  const sent = request.confirmationRequest
-  const confirmation = request.representativeConfirmation
-  const confirmerName = useFamilyMemberName(request.residentId, confirmation?.representativeFamilyMemberId)
-  const state = confirmationState(request)
-  const needsConfirmation = !!state && !state.done
 
-  async function sendToRepresentative() {
-    setBusy(true)
-    setFailure(null)
-    try {
-      await postResidencyChangeRequestsByIdSendForConfirmation({
-        path: { id: request.approvalRequestId },
-        headers: { ...newKey(), 'If-Match': etag },
-      })
-      onReload()
-      onNotice?.('Đã gửi người đại diện xác nhận trên ứng dụng.')
-    } catch (e) {
-      setFailure(problemOf(e))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const addendum = request.addendum
   const pendingSignature = request.status === 'APPROVED' && addendum?.status === 'PENDING_SIGNATURE'
@@ -413,10 +309,6 @@ export function ChangeRequestView({
               ['Hợp đồng', contractNumber ?? `Mã ${request.contractId}`],
               ['Ngày hiệu lực mong muốn', formatDate(request.requestedEffectiveDate)],
               request.requestedBy && ['Người lập', request.requestedBy],
-              request.representativeConfirmationRequired === false && [
-                'Nguồn lập',
-                'Người đại diện tự gửi qua cổng (không cần xác nhận thêm)',
-              ],
               request.assessedCareLevel &&
                 request.changeTypes?.includes('CARE_LEVEL') && [
                   'Đánh giá mức chăm sóc',
@@ -427,58 +319,12 @@ export function ChangeRequestView({
           />
         </SectionCard>
 
-        <ChangeContent content={request} variant="cards" showConfirmation={false} />
+        <ChangeContent content={request} variant="cards" />
 
-        {((state && (draft || sent)) || confirmation) && (
-          <SectionCard
-            title="Xác nhận với người đại diện"
-            action={
-              state &&
-              (state.done ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-success/15 px-2.5 py-0.5 text-xs font-semibold text-success-foreground border border-success/30">
-                  <span className="size-1.5 rounded-full bg-success-foreground" aria-hidden />
-                  Đã xác nhận
-                </span>
-              ) : sent?.status === 'AWAITING' ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400 border border-amber-500/30">
-                  <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" aria-hidden />
-                  Chờ phản hồi
-                </span>
-              ) : sent?.status === 'DECLINED' ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-destructive/15 px-2.5 py-0.5 text-xs font-semibold text-destructive border border-destructive/30">
-                  <span className="size-1.5 rounded-full bg-destructive" aria-hidden />
-                  {/* Kiểm thử BF-08 2026-12-14: không lẫn với Từ chối của Quản lý viện */}
-                  Không đồng ý
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-warning/20 px-2.5 py-0.5 text-xs font-semibold text-warning-foreground border border-warning/40">
-                  <span className="size-1.5 rounded-full bg-warning-foreground" aria-hidden />
-                  Chưa xác nhận
-                </span>
-              ))
-            }
-          >
-            {sent && (
-              <div className="rounded-lg border border-border/60 bg-muted/40 p-2.5 type-body-sm">
-                {confirmationRequestText(sent)}
-              </div>
-            )}
-            {confirmation && <ConfirmationDetails c={confirmation} confirmerName={confirmerName} />}
-            {confirmation?.evidenceFileId && (
-              <Button
-                variant="outline"
-                className="h-10 self-start rounded-lg"
-                onClick={() => openFile(confirmation.evidenceFileId).catch(() => {})}
-              >
-                Xem bằng chứng
-              </Button>
-            )}
-            {draft && needsConfirmation && !canConfirm && (
-              <p className="type-caption text-muted-foreground leading-relaxed">
-                Yêu cầu đã chuyển Hành chính: Hành chính xác nhận với người đại diện rồi gửi Quản lý viện duyệt.
-              </p>
-            )}
-          </SectionCard>
+        {draft && canUpdate && !canConfirm && (
+          <p className="type-caption text-muted-foreground leading-relaxed">
+            Yêu cầu đã chuyển Hành chính: Hành chính hoàn thiện rồi gửi Quản lý viện duyệt.
+          </p>
         )}
 
         {warnings.length > 0 && (
@@ -528,7 +374,6 @@ export function ChangeRequestView({
             </SectionCard>
           )
         )}
-        <ProblemAlert problem={failure} />
       </div>
 
       {/* 3. FOOTER (Cố định ở đáy, không đè lên Body) */}
@@ -539,15 +384,6 @@ export function ChangeRequestView({
       >
         {/* Hàng 1: Các nút tác vụ chính và phụ gọn gàng trên 1-2 hàng */}
         <div className="flex flex-wrap items-center gap-2">
-          {draft && canUpdate && canConfirm && needsConfirmation && (
-            <Button
-              className="h-10 flex-1 min-w-[150px] font-bold shadow-xs hover:shadow-sm transition-all"
-              disabled={busy || !etag}
-              onClick={sendToRepresentative}
-            >
-              {sent ? 'Gửi lại cho người đại diện' : 'Gửi người đại diện xác nhận'}
-            </Button>
-          )}
           {/* Q-554: chỉ Hành chính ghi nhận phụ lục đã ký, Quản lý viện chỉ xem */}
           {pendingSignature && canUpdate && canConfirm && (
             <Button
@@ -558,10 +394,11 @@ export function ChangeRequestView({
               Ghi nhận phụ lục đã ký
             </Button>
           )}
-          {draft && canUpdate && !needsConfirmation && (
+          {/* Bác sĩ không tự gửi duyệt: Hành chính hoàn thiện rồi gửi (BF-08 bước 1) */}
+          {draft && canUpdate && canConfirm && (
             <Button
               className="h-10 flex-1 min-w-[140px] font-bold shadow-xs hover:shadow-sm transition-all"
-              disabled={busy || !etag}
+              disabled={!etag}
               onClick={() => setAction('submit')}
             >
               Gửi duyệt
@@ -574,15 +411,6 @@ export function ChangeRequestView({
               onClick={() => onEdit(request)}
             >
               Sửa yêu cầu nháp
-            </Button>
-          )}
-          {draft && canUpdate && canConfirm && needsConfirmation && (
-            <Button
-              variant="outline"
-              className="h-10 flex-1 min-w-[140px] font-semibold border-border/80 shadow-2xs hover:bg-accent"
-              onClick={() => onConfirm(request)}
-            >
-              Ghi xác nhận trực tiếp
             </Button>
           )}
           {/* Hành chính in phụ lục cho người đại diện ký; Quản lý viện không in (kiểm thử BF-08 2026-12-18) */}
@@ -681,8 +509,6 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
   const [value, setValue] = useState(request?.newValue ?? (preset?.careLevel ? { careLevel: preset.careLevel } : {}))
   const [date, setDate] = useState(request?.requestedEffectiveDate ?? '')
   const [reason, setReason] = useState(request?.reason ?? '')
-  // Sửa nội dung thì xác nhận cũ (ghi trực tiếp hoặc người đại diện đã đồng ý trên ứng dụng) bị bỏ (FR-043a, FR-043c)
-  const hadConfirmation = !!request?.representativeConfirmation || request?.confirmationRequest?.status === 'ACCEPTED'
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
@@ -1509,132 +1335,11 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
             required
           />
 
-          {editing && seesContracts && hadConfirmation && (
-            <p className="type-body-sm text-destructive">
-              Lưu thay đổi sẽ bỏ xác nhận của người đại diện đang có; sau khi lưu phải xác nhận lại.
-            </p>
-          )}
           </FieldGroup>
         </SectionCard>
         <div className="col-span-full">
           <ProblemAlert problem={failure} />
         </div>
-      </div>
-    </DialogShell>
-  )
-}
-
-// Ghi xác nhận trực tiếp với người đại diện kèm bằng chứng (FR-043a), mở từ màn chi tiết yêu cầu ở Nháp; gửi lại nội dung
-// yêu cầu như đang có cùng representativeConfirmation (PUT kèm If-Match), không đổi nội dung thay đổi.
-export function ConfirmationSheet({ request, etag, onClose, onDone }) {
-  // Chỉ ghi khi người đại diện đồng ý tại viện, không kèm bằng chứng (Q-549, D chốt 2026-12-18)
-  const [confirmedOn, setConfirmedOn] = useState(isoDate())
-  const [note, setNote] = useState('')
-  const [representative, setRepresentative] = useState(null)
-  const [submitted, setSubmitted] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState(null)
-
-  const errors = {
-    ...validateConfirmation({ confirmedOn, note }),
-    representative: !representative && 'Chọn người đại diện đã xác nhận',
-  }
-  const shown = (key) => (submitted ? errors[key] || null : null)
-
-  async function save() {
-    setSubmitted(true)
-    if (Object.values(errors).some(Boolean)) return
-    setBusy(true)
-    setFailure(null)
-    try {
-      await putResidencyChangeRequestsById({
-        path: { id: request.approvalRequestId },
-        headers: { ...newKey(), 'If-Match': etag },
-        body: {
-          contractId: request.contractId,
-          changeTypes: request.changeTypes,
-          newValue: request.newValue,
-          requestedEffectiveDate: request.requestedEffectiveDate,
-          reason: request.reason,
-          representativeConfirmation: {
-            method: 'IN_PERSON',
-            confirmedOn,
-            representativeFamilyMemberId: representative,
-            ...(note.trim() ? { note: note.trim() } : {}),
-          },
-        },
-      })
-      onDone('Đã ghi xác nhận với người đại diện', request.approvalRequestId)
-    } catch (e) {
-      setFailure(problemOf(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <DialogShell
-      title="Ghi xác nhận trực tiếp"
-      description="Người đại diện đã đồng ý nội dung thay đổi tại viện."
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="outline" className="h-10 px-4 font-semibold" onClick={onClose}>
-            Đóng
-          </Button>
-          <Button className="h-10 px-5 font-bold" disabled={busy || !etag} onClick={save}>
-            Lưu xác nhận
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <SectionCard title="Thông tin xác nhận">
-          <FieldGroup>
-            <RepresentativeSelect
-              id="change-confirmer"
-              residentId={request.residentId}
-              value={representative}
-              onChange={setRepresentative}
-              error={shown('representative')}
-              label="Người đại diện đã xác nhận"
-            />
-            <Field data-invalid={!!shown('confirmedOn') || undefined}>
-              <FieldLabel htmlFor="change-confirmed-on" className={LABEL}>
-                Ngày xác nhận
-              </FieldLabel>
-              <Input
-                id="change-confirmed-on"
-                type="date"
-                className="h-11"
-                max={isoDate()}
-                value={confirmedOn}
-                onChange={(e) => setConfirmedOn(e.target.value)}
-              />
-              {shown('confirmedOn') && <FieldError>{shown('confirmedOn')}</FieldError>}
-            </Field>
-          </FieldGroup>
-        </SectionCard>
-        <SectionCard title="Ghi chú">
-          <FieldGroup>
-            <Field data-invalid={!!shown('note') || undefined}>
-              <FieldLabel htmlFor="change-confirmation-note" className={LABEL}>
-                Ghi chú xác nhận
-              </FieldLabel>
-              <Textarea
-                id="change-confirmation-note"
-                rows={2}
-                maxLength={NOTE_MAX}
-                placeholder="Ghi chú thêm, nếu có"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-              />
-              <FieldDescription>{`${note.length}/${NOTE_MAX} ký tự`}</FieldDescription>
-              {shown('note') && <FieldError>{shown('note')}</FieldError>}
-            </Field>
-          </FieldGroup>
-        </SectionCard>
-        <ProblemAlert problem={failure} />
       </div>
     </DialogShell>
   )

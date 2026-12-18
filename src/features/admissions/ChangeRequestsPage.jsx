@@ -9,7 +9,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { PageHeader } from '@/common/PageHeader'
-import { CenterNotice } from '@/common/CenterNotice'
 import { PermissionDeniedState } from '@/common/PageState'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { formatDate } from '@/common/dateTime'
@@ -17,10 +16,10 @@ import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { CHANGE_TYPES, REQUEST_STATUS, labelOf, plain } from './admissionLabels'
-import { ChangeRequestSheet, ChangeRequestView, ConfirmationSheet } from './ChangeParts'
+import { ChangeRequestSheet, ChangeRequestView } from './ChangeParts'
 import { CHANGE_TYPE_ICONS, CHANGE_TYPE_TONES } from './changeTypeIcons'
 import { StatusPill } from './RequestStatusPill'
-import { confirmationState, displayStatus } from './changeRequestRules'
+import { displayStatus } from './changeRequestRules'
 
 // Yêu cầu thay đổi lưu trú (004 T047; US5, FR-037 → FR-047): bảng yêu cầu lọc theo trạng thái (GET
 // /residency-change-requests, "Đổi api" 004 A duyệt 2026-11-07), chọn dòng để xem, sửa ở Nháp, Hành chính xác nhận với người
@@ -73,10 +72,7 @@ export function ChangeRequestsPage({ id: initialId, createFor, careLevel, onNavi
   const [sheet, setSheet] = useState(() =>
     createFor ? { preset: { residentId: Number(createFor), careLevel } } : null,
   )
-  const [confirming, setConfirming] = useState(null)
   const [announcement, setAnnouncement] = useState('')
-  const [notice, setNotice] = useState('')
-  const closeNotice = useCallback(() => setNotice(''), [])
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
   const [dateFilter, setDateFilter] = useState('')
@@ -170,7 +166,7 @@ export function ChangeRequestsPage({ id: initialId, createFor, careLevel, onNavi
 
   return (
     <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
-      <Dialog open={!!shown && !sheet && !confirming} onOpenChange={(next) => !next && setShown(null)}>
+      <Dialog open={!!shown && !sheet} onOpenChange={(next) => !next && setShown(null)}>
         {/* overflow-clip: ô được focus trong form ý kiến không cuộn cả khung, làm mất tiêu đề, để trống phía dưới (kiểm thử BF-08 2026-12-14) */}
         <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-clip p-6 sm:max-w-3xl">
           {shown && (
@@ -185,15 +181,12 @@ export function ChangeRequestsPage({ id: initialId, createFor, careLevel, onNavi
               canApprove={can('RESIDENCY_CHANGE_REQUEST', 'APPROVE')}
               onPrint={(r) => onNavigate('addendum-print', { id: r.approvalRequestId })}
               onEdit={(request) => setSheet({ request, etag: shown.etag })}
-              onConfirm={(request) => setConfirming({ request, etag: shown.etag })}
               onReload={() => open(shown.request.approvalRequestId)}
               onSubmitted={changed}
-              onNotice={setNotice}
               Title={DialogTitle}
               Description={DialogDescription}
             />
           )}
-          <CenterNotice message={notice} onClose={closeNotice} />
         </DialogContent>
       </Dialog>
       <PageHeader
@@ -209,17 +202,6 @@ export function ChangeRequestsPage({ id: initialId, createFor, careLevel, onNavi
           onClose={() => setSheet(null)}
           onDone={(message, id) => {
             setSheet(null)
-            changed(message, id)
-          }}
-        />
-      )}
-      {confirming && (
-        <ConfirmationSheet
-          request={confirming.request}
-          etag={confirming.etag}
-          onClose={() => setConfirming(null)}
-          onDone={(message, id) => {
-            setConfirming(null)
             changed(message, id)
           }}
         />
@@ -369,7 +351,6 @@ export function ChangeRequestsPage({ id: initialId, createFor, careLevel, onNavi
             <TableBody>
               {pageRows.map((r, i) => {
                 const status = displayStatus(r, REQUEST_STATUS)
-                const confirmation = r.status === 'DRAFT' ? confirmationState(r) : null
                 const residentName = residentNames[r.residentId]
                 const contractNumber = contractNumbers[r.contractId]
                 return (
@@ -440,31 +421,6 @@ export function ChangeRequestsPage({ id: initialId, createFor, careLevel, onNavi
                     <TableCell>
                       <div className="flex flex-col items-start gap-1 py-1">
                         <StatusPill request={r} text={status.text} />
-                        {confirmation && (
-                          <span
-                            className={cn(
-                              'inline-flex items-center gap-1.5 text-xs font-medium leading-tight',
-                              confirmation.done
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : confirmation.attention
-                                ? 'text-red-600 dark:text-red-400'
-                                : 'text-amber-800 dark:text-amber-400',
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                'size-2 rounded-full shrink-0',
-                                confirmation.done
-                                  ? 'bg-emerald-600'
-                                  : confirmation.attention
-                                  ? 'bg-red-600'
-                                  : 'bg-amber-600',
-                              )}
-                              aria-hidden="true"
-                            />
-                            {confirmation.text}
-                          </span>
-                        )}
                         {status.days !== null && (
                           <span
                             className={`block type-caption ${status.overdue ? 'text-destructive font-semibold' : 'text-muted-foreground'}`}
