@@ -478,7 +478,7 @@ describe('ChangeRequestsPage', () => {
       'GET',
       '/rooms',
       json(200, [
-        { id: 101, roomTypeId: 1, allowedCareLevels: ['REGULAR'] },
+        { id: 101, roomTypeId: 1, allowedCareLevels: ['FREQUENT'] },
         { id: 301, roomTypeId: 1, allowedCareLevels: ['SPECIAL'] },
       ]),
     )
@@ -682,8 +682,8 @@ describe('ChangeRequestsPage', () => {
       'GET',
       '/rooms',
       json(200, [
-        { id: 201, roomTypeId: 2, allowedCareLevels: ['REGULAR'] },
-        { id: 301, roomTypeId: 3, allowedCareLevels: ['REGULAR', 'SPECIAL'] },
+        { id: 201, roomTypeId: 2, allowedCareLevels: ['FREQUENT'] },
+        { id: 301, roomTypeId: 3, allowedCareLevels: ['FREQUENT', 'SPECIAL'] },
         { id: 302, roomTypeId: 3, allowedCareLevels: ['SPECIAL'] },
       ]),
     )

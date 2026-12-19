@@ -34,6 +34,12 @@ const PENDING_SIGNATURE = {
   },
 }
 
+// D chốt 2026-12-19: yêu cầu gửi trên app phải hẹn ngày ký trước khi ghi nhận bản đã ký
+const APPOINTED = {
+  ...PENDING_SIGNATURE,
+  addendum: { ...PENDING_SIGNATURE.addendum, signingAppointmentDate: '2026-11-20' },
+}
+
 function permissions(ops) {
   api.on('GET', '/me/permissions', json(200, ops))
 }
@@ -137,9 +143,17 @@ describe('BF-08 sửa đổi', () => {
     expect(within(footer).getByRole('button', { name: 'Ghi nhận phụ lục đã ký' })).toBeInTheDocument()
   })
 
-  it('A_ghiNhanPhuLucDaKy_oChonTepDungFileInput', async () => {
+  it('D20261219_guiTrenApp_chuaHenNgayKy_khoaGhiNhanDaKy', async () => {
     api.on('GET', '/residency-change-requests', json(200, [PENDING_SIGNATURE]))
     api.on('GET', '/residency-change-requests/12', json(200, PENDING_SIGNATURE, { ETag: '"5"' }))
+    renderPage({ id: 12 })
+    expect(await screen.findByRole('button', { name: 'Ghi nhận phụ lục đã ký' })).toBeDisabled()
+    expect(screen.getByText(/Hẹn ngày ký với gia đình trước/)).toBeInTheDocument()
+  })
+
+  it('A_ghiNhanPhuLucDaKy_oChonTepDungFileInput', async () => {
+    api.on('GET', '/residency-change-requests', json(200, [PENDING_SIGNATURE]))
+    api.on('GET', '/residency-change-requests/12', json(200, APPOINTED, { ETag: '"5"' }))
     renderPage({ id: 12 })
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận phụ lục đã ký' }))
     const dialog = await screen.findByRole('dialog')
@@ -148,7 +162,7 @@ describe('BF-08 sửa đổi', () => {
 
   it('W2_ghiNhanPhuLucDaKy_guiNgayNguoiKyTepVaIfMatch_baoNgayDoi', async () => {
     api.on('GET', '/residency-change-requests', json(200, [PENDING_SIGNATURE]))
-    api.on('GET', '/residency-change-requests/12', json(200, PENDING_SIGNATURE, { ETag: '"5"' }))
+    api.on('GET', '/residency-change-requests/12', json(200, APPOINTED, { ETag: '"5"' }))
     api.on('POST', '/files', json(201, { fileId: 88 }))
     api.on(
       'POST',
@@ -182,7 +196,7 @@ describe('BF-08 sửa đổi', () => {
   // D chốt 2026-12-14: bỏ hẳn ô người ký phía viện ở form ghi nhận phụ lục đã ký
   it('W2a_khongConONguoiKyPhiaVien', async () => {
     api.on('GET', '/residency-change-requests', json(200, [PENDING_SIGNATURE]))
-    api.on('GET', '/residency-change-requests/12', json(200, PENDING_SIGNATURE, { ETag: '"5"' }))
+    api.on('GET', '/residency-change-requests/12', json(200, APPOINTED, { ETag: '"5"' }))
     renderPage({ id: 12 })
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận phụ lục đã ký' }))
     const dialog = await screen.findByRole('dialog')

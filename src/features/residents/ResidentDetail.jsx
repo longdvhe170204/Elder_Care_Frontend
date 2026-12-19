@@ -214,15 +214,22 @@ export function ResidentPartSheet({ residentId, part, onClose, onChanged }) {
   )
 }
 
-export function ResidentDetail({ residentId, onChanged, Title = 'h2', Description = 'p', inline = false }) {
+export function ResidentDetail({
+  residentId,
+  onChanged,
+  Title = 'h2',
+  Description = 'p',
+  inline = false,
+  initialPart = null,
+}) {
   const { can } = usePermissions()
   const [profile, setProfile] = useState(null)
   const [etag, setEtag] = useState(null)
   const [linked, setLinked] = useState([])
   const [failure, setFailure] = useState(null)
   // Phần đang xem giữ lại sau khi đóng để tiêu đề không mất trong lúc Sheet đang đóng
-  const [part, setPart] = useState(null)
-  const [partOpen, setPartOpen] = useState(false)
+  const [part, setPart] = useState(() => (PARTS.some((p) => p.value === initialPart) ? initialPart : null))
+  const [partOpen, setPartOpen] = useState(() => PARTS.some((p) => p.value === initialPart))
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState(null)
   const [errors, setErrors] = useState({})

@@ -75,6 +75,7 @@ const STEP_LABELS = {
   COMPLETE_CHANGE_REQUEST: 'Hoàn thiện, xác nhận và gửi duyệt',
   REVISE_CHANGE_REQUEST: 'Người đại diện không đồng ý: sửa, gửi lại hoặc hủy',
   SIGN_ADDENDUM: 'Ghi nhận phụ lục đã ký',
+  CARE_LEVEL_ASSESSED: 'Bác sĩ đã đánh giá lại mức chăm sóc: mở phiếu để tiếp tục',
   REASSESS_CARE_LEVEL: 'Đánh giá lại mức chăm sóc theo đề nghị hạ mức của gia đình',
   FINALIZE_STATEMENTS: 'Chốt hoặc trả lại',
   DECIDE_PURCHASE_ASSISTANCE: 'Đồng ý hoặc từ chối',
@@ -220,6 +221,9 @@ export function MyWork({ onNavigate, reloadKey }) {
         shiftId: item.subject.id,
         ...(item.residentId ? { residentId: item.residentId } : {}),
       })
+    // D yêu cầu 2026-12-19: Bác sĩ đánh giá lại mức chăm sóc mở thẳng phần Đánh giá của người cao tuổi đó
+    else if (item.steps.includes('REASSESS_CARE_LEVEL') && item.residentId)
+      onNavigate?.('residents', { residentId: item.residentId, part: 'assessment' })
     else if (OPEN_PAGES[item.subject.type]) {
       const [page, params] = OPEN_PAGES[item.subject.type]
       onNavigate?.(page, params?.(item.subject.id, item))

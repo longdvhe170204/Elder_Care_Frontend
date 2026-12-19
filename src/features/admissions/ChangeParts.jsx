@@ -63,12 +63,7 @@ import { CHANGE_TYPE_ICONS, CHANGE_TYPE_TONES } from './changeTypeIcons'
 const vietnamToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
 import { ChangeProgress } from './ChangeProgress'
 import { Choices, DialogShell, InfoRows, ReasonField, SectionCard } from './FormParts'
-import {
-  AppointmentSheet,
-  ReasonCommandSheet,
-  SignatureSheet,
-  SubmitSheet,
-} from './ChangeActions'
+import { AppointmentSheet, ReasonCommandSheet, SignatureSheet, SubmitSheet } from './ChangeActions'
 import { useBedChangeNames } from './useBedChangeNames'
 import { arrivalScheduleDiff } from './arrivalSchedule'
 import { TimeField } from '@/common/TimeField'
@@ -76,7 +71,6 @@ import { TimeField } from '@/common/TimeField'
 // Yêu cầu thay đổi lưu trú (004 T047; US5, FR-037 → FR-047). Lập, sửa ở Nháp; gửi duyệt ở màn này hoặc màn Yêu cầu phê
 // duyệt (api-000). Giá trị trước và ảnh hưởng chi phí do hệ thống điền (FR-038). Không còn bước xác nhận với người đại diện
 // trước khi gửi duyệt (Q-557, D chốt 2026-12-18): gia đình đồng ý bằng việc ký phụ lục.
-
 
 // Nội dung thay đổi (trước, sau theo loại) và ảnh hưởng chi phí; dùng ở màn này và màn Yêu cầu phê duyệt (nội dung yêu cầu
 // phê duyệt loại M02.RESIDENCY_CHANGE cùng các trường changeTypes, previousValue, newValue, costImpact).
@@ -93,7 +87,9 @@ function ScheduleDiff({ content }) {
         const removed = r.status === 'removed'
         return (
           <li key={r.key} className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <span className={removed ? 'text-muted-foreground line-through' : 'font-medium text-foreground'}>{r.label}</span>
+            <span className={removed ? 'text-muted-foreground line-through' : 'font-medium text-foreground'}>
+              {r.label}
+            </span>
             <span>
               {r.status === 'changed' && (
                 <>
@@ -102,7 +98,9 @@ function ScheduleDiff({ content }) {
                 </>
               )}
               <span className={removed ? 'text-muted-foreground line-through' : 'text-foreground'}>{r.time}</span>
-              {SCHEDULE_NOTES[r.status] && <span className="text-muted-foreground">{` (${SCHEDULE_NOTES[r.status]})`}</span>}
+              {SCHEDULE_NOTES[r.status] && (
+                <span className="text-muted-foreground">{` (${SCHEDULE_NOTES[r.status]})`}</span>
+              )}
             </span>
           </li>
         )
@@ -136,12 +134,16 @@ function ChangeRow({ type, content, names }) {
       </div>
       <div className="flex items-center justify-between gap-2 type-body-sm tabular-nums">
         <span className="sr-only">Trước:</span>
-        <span className={`flex-1 rounded-md bg-card px-2.5 py-1.5 text-center text-muted-foreground ring-1 ring-border shadow-2xs font-medium ${fit}`}>
+        <span
+          className={`flex-1 rounded-md bg-card px-2.5 py-1.5 text-center text-muted-foreground ring-1 ring-border shadow-2xs font-medium ${fit}`}
+        >
           {changeValueText(type, content.previousValue, names)}
         </span>
         <ArrowRight aria-hidden className="size-4 shrink-0 text-primary" />
         <span className="sr-only">Sau:</span>
-        <span className={`flex-1 rounded-md bg-primary px-2.5 py-1.5 text-center font-semibold text-primary-foreground shadow-sm ${fit}`}>
+        <span
+          className={`flex-1 rounded-md bg-primary px-2.5 py-1.5 text-center font-semibold text-primary-foreground shadow-sm ${fit}`}
+        >
           {changeValueText(type, content.newValue, names)}
         </span>
       </div>
@@ -181,7 +183,10 @@ export function ChangeContent({
         return (
           <li key={type} className="flex flex-col gap-0.5">
             <span className="type-body-sm font-semibold text-foreground">{labelOf(CHANGE_TYPES, type)}</span>
-            <span className="type-caption text-muted-foreground">{`Trước: ${prevText}; sau: ${nextText}`}</span>
+            <span className="type-caption text-muted-foreground">
+              <strong className="font-semibold text-foreground">Trước:</strong> {prevText};{' '}
+              <strong className="font-semibold text-foreground">sau:</strong> {nextText}
+            </span>
           </li>
         )
       })}
@@ -239,7 +244,6 @@ export function ChangeContent({
   )
 }
 
-
 export function ChangeRequestView({
   request,
   etag,
@@ -269,7 +273,7 @@ export function ChangeRequestView({
     if (!decidable) return
     getApprovalRequestsById({ path: { id: request.approvalRequestId } })
       .then(({ data }) => live && setFetched({ key: commandsKey, commands: data?.allowedCommands ?? [] }))
-      .catch(() => { })
+      .catch(() => {})
     return () => {
       live = false
     }
@@ -277,9 +281,10 @@ export function ChangeRequestView({
 
   const draft = request.status === 'DRAFT'
 
-
   const addendum = request.addendum
   const pendingSignature = request.status === 'APPROVED' && addendum?.status === 'PENDING_SIGNATURE'
+  // D chốt 2026-12-19: người đại diện gửi trên app thì phải hẹn ngày ký trước khi ghi nhận bản đã ký (backend 409 SIGNING_APPOINTMENT_REQUIRED)
+  const needsAppointment = pendingSignature && !request.requestedAtFacility && !addendum?.signingAppointmentDate
   const open = draft || request.status === 'PENDING_APPROVAL'
   const warnings = (request.warnings ?? []).map((w) => WARNING_LABELS[w] ?? w)
   const closeAction = () => setAction(null)
@@ -380,7 +385,9 @@ export function ChangeRequestView({
                   {canUpdate && request.requestedAtFacility
                     ? 'In phụ lục cho người đại diện ký tại viện rồi ghi nhận bản đã ký; chưa ký thì phụ lục chưa có hiệu lực.'
                     : canUpdate
-                      ? 'Hẹn ngày ký với gia đình, in phụ lục cho người đại diện ký rồi ghi nhận bản đã ký; chưa ký thì phụ lục chưa có hiệu lực.'
+                      ? needsAppointment
+                        ? 'Hẹn ngày ký với gia đình trước; đến ngày hẹn, in phụ lục cho người đại diện ký rồi ghi nhận bản đã ký.'
+                        : 'In phụ lục cho người đại diện ký rồi ghi nhận bản đã ký; chưa ký thì phụ lục chưa có hiệu lực.'
                       : 'Hành chính in phụ lục cho người đại diện ký và ghi nhận bản đã ký; chưa ký thì phụ lục chưa có hiệu lực.'}
                 </AlertDescription>
               </Alert>
@@ -424,7 +431,8 @@ export function ChangeRequestView({
           {pendingSignature && canUpdate && canConfirm && (
             <Button
               className="h-10 flex-1 min-w-[150px] font-bold shadow-xs hover:shadow-sm transition-all"
-              disabled={!etag}
+              disabled={!etag || needsAppointment}
+              title={needsAppointment ? 'Hẹn ngày ký với gia đình trước' : undefined}
               onClick={() => setAction('sign')}
             >
               Ghi nhận phụ lục đã ký
@@ -539,6 +547,8 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   const editing = !!request
   const [contracts, setContracts] = useState([])
   const [names, setNames] = useState({})
+  // Giới tính người cao tuổi để lọc giường theo chính sách giới tính của phòng (D yêu cầu 2026-12-19)
+  const [genders, setGenders] = useState({})
   const [catalog, setCatalog] = useState([])
   const [emptyBeds, setEmptyBeds] = useState(null)
   // Loại phòng của từng phòng (GET /rooms, /room-types): loại thay đổi "Loại phòng" (mã BED) chỉ dùng khi đổi sang loại
@@ -585,13 +595,16 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
         setContracts(active)
         for (const c of active)
           getResidentsById({ path: { id: c.residentId } })
-            .then(({ data: r }) => setNames((n) => ({ ...n, [c.residentId]: r.personalInfo?.fullName })))
-            .catch(() => { })
+            .then(({ data: r }) => {
+              setNames((n) => ({ ...n, [c.residentId]: r.personalInfo?.fullName }))
+              setGenders((g) => ({ ...g, [c.residentId]: r.personalInfo?.gender }))
+            })
+            .catch(() => {})
       })
       .catch((e) => setFailure(problemOf(e)))
     getServices({ query: {} })
       .then(({ data }) => setCatalog(data ?? []))
-      .catch(() => { })
+      .catch(() => {})
   }, [permissionStatus, seesContracts])
 
   const activeTypes = seesContracts ? types : ['CARE_LEVEL']
@@ -618,7 +631,12 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
           Object.fromEntries(
             (rooms.data ?? []).map((r) => [
               r.id,
-              { id: r.roomTypeId, name: names[r.roomTypeId], levels: r.allowedCareLevels },
+              {
+                id: r.roomTypeId,
+                name: names[r.roomTypeId],
+                levels: r.allowedCareLevels,
+                genderPolicy: r.genderPolicy,
+              },
             ]),
           ),
         )
@@ -665,7 +683,10 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
     let live = true
     if (!levelResidentId) return
     getBedAllocations({ query: { residentId: levelResidentId, status: 'ACTIVE' } })
-      .then(({ data }) => live && setCurrentRoom({ residentId: levelResidentId, roomId: data?.[0]?.location?.roomId ?? null }))
+      .then(
+        ({ data }) =>
+          live && setCurrentRoom({ residentId: levelResidentId, roomId: data?.[0]?.location?.roomId ?? null }),
+      )
       .catch(() => live && setCurrentRoom(null))
     return () => {
       live = false
@@ -736,10 +757,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
     set({
       services: lineOf(id)
         ? pickedServices.filter((s) => s.serviceId !== id)
-        : [
-          ...pickedServices,
-          { serviceId: id, action: contractServiceIds.has(id) ? 'REMOVE' : 'ADD' },
-        ],
+        : [...pickedServices, { serviceId: id, action: contractServiceIds.has(id) ? 'REMOVE' : 'ADD' }],
     })
   // Lịch đến: tích thứ, một giờ đến, giờ về chung cho mọi ngày (D yêu cầu 2026-12-18); giờ mặc định theo lịch hiện tại
   const schedule = value.arrivalSchedule ?? []
@@ -776,9 +794,20 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   const typeAfter = (activeTypes.includes('RESIDENCE_TYPE') && value.residenceType) || contract?.residenceType
   const servesTypeAfter = (t) =>
     typeAfter === 'SHORT_TERM_RESIDENTIAL' ? t.servesShortTerm !== false : t.servesLongTerm !== false
+  // Phòng ghi mức theo mã của 003 (Thường xuyên là FREQUENT), hợp đồng ghi REGULAR
+  const roomLevelAfter = levelAfter === 'REGULAR' ? 'FREQUENT' : levelAfter
+  const residentGender = genders[contract?.residentId]
+  // D yêu cầu 2026-12-19: chỉ hiện giường hợp mức chăm sóc sau khi đổi và chính sách giới tính của phòng (FR-018 a, c)
   const bedFitsLevel = (bed) => {
-    const levels = roomTypeOf?.[bed?.location?.roomId]?.levels
-    return !levelAfter || !levels?.length || levels.includes(levelAfter)
+    const room = roomTypeOf?.[bed?.location?.roomId]
+    const levels = room?.levels
+    const levelOk = !roomLevelAfter || !levels?.length || levels.includes(roomLevelAfter)
+    const genderOk =
+      !residentGender ||
+      !room?.genderPolicy ||
+      room.genderPolicy === 'UNRESTRICTED' ||
+      room.genderPolicy === residentGender
+    return levelOk && genderOk
   }
   // D chốt 2026-12-18, Q-546 (thay Q-19): đổi mức mà phòng hiện tại không cho phép mức mới thì phải kèm Loại phòng; được chọn giường
   // cùng loại phòng ở tầng có mức mới
@@ -789,7 +818,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
     typeAfter !== 'DAY_CARE' &&
     !!levelAfter &&
     !!currentRoomLevels?.length &&
-    !currentRoomLevels.includes(levelAfter)
+    !currentRoomLevels.includes(roomLevelAfter)
   // Phòng hiện tại không hợp mức mới thì tự chọn Loại phòng (Q-546; D yêu cầu 2026-12-18), ô bị khóa
   if (levelNeedsRoom && !types.includes('BED')) setTypes([...types, 'BED'])
   const otherRoomTypes = roomTypes.filter(
@@ -800,12 +829,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   )
   const supplementError =
     (activeTypes.includes('SERVICE') || activeTypes.includes('CARE_LEVEL')) &&
-    supplementLevelError(
-      catalog,
-      contract?.services,
-      activeTypes.includes('SERVICE') ? pickedServices : [],
-      levelAfter,
-    )
+    supplementLevelError(catalog, contract?.services, activeTypes.includes('SERVICE') ? pickedServices : [], levelAfter)
   const errors = {
     contract: seesContracts ? !contractId && 'Chọn hợp đồng' : !residentId && 'Chọn người cao tuổi',
     ...changeErrors,
@@ -906,496 +930,515 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
       <div className="flex flex-col gap-3">
         <SectionCard title="Đối tượng áp dụng" className="p-3">
           <FieldGroup className="gap-3">
-          {!seesContracts && (
-            <Field data-invalid={!!shown('contract') || undefined}>
-              <FieldLabel htmlFor="change-resident" className={REQUIRED}>
-                Người cao tuổi
-              </FieldLabel>
-              {!editing && (
-                <div className="mb-2 flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
-                    <Input
-                      id="resident-search-query"
-                      aria-label="Tìm kiếm người cao tuổi"
-                      placeholder="Tìm theo họ tên người cao tuổi..."
-                      className="h-10 rounded-xl pl-9 pr-8 text-xs bg-card"
-                      value={residentSearch}
-                      onChange={(e) => setResidentSearch(e.target.value)}
-                    />
-                    {residentSearch && (
-                      <button
-                        type="button"
-                        aria-label="Xóa tìm kiếm"
-                        onClick={() => setResidentSearch('')}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    )}
+            {!seesContracts && (
+              <Field data-invalid={!!shown('contract') || undefined}>
+                <FieldLabel htmlFor="change-resident" className={REQUIRED}>
+                  Người cao tuổi
+                </FieldLabel>
+                {!editing && (
+                  <div className="mb-2 flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+                      <Input
+                        id="resident-search-query"
+                        aria-label="Tìm kiếm người cao tuổi"
+                        placeholder="Tìm theo họ tên người cao tuổi..."
+                        className="h-10 rounded-xl pl-9 pr-8 text-xs bg-card"
+                        value={residentSearch}
+                        onChange={(e) => setResidentSearch(e.target.value)}
+                      />
+                      {residentSearch && (
+                        <button
+                          type="button"
+                          aria-label="Xóa tìm kiếm"
+                          onClick={() => setResidentSearch('')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-10 shrink-0 rounded-xl px-3.5 text-xs font-medium"
+                      onClick={() => {
+                        if (filteredResidents.length === 1) {
+                          setResidentId(String(filteredResidents[0].id))
+                        }
+                      }}
+                    >
+                      Tìm
+                    </Button>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-10 shrink-0 rounded-xl px-3.5 text-xs font-medium"
-                    onClick={() => {
-                      if (filteredResidents.length === 1) {
-                        setResidentId(String(filteredResidents[0].id))
-                      }
-                    }}
-                  >
-                    Tìm
-                  </Button>
-                </div>
-              )}
-              <select
-                id="change-resident"
-                className={SELECT}
-                value={residentId}
-                disabled={editing}
-                onChange={(e) => setResidentId(e.target.value)}
-              >
-                <option value="">
-                  {filteredResidents.length === 0
-                    ? 'Không tìm thấy người cao tuổi'
-                    : residentSearch
-                    ? `Người cao tuổi phù hợp (${filteredResidents.length})`
-                    : 'Người cao tuổi đang lưu trú'}
-                </option>
-                {filteredResidents.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.personalInfo?.fullName ?? `Mã ${r.id}`}
+                )}
+                <select
+                  id="change-resident"
+                  className={SELECT}
+                  value={residentId}
+                  disabled={editing}
+                  onChange={(e) => setResidentId(e.target.value)}
+                >
+                  <option value="">
+                    {filteredResidents.length === 0
+                      ? 'Không tìm thấy người cao tuổi'
+                      : residentSearch
+                        ? `Người cao tuổi phù hợp (${filteredResidents.length})`
+                        : 'Người cao tuổi đang lưu trú'}
                   </option>
-                ))}
-              </select>
-              {shown('contract') && <FieldError>{shown('contract')}</FieldError>}
-            </Field>
-          )}
-          {seesContracts && (
-            <Field data-invalid={!!shown('contract') || undefined}>
-              <FieldLabel htmlFor="change-contract" className={REQUIRED}>
-                Hợp đồng
-              </FieldLabel>
-              {!editing && (
-                <div className="mb-2 flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
-                    <Input
-                      id="contract-search-query"
-                      aria-label="Tìm kiếm hợp đồng"
-                      placeholder="Tìm theo họ tên hoặc số hợp đồng..."
-                      className="h-10 rounded-xl pl-9 pr-8 text-xs bg-card"
-                      value={contractSearch}
-                      onChange={(e) => setContractSearch(e.target.value)}
-                    />
-                    {contractSearch && (
-                      <button
-                        type="button"
-                        aria-label="Xóa tìm kiếm"
-                        onClick={() => setContractSearch('')}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    )}
+                  {filteredResidents.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.personalInfo?.fullName ?? `Mã ${r.id}`}
+                    </option>
+                  ))}
+                </select>
+                {shown('contract') && <FieldError>{shown('contract')}</FieldError>}
+              </Field>
+            )}
+            {seesContracts && (
+              <Field data-invalid={!!shown('contract') || undefined}>
+                <FieldLabel htmlFor="change-contract" className={REQUIRED}>
+                  Hợp đồng
+                </FieldLabel>
+                {!editing && (
+                  <div className="mb-2 flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+                      <Input
+                        id="contract-search-query"
+                        aria-label="Tìm kiếm hợp đồng"
+                        placeholder="Tìm theo họ tên hoặc số hợp đồng..."
+                        className="h-10 rounded-xl pl-9 pr-8 text-xs bg-card"
+                        value={contractSearch}
+                        onChange={(e) => setContractSearch(e.target.value)}
+                      />
+                      {contractSearch && (
+                        <button
+                          type="button"
+                          aria-label="Xóa tìm kiếm"
+                          onClick={() => setContractSearch('')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-10 shrink-0 rounded-xl px-3.5 text-xs font-medium"
+                      onClick={() => {
+                        if (filteredContracts.length === 1) {
+                          setContractId(String(filteredContracts[0].id))
+                        }
+                      }}
+                    >
+                      Tìm
+                    </Button>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-10 shrink-0 rounded-xl px-3.5 text-xs font-medium"
-                    onClick={() => {
-                      if (filteredContracts.length === 1) {
-                        setContractId(String(filteredContracts[0].id))
-                      }
-                    }}
-                  >
-                    Tìm
-                  </Button>
-                </div>
-              )}
-              <select
-                id="change-contract"
-                className={SELECT}
-                value={contractId}
-                disabled={editing}
-                onChange={(e) => setContractId(e.target.value)}
-              >
-                <option value="">
-                  {filteredContracts.length === 0
-                    ? 'Không tìm thấy hợp đồng phù hợp'
-                    : contractSearch
-                    ? `Hợp đồng phù hợp (${filteredContracts.length})`
-                    : 'Hợp đồng đang hiệu lực'}
-                </option>
-                {filteredContracts.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {`${names[c.residentId] ?? `Mã ${c.residentId}`}, ${c.contractNumber}`}
+                )}
+                <select
+                  id="change-contract"
+                  className={SELECT}
+                  value={contractId}
+                  disabled={editing}
+                  onChange={(e) => setContractId(e.target.value)}
+                >
+                  <option value="">
+                    {filteredContracts.length === 0
+                      ? 'Không tìm thấy hợp đồng phù hợp'
+                      : contractSearch
+                        ? `Hợp đồng phù hợp (${filteredContracts.length})`
+                        : 'Hợp đồng đang hiệu lực'}
                   </option>
-                ))}
-              </select>
-              {shown('contract') && <FieldError>{shown('contract')}</FieldError>}
-            </Field>
-          )}
+                  {filteredContracts.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {`${names[c.residentId] ?? `Mã ${c.residentId}`}, ${c.contractNumber}`}
+                    </option>
+                  ))}
+                </select>
+                {shown('contract') && <FieldError>{shown('contract')}</FieldError>}
+              </Field>
+            )}
           </FieldGroup>
         </SectionCard>
 
         <SectionCard title="Nội dung điều chỉnh">
           <FieldGroup>
-          {seesContracts && (
-            <Field data-invalid={!!shown('types') || undefined}>
-              <FieldLabel className={REQUIRED}>Loại thay đổi</FieldLabel>
-              <div className="grid items-start gap-1 sm:grid-cols-2">
-                {CHANGE_TYPES.map(([code, text]) => {
-                  // Loại không áp dụng thì ẩn, trừ loại đã lưu trong nháp để người dùng có thể bỏ chọn.
-                  const unavailable =
-                    (code === 'BED' && dayCare) ||
-                    (code === 'ARRIVAL_SCHEDULE' && resultType && !dayCare)
-                  if (unavailable && !types.includes(code)) return null
-                  const careLevelReason = code === 'CARE_LEVEL' && !types.includes(code) ? careLevelBlocked : null
-                  const requiredReason = companions.includes(code)
-                    ? COMPANION_REASONS[code]
-                    : code === 'BED' && levelNeedsRoom
-                      ? 'Bắt buộc vì phòng hiện tại không cho phép mức mới'
-                      : null
-                  const locked = !!requiredReason && types.includes(code)
-                  const Icon = CHANGE_TYPE_ICONS[code]
-                  return (
-                    <div key={code} className="flex flex-col">
-                      <label className="flex items-center gap-3 rounded-lg px-3 py-2 type-body-sm has-[:checked]:bg-accent has-[:checked]:font-medium has-[:checked]:ring-1 has-[:checked]:ring-primary/50 transition-colors hover:bg-accent/50">
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-primary"
-                          disabled={locked || !!careLevelReason}
-                          checked={types.includes(code)}
-                          onChange={() => toggleType(code)}
-                        />
-                        <Icon aria-hidden className={`size-4 ${CHANGE_TYPE_TONES[code]}`} />
-                        {text}
-                      </label>
-                      {locked && <span className="type-caption text-muted-foreground">{requiredReason}</span>}
-                      {careLevelReason && (
-                        <span className="type-caption text-muted-foreground">{careLevelReason}</span>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-              {shown('types') && <FieldError>{shown('types')}</FieldError>}
-            </Field>
-          )}
+            {seesContracts && (
+              <Field data-invalid={!!shown('types') || undefined}>
+                <FieldLabel className={REQUIRED}>Loại thay đổi</FieldLabel>
+                <div className="grid items-start gap-1 sm:grid-cols-2">
+                  {CHANGE_TYPES.map(([code, text]) => {
+                    // Loại không áp dụng thì ẩn, trừ loại đã lưu trong nháp để người dùng có thể bỏ chọn.
+                    const unavailable =
+                      (code === 'BED' && dayCare) || (code === 'ARRIVAL_SCHEDULE' && resultType && !dayCare)
+                    if (unavailable && !types.includes(code)) return null
+                    const careLevelReason = code === 'CARE_LEVEL' && !types.includes(code) ? careLevelBlocked : null
+                    const requiredReason = companions.includes(code)
+                      ? COMPANION_REASONS[code]
+                      : code === 'BED' && levelNeedsRoom
+                        ? 'Bắt buộc vì phòng hiện tại không cho phép mức mới'
+                        : null
+                    const locked = !!requiredReason && types.includes(code)
+                    const Icon = CHANGE_TYPE_ICONS[code]
+                    return (
+                      <div key={code} className="flex flex-col">
+                        <label className="flex items-center gap-3 rounded-lg px-3 py-2 type-body-sm has-[:checked]:bg-accent has-[:checked]:font-medium has-[:checked]:ring-1 has-[:checked]:ring-primary/50 transition-colors hover:bg-accent/50">
+                          <input
+                            type="checkbox"
+                            className="size-4 accent-primary"
+                            disabled={locked || !!careLevelReason}
+                            checked={types.includes(code)}
+                            onChange={() => toggleType(code)}
+                          />
+                          <Icon aria-hidden className={`size-4 ${CHANGE_TYPE_TONES[code]}`} />
+                          {text}
+                        </label>
+                        {locked && <span className="type-caption text-muted-foreground">{requiredReason}</span>}
+                        {careLevelReason && (
+                          <span className="type-caption text-muted-foreground">{careLevelReason}</span>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+                {shown('types') && <FieldError>{shown('types')}</FieldError>}
+              </Field>
+            )}
 
-          {activeTypes.includes('RESIDENCE_TYPE') && (
-            <>
-              <Choices
-                label="Loại lưu trú mới"
-                options={RESIDENCE_TYPES}
-                current={currentResidenceType}
-                value={value.residenceType ?? ''}
-                onChange={(v) => {
-                  // Tự chọn loại kèm bắt buộc của loại lưu trú mới, bỏ loại kèm của lựa chọn trước (FR-041)
-                  setTypes((t) => {
-                    const next = withCompanions(t, contract?.residenceType, value.residenceType, v)
-                    return v === 'DAY_CARE' && (contract?.careLevel === 'BASIC' || effectiveValue.careLevel !== 'BASIC')
-                      ? next.filter((code) => code !== 'CARE_LEVEL')
-                      : next
-                  })
-                  // Q-462: kỳ đã chọn không hợp loại mới thì bỏ, người dùng chọn lại (không tự chọn thay)
-                  const keepPeriod = (PERIODS_OF_RESIDENCE[v] ?? []).includes(value.residencyFeeBillingPeriod)
-                  set({ residenceType: v, residencyFeeBillingPeriod: keepPeriod ? value.residencyFeeBillingPeriod : undefined })
-                }}
-                error={dayCare ? errors.residenceType : shown('residenceType')}
-              />
-              {currentResidenceType && (
-                <FieldDescription>{`Hiện tại: ${labelOf(RESIDENCE_TYPES, currentResidenceType)}`}</FieldDescription>
-              )}
-              {value.residenceType && (
-                <>
-                  <Choices
-                    label="Kỳ tính phí lưu trú"
-                    options={BILLING_PERIODS.filter(([p]) => (PERIODS_OF_RESIDENCE[value.residenceType] ?? []).includes(p))}
-                    value={value.residencyFeeBillingPeriod ?? ''}
-                    onChange={(v) => set({ residencyFeeBillingPeriod: v })}
-                    error={shown('residencyFeeBillingPeriod')}
-                  />
-                  {contract?.residencyFeeBillingPeriod && (
-                    <FieldDescription>
-                      {`Hiện tại: ${labelOf(BILLING_PERIODS, contract.residencyFeeBillingPeriod)}. Không chọn thì giữ kỳ hiện tại nếu hợp loại mới.`}
-                    </FieldDescription>
-                  )}
-                </>
-              )}
-            </>
-          )}
-          {activeTypes.includes('CARE_LEVEL') && assessmentHidden && (
-            <>
-              <Choices
-                label="Mức chăm sóc mới"
-                options={dayCare ? CARE_LEVELS.filter(([code]) => code === 'BASIC') : CARE_LEVELS}
-                current={currentCareLevel}
-                value={value.careLevel ?? ''}
-                onChange={(v) => set({ careLevel: v })}
-                error={shown('careLevel')}
-              />
-              {currentCareLevel && (
-                <FieldDescription>{`Hiện tại: ${labelOf(CARE_LEVELS, currentCareLevel)}`}</FieldDescription>
-              )}
-              <FieldDescription>
-                Tăng hay hạ mức đều chờ Bác sĩ đánh giá lại trước khi gửi duyệt.
-              </FieldDescription>
-            </>
-          )}
-          {activeTypes.includes('CARE_LEVEL') && !assessmentHidden && (
-            <>
-              <Choices
-                label="Mức chăm sóc mới"
-                options={CARE_LEVELS.filter(([code]) => code === currentCareLevel || levelChoices.includes(code))}
-                current={currentCareLevel}
-                value={effectiveValue.careLevel ?? ''}
-                onChange={(v) => set({ careLevel: v })}
-                error={shown('careLevel')}
-              />
-              {currentCareLevel && (
-                <FieldDescription>{`Hiện tại: ${labelOf(CARE_LEVELS, currentCareLevel)}`}</FieldDescription>
-              )}
-              <FieldDescription>
-                {assessment
-                  ? `Bác sĩ đánh giá gần nhất: ${labelOf(CARE_LEVELS, assessment.careLevel)}${assessment.confirmedBy ? ` (${assessment.confirmedBy}, ` : ' ('}ngày ${formatDate(assessment.confirmedAt)}). Tăng hay hạ mức đều chờ Bác sĩ đánh giá lại trước khi gửi duyệt.`
-                  : 'Tăng hay hạ mức đều chờ Bác sĩ đánh giá lại trước khi gửi duyệt.'}
-              </FieldDescription>
-            </>
-          )}
-          {activeTypes.includes('DURATION') && (
-            <Field data-invalid={!!shown('endDate') || undefined}>
-              <FieldLabel htmlFor="change-end" className={LABEL}>
-                Ngày kết thúc mới
-              </FieldLabel>
-              <Input
-                id="change-end"
-                type="date"
-                className="h-11"
-                min={date || undefined}
-                value={value.endDate ?? ''}
-                onChange={(e) => set({ endDate: e.target.value })}
-              />
-              {contract && (
-                <FieldDescription>
-                  {currentEndDate ? `Hiện tại: ${formatDate(currentEndDate)}` : 'Hiện tại: không có ngày kết thúc'}
-                </FieldDescription>
-              )}
-              {shown('endDate') && <FieldError>{shown('endDate')}</FieldError>}
-            </Field>
-          )}
-          {activeTypes.includes('BED') && knowsRoomTypes && (
-            <Field data-invalid={!!shown('newRoomTypeId') || undefined}>
-              <FieldLabel htmlFor="change-room-type" className={LABEL}>
-                Loại phòng mới
-              </FieldLabel>
-              <select
-                id="change-room-type"
-                className={SELECT}
-                value={chosenRoomTypeId ?? ''}
-                onChange={(e) => {
-                  setNewRoomTypeId(e.target.value === '' ? null : Number(e.target.value))
-                  set({ newBedId: undefined })
-                }}
-              >
-                <option value="">
-                  {otherRoomTypes.length
-                    ? levelNeedsRoom
-                      ? 'Chọn loại phòng có giường ở tầng đúng mức mới'
-                      : 'Chọn loại phòng khác loại phòng hiện tại'
-                    : 'Không có loại phòng khác còn giường trống'}
-                </option>
-                {otherRoomTypes.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-              {currentRoomTypeName && <FieldDescription>{`Hiện tại: ${currentRoomTypeName}`}</FieldDescription>}
-              {wishedRoomTypeId && roomTypes.some((t) => t.id === wishedRoomTypeId) && (
-                <FieldDescription>{`Gia đình mong muốn: ${roomTypes.find((t) => t.id === wishedRoomTypeId).name}`}</FieldDescription>
-              )}
-              {shown('newRoomTypeId') && <FieldError>{shown('newRoomTypeId')}</FieldError>}
-            </Field>
-          )}
-          {activeTypes.includes('BED') && (
-            <Field data-invalid={!!shown('newBedId') || undefined}>
-              <FieldLabel htmlFor="change-bed" className={LABEL}>
-                {knowsRoomTypes ? 'Giường trong loại phòng mới' : 'Giường mới'}
-              </FieldLabel>
-              <select
-                id="change-bed"
-                className={SELECT}
-                value={value.newBedId ?? ''}
-                onChange={(e) => set({ newBedId: e.target.value === '' ? undefined : Number(e.target.value) })}
-              >
-                <option value="">
-                  {emptyBeds === null
-                    ? 'Đang tải…'
-                    : knowsRoomTypes && !chosenRoomTypeId
-                      ? 'Chọn loại phòng mới trước'
-                      : bedOptions.length
-                        ? 'Chọn giường đang trống'
-                        : 'Không có giường trống'}
-                </option>
-                {bedOptions.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.location?.label ?? b.code}
-                  </option>
-                ))}
-              </select>
-              {shown('newBedId') && <FieldError>{shown('newBedId')}</FieldError>}
-            </Field>
-          )}
-          {activeTypes.includes('SERVICE') && (
-            <Field data-invalid={!!shown('services') || undefined}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <FieldLabel className={LABEL}>Dịch vụ thêm hoặc bớt</FieldLabel>
-                <button
-                  type="button"
-                  aria-expanded={serviceHintOpen}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                  onClick={() => setServiceHintOpen((v) => !v)}
-                >
-                  {serviceHintOpen ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronRight aria-hidden className="size-3.5" />}
-                  {serviceHintOpen ? 'Thu gọn' : 'Xem thêm'}
-                </button>
-              </div>
-              {serviceHintOpen && (
-                <ul className="flex flex-col gap-1.5 rounded-lg border border-border/60 bg-muted/40 p-3 type-caption text-muted-foreground">
-                  <li>
-                    <span className="font-semibold text-foreground">Dịch vụ được chọn:</span> Phụ phí chăm sóc, Phục hồi
-                    chức năng, Hoạt động dài hạn, Đưa đi khám.
-                  </li>
-                  <li>
-                    <span className="font-semibold text-foreground">Đổi ở mục khác:</span> Mức chăm sóc (đổi ở mục Mức
-                    chăm sóc); Phí lưu trú (đổi ở mục Loại phòng).
-                  </li>
-                  <li>
-                    <span className="font-semibold text-foreground">Không đăng ký tại đây:</span> Tã, bỉm, thuốc, suất
-                    ăn.
-                  </li>
-                  <li>
-                    <span className="font-semibold text-foreground">Phân loại gói:</span> Thuộc gói hay ngoài gói theo
-                    hợp đồng hiện hành.
-                  </li>
-                </ul>
-              )}
-              {(() => {
-                // FR-043k (Q-426): dòng đang có để bớt (trừ phí chăm sóc, phí lưu trú); chỉ 4 loại để thêm, nhóm theo loại
-                const { removable, addGroups } = serviceChoices(catalog, contract?.services, levelAfter)
-                const row = (s) => {
-                  const line = lineOf(s.id)
-                  const inContract = contractServiceIds.has(s.id)
-                  return (
-                    <div key={s.id} className="flex flex-wrap items-center gap-3">
-                      <label className="flex items-center gap-2 type-body-sm">
-                        <input type="checkbox" checked={!!line} onChange={() => toggleService(s.id)} />
-                        {`${inContract ? 'Bớt' : 'Thêm'} ${s.name}`}
-                      </label>
-                      {line && inPackageIds.has(s.id) && (
-                        <span className="type-caption text-muted-foreground">Thuộc gói</span>
-                      )}
-                    </div>
-                  )
-                }
-                return (
+            {activeTypes.includes('RESIDENCE_TYPE') && (
+              <>
+                <Choices
+                  label="Loại lưu trú mới"
+                  options={RESIDENCE_TYPES}
+                  current={currentResidenceType}
+                  value={value.residenceType ?? ''}
+                  onChange={(v) => {
+                    // Tự chọn loại kèm bắt buộc của loại lưu trú mới, bỏ loại kèm của lựa chọn trước (FR-041)
+                    setTypes((t) => {
+                      const next = withCompanions(t, contract?.residenceType, value.residenceType, v)
+                      return v === 'DAY_CARE' &&
+                        (contract?.careLevel === 'BASIC' || effectiveValue.careLevel !== 'BASIC')
+                        ? next.filter((code) => code !== 'CARE_LEVEL')
+                        : next
+                    })
+                    // Q-462: kỳ đã chọn không hợp loại mới thì bỏ, người dùng chọn lại (không tự chọn thay)
+                    const keepPeriod = (PERIODS_OF_RESIDENCE[v] ?? []).includes(value.residencyFeeBillingPeriod)
+                    set({
+                      residenceType: v,
+                      residencyFeeBillingPeriod: keepPeriod ? value.residencyFeeBillingPeriod : undefined,
+                    })
+                  }}
+                  error={dayCare ? errors.residenceType : shown('residenceType')}
+                />
+                {currentResidenceType && (
+                  <FieldDescription>{`Hiện tại: ${labelOf(RESIDENCE_TYPES, currentResidenceType)}`}</FieldDescription>
+                )}
+                {value.residenceType && (
                   <>
-                    {removable.length > 0 && (
-                      <div className="flex flex-col gap-1">
-                        <span className="type-caption text-muted-foreground">Đang có trong hợp đồng</span>
-                        {removable.map(row)}
-                      </div>
+                    <Choices
+                      label="Kỳ tính phí lưu trú"
+                      options={BILLING_PERIODS.filter(([p]) =>
+                        (PERIODS_OF_RESIDENCE[value.residenceType] ?? []).includes(p),
+                      )}
+                      value={value.residencyFeeBillingPeriod ?? ''}
+                      onChange={(v) => set({ residencyFeeBillingPeriod: v })}
+                      error={shown('residencyFeeBillingPeriod')}
+                    />
+                    {contract?.residencyFeeBillingPeriod && (
+                      <FieldDescription>
+                        {`Hiện tại: ${labelOf(BILLING_PERIODS, contract.residencyFeeBillingPeriod)}. Không chọn thì giữ kỳ hiện tại nếu hợp loại mới.`}
+                      </FieldDescription>
                     )}
-                    {levelAfter && levelAfter !== SUPPLEMENT_LEVEL && (
-                      <span className="type-caption text-muted-foreground">{SUPPLEMENT_LEVEL_HINT}</span>
-                    )}
-                    {addGroups.map((g) => (
-                      <div key={g.type} className="flex flex-col gap-1">
-                        <span className="type-caption text-muted-foreground">{g.label}</span>
-                        {g.items.map(row)}
-                      </div>
-                    ))}
                   </>
-                )
-              })()}
-              {shown('services') && <FieldError>{shown('services')}</FieldError>}
-            </Field>
-          )}
-          {activeTypes.includes('ARRIVAL_SCHEDULE') && (
-            <Field data-invalid={!!shown('arrivalSchedule') || undefined}>
-              <FieldLabel className={LABEL}>Lịch đến theo tuần</FieldLabel>
-              {contract?.arrivalSchedule?.length > 0 && (
+                )}
+              </>
+            )}
+            {activeTypes.includes('CARE_LEVEL') && assessmentHidden && (
+              <>
+                <Choices
+                  label="Mức chăm sóc mới"
+                  options={dayCare ? CARE_LEVELS.filter(([code]) => code === 'BASIC') : CARE_LEVELS}
+                  current={currentCareLevel}
+                  value={value.careLevel ?? ''}
+                  onChange={(v) => set({ careLevel: v })}
+                  error={shown('careLevel')}
+                />
+                {currentCareLevel && (
+                  <FieldDescription>{`Hiện tại: ${labelOf(CARE_LEVELS, currentCareLevel)}`}</FieldDescription>
+                )}
+                <FieldDescription>Tăng hay hạ mức đều chờ Bác sĩ đánh giá lại trước khi gửi duyệt.</FieldDescription>
+              </>
+            )}
+            {activeTypes.includes('CARE_LEVEL') && !assessmentHidden && (
+              <>
+                <Choices
+                  label="Mức chăm sóc mới"
+                  options={CARE_LEVELS.filter(([code]) => code === currentCareLevel || levelChoices.includes(code))}
+                  current={currentCareLevel}
+                  value={effectiveValue.careLevel ?? ''}
+                  onChange={(v) => set({ careLevel: v })}
+                  error={shown('careLevel')}
+                />
+                {currentCareLevel && (
+                  <FieldDescription>{`Hiện tại: ${labelOf(CARE_LEVELS, currentCareLevel)}`}</FieldDescription>
+                )}
                 <FieldDescription>
-                  {`Hiện tại: ${contract.arrivalSchedule
-                    .map((r) => `${r.dayOfWeek ? labelOf(WEEKDAYS, r.dayOfWeek) : formatDate(r.date)} ${r.arrivalTime ?? ''}–${r.departureTime ?? ''}`)
-                    .join('; ')}`}
+                  {assessment
+                    ? `Bác sĩ đánh giá gần nhất: ${labelOf(CARE_LEVELS, assessment.careLevel)}${assessment.confirmedBy ? ` (${assessment.confirmedBy}, ` : ' ('}ngày ${formatDate(assessment.confirmedAt)}). Tăng hay hạ mức đều chờ Bác sĩ đánh giá lại trước khi gửi duyệt.`
+                    : 'Tăng hay hạ mức đều chờ Bác sĩ đánh giá lại trước khi gửi duyệt.'}
                 </FieldDescription>
-              )}
-              <div role="group" aria-label="Ngày đến trong tuần" className="flex flex-wrap gap-2">
-                {WEEKDAYS.map(([d, text]) => {
-                  const on = schedule.some((r) => r.dayOfWeek === d)
+              </>
+            )}
+            {activeTypes.includes('DURATION') && (
+              <Field data-invalid={!!shown('endDate') || undefined}>
+                <FieldLabel htmlFor="change-end" className={LABEL}>
+                  Ngày kết thúc mới
+                </FieldLabel>
+                <Input
+                  id="change-end"
+                  type="date"
+                  className="h-11"
+                  min={date || undefined}
+                  value={value.endDate ?? ''}
+                  onChange={(e) => set({ endDate: e.target.value })}
+                />
+                {contract && (
+                  <FieldDescription>
+                    {currentEndDate ? `Hiện tại: ${formatDate(currentEndDate)}` : 'Hiện tại: không có ngày kết thúc'}
+                  </FieldDescription>
+                )}
+                {shown('endDate') && <FieldError>{shown('endDate')}</FieldError>}
+              </Field>
+            )}
+            {activeTypes.includes('BED') && knowsRoomTypes && (
+              <Field data-invalid={!!shown('newRoomTypeId') || undefined}>
+                <FieldLabel htmlFor="change-room-type" className={LABEL}>
+                  Loại phòng mới
+                </FieldLabel>
+                <select
+                  id="change-room-type"
+                  className={SELECT}
+                  value={chosenRoomTypeId ?? ''}
+                  onChange={(e) => {
+                    setNewRoomTypeId(e.target.value === '' ? null : Number(e.target.value))
+                    set({ newBedId: undefined })
+                  }}
+                >
+                  <option value="">
+                    {otherRoomTypes.length
+                      ? levelNeedsRoom
+                        ? 'Chọn loại phòng có giường ở tầng đúng mức mới'
+                        : 'Chọn loại phòng khác loại phòng hiện tại'
+                      : 'Không có loại phòng khác còn giường trống'}
+                  </option>
+                  {otherRoomTypes.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+                {currentRoomTypeName && <FieldDescription>{`Hiện tại: ${currentRoomTypeName}`}</FieldDescription>}
+                {wishedRoomTypeId && roomTypes.some((t) => t.id === wishedRoomTypeId) && (
+                  <FieldDescription>{`Gia đình mong muốn: ${roomTypes.find((t) => t.id === wishedRoomTypeId).name}`}</FieldDescription>
+                )}
+                {shown('newRoomTypeId') && <FieldError>{shown('newRoomTypeId')}</FieldError>}
+              </Field>
+            )}
+            {activeTypes.includes('BED') && (
+              <Field data-invalid={!!shown('newBedId') || undefined}>
+                <FieldLabel htmlFor="change-bed" className={LABEL}>
+                  {knowsRoomTypes ? 'Giường trong loại phòng mới' : 'Giường mới'}
+                </FieldLabel>
+                <select
+                  id="change-bed"
+                  className={SELECT}
+                  value={value.newBedId ?? ''}
+                  onChange={(e) => set({ newBedId: e.target.value === '' ? undefined : Number(e.target.value) })}
+                >
+                  <option value="">
+                    {emptyBeds === null
+                      ? 'Đang tải…'
+                      : knowsRoomTypes && !chosenRoomTypeId
+                        ? 'Chọn loại phòng mới trước'
+                        : bedOptions.length
+                          ? 'Chọn giường đang trống'
+                          : 'Không có giường trống'}
+                  </option>
+                  {bedOptions.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.location?.label ?? b.code}
+                    </option>
+                  ))}
+                </select>
+                {shown('newBedId') && <FieldError>{shown('newBedId')}</FieldError>}
+              </Field>
+            )}
+            {activeTypes.includes('SERVICE') && (
+              <Field data-invalid={!!shown('services') || undefined}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <FieldLabel className={LABEL}>Dịch vụ thêm hoặc bớt</FieldLabel>
+                  <button
+                    type="button"
+                    aria-expanded={serviceHintOpen}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                    onClick={() => setServiceHintOpen((v) => !v)}
+                  >
+                    {serviceHintOpen ? (
+                      <ChevronDown aria-hidden className="size-3.5" />
+                    ) : (
+                      <ChevronRight aria-hidden className="size-3.5" />
+                    )}
+                    {serviceHintOpen ? 'Thu gọn' : 'Xem thêm'}
+                  </button>
+                </div>
+                {serviceHintOpen && (
+                  <ul className="flex flex-col gap-1.5 rounded-lg border border-border/60 bg-muted/40 p-3 type-caption text-muted-foreground">
+                    <li>
+                      <span className="font-semibold text-foreground">Dịch vụ được chọn:</span> Phụ phí chăm sóc, Phục
+                      hồi chức năng, Hoạt động dài hạn, Đưa đi khám.
+                    </li>
+                    <li>
+                      <span className="font-semibold text-foreground">Đổi ở mục khác:</span> Mức chăm sóc (đổi ở mục Mức
+                      chăm sóc); Phí lưu trú (đổi ở mục Loại phòng).
+                    </li>
+                    <li>
+                      <span className="font-semibold text-foreground">Không đăng ký tại đây:</span> Tã, bỉm, thuốc, suất
+                      ăn.
+                    </li>
+                    <li>
+                      <span className="font-semibold text-foreground">Phân loại gói:</span> Thuộc gói hay ngoài gói theo
+                      hợp đồng hiện hành.
+                    </li>
+                  </ul>
+                )}
+                {(() => {
+                  // FR-043k (Q-426): dòng đang có để bớt (trừ phí chăm sóc, phí lưu trú); chỉ 4 loại để thêm, nhóm theo loại
+                  const { removable, addGroups } = serviceChoices(catalog, contract?.services, levelAfter)
+                  const row = (s) => {
+                    const line = lineOf(s.id)
+                    const inContract = contractServiceIds.has(s.id)
+                    return (
+                      <div key={s.id} className="flex flex-wrap items-center gap-3">
+                        <label className="flex items-center gap-2 type-body-sm">
+                          <input type="checkbox" checked={!!line} onChange={() => toggleService(s.id)} />
+                          {`${inContract ? 'Bớt' : 'Thêm'} ${s.name}`}
+                        </label>
+                        {line && inPackageIds.has(s.id) && (
+                          <span className="type-caption text-muted-foreground">Thuộc gói</span>
+                        )}
+                      </div>
+                    )
+                  }
                   return (
-                    <Button
-                      key={d}
-                      type="button"
-                      variant={on ? 'default' : 'outline'}
-                      aria-label={text}
-                      aria-pressed={on}
-                      className="h-11 min-w-12 px-3"
-                      onClick={() => toggleDay(d)}
-                    >
-                      {d === 7 ? 'CN' : `T${d + 1}`}
-                    </Button>
+                    <>
+                      {removable.length > 0 && (
+                        <div className="flex flex-col gap-1">
+                          <span className="type-caption text-muted-foreground">Đang có trong hợp đồng</span>
+                          {removable.map(row)}
+                        </div>
+                      )}
+                      {levelAfter && levelAfter !== SUPPLEMENT_LEVEL && (
+                        <span className="type-caption text-muted-foreground">{SUPPLEMENT_LEVEL_HINT}</span>
+                      )}
+                      {addGroups.map((g) => (
+                        <div key={g.type} className="flex flex-col gap-1">
+                          <span className="type-caption text-muted-foreground">{g.label}</span>
+                          {g.items.map(row)}
+                        </div>
+                      ))}
+                    </>
                   )
-                })}
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-2 type-body-sm">
-                  Giờ đến
-                  <TimeField aria-label="Giờ đến" className="w-32" value={slot.arrivalTime} onChange={(v) => setSlot({ arrivalTime: v })} />
-                </label>
-                <label className="flex items-center gap-2 type-body-sm">
-                  Giờ về
-                  <TimeField aria-label="Giờ về" className="w-32" value={slot.departureTime} onChange={(v) => setSlot({ departureTime: v })} />
-                </label>
-              </div>
-              {shown('arrivalSchedule') && <FieldError>{shown('arrivalSchedule')}</FieldError>}
-            </Field>
-          )}
+                })()}
+                {shown('services') && <FieldError>{shown('services')}</FieldError>}
+              </Field>
+            )}
+            {activeTypes.includes('ARRIVAL_SCHEDULE') && (
+              <Field data-invalid={!!shown('arrivalSchedule') || undefined}>
+                <FieldLabel className={LABEL}>Lịch đến theo tuần</FieldLabel>
+                {contract?.arrivalSchedule?.length > 0 && (
+                  <FieldDescription>
+                    {`Hiện tại: ${contract.arrivalSchedule
+                      .map(
+                        (r) =>
+                          `${r.dayOfWeek ? labelOf(WEEKDAYS, r.dayOfWeek) : formatDate(r.date)} ${r.arrivalTime ?? ''}–${r.departureTime ?? ''}`,
+                      )
+                      .join('; ')}`}
+                  </FieldDescription>
+                )}
+                <div role="group" aria-label="Ngày đến trong tuần" className="flex flex-wrap gap-2">
+                  {WEEKDAYS.map(([d, text]) => {
+                    const on = schedule.some((r) => r.dayOfWeek === d)
+                    return (
+                      <Button
+                        key={d}
+                        type="button"
+                        variant={on ? 'default' : 'outline'}
+                        aria-label={text}
+                        aria-pressed={on}
+                        className="h-11 min-w-12 px-3"
+                        onClick={() => toggleDay(d)}
+                      >
+                        {d === 7 ? 'CN' : `T${d + 1}`}
+                      </Button>
+                    )
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2 type-body-sm">
+                    Giờ đến
+                    <TimeField
+                      aria-label="Giờ đến"
+                      className="w-32"
+                      value={slot.arrivalTime}
+                      onChange={(v) => setSlot({ arrivalTime: v })}
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 type-body-sm">
+                    Giờ về
+                    <TimeField
+                      aria-label="Giờ về"
+                      className="w-32"
+                      value={slot.departureTime}
+                      onChange={(v) => setSlot({ departureTime: v })}
+                    />
+                  </label>
+                </div>
+                {shown('arrivalSchedule') && <FieldError>{shown('arrivalSchedule')}</FieldError>}
+              </Field>
+            )}
           </FieldGroup>
         </SectionCard>
 
         <SectionCard title="Thời gian & Lý do" className="gap-2 p-3">
           <FieldGroup className="gap-3">
-          <Field data-invalid={!!shown('date') || undefined}>
-            <FieldLabel htmlFor="change-date" className={REQUIRED}>
-              Ngày hiệu lực mong muốn
-            </FieldLabel>
-            <Input
-              id="change-date"
-              type="date"
-              className="h-11"
-              min={minDate}
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
+            <Field data-invalid={!!shown('date') || undefined}>
+              <FieldLabel htmlFor="change-date" className={REQUIRED}>
+                Ngày hiệu lực mong muốn
+              </FieldLabel>
+              <Input
+                id="change-date"
+                type="date"
+                className="h-11"
+                min={minDate}
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+              <FieldDescription>
+                Duyệt muộn hơn ngày này thì thay đổi tính từ ngày duyệt, không tính lùi.
+              </FieldDescription>
+              {shown('date') && <FieldError>{shown('date')}</FieldError>}
+            </Field>
+            <ReasonField
+              id="change-reason"
+              rows={2}
+              value={reason}
+              onChange={setReason}
+              error={shown('reason')}
+              showCount
+              required
             />
-            <FieldDescription>
-              Duyệt muộn hơn ngày này thì thay đổi tính từ ngày duyệt, không tính lùi.
-            </FieldDescription>
-            {shown('date') && <FieldError>{shown('date')}</FieldError>}
-          </Field>
-          <ReasonField
-            id="change-reason"
-            rows={2}
-            value={reason}
-            onChange={setReason}
-            error={shown('reason')}
-            showCount
-            required
-          />
-
           </FieldGroup>
         </SectionCard>
         <div className="col-span-full">

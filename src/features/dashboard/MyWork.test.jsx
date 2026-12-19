@@ -431,6 +431,31 @@ describe('MyWork', () => {
     expect(onNavigate).toHaveBeenCalledWith('residency-changes', { id: 17 })
   })
 
+  // D yêu cầu 2026-12-19: Bác sĩ mở việc đánh giá lại mức chăm sóc thì vào thẳng phần Đánh giá của người đó
+  it('Q564_danhGiaLaiMuc_moThangPhanDanhGia', async () => {
+    api.on(
+      'GET',
+      '/me/work-items',
+      json(200, {
+        total: 1,
+        items: [
+          {
+            flow: 'RESIDENCY_CHANGE',
+            subject: { type: 'RESIDENCY_CHANGE_REQUEST', id: 21 },
+            residentId: 9109,
+            title: 'Mạnh nv · NCT-2026-009109',
+            steps: ['REASSESS_CARE_LEVEL'],
+            since: '2026-12-19T03:00:00Z',
+          },
+        ],
+      }),
+    )
+    const onNavigate = vi.fn()
+    render(<MyWork inbox={null} onNavigate={onNavigate} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Mở Mạnh nv · NCT-2026-009109' }))
+    expect(onNavigate).toHaveBeenCalledWith('residents', { residentId: 9109, part: 'assessment' })
+  })
+
   it('BF06_keHoachChamSocCanXemLai_moThangKeHoachCuaNguoiDo', async () => {
     api.on(
       'GET',
