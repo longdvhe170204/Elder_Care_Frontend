@@ -207,6 +207,33 @@ export function changeSteps(r) {
 }
 
 // Mức của lần đánh giá gần nhất đã xác nhận dùng làm mức mới khi đổi mức chăm sóc (FR-043j); null khi không dùng được
+// Q-564 (D chốt 2026-12-19, thay Q-561): chọn mức nào cũng được, khác mức của hợp đồng; tăng hay hạ đều chờ Bác sĩ
+// đánh giá lại trước khi gửi duyệt
+const LEVEL_ORDER = ['BASIC', 'REGULAR', 'SPECIAL']
+
+export function careLevelChoices(contractLevel) {
+  return LEVEL_ORDER.filter((l) => l !== contractLevel)
+}
+
+// Bước Bác sĩ đánh giá lại của nháp đổi mức (Q-564, backend careLevelReview); null khi không có gì cần báo
+export function careLevelReviewNote(request, labelOf) {
+  if (request?.status !== 'DRAFT' || !request?.careLevelReview) return null
+  const wanted = labelOf(request.newValue?.careLevel)
+  const assessed = labelOf(request.assessedCareLevel?.careLevel)
+  switch (request.careLevelReview) {
+    case 'AWAITING_ASSESSMENT':
+      return { tone: 'attention', title: 'Chờ Bác sĩ đánh giá lại', text: `Đề nghị đổi sang mức ${wanted}. Bác sĩ đánh giá lại trước, Hành chính gửi duyệt sau.` }
+    case 'AWAITING_FAMILY_DECISION':
+      return { tone: 'attention', title: 'Chờ gia đình quyết định', text: `Bác sĩ đánh giá mức ${assessed}, khác mức gia đình đề nghị (${wanted}). Gia đình chọn tiếp tục với mức đã đề nghị hoặc hủy yêu cầu.` }
+    case 'CONTINUED':
+      return { tone: 'default', title: 'Gia đình chọn tiếp tục', text: `Gia đình giữ mức ${wanted} dù Bác sĩ đánh giá mức ${assessed}.` }
+    case 'MATCHED':
+      return { tone: 'default', title: 'Bác sĩ đã đánh giá', text: `Bác sĩ đánh giá đúng mức đề nghị (${wanted}).` }
+    default:
+      return null
+  }
+}
+
 export function assessedLevelFor(assessment, contract) {
   if (!assessment?.careLevel) return null
   if (contract?.careLevel && assessment.careLevel === contract.careLevel) return null

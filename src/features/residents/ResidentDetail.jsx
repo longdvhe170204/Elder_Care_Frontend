@@ -13,7 +13,6 @@ import { formatDate } from '@/common/dateTime'
 import { loadFileUrl } from '@/common/files'
 import { problemOf } from '@/common/problem'
 import { AssessmentTab } from '../assessments/AssessmentTab'
-import { CareLevelDecision } from './CareLevelDecision'
 import { CARE_LEVEL_LABELS, RESIDENCE_TYPE_LABELS } from '../assessments/assessmentLabels'
 import { ConsentTab } from '../consents/ConsentTab'
 import { StatusTab } from '../status/StatusTab'
@@ -126,21 +125,14 @@ function PartContent({ part, residentId, profile, onChanged }) {
   if (part === 'vitals') return <VitalSignTab residentId={residentId} open={!FINAL_STATUSES.includes(profile.status)} />
   if (part === 'assessment')
     return (
-      <>
-        <AssessmentTab
-          residentId={residentId}
-          residentName={profile.personalInfo?.fullName}
-          residentProfile={profile}
-          residentStatus={profile.status}
-          allowedCommands={allowedCommands}
-          onChanged={onChanged}
-        />
-        <CareLevelDecision
-          residentId={residentId}
-          currentCareLevel={profile.currentCareLevel}
-          residentStatus={profile.status}
-        />
-      </>
+      <AssessmentTab
+        residentId={residentId}
+        residentName={profile.personalInfo?.fullName}
+        residentProfile={profile}
+        residentStatus={profile.status}
+        allowedCommands={allowedCommands}
+        onChanged={onChanged}
+      />
     )
   if (part === 'status')
     return (

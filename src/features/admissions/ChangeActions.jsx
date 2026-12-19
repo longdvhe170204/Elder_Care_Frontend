@@ -5,6 +5,7 @@ import {
   postApprovalRequestsByIdReturnToDraft,
   postApprovalRequestsByIdSubmit,
   postResidencyChangeRequestsByIdAddendumSignature,
+  postResidencyChangeRequestsByIdSigningAppointment,
 } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -208,6 +209,85 @@ export function SignatureSheet({ request, etag, onClose, onDone }) {
             </Field>
           </FieldGroup>
         </SectionCard>
+      </div>
+    </DialogShell>
+  )
+}
+
+// Hẹn ngày ký phụ lục (FR-043m, Q-559): ngày không trước hôm nay, lý do; người đại diện được báo trên app. Đặt lại thì
+// ghi đè ngày cũ và báo lại.
+export function AppointmentSheet({ request, onClose, onDone }) {
+  const current = request.addendum?.signingAppointmentDate
+  const [date, setDate] = useState(current ?? '')
+  const [reason, setReason] = useState('')
+  const [submitted, setSubmitted] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState(null)
+
+  const errors = {
+    date: !date ? 'Chọn ngày hẹn ký' : date < isoDate() ? 'Ngày hẹn không được trước hôm nay' : null,
+    reason: !reason.trim() && 'Nhập lý do',
+  }
+  const shown = (k) => (submitted ? errors[k] || null : null)
+
+  async function save() {
+    setSubmitted(true)
+    if (Object.values(errors).some(Boolean)) return
+    setBusy(true)
+    setFailure(null)
+    try {
+      await postResidencyChangeRequestsByIdSigningAppointment({
+        path: { id: request.approvalRequestId },
+        headers: newKey(),
+        body: { date, reason: reason.trim() },
+      })
+      onDone(`Đã hẹn ngày ký ${formatDate(date)}, người đại diện được báo`, request.approvalRequestId)
+    } catch (e) {
+      setFailure(problemOf(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <DialogShell
+      title={`Hẹn ngày ký ${addendumNoText(request.addendum?.addendumNo).toLowerCase()}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="outline" className="h-10 px-4 font-semibold" onClick={onClose}>
+            Đóng
+          </Button>
+          <Button className="h-10 px-5 font-bold" disabled={busy} onClick={save}>
+            Gửi hẹn cho gia đình
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <ProblemAlert problem={failure} />
+        <FieldGroup>
+          <Field data-invalid={!!shown('date') || undefined}>
+            <FieldLabel htmlFor="appointment-date" className="font-semibold text-foreground">
+              Ngày hẹn ký
+            </FieldLabel>
+            <Input
+              id="appointment-date"
+              type="date"
+              className="h-11"
+              min={isoDate()}
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+            <FieldDescription>
+              {current
+                ? `Đang hẹn ngày ${formatDate(current)}; gửi ngày mới thì người đại diện được báo lại.`
+                : 'Người đại diện nhận thông báo mời đến viện ký vào ngày này.'}
+            </FieldDescription>
+            {shown('date') && <FieldError>{shown('date')}</FieldError>}
+          </Field>
+          <ReasonField id="appointment-reason" value={reason} onChange={setReason} error={shown('reason')} />
+        </FieldGroup>
       </div>
     </DialogShell>
   )

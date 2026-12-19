@@ -154,7 +154,7 @@ describe('MedicationPage', () => {
 
   // Test luồng BF-01 2026-11-29: Trưởng tầng vào được Phát thuốc nhưng không xem được phiếu đối chiếu (Phụ lục 27 "—"),
   // backend trả 403; tab Đối chiếu thuốc ẩn, mở từ liên kết có chế độ đối chiếu thì về vòng phát thuốc
-  // Q-520: không còn tab Đối chiếu thuốc; có quyền nhận thuốc thì có tab Nhận đơn thuốc mới, mở thẳng từ liên kết đúng người
+  // Q-520: không còn tab Đối chiếu thuốc; có quyền nhận thuốc thì có nút Nhận đơn thuốc mới trong Thuốc của cụ, mở thẳng từ liên kết đúng người
   it('Q520_tabNhanDonMoi_moThangDungNguoi_khongConTabDoiChieu', async () => {
     api.on('GET', '/me/permissions', json(200, [
       { function: 'MEDICATION_ADMINISTRATION', operation: 'VIEW' },
@@ -165,9 +165,33 @@ describe('MedicationPage', () => {
     api.on('GET', '/residents/9/prescriptions', json(200, []))
     api.on('GET', '/medications', json(200, []))
     renderPage(<MedicationPage role="NURSING_STAFF" mode="newrx" residentId="9" />)
-    expect(await screen.findByRole('button', { name: 'Nhận đơn thuốc mới' })).toHaveAttribute('aria-pressed', 'true')
+    // Gộp tab (D yêu cầu 2026-12-19): liên kết cũ mở Thuốc của cụ kèm form nhập đơn
+    expect(await screen.findByRole('button', { name: 'Thuốc của cụ' })).toHaveAttribute('aria-pressed', 'true')
     expect(await screen.findByRole('button', { name: 'Lưu đơn mới và dùng ngay' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Đối chiếu thuốc' })).toBeNull()
+  })
+
+  // Gộp tab "Nhận đơn thuốc mới" vào "Thuốc của cụ" (D yêu cầu 2026-12-19): nút trên dòng của cụ mở form ở cột phải
+  it('gopTab_nutNhanDonMoi_trongThuocCuaCu_moFormVaQuayLai', async () => {
+    api.on('GET', '/me/permissions', json(200, [
+      { function: 'MEDICATION_ADMINISTRATION', operation: 'VIEW' },
+      { function: 'MEDICATION_RECONCILIATION', operation: 'VIEW' },
+      { function: 'MEDICATION_RECONCILIATION', operation: 'CREATE' },
+    ]))
+    const QUYEN = { id: 21, profileCode: 'NCT-2026-009021', personalInfo: { fullName: 'Trần Thị Quyên' } }
+    api.on('GET', '/residents', json(200, { items: [QUYEN] }))
+    api.on('GET', '/residents/21', json(200, QUYEN))
+    api.on('GET', '/residents/21/prescriptions', json(200, []))
+    api.on('GET', '/medications', json(200, []))
+    renderPage(<MedicationPage role="NURSING_STAFF" mode="prescriptions" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Quyên/ }))
+    const buttons = await screen.findAllByRole('button', { name: 'Nhận đơn thuốc mới' })
+    expect(buttons.every((b) => !b.hasAttribute('aria-pressed'))).toBe(true)
+    fireEvent.click(buttons[0])
+    expect(await screen.findByRole('button', { name: 'Lưu đơn mới và dùng ngay' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lại danh sách thuốc' }))
+    expect(await screen.findByText('Không có đơn thuốc nào')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Lưu đơn mới và dùng ngay' })).toBeNull()
   })
 
   // Chọn cụ ở một tab thì sang tab khác vẫn giữ cụ đó, không phải tìm lại
@@ -182,9 +206,10 @@ describe('MedicationPage', () => {
     api.on('GET', '/residents/21', json(200, QUYEN))
     api.on('GET', '/residents/21/prescriptions', json(200, []))
     api.on('GET', '/medications', json(200, []))
-    renderPage(<MedicationPage role="NURSING_STAFF" mode="newrx" />)
+    renderPage(<MedicationPage role="NURSING_STAFF" mode="prescriptions" />)
     fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Quyên/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Thuốc của cụ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Thuốc gia đình gửi' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Thuốc của cụ' }))
     expect(await screen.findByRole('button', { name: /Trần Thị Quyên/ })).toHaveAttribute('aria-pressed', 'true')
     await waitFor(() => expect(api.calls('GET', '/residents/21/prescriptions').length).toBeGreaterThan(1))
   })

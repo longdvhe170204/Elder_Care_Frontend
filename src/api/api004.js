@@ -138,6 +138,12 @@ export const postResidencyChangeRequestsByIdResidentOpinions = (params) => reque
 /** Ghi nhận phụ lục đã ký (chỉ Hành chính, Q-554) (FR-043d) */
 export const postResidencyChangeRequestsByIdAddendumSignature = (params) => request('POST', '/residency-change-requests/{id}/addendum-signature', params)
 
+/** Hẹn ngày ký phụ lục (chỉ Hành chính, Q-559) (FR-043m) */
+export const postResidencyChangeRequestsByIdSigningAppointment = (params) => request('POST', '/residency-change-requests/{id}/signing-appointment', params)
+
+/** Gia đình tiếp tục với mức đã đề nghị sau khi Bác sĩ đánh giá khác (Q-564) (FR-043j) */
+export const postResidencyChangeRequestsByIdContinueAfterAssessment = (params) => request('POST', '/residency-change-requests/{id}/continue-after-assessment', params)
+
 /** Lượt vắng của một người cao tuổi (FR-048, FR-049) */
 export const getAbsences = (params) => request('GET', '/absences', params)
 

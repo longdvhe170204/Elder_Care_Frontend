@@ -10,13 +10,12 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { todayVN } from './doseRound'
 import { hhmm } from './doseRoundView'
-import { IssueConfirmations } from './IssueConfirmations'
 import { changeDosage, idempotencyKeys } from './prescriptions'
 import { changeDosageBody, parseSlots } from './prescriptionView'
 import { DateTimeField } from '@/common/DateTimeField'
 
 // Khung Đổi liều (BR-M07-07, DBR-14): không sửa đè đơn cũ; một lệnh ngừng đơn cũ và tạo đơn thay thế, bắt buộc lý do.
-// Thuốc, loại đơn, nguồn, người kê giữ nguyên theo đơn cũ. Đơn thay thế qua kiểm tra trùng hoạt chất, dị ứng (FR-007).
+// Thuốc, loại đơn, nguồn, người kê giữ nguyên theo đơn cũ. Q-563 bỏ kiểm tra trùng hoạt chất, dị ứng.
 export function ChangeDosageSheet(props) {
   if (!props.prescription) return null
   return <ChangeDosageForm key={props.prescription.id} {...props} />
@@ -34,7 +33,6 @@ function ChangeDosageForm({ prescription, onClose, onDone }) {
     effectiveFrom: `${todayVN()}T${hhmm(new Date())}`,
     confirmations: {},
   })
-  const [check, setCheck] = useState(null)
   const [errorMsg, setErrorMsg] = useState('')
   const [problem, setProblem] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -56,12 +54,7 @@ function ChangeDosageForm({ prescription, onClose, onDone }) {
       await changeDosage(prescription.id, body, keyFor(body))
       await onDone(`Đã đổi liều đơn #${prescription.id} (${prescription.drug}): đơn cũ ngừng, đơn thay thế có hiệu lực từ thời điểm đã chọn.`)
     } catch (error) {
-      if (error?.problem?.errorCode === 'ISSUES_REQUIRE_CONFIRMATION') {
-        setCheck({ issues: error.problem.issues ?? [], reviewItems: [] })
-        setErrorMsg('Đơn thay thế có vấn đề cần lý do xác nhận trước khi lưu (FR-007)')
-      } else {
-        setProblem(problemOf(error))
-      }
+      setProblem(problemOf(error))
       setSaving(false)
     }
   }
@@ -124,8 +117,6 @@ function ChangeDosageForm({ prescription, onClose, onDone }) {
             <FieldLabel htmlFor="newInstructionNote">Ghi chú hướng dẫn dùng thuốc mới</FieldLabel>
             <Textarea id="newInstructionNote" rows={2} value={form.instructionNote} onChange={(e) => set({ instructionNote: e.target.value })} />
           </div>
-
-          <IssueConfirmations check={check} reasons={form.confirmations} onReason={(code, text) => set({ confirmations: { ...form.confirmations, [code]: text } })} />
 
           <p className="flex items-start gap-2 rounded-md bg-warning px-3 py-2 type-body-sm text-warning-foreground">
             <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />

@@ -431,37 +431,6 @@ describe('MyWork', () => {
     expect(onNavigate).toHaveBeenCalledWith('residency-changes', { id: 17 })
   })
 
-  // Kiểm thử 2026-12-17: Bác sĩ đánh giá lại ra mức khác, Hành chính chưa lập yêu cầu đổi mức thì có việc ở Tổng quan; mở
-  // form lập yêu cầu chọn sẵn người cao tuổi và mức mới
-  it('canLapYeuCauDoiMuc_moFormChonSanNguoiVaMuc', async () => {
-    api.on(
-      'GET',
-      '/me/work-items',
-      json(200, {
-        total: 1,
-        items: [
-          {
-            flow: 'CARE_LEVEL_CHANGE',
-            subject: { type: 'CARE_LEVEL_CHANGE', id: 9101 },
-            residentId: 9101,
-            title: 'Lê Thị Cúc · NCT-2026-009101 · Mức mới: Đặc biệt',
-            steps: ['CREATE_CARE_LEVEL_CHANGE_REQUEST'],
-            since: '2026-12-17T01:10:00Z',
-          },
-        ],
-      }),
-    )
-    const onNavigate = vi.fn()
-    render(<MyWork inbox={null} onNavigate={onNavigate} />)
-
-    const group = await screen.findByRole('group', { name: 'Đổi mức chăm sóc (1)' })
-    expect(within(group).getByText(/^Lập yêu cầu đổi mức chăm sóc/)).toBeInTheDocument()
-    fireEvent.click(
-      within(group).getByRole('button', { name: 'Mở Lê Thị Cúc · NCT-2026-009101 · Mức mới: Đặc biệt' }),
-    )
-    expect(onNavigate).toHaveBeenCalledWith('residency-changes', { createFor: 9101, careLevel: 'SPECIAL' })
-  })
-
   it('BF06_keHoachChamSocCanXemLai_moThangKeHoachCuaNguoiDo', async () => {
     api.on(
       'GET',

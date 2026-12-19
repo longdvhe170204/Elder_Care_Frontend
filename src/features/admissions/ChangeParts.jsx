@@ -13,6 +13,7 @@ import {
   getResidentsByIdAssessments,
   getServices,
   postResidencyChangeRequests,
+  postResidencyChangeRequestsByIdContinueAfterAssessment,
   putResidencyChangeRequestsById,
 } from '@/api'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -48,6 +49,8 @@ import {
   WARNING_LABELS,
   addendumNoText,
   assessedLevelFor,
+  careLevelChoices,
+  careLevelReviewNote,
   changeSteps,
   withCompanions,
   serviceChoices,
@@ -61,6 +64,7 @@ const vietnamToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho
 import { ChangeProgress } from './ChangeProgress'
 import { Choices, DialogShell, InfoRows, ReasonField, SectionCard } from './FormParts'
 import {
+  AppointmentSheet,
   ReasonCommandSheet,
   SignatureSheet,
   SubmitSheet,
@@ -279,6 +283,26 @@ export function ChangeRequestView({
   const open = draft || request.status === 'PENDING_APPROVAL'
   const warnings = (request.warnings ?? []).map((w) => WARNING_LABELS[w] ?? w)
   const closeAction = () => setAction(null)
+  // Q-564: Bác sĩ đánh giá lại khác mức đề nghị, gia đình chọn tiếp tục (Hành chính bấm thay khi gia đình ở viện)
+  const reviewNote = careLevelReviewNote(request, (code) => labelOf(CARE_LEVELS, code))
+  const reviewBlocks = ['AWAITING_ASSESSMENT', 'AWAITING_FAMILY_DECISION'].includes(request.careLevelReview)
+  const [continuing, setContinuing] = useState(false)
+  const [continueProblem, setContinueProblem] = useState(null)
+  async function continueAfterAssessment() {
+    setContinuing(true)
+    setContinueProblem(null)
+    try {
+      await postResidencyChangeRequestsByIdContinueAfterAssessment({
+        path: { id: request.approvalRequestId },
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+      })
+      onSubmitted?.('Đã ghi gia đình tiếp tục với mức đã đề nghị.', request.approvalRequestId)
+    } catch (error) {
+      setContinueProblem(problemOf(error))
+    } finally {
+      setContinuing(false)
+    }
+  }
   const actionDone = (message, id) => {
     setAction(null)
     onSubmitted?.(message, id)
@@ -327,6 +351,14 @@ export function ChangeRequestView({
           </p>
         )}
 
+        {reviewNote && (
+          <Alert variant={reviewNote.tone} aria-label={reviewNote.title}>
+            <AlertTitle>{reviewNote.title}</AlertTitle>
+            <AlertDescription>{reviewNote.text}</AlertDescription>
+          </Alert>
+        )}
+        <ProblemAlert problem={continueProblem} />
+
         {warnings.length > 0 && (
           <Alert variant="attention" aria-label="Cảnh báo của yêu cầu">
             {warnings.map((w) => (
@@ -345,15 +377,19 @@ export function ChangeRequestView({
               <Alert variant="attention">
                 <AlertTitle>{`${addendumNoText(addendum.addendumNo)} chờ ký`}</AlertTitle>
                 <AlertDescription>
-                  {canUpdate
-                    ? 'In phụ lục cho người đại diện ký rồi ghi nhận bản đã ký; chưa ký thì phụ lục chưa có hiệu lực.'
-                    : 'Hành chính in phụ lục cho người đại diện ký và ghi nhận bản đã ký; chưa ký thì phụ lục chưa có hiệu lực.'}
+                  {canUpdate && request.requestedAtFacility
+                    ? 'In phụ lục cho người đại diện ký tại viện rồi ghi nhận bản đã ký; chưa ký thì phụ lục chưa có hiệu lực.'
+                    : canUpdate
+                      ? 'Hẹn ngày ký với gia đình, in phụ lục cho người đại diện ký rồi ghi nhận bản đã ký; chưa ký thì phụ lục chưa có hiệu lực.'
+                      : 'Hành chính in phụ lục cho người đại diện ký và ghi nhận bản đã ký; chưa ký thì phụ lục chưa có hiệu lực.'}
                 </AlertDescription>
               </Alert>
             )}
             <InfoRows
               rows={[
                 ['Ngày hiệu lực', formatDate(addendum.effectiveDate)],
+                pendingSignature &&
+                  addendum.signingAppointmentDate && ['Ngày hẹn ký', formatDate(addendum.signingAppointmentDate)],
                 addendum.signedDate && ['Ngày ký', formatDate(addendum.signedDate)],
               ]}
             />
@@ -394,11 +430,30 @@ export function ChangeRequestView({
               Ghi nhận phụ lục đã ký
             </Button>
           )}
+          {/* Q-559: Hành chính hẹn ngày ký, người đại diện được báo trên app; Q-562: người nhà đến viện làm trực tiếp thì ký tại chỗ, không hẹn */}
+          {pendingSignature && canUpdate && canConfirm && !request.requestedAtFacility && (
+            <Button
+              variant="outline"
+              className="h-10 flex-1 min-w-[130px] font-semibold border-border/80 shadow-2xs hover:bg-accent"
+              onClick={() => setAction('appointment')}
+            >
+              {addendum.signingAppointmentDate ? 'Đổi ngày hẹn ký' : 'Hẹn ngày ký'}
+            </Button>
+          )}
           {/* Bác sĩ không tự gửi duyệt: Hành chính hoàn thiện rồi gửi (BF-08 bước 1) */}
+          {draft && canUpdate && canConfirm && request.careLevelReview === 'AWAITING_FAMILY_DECISION' && (
+            <Button
+              className="h-10 flex-1 min-w-[160px] font-bold shadow-xs hover:shadow-sm transition-all"
+              disabled={continuing}
+              onClick={continueAfterAssessment}
+            >
+              Gia đình tiếp tục
+            </Button>
+          )}
           {draft && canUpdate && canConfirm && (
             <Button
               className="h-10 flex-1 min-w-[140px] font-bold shadow-xs hover:shadow-sm transition-all"
-              disabled={!etag}
+              disabled={!etag || reviewBlocks}
               onClick={() => setAction('submit')}
             >
               Gửi duyệt
@@ -459,6 +514,7 @@ export function ChangeRequestView({
         </div>
       </div>
       {action === 'sign' && <SignatureSheet request={request} etag={etag} onClose={closeAction} onDone={actionDone} />}
+      {action === 'appointment' && <AppointmentSheet request={request} onClose={closeAction} onDone={actionDone} />}
       {action === 'submit' && <SubmitSheet request={request} etag={etag} onClose={closeAction} onDone={actionDone} />}
       {(action === 'return-to-draft' || action === 'cancel') && (
         <ReasonCommandSheet command={action} request={request} etag={etag} onClose={closeAction} onDone={actionDone} />
@@ -479,7 +535,7 @@ const COMPANION_REASONS = {
 const REQUIRED = "font-semibold text-foreground after:ml-1 after:text-destructive after:content-['*']"
 const LABEL = 'font-semibold text-foreground'
 
-export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
+export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
   const editing = !!request
   const [contracts, setContracts] = useState([])
   const [names, setNames] = useState({})
@@ -497,16 +553,13 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
   const { status: permissionStatus, can } = usePermissions()
   const seesContracts = can('ADMISSION_CONTRACT_DEPOSIT', 'VIEW')
   const [residents, setResidents] = useState([])
-  const [residentId, setResidentId] = useState(
-    request?.residentId ? String(request.residentId) : preset?.residentId ? String(preset.residentId) : '',
-  )
+  const [residentId, setResidentId] = useState(request?.residentId ? String(request.residentId) : '')
   const [contractId, setContractId] = useState(request ? String(request.contractId) : '')
   const [contractSearch, setContractSearch] = useState('')
   const [residentSearch, setResidentSearch] = useState('')
-  // Kiểm thử 2026-12-17: mở từ việc "Lập yêu cầu đổi mức chăm sóc" thì chọn sẵn loại Mức chăm sóc và mức mới
-  const [types, setTypes] = useState(request?.changeTypes ?? (preset ? ['CARE_LEVEL'] : []))
+  const [types, setTypes] = useState(request?.changeTypes ?? [])
   const [arrivalTimes, setArrivalTimes] = useState(null)
-  const [value, setValue] = useState(request?.newValue ?? (preset?.careLevel ? { careLevel: preset.careLevel } : {}))
+  const [value, setValue] = useState(request?.newValue ?? {})
   const [date, setDate] = useState(request?.requestedEffectiveDate ?? '')
   const [reason, setReason] = useState(request?.reason ?? '')
   const [submitted, setSubmitted] = useState(false)
@@ -517,7 +570,6 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
   const [assessment, setAssessment] = useState(null)
   // Người lập không được xem Đánh giá (Phụ lục 27, ví dụ Hành chính: 403) thì chọn mức tay, backend kiểm FR-043j khi lưu
   const [assessmentHidden, setAssessmentHidden] = useState(false)
-  const presetResidentId = preset?.residentId
 
   useEffect(() => {
     if (permissionStatus === 'loading') return
@@ -531,9 +583,6 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
       .then(({ data }) => {
         const active = data.filter((c) => c.status === 'ACTIVE')
         setContracts(active)
-        // Mở từ việc "Lập yêu cầu đổi mức chăm sóc": chọn sẵn hợp đồng Hiệu lực của người cao tuổi đó
-        const presetContract = presetResidentId && active.find((c) => c.residentId === presetResidentId)
-        if (presetContract) setContractId((current) => current || String(presetContract.id))
         for (const c of active)
           getResidentsById({ path: { id: c.residentId } })
             .then(({ data: r }) => setNames((n) => ({ ...n, [c.residentId]: r.personalInfo?.fullName })))
@@ -543,7 +592,7 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
     getServices({ query: {} })
       .then(({ data }) => setCatalog(data ?? []))
       .catch(() => { })
-  }, [permissionStatus, seesContracts, presetResidentId])
+  }, [permissionStatus, seesContracts])
 
   const activeTypes = seesContracts ? types : ['CARE_LEVEL']
   const wantsBed = activeTypes.includes('BED')
@@ -665,7 +714,9 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
   }, [subjectId])
 
   const assessedLevel = assessedLevelFor(assessment, contract)
-  const careLevelBlocked = !assessedLevel && !assessmentHidden
+  // Q-564: chọn mức nào cũng được (khác mức hợp đồng); tăng hay hạ đều chờ Bác sĩ đánh giá lại trước khi gửi duyệt
+  const levelChoices = careLevelChoices(contract?.careLevel)
+  const careLevelBlocked = false
 
   const set = (patch) => setValue((v) => ({ ...v, ...patch }))
   // Bỏ Loại lưu trú thì bỏ luôn loại kèm bắt buộc của nó (D yêu cầu 2026-12-18)
@@ -706,7 +757,10 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
     })
 
   // Mức chăm sóc mới luôn là mức theo đánh giá (FR-043j), không chọn tay
-  const effectiveValue = assessedLevel && !assessmentHidden ? { ...value, careLevel: assessedLevel } : value
+  const effectiveValue =
+    !assessmentHidden && levelChoices.length > 0 && !levelChoices.includes(value.careLevel)
+      ? { ...value, careLevel: assessedLevel ?? levelChoices[0] }
+      : value
   const today = vietnamToday()
   const changeErrors = validateChange({ types: activeTypes, value: effectiveValue, date, contract, today })
   // Lịch chỉ cho chọn từ hôm nay và không trước ngày bắt đầu hợp đồng
@@ -1023,7 +1077,9 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
                       </label>
                       {locked && <span className="type-caption text-muted-foreground">{requiredReason}</span>}
                       {waitsAssessment && (
-                        <span className="type-caption text-muted-foreground">Chờ Bác sĩ đánh giá lại ra mức khác mức của hợp đồng</span>
+                        <span className="type-caption text-muted-foreground">
+                          {assessment ? 'Hạ mức cần Bác sĩ đánh giá lại trước' : 'Chưa có lần đánh giá đã xác nhận'}
+                        </span>
                       )}
                     </div>
                   )
@@ -1084,24 +1140,29 @@ export function ChangeRequestSheet({ request, etag, preset, onClose, onDone }) {
                 <FieldDescription>{`Hiện tại: ${labelOf(CARE_LEVELS, currentCareLevel)}`}</FieldDescription>
               )}
               <FieldDescription>
-                Chọn đúng mức của lần đánh giá lại gần nhất do Bác sĩ xác nhận; hệ thống kiểm khi lưu.
+                Tăng hay hạ mức đều chờ Bác sĩ đánh giá lại trước khi gửi duyệt.
               </FieldDescription>
             </>
           )}
           {activeTypes.includes('CARE_LEVEL') && !assessmentHidden && (
-            <Field data-invalid={!!shown('careLevel') || undefined}>
-              <FieldLabel className={LABEL}>Mức chăm sóc mới</FieldLabel>
-              <p className="type-body-sm">{assessedLevel ? labelOf(CARE_LEVELS, assessedLevel) : 'Chưa có'}</p>
+            <>
+              <Choices
+                label="Mức chăm sóc mới"
+                options={CARE_LEVELS.filter(([code]) => code === currentCareLevel || levelChoices.includes(code))}
+                current={currentCareLevel}
+                value={effectiveValue.careLevel ?? ''}
+                onChange={(v) => set({ careLevel: v })}
+                error={shown('careLevel')}
+              />
               {currentCareLevel && (
                 <FieldDescription>{`Hiện tại: ${labelOf(CARE_LEVELS, currentCareLevel)}`}</FieldDescription>
               )}
               <FieldDescription>
                 {assessment
-                  ? `Theo đánh giá${assessment.confirmedBy ? ` của ${assessment.confirmedBy}` : ''} ngày ${formatDate(assessment.confirmedAt)}`
-                  : 'Mức mới lấy từ lần đánh giá gần nhất đã xác nhận.'}
+                  ? `Bác sĩ đánh giá gần nhất: ${labelOf(CARE_LEVELS, assessment.careLevel)}${assessment.confirmedBy ? ` (${assessment.confirmedBy}, ` : ' ('}ngày ${formatDate(assessment.confirmedAt)}). Tăng hay hạ mức đều chờ Bác sĩ đánh giá lại trước khi gửi duyệt.`
+                  : 'Tăng hay hạ mức đều chờ Bác sĩ đánh giá lại trước khi gửi duyệt.'}
               </FieldDescription>
-              {shown('careLevel') && <FieldError>{shown('careLevel')}</FieldError>}
-            </Field>
+            </>
           )}
           {activeTypes.includes('DURATION') && (
             <Field data-invalid={!!shown('endDate') || undefined}>

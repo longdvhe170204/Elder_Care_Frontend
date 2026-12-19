@@ -15,7 +15,6 @@ import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { todayVN } from './doseRound'
-import { IssueConfirmations } from './IssueConfirmations'
 import { MEASUREMENTS } from './measurements'
 import { PrescriptionSheet } from './PrescriptionSheet'
 import { boundOrderSummary, prescriptionView } from './prescriptionView'
@@ -315,9 +314,6 @@ function ReceiveForm({
   }))
   // Thuốc đã lưu trong lượt tiếp nhận này (gia đình mang nhiều thuốc một lần)
   const [received, setReceived] = useState([])
-  // Trùng hoạt chất, dị ứng của đơn dùng khi cần (BR-M07-06): backend trả vấn đề, ghi lý do rồi lưu lại
-  const [prnCheck, setPrnCheck] = useState(null)
-  const [prnReasons, setPrnReasons] = useState({})
   const [submitted, setSubmitted] = useState(false)
   const [familyContacts, setFamilyContacts] = useState([])
   const [problem, setProblem] = useState(null)
@@ -356,7 +352,7 @@ function ReceiveForm({
       })
     : null
   // Q-513: lô khớp đơn đang dùng tự gắn vào đơn đó; toa tái khám đổi liều thì dùng "Đối chiếu toa ngoài" (Thay đổi liều)
-  // Q-520: không còn phiếu đối chiếu; thuốc theo đơn chưa có thuốc khớp thì nhập ở tab "Nhận đơn thuốc mới"
+  // Q-520: không còn phiếu đối chiếu; thuốc theo đơn chưa có thuốc khớp thì nhập bằng nút "Nhận đơn thuốc mới" ở tab Thuốc của cụ
   const willSendReconcile = false
   // Gửi thêm thuốc đang dùng: ô tên chỉ gợi ý thuốc theo đơn cụ đang dùng (Q-513)
   const currentMeds = prescriptions
@@ -378,8 +374,6 @@ function ReceiveForm({
       !(Number(form.prnMinHours) > 0) ||
       !(Number(form.prnMax24h) >= 1) ||
       (form.prnThreshold.trim() !== '' && !Number.isFinite(Number(form.prnThreshold.replace(',', '.')))))
-  const prnReasonMissing =
-    willCreatePrn && (prnCheck?.issues ?? []).some((i) => !prnReasons[i.issueCode]?.trim())
   const parsedSlots = splitSlots(form.timedSlots)
   const reconMissing =
     willSendReconcile &&
@@ -401,7 +395,6 @@ function ReceiveForm({
     !form.deliverer.trim() ||
     reconMissing ||
     prnMissing ||
-    prnReasonMissing ||
     needsNewRx
   // Bấm lưu rồi thì ô nào thiếu hoặc sai tô đỏ và ghi lỗi ngay dưới ô đó (DESIGN.md 7.4)
   const requiredErrors = submitted
@@ -533,9 +526,6 @@ function ReceiveForm({
             endedAt: form.expiryDate,
             medicationSource: 'FAMILY_SENT',
             prescriber: { type: 'FAMILY', prescriberName: form.deliverer.trim(), prescribedAt: todayVN() },
-            ...(prnCheck?.issues?.length > 0 && {
-              issueConfirmations: prnCheck.issues.map((i) => ({ issueCode: i.issueCode, reason: prnReasons[i.issueCode].trim() })),
-            }),
           },
         }),
         ...(willSendReconcile && {
@@ -567,9 +557,6 @@ function ReceiveForm({
                 prescribedAt: form.prescribedAt,
               },
               ...(form.nurseNote.trim() && { instructionNote: form.nurseNote.trim() }),
-              ...(prnCheck?.issues?.length > 0 && {
-                issueConfirmations: prnCheck.issues.map((i) => ({ issueCode: i.issueCode, reason: prnReasons[i.issueCode].trim() })),
-              }),
             },
           },
         }),
@@ -594,8 +581,6 @@ function ReceiveForm({
         setReceived(names)
         setForm((f) => ({ ...f, ...drugDefaults() }))
         setSubmitted(false)
-        setPrnCheck(null)
-        setPrnReasons({})
         key.current = crypto.randomUUID()
         setSaving(false)
         await onSavedOne?.(doneMessage)
@@ -603,10 +588,6 @@ function ReceiveForm({
       }
       await onDone(names.length > 1 ? `Đã tiếp nhận ${names.length} thuốc cho ${resident}: ${names.join(', ')}.` : doneMessage)
     } catch (error) {
-      if (error?.problem?.errorCode === 'ISSUES_REQUIRE_CONFIRMATION' || error?.problem?.issues?.length) {
-        setPrnCheck({ issues: error.problem.issues ?? [], reviewItems: [] })
-        key.current = crypto.randomUUID()
-      }
       setProblem(problemOf(error))
       setSaving(false)
     }
@@ -625,8 +606,8 @@ function ReceiveForm({
   return (
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <SheetHeader>
-        <SheetTitle className="type-title">Tiếp nhận lô thuốc gia đình gửi</SheetTitle>
-        <SheetDescription>Cho {resident}. Hệ thống tự lưu thông tin thuốc mới và kiểm tra trùng hoạt chất, dị ứng.</SheetDescription>
+        <SheetTitle className="type-title">Tiếp nhận thuốc gia đình gửi</SheetTitle>
+        <SheetDescription>Cho {resident}. Hệ thống tự lưu thông tin thuốc mới.</SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-3 overflow-y-auto px-4">
         {received.length > 0 && (
@@ -727,7 +708,7 @@ function ReceiveForm({
             />
             <span>
               <strong className="block text-slate-900 dark:text-slate-100">2. Gửi thêm thuốc đang dùng (theo đơn)</strong>
-              <span className="text-muted-foreground">Cùng thuốc, cùng hàm lượng với thuốc đang dùng: lô gắn ngay. Có đơn thuốc mới thì nhập ở tab Nhận đơn thuốc mới.</span>
+              <span className="text-muted-foreground">Cùng thuốc, cùng hàm lượng với thuốc đang dùng: lô gắn ngay. Có đơn thuốc mới thì bấm Nhận đơn thuốc mới ở tab Thuốc của cụ.</span>
             </span>
           </label>
           {matchingOrder && allChecksPass && (
@@ -753,7 +734,7 @@ function ReceiveForm({
             {form.hasPrescription
               ? currentMeds.length
                 ? 'Chọn thuốc cụ đang dùng: hàm lượng, đơn vị, dạng thuốc tự điền theo thuốc đó.'
-                : 'Cụ chưa có thuốc theo đơn đang dùng. Có đơn thuốc mới thì nhập ở tab Nhận đơn thuốc mới.'
+                : 'Cụ chưa có thuốc theo đơn đang dùng. Có đơn thuốc mới thì bấm Nhận đơn thuốc mới ở tab Thuốc của cụ.'
               : 'Có thể gõ thuốc bất kỳ hoặc chọn từ thuốc đã tiếp nhận trước đó.'}
           </FieldDescription>
           {errorOf('customName')}
@@ -905,11 +886,6 @@ function ReceiveForm({
                   Dưới ngưỡng vẫn dùng được nếu Bác sĩ đồng ý (hệ thống chỉ cảnh báo). Người hướng dẫn: {form.deliverer.trim() || 'người giao thuốc'}, hôm nay. Dùng tới hạn dùng của lô. Chỉ
                   thuốc không kê đơn trong danh mục.
                 </FieldDescription>
-                <IssueConfirmations
-                  check={prnCheck}
-                  reasons={prnReasons}
-                  onReason={(code, reason) => setPrnReasons((r) => ({ ...r, [code]: reason }))}
-                />
               </>
             )}
           </fieldset>
@@ -917,15 +893,15 @@ function ReceiveForm({
 
         {needsNewRx && (
           <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-            Cụ chưa dùng thuốc nào cùng tên, cùng hàm lượng. Thuốc theo đơn mới (đơn khám, giấy ra viện) nhập cả đơn ở tab{' '}
-            <strong>Nhận đơn thuốc mới</strong> (Q-520).
+            Cụ chưa dùng thuốc nào cùng tên, cùng hàm lượng. Thuốc theo đơn mới (đơn khám, giấy ra viện) nhập cả đơn bằng nút{' '}
+            <strong>Nhận đơn thuốc mới</strong> ở tab Thuốc của cụ (Q-520).
           </div>
         )}
 
         {submitted && (missing || mismatch) && (
           <FieldError>
             {needsNewRx
-              ? 'Thuốc theo đơn chưa có trong Thuốc của cụ: nhập ở tab Nhận đơn thuốc mới.'
+              ? 'Thuốc theo đơn chưa có trong Thuốc của cụ: bấm Nhận đơn thuốc mới ở tab Thuốc của cụ.'
               : fieldsBad
                 ? 'Còn ô thiếu hoặc sai: xem các ô tô đỏ ở trên.'
                 : 'Ghi lý do xác nhận cho cảnh báo ở trên để lưu.'}
@@ -1348,7 +1324,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
               >
                 <span>
                   {b.hasPrescription ? (
-                    <>Thuốc theo đơn chưa gắn thuốc nào: nhập đơn ở tab Nhận đơn thuốc mới, hoặc Xác nhận sử dụng cho thuốc cụ đang dùng.</>
+                    <>Thuốc theo đơn chưa gắn thuốc nào: nhập đơn bằng nút Nhận đơn thuốc mới ở tab Thuốc của cụ, hoặc Xác nhận sử dụng cho thuốc cụ đang dùng.</>
                   ) : (
                     <>Chưa có đơn dùng khi cần: bấm Lập đơn dùng khi cần để ghi hướng dẫn của gia đình.</>
                   )}
@@ -1517,7 +1493,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
               {data && (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 border border-sky-200 px-3 py-1.5 text-xs font-bold text-sky-900 dark:bg-sky-950/40 dark:border-sky-800 dark:text-sky-200 shadow-xs">
                   <Package className="size-3.5 text-sky-600" />
-                  <span className="tabular-nums">{data.batches?.length ?? 0}</span> lô thuốc
+                  <span className="tabular-nums">{data.batches?.length ?? 0}</span> lần gửi thuốc
                 </span>
               )}
               {canRecord && !resident.left && (
@@ -1526,7 +1502,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
                   className="h-9.5 gap-1.5 rounded-xl bg-[#24496f] hover:bg-[#193552] text-white px-4 text-xs font-bold shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5"
                 >
                   <Plus className="size-4" />
-                  Tiếp nhận lô thuốc mới
+                  Tiếp nhận thuốc gia đình gửi
                 </Button>
               )}
             </div>
@@ -1543,7 +1519,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
               Chưa chọn người cao tuổi
             </h4>
             <p className="mt-1 max-w-sm text-xs text-slate-500">
-              Chọn người cao tuổi từ danh sách bên trái để xem các lô thuốc gia đình gửi hoặc tiếp nhận lô thuốc mới.
+              Chọn người cao tuổi từ danh sách bên trái để xem thuốc gia đình gửi hoặc tiếp nhận lô thuốc mới.
             </p>
           </div>
         )}
@@ -1556,7 +1532,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
 
         {resident && data?.batches.length === 0 && !problem && (
           <div className="rounded-2xl border border-dashed border-slate-200 bg-white/60 p-8 text-center text-xs text-slate-500 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            Người cao tuổi này chưa có lô thuốc gia đình gửi.
+            Người cao tuổi này chưa có thuốc gia đình gửi.
           </div>
         )}
 
@@ -1566,7 +1542,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
             open={Boolean(selectedBatch)}
             detailKey={selectedBatch?.id}
             onClose={() => setSelectedBatchId(null)}
-            label="Chi tiết lô thuốc"
+            label="Chi tiết thuốc gia đình gửi"
             renderDetail={({ Title, Description }) =>
               selectedBatch && (
                 <div className="flex flex-col gap-3">
@@ -1649,7 +1625,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
             }
             confirmBatchLabel={
               prescribing && !failed(prescribing)
-                ? 'Xác nhận lô thuốc này Được sử dụng ngay sau khi lưu đơn'
+                ? 'Xác nhận thuốc này Được sử dụng ngay sau khi lưu đơn'
                 : undefined
             }
             onSaved={async (message, created, opts) => {
@@ -1658,7 +1634,7 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
               if (batch && opts?.confirmBatch && created?.id && !failed(batch)) {
                 try {
                   await confirmUse(batch, [created], [created.id], true, crypto.randomUUID())
-                  await done('Đã lưu đơn và xác nhận lô thuốc Được sử dụng.')
+                  await done('Đã lưu đơn và xác nhận thuốc Được sử dụng.')
                   return
                 } catch (error) {
                   setProblem(problemOf(error))

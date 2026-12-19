@@ -61,17 +61,13 @@ const STATUS_CARD_CONFIG = {
   },
 }
 
-export function ChangeRequestsPage({ id: initialId, createFor, careLevel, onNavigate = () => {} } = {}) {
+export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}) {
   const { can } = usePermissions()
   const [filter, setFilter] = useState('DRAFT')
   const [requests, setRequests] = useState(null)
   const [shown, setShown] = useState(null)
   const [failure, setFailure] = useState(null)
-  // Kiểm thử 2026-12-17: mở từ việc "Lập yêu cầu đổi mức chăm sóc" ở Tổng quan thì mở sẵn form lập, chọn sẵn người cao
-  // tuổi và mức mới
-  const [sheet, setSheet] = useState(() =>
-    createFor ? { preset: { residentId: Number(createFor), careLevel } } : null,
-  )
+  const [sheet, setSheet] = useState(null)
   const [announcement, setAnnouncement] = useState('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
@@ -298,7 +294,8 @@ export function ChangeRequestsPage({ id: initialId, createFor, careLevel, onNavi
             value={dateFilter}
             onChange={(e) => (setPage(0), setDateFilter(e.target.value))}
           />
-          {can('RESIDENCY_CHANGE_REQUEST', 'CREATE') && (
+          {/* Q-564: Bác sĩ không lập yêu cầu (không xem được hợp đồng); gia đình gửi hoặc Hành chính lập tại quầy */}
+          {can('RESIDENCY_CHANGE_REQUEST', 'CREATE') && can('ADMISSION_CONTRACT_DEPOSIT', 'VIEW') && (
             <Button
               className="ml-auto h-11 px-5 rounded-xl font-semibold shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
               onClick={() => setSheet({})}
