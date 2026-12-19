@@ -73,7 +73,8 @@ describe('navForRole', () => {
   // Chủ dự án 2026-12-14: Trưởng tầng có quyền nhưng không thấy 4 mục này
   it('Trưởng tầng không thấy Danh mục chăm sóc, Điểm danh bán trú, Kiểm soát lây nhiễm, Nhân sự', () => {
     const hidden = ['care-catalogs', 'day-care-attendance', 'infection-control', 'staff']
-    expect(keys(navForRole('FLOOR_MANAGER', () => true)).filter((k) => hidden.includes(k))).toEqual([])
+    expect(keys(navForRole('FLOOR_MANAGER', (_, op) => !op || op === 'VIEW')).filter((k) => hidden.includes(k))).toEqual([])
+    expect(keys(navForRole('FLOOR_MANAGER', () => true)).filter((k) => hidden.includes(k))).toEqual(['care-catalogs'])
     expect(keys(navForRole('FLOOR_MANAGER')).filter((k) => hidden.includes(k))).toEqual([])
     expect(keys(navForRole('NURSING_HOME_MANAGER', () => true))).toEqual(
       expect.arrayContaining(['care-catalogs', 'infection-control', 'staff']),

@@ -509,6 +509,9 @@ export const ACCOUNT_PAGE = 'my-account'
 export function canSee(item, role, hasFunction = null, built = null) {
   if (built && !built.has(item.key)) return false
   if (!hasFunction) return item.roles.includes(role)
+  if (role === TT && item.key === 'care-catalogs') {
+    return hasFunction('CARE_TASK_CATALOG', 'CREATE') || hasFunction('CARE_TASK_CATALOG', 'UPDATE')
+  }
   if (item.hiddenFor?.includes(role)) return false
   if (item.byRole && !item.roles.includes(role)) return false
   if (item.alsoFor?.includes(role)) return true

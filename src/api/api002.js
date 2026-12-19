@@ -81,6 +81,9 @@ export const postAccountsByIdRestrict = (params) => request('POST', '/accounts/{
 /** Khôi phục một quyền đã thu hẹp theo tài khoản về mức ma trận (FR-025) */
 export const postAccountsByIdRestorePermission = (params) => request('POST', '/accounts/{id}/restore-permission', params)
 
+/** Thay tập quyền quản lý ủy quyền cho Trưởng tầng hoặc Điều dưỡng (FR-024) */
+export const postAccountsByIdDelegations = (params) => request('POST', '/accounts/{id}/delegations', params)
+
 /** Gán quyền Duyệt kế hoạch chăm sóc cho tài khoản Điều dưỡng (ngoại lệ duy nhất vượt ma trận, Q-07) (FR-024) */
 export const postAccountsByIdGrantCarePlanApproval = (params) => request('POST', '/accounts/{id}/grant-care-plan-approval', params)
 
