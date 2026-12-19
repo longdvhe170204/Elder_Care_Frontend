@@ -122,8 +122,24 @@ describe('DeathsPage', () => {
     expect(screen.getByText(/Hồ sơ lưu trú đã đóng/)).toBeInTheDocument()
   })
 
+  // Nhóm chốt 2026-12-19: quyết toán là việc của Kế toán
+  it('quyetToan_hanhChinh_khongCoNutXuLy_hienChoKeToan', async () => {
+    renderPage(vi.fn())
+    await chooseResident()
+    expect(await screen.findByText('Chờ Kế toán quyết toán')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Xử lý ở Số dư →' })).toBeNull()
+  })
+
   it('FR_071_viecChuaXong_coNutXuLy_moManCuaViecDo', async () => {
     const onNavigate = vi.fn()
+    api.on(
+      'GET',
+      '/me/permissions',
+      json(200, [
+        { function: 'RESIDENCY_END_DEATH', operation: 'VIEW' },
+        { function: 'BALANCE_LEDGER', operation: 'CREATE' },
+      ]),
+    )
     renderPage(onNavigate)
     await chooseResident()
 
@@ -140,7 +156,7 @@ describe('DeathsPage', () => {
     expect(screen.queryByRole('button', { name: 'Xử lý ở Đồ gửi →' })).not.toBeInTheDocument()
   })
 
-  it('FR_071_viecDoGuiThuocCanhBaoChuaXong_moManTuongUng', async () => {
+  it('FR_071_viecDoGuiThuocChuaXong_moManTuongUng', async () => {
     api.on(
       'GET',
       '/residents/5/post-death-tasks',
@@ -148,7 +164,6 @@ describe('DeathsPage', () => {
         items: [
           { code: 'BELONGINGS', status: 'NOT_COMPLETED' },
           { code: 'STORED_MEDICATION', status: 'NOT_COMPLETED' },
-          { code: 'ALERTS_INCIDENTS', status: 'NOT_COMPLETED' },
         ],
       }),
     )
@@ -160,8 +175,6 @@ describe('DeathsPage', () => {
     expect(onNavigate).toHaveBeenLastCalledWith('belongings', { residentId: 5 }, { residentId: '5' })
     fireEvent.click(screen.getByRole('button', { name: 'Xử lý ở Thuốc →' }))
     expect(onNavigate).toHaveBeenLastCalledWith('medication', { residentId: 5 }, { residentId: '5' })
-    fireEvent.click(screen.getByRole('button', { name: 'Xử lý ở Cảnh báo →' }))
-    expect(onNavigate).toHaveBeenLastCalledWith('alerts', {}, { residentId: '5' })
   })
 
   it('FR_071_bangViecSauQuaDoi_cungKieuDieuKienKetThuc_DatXanhChuaDatDo', async () => {

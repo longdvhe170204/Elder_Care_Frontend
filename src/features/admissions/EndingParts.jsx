@@ -24,8 +24,18 @@ import { SuggestField } from '@/common/SuggestField'
 import { StatusBadge } from '@/common/StatusBadge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate, formatDateTime } from '@/common/dateTime'
+import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
-import { CONDITION_STATUS, END_CASES, ENDING_STATUS, SELECT, labelOf, newKey, vietnamIso } from './admissionLabels'
+import {
+  CONDITION_STATUS,
+  END_CASES,
+  ENDING_STATUS,
+  SELECT,
+  WAIT_ACCOUNTANT,
+  labelOf,
+  newKey,
+  vietnamIso,
+} from './admissionLabels'
 import { Info, ReasonField, ResidentSelect } from './FormParts'
 import { DateTimeField } from '@/common/DateTimeField'
 import { DateField } from '@/common/DateField'
@@ -50,7 +60,6 @@ const HANDLERS = {
   },
   END_B_BELONGINGS: { page: 'belongings', label: 'Đồ gửi', withResident: true },
   END_C_STORED_MEDICATION: { page: 'medication', label: 'Thuốc', withResident: true },
-  END_D_ALERTS_INCIDENTS: { page: 'alerts', label: 'Cảnh báo', withResident: false },
   END_H_SETTLEMENT: { page: 'balance', label: 'Số dư', withResident: true, focus: 'resident' },
   END_H_SETTLEMENT_CONFIRMATION: { page: 'balance', label: 'Số dư', withResident: true, focus: 'resident' },
 }
@@ -59,7 +68,10 @@ const HANDLERS = {
 // trả căn cứ là mã spec (FR-063 …), không phải chữ cho người dùng
 function ConditionRow({ line, ending, onNavigate }) {
   const residentId = ending.residentId
-  const handler = line.status === 'NOT_MET' ? HANDLERS[line.code] : null
+  const { can } = usePermissions()
+  // Nhóm chốt 2026-12-19: quyết toán là việc của Kế toán; vai trò khác chỉ thấy đang chờ ai
+  const waiting = line.status === 'NOT_MET' && SETTLEMENT.includes(line.code) && !can('BALANCE_LEDGER', 'CREATE')
+  const handler = line.status === 'NOT_MET' && !waiting ? HANDLERS[line.code] : null
   return (
     <TableRow>
       <TableCell className="whitespace-normal">
@@ -72,6 +84,7 @@ function ConditionRow({ line, ending, onNavigate }) {
         <StatusBadge status={CONDITION_STATUS[line.status] ?? line.status} />
       </TableCell>
       <TableCell className="text-right">
+        {waiting && <span className="type-body-sm text-muted-foreground">{WAIT_ACCOUNTANT}</span>}
         {handler && onNavigate && (
           <Button
             variant="outline"
