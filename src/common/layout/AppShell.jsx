@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeftRight, ChevronDown, HandHelping, LogOut, Menu, Moon, Sun, UserRound, X } from 'lucide-react'
+import { ChevronDown, HandHelping, LogOut, Menu, Moon, Sun, UserRound, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { getMeNotifications, getMeWorkItems, onResponse } from '@/api'
 import { usePermissions } from '@/common/permissions/permissions'
-import { hasBothPortals } from '@/common/session'
 import { applyTheme, readTheme } from '@/common/theme'
 import { AssistDialog } from '@/features/alerts/AssistRequest'
 import { cn } from '@/lib/utils'
@@ -102,7 +101,7 @@ function UserBlock({ role, onRoleChange, session, onLogout, accountOpen, onOpenA
               onChange={(event) => onRoleChange(event.target.value)}
               className="h-10 w-full rounded-md border border-transparent bg-transparent type-label text-sidebar-foreground hover:border-sidebar-border [&>option]:text-foreground"
             >
-              {ROLES.map((r) => (
+              {ROLES.filter((r) => r.code !== 'FAMILY_MEMBER').map((r) => (
                 <option key={r.code} value={r.code}>
                   {r.label}
                 </option>
@@ -127,18 +126,6 @@ function UserBlock({ role, onRoleChange, session, onLogout, accountOpen, onOpenA
           <UserRound className="size-5" aria-hidden="true" />
         </button>
         <ThemeToggle />
-        {/* Tài khoản vừa là nhân viên vừa là người thân đổi sang cổng người thân (Q-462) */}
-        {hasBothPortals(session) && (
-          <button
-            type="button"
-            onClick={() => window.location.assign('/choose-portal')}
-            aria-label="Đổi cổng"
-            title="Đổi cổng: nhân viên của viện hoặc người thân"
-            className={ICON_BUTTON}
-          >
-            <ArrowLeftRight className="size-5" aria-hidden="true" />
-          </button>
-        )}
         {session && (
           <button type="button" onClick={onLogout} aria-label="Đăng xuất" title="Đăng xuất" className={ICON_BUTTON}>
             <LogOut className="size-5" aria-hidden="true" />

@@ -38,16 +38,9 @@ export function staffRoles(codes = []) {
   return ROLE_BY_CODE.filter(([code]) => codes.includes(code)).map(([, role]) => role)
 }
 
-// Tài khoản vừa là nhân viên vừa là người thân (Q-462): có hai cổng, đổi được trong phiên
-export function hasBothPortals(user) {
-  const portals = user?.portals ?? []
-  return portals.includes('STAFF') && portals.includes('FAMILY_MEMBER')
-}
-
-// Nơi đến sau khi đăng nhập hoặc đổi mật khẩu (FR-006): buộc đổi mật khẩu trước; tài khoản hai cổng chưa chọn thì
-// sang màn chọn cổng (Q-462); rồi theo loại tài khoản của cổng đang dùng
+// Nơi đến sau khi đăng nhập hoặc đổi mật khẩu (FR-006): buộc đổi mật khẩu trước, rồi vào khung nhân viên. Web chỉ dành
+// cho nhân viên (chủ dự án 2026-12-19, sửa Q-305): backend từ chối người thân, người cao tuổi và tài khoản hai loại
+// (Q-462) vào thẳng cổng nhân viên.
 export function homeOf(user) {
-  if (user.mustChangePassword) return '/change-password'
-  if (hasBothPortals(user) && !user.portal) return '/choose-portal'
-  return user.type === 'FAMILY_MEMBER' ? '/family' : '/'
+  return user.mustChangePassword ? '/change-password' : '/'
 }

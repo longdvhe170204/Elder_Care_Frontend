@@ -40,19 +40,19 @@ describe('ChangePasswordPage', () => {
     expect(await screen.findByText('Tối thiểu 8 ký tự, có cả chữ và số')).toBeInTheDocument()
   })
 
-  it('US3_9_doiXong_vaoKhungTheoLoaiTaiKhoan', async () => {
+  it('US3_9_doiXong_vaoKhungNhanVien', async () => {
     api.on('POST', '/auth/change-password', new Response(null, { status: 204 }))
     api.on(
       'GET',
       '/me',
-      json(200, { accountId: 3, type: 'FAMILY_MEMBER', fullName: null, roles: ['AC-10'], mustChangePassword: false }),
+      json(200, { accountId: 3, type: 'STAFF', fullName: null, roles: ['AC-04'], mustChangePassword: false }),
     )
     const navigate = vi.fn()
     render(<ChangePasswordPage onNavigate={navigate} />)
 
     fill('tam123456', 'abcd1234')
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/family'))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/'))
     expect(JSON.parse(api.calls('POST', '/auth/change-password')[0][1].body)).toEqual({
       currentPassword: 'tam123456',
       newPassword: 'abcd1234',

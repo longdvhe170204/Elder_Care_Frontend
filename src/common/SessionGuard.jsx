@@ -54,6 +54,29 @@ export function SessionGuard({ accountId, timeoutSeconds, onLogout, children }) 
   const expired = ended || remaining <= 0
   const warning = !expired && remaining <= WARN_BEFORE_MS
 
+  // Kiểm tra phiên trên máy đang mở mà không kéo dài thời gian không thao tác.
+  useEffect(() => {
+    if (expired) return
+    let pending = false
+    async function checkSession() {
+      if (pending || document.hidden) return
+      pending = true
+      try {
+        await getMe({ headers: { 'X-Background-Refresh': 'true' } })
+      } catch {
+        // onResponse xử lý 401. Mất mạng tạm thời thì thử lại ở lần sau.
+      } finally {
+        pending = false
+      }
+    }
+    const timer = setInterval(checkSession, 30_000)
+    document.addEventListener('visibilitychange', checkSession)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', checkSession)
+    }
+  }, [expired])
+
   function keepWorking() {
     getMe().catch(() => {})
   }
@@ -111,8 +134,8 @@ export function SessionGuard({ accountId, timeoutSeconds, onLogout, children }) 
               titleId="session-ended-title"
               description={
                 <p id="session-ended-desc" className="text-sm text-muted-foreground">
-                  Phiên kết thúc vì không có thao tác quá thời gian cho phép. Đăng nhập lại đúng tài khoản này để làm
-                  tiếp; phần đang nhập vẫn còn nguyên.
+                  Phiên có thể đã hết hạn hoặc tài khoản đã đăng nhập trên thiết bị khác. Đăng nhập lại đúng tài khoản
+                  để tiếp tục phần đang nhập.
                 </p>
               }
             >

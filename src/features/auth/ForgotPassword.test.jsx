@@ -27,7 +27,7 @@ describe('ForgotPassword', () => {
 
     await waitFor(() => expect(api.calls('GET', '/auth/password-reset/availability')).toHaveLength(1))
     expect(screen.queryByRole('button', { name: 'Quên mật khẩu?' })).not.toBeInTheDocument()
-    expect(screen.getByText(/Nhân viên liên hệ Quản lý viện/)).toBeInTheDocument()
+    expect(screen.getByText(/Liên hệ Quản lý viện/)).toBeInTheDocument()
   })
 
   it('FR_052a_baBuoc_soDienThoai_kiemMa_matKhauMoi_quayVeDangNhap', async () => {

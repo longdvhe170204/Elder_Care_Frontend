@@ -297,7 +297,7 @@ export function ApplicationForm({
     residentId: application ? String(application.residentId) : presetResidentId != null ? String(presetResidentId) : '',
     applicationDate: displayDate(application?.applicationDate),
     type: application?.desiredResidenceType ?? '',
-    level: application?.expectedCareLevel ?? '',
+    level: application?.desiredResidenceType === 'DAY_CARE' ? 'BASIC' : application?.expectedCareLevel ?? '',
     desiredDate: displayDate(application?.desiredAdmissionDate),
     contact: application?.contactPerson ?? '',
     needs: application?.needs ?? '',
@@ -449,13 +449,15 @@ export function ApplicationForm({
               label="Loại lưu trú mong muốn"
               options={RESIDENCE_TYPES}
               value={form.type}
-              onChange={setValue('type')}
+              onChange={(type) =>
+                setForm((current) => ({ ...current, type, level: type === 'DAY_CARE' ? 'BASIC' : current.level }))
+              }
               error={shown('type')}
               required
             />
             <Choices
               label="Mức chăm sóc dự kiến"
-              options={CARE_LEVELS}
+              options={form.type === 'DAY_CARE' ? CARE_LEVELS.filter(([code]) => code === 'BASIC') : CARE_LEVELS}
               value={form.level}
               onChange={setValue('level')}
               error={shown('level')}
