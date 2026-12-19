@@ -38,7 +38,7 @@ export function nextStep(row, { noticePending } = {}) {
   if (row.status === 'OPEN')
     return {
       actor: ROLE.OFFICE_STAFF,
-      text: unpriced ? `Bổ sung đơn giá cho ${unpriced} khoản rồi gửi Quản lý viện chốt` : 'Gửi Quản lý viện chốt',
+      text: unpriced ? `Bổ sung đơn giá cho ${unpriced} khoản rồi gửi chốt` : 'Gửi chốt',
     }
   if (row.status === 'AWAITING_FINALIZATION') return { actor: ROLE.NURSING_HOME_MANAGER, text: 'Duyệt và chốt bảng' }
   const exported = p.exported === true

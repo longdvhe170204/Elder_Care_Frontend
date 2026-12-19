@@ -13,7 +13,7 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { money } from './chargeLabels'
 
 const ACTIONS = {
-  SUBMIT: ['Gửi Quản lý viện chốt bảng', 'Xác nhận gửi'],
+  SUBMIT: ['Gửi chốt bảng', 'Xác nhận gửi chốt'],
   FINALIZE: ['Duyệt và chốt bảng', 'Xác nhận duyệt và chốt'],
   RETURN_STATEMENT: ['Trả lại bảng cho Hành chính', 'Xác nhận trả lại bảng'],
   CANCEL: ['Xác nhận hủy khoản', 'Xác nhận hủy khoản'],

@@ -196,7 +196,7 @@ it('Q556_gomKetThuc_hienMoiKhoanTheoKy', async () => {
 it('Q556_guiChotTatCa_chiGuiBangDangMoSauXacNhan', async () => {
   postCostsStatementsBatchSubmitForFinalization.mockResolvedValue({ data: { succeededIds: [8], skipped: [] } })
   await gatherForEnding()
-  fireEvent.click(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt tất cả' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi chốt' }))
   expect(postCostsStatementsBatchSubmitForFinalization).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận gửi chốt' }))
   await waitFor(() => expect(postCostsStatementsBatchSubmitForFinalization).toHaveBeenCalled())

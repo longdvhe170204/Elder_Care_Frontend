@@ -19,10 +19,10 @@ import { money } from './chargeLabels'
 // xem thì bảng bị bỏ qua STATEMENT_CHANGED và danh sách được tải lại.
 const ACTIONS = {
   SUBMIT: {
-    open: 'Gửi Quản lý viện chốt bảng đã chọn',
-    title: 'Gửi Quản lý viện chốt các bảng',
+    open: 'Gửi chốt bảng đã chọn',
+    title: 'Gửi chốt các bảng',
     note: 'Bảng chuyển sang Chờ chốt, Quản lý viện được báo; khoản nháp coi như đã kiểm tra. Bảng còn khoản chưa có đơn giá bị bỏ qua kèm lý do.',
-    confirm: 'Xác nhận gửi',
+    confirm: 'Xác nhận gửi chốt',
   },
   FINALIZE: {
     open: 'Duyệt và chốt bảng đã chọn',

@@ -26,6 +26,7 @@ export function StatementDetail({
   onChanged,
   onDenied,
   onOpenBalance = null,
+  onEndingCosts = null,
   after = {},
 }) {
   const { can } = usePermissions()
@@ -49,7 +50,20 @@ export function StatementDetail({
     let active = true
     api
       .getCostsStatementsById({ path: { id } })
-      .then((response) => {
+      .then(async (response) => {
+        // Bảng của lần gom kết thúc lưu trú có nhiều kỳ: Quản lý viện xem, chốt mọi kỳ ở một popup (nhóm chốt 2026-12-19).
+        // Không đọc được lần gom thì vẫn mở chi tiết bảng này
+        const { residentId, status } = response.data
+        if (active && onEndingCosts && status === 'AWAITING_FINALIZATION') {
+          const gather = await api
+            .getCostsResidentsByResidentIdEndingCosts({ path: { residentId } })
+            .then(({ data }) => data.statements ?? [])
+            .catch(() => [])
+          if (active && gather.length > 1 && gather.some((s) => s.finalPeriod) && gather.some((s) => s.id === id)) {
+            onEndingCosts(residentId)
+            return
+          }
+        }
         if (!active) return
         setStatement(response.data)
         setEtag(response.etag)
@@ -66,7 +80,7 @@ export function StatementDetail({
     return () => {
       active = false
     }
-  }, [id, revision, onDenied])
+  }, [id, revision, onDenied, onEndingCosts])
 
   // Q-555 (2026-12-18): lệnh của cả bảng; Duyệt và chốt bảng có khoản mua hộ vượt số đã đồng ý thì bắt một lý do
   function open(operation, ids = []) {
@@ -338,7 +352,7 @@ export function StatementDetail({
               disabled={pending || stale || Boolean(blocked.submit)}
               onClick={() => open('SUBMIT')}
             >
-              {statement.finalPeriod ? 'Gửi Quản lý viện chốt bảng kỳ cuối' : 'Gửi Quản lý viện chốt'}
+              Gửi chốt
             </Button>
           )}
           {statement.status === 'AWAITING_FINALIZATION' && can('PERIOD_CLOSING', 'FINALIZE') && (
