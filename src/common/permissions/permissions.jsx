@@ -61,7 +61,7 @@ export function usePermissions() {
     roles: roles ?? [],
     can: (fn, operation) => keys.has(keyOf(fn, operation)),
     // Có ít nhất một thao tác của chức năng (để hiện mục menu)
-    hasFunction: (fn) => [...keys].some((k) => k.startsWith(`${fn}:`)),
+    hasFunction: (fn, operation) => typeof operation === 'string' ? keys.has(keyOf(fn, operation)) : [...keys].some((k) => k.startsWith(`${fn}:`)),
   }
 }
 

@@ -6,7 +6,7 @@ import { PermissionsProvider, usePermissions } from '@/common/permissions/permis
 import { AccountList } from '@/features/accounts/AccountList'
 import { CatalogList } from '@/features/catalogs-m01/CatalogList'
 import { ParameterList } from '@/features/parameters/ParameterList'
-import { RolePermissions } from '@/features/permissions/RolePermissions'
+import { Delegations } from '@/features/permissions/Delegations'
 
 // Màn "Tài khoản, tham số" (Phụ lục 27, dòng "Tài khoản, phân quyền, tham số"). Tab Tài khoản: 002 T035; tab Phân
 // quyền: 002 T077 (chỉ Quản lý viện, backend trả 403 cho vai trò khác). Tab Danh mục: 001 T072.
@@ -17,7 +17,7 @@ import { RolePermissions } from '@/features/permissions/RolePermissions'
 
 const SUBTITLES = {
   accounts: 'Tài khoản không xóa được; khóa, mở khóa, đổi vai trò đều ghi lý do.',
-  permissions: 'Chỉ thu hẹp được trong ma trận quyền; mỗi thay đổi ghi lý do và có hiệu lực ngay.',
+  permissions: 'Ủy quyền quản lý cho từng nhân viên. Quyền nghiệp vụ mặc định được giữ nguyên.',
   parameters: 'Tham số vận hành có hiệu lực ngay khi lưu; mỗi lần đổi ghi lý do.',
   catalogs: 'Danh mục không xóa được; mục ngừng hiệu lực vẫn đọc được ở dữ liệu cũ, ngừng hoặc kích hoạt lại ghi lý do.',
 }
@@ -57,9 +57,11 @@ function AdminContent({ role }) {
           <ToggleGroupItem value="accounts" className="h-10 px-4">
             Tài khoản
           </ToggleGroupItem>
-          <ToggleGroupItem value="permissions" className="h-10 px-4">
-            Phân quyền
-          </ToggleGroupItem>
+          {role === 'NURSING_HOME_MANAGER' && (
+            <ToggleGroupItem value="permissions" className="h-10 px-4">
+              Phân quyền
+            </ToggleGroupItem>
+          )}
           <ToggleGroupItem value="parameters" className="h-10 px-4">
             Tham số
           </ToggleGroupItem>
@@ -82,7 +84,7 @@ function AdminContent({ role }) {
           onOpen={setDetail}
         />
       )}
-      {tab === 'permissions' && <RolePermissions />}
+      {tab === 'permissions' && role === 'NURSING_HOME_MANAGER' && <Delegations />}
       {tab === 'catalogs' && canSeeCatalogs && (
         <CatalogList canCreate={can('HEALTH_CATALOGS', 'CREATE')} canUpdate={can('HEALTH_CATALOGS', 'UPDATE')} />
       )}
