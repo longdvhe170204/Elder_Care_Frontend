@@ -359,7 +359,7 @@ describe('ApprovalInbox', () => {
     fireEvent.click(screen.getByRole('button', { name: /YC-2026-000007/ }))
     const panel = await screen.findByRole('dialog')
 
-    expect(await within(panel).findByText('Trước: Cơ bản; sau: Đặc biệt')).toBeInTheDocument()
+    expect(await within(panel).findByText((_, el) => el?.tagName === 'SPAN' && el.textContent === 'Trước: Cơ bản; sau: Đặc biệt')).toBeInTheDocument()
     expect(within(panel).getByText('Mức chăm sóc')).toBeInTheDocument()
     expect(within(panel).getByText('Dịch vụ chăm sóc:')).toBeInTheDocument()
     expect(within(panel).getByText('3.000.000 đ → 9.000.000 đ')).toBeInTheDocument()
