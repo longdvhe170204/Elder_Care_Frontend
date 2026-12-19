@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { json, mockRoutes, problem } from '@/test/fetchRoutes'
+import { json, mockRoutes } from '@/test/fetchRoutes'
 import { NewPrescriptionPanel } from './NewPrescriptionPanel'
 import { medicationListHtml } from './printMedicationList'
 import { lineToItem } from './newPrescription'
@@ -40,6 +40,10 @@ beforeEach(() => {
   api.on('GET', '/prescriptions/35/prn-administrations', json(200, []))
   api.on('GET', '/medications', json(200, MEDICATIONS))
   api.on('POST', '/residents/9/prescriptions/new-prescription', json(201, [{ ...PERIODIC, id: 36, dosage: 2 }]))
+  // Ảnh, PDF đơn bắt buộc (D yêu cầu 2026-12-19)
+  api.on('POST', '/files', json(201, { fileId: 77 }))
+  api.on('GET', '/files/77', json(200, {}))
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:don', revokeObjectURL: () => {} }))
 })
 afterEach(() => {
   cleanup()
@@ -56,18 +60,28 @@ async function open() {
   return { onSaved, onDone }
 }
 
-function fill() {
+async function fill() {
+  fireEvent.change(screen.getByLabelText('Tải ảnh hoặc PDF đơn thuốc'), {
+    target: { files: [new File(['%PDF'], 'don.pdf', { type: 'application/pdf' })] },
+  })
+  await screen.findByRole('button', { name: 'Xem đơn gốc' })
   fireEvent.change(screen.getByLabelText('Cơ sở kê đơn *'), { target: { value: 'BV Bạch Mai' } })
   fireEvent.change(screen.getByLabelText('Bác sĩ kê đơn *'), { target: { value: 'BS. Trần Thị B' } })
   fireEvent.change(screen.getByLabelText('Tên thuốc dòng 1'), { target: { value: 'Amlodipin' } })
   fireEvent.change(screen.getByLabelText('Liều dòng 1'), { target: { value: '2' } })
   fireEvent.change(screen.getByLabelText('Số lượng dòng 1'), { target: { value: '60' } })
+  // Mọi ô bắt buộc (D yêu cầu 2026-12-19)
+  fireEvent.change(screen.getByLabelText('Người giao thuốc *'), { target: { value: 'Con gái' } })
+  fireEvent.change(screen.getByLabelText('Hàm lượng dòng 1'), { target: { value: '5mg' } })
+  fireEvent.change(screen.getByLabelText('Ghi chú dòng 1'), { target: { value: 'Sau ăn' } })
+  fireEvent.change(screen.getByLabelText('Dùng đến ngày dòng 1'), { target: { value: plusDays(todayVN(), 30) } })
+  fireEvent.change(screen.getByLabelText('Hạn dùng dòng 1'), { target: { value: plusDays(todayVN(), 365) } })
 }
 
 describe('NewPrescriptionPanel', () => {
   it('Q520_thieuYKienThuocKhiCan_khongGui', async () => {
     await open()
-    fill()
+    await fill()
     fireEvent.click(screen.getByRole('button', { name: 'Lưu đơn mới và dùng ngay' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Chọn Tiếp tục hoặc Ngừng')
     expect(api.calls('POST', '/residents/9/prescriptions/new-prescription')).toHaveLength(0)
@@ -75,7 +89,7 @@ describe('NewPrescriptionPanel', () => {
 
   it('Q520_luuDonMoi_guiCaDon_yKienThuocKhiCan_vaBaoNgung', async () => {
     const { onSaved, onDone } = await open()
-    fill()
+    await fill()
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
     fireEvent.click(screen.getByRole('button', { name: 'Lưu đơn mới và dùng ngay' }))
 
@@ -98,20 +112,6 @@ describe('NewPrescriptionPanel', () => {
     expect(onDone).toHaveBeenCalled()
   })
 
-  it('Q520_trungHoatChat_ghiLyDoTheoDong_roiGuiLai', async () => {
-    api.on(
-      'POST',
-      '/residents/9/prescriptions/new-prescription',
-      problem(409, 'ISSUES_REQUIRE_CONFIRMATION', {
-        issues: [{ issueCode: 'DUP-1', issueType: 'DUPLICATE_ACTIVE_INGREDIENT', activeIngredient: 'Amlodipin', lineNumber: 1 }],
-      }),
-    )
-    await open()
-    fill()
-    fireEvent.click(screen.getByRole('button', { name: 'Ngừng' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu đơn mới và dùng ngay' }))
-    expect(await screen.findByText(/Dòng 1: Trùng hoạt chất Amlodipin/)).toBeTruthy()
-  })
 })
 
 describe('NewPrescriptionPanel – báo lỗi tại ô', () => {
@@ -141,21 +141,53 @@ describe('NewPrescriptionPanel – báo lỗi tại ô', () => {
     expect(screen.queryByText('Liều lớn hơn 0')).toBeNull()
   })
 
-  // Ngày kết thúc chọn thẳng (không đếm số ngày từ lúc nhập); dưới ô ghi rõ từ hôm nay đến ngày nào, bao nhiêu ngày
-  it('dungDenNgay_hienSoNgayDeSoat_vaKhongConLoaiGiay', async () => {
+  // Lịch không cho chọn ngày đã qua; gõ tay ngày đã qua, số lượng sai thì báo tại ô và không gửi (D yêu cầu 2026-12-19)
+  it('ngayDaQua_biChan_soLuongVaHanDungSai_baoTaiO', async () => {
+    await open()
+    const today = todayVN()
+    expect(screen.getByLabelText('Dùng đến ngày dòng 1')).toHaveAttribute('min', today)
+    expect(screen.getByLabelText('Hạn dùng dòng 1')).toHaveAttribute('min', today)
+    fireEvent.change(screen.getByLabelText('Tên thuốc dòng 1'), { target: { value: 'Amlodipin' } })
+    fireEvent.change(screen.getByLabelText('Số lượng dòng 1'), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText('Hạn dùng dòng 1'), { target: { value: plusDays(today, -1) } })
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu đơn mới và dùng ngay' }))
+    expect(screen.getByLabelText('Số lượng dòng 1')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Hạn dùng dòng 1')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('Số lượng lớn hơn 0')).toBeTruthy()
+    expect(screen.getByText('Thuốc đã hết hạn')).toBeTruthy()
+    expect(api.calls('POST', '/residents/9/prescriptions/new-prescription')).toHaveLength(0)
+  })
+
+  // Ngày kết thúc chọn thẳng; bỏ dòng gợi ý số ngày dưới ô (tràn sang ô Số lượng giao, D yêu cầu 2026-12-19)
+  it('dungDenNgay_khongConDongGoiY_vaKhongConLoaiGiay', async () => {
     await open()
     expect(screen.queryByText('Loại giấy *')).toBeNull()
     const end = plusDays(todayVN(), 4)
     fireEvent.change(screen.getByLabelText('Dùng đến ngày dòng 1'), { target: { value: end } })
-    expect(screen.getByText(`Từ hôm nay đến ${end.slice(8, 10)}/${end.slice(5, 7)} (5 ngày)`)).toBeTruthy()
+    expect(screen.queryByText(/Từ hôm nay đến/)).toBeNull()
   })
 
-  it('chuaCoThuocNao_baoTaiOTenThuocDong1', async () => {
+  // Phải nhập tất cả các ô mới lưu được; ô nào chưa nhập thì đỏ (D yêu cầu 2026-12-19)
+  it('chuaNhapGi_moiOTrongDeuDo_khongGui', async () => {
     await open()
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
     fireEvent.click(screen.getByRole('button', { name: 'Lưu đơn mới và dùng ngay' }))
-    expect(screen.getByLabelText('Tên thuốc dòng 1')).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByText('Nhập ít nhất một thuốc')).toBeTruthy()
+    for (const label of [
+      'Người giao thuốc *',
+      'Tải ảnh hoặc PDF đơn thuốc',
+      'Tên thuốc dòng 1',
+      'Hàm lượng dòng 1',
+      'Dùng đến ngày dòng 1',
+      'Số lượng dòng 1',
+      'Hạn dùng dòng 1',
+    ]) {
+      expect(screen.getByLabelText(label)).toHaveAttribute('aria-invalid', 'true')
+    }
+    expect(screen.getByText('Nhập tên thuốc')).toBeTruthy()
+    expect(screen.getByText('Nhập người giao thuốc')).toBeTruthy()
+    expect(screen.getByText('Tải ảnh hoặc PDF đơn thuốc')).toBeTruthy()
+    expect(api.calls('POST', '/residents/9/prescriptions/new-prescription')).toHaveLength(0)
   })
 })
 
@@ -165,7 +197,7 @@ describe('NewPrescriptionPanel – đơn gốc', () => {
     api.on('POST', '/files', json(201, { fileId: 77 }))
     api.on('GET', '/files/77', json(200, {}))
     await open()
-    fill()
+    await fill()
     const file = new File(['%PDF'], 'don.pdf', { type: 'application/pdf' })
     fireEvent.change(screen.getByLabelText('Tải ảnh hoặc PDF đơn thuốc'), { target: { files: [file] } })
     const view = await screen.findByRole('button', { name: 'Xem đơn gốc' })

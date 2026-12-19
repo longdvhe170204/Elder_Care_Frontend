@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Calendar, CalendarPlus, Clock, FileText, Pause, Play, Plus, Printer, RefreshCw, ShieldAlert, XCircle } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Calendar, CalendarPlus, Clock, FilePlus2, FileText, Pause, Play, Printer, RefreshCw, ShieldAlert, XCircle } from 'lucide-react'
 import { getCatalogsByType } from '@/api/api001'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -8,22 +8,22 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { AllergyNote } from '@/common/CareNotes'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentAvatar } from '@/common/ResidentAvatar'
-import { formatDateTime } from '@/common/dateTime'
+import { formatDate, formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { ChangeDosageSheet } from './ChangeDosageSheet'
 import { CommandSheet } from './CommandSheet'
 import { hhmm } from './doseRoundView'
-import { PrescriptionSheet } from './PrescriptionSheet'
 import { DetailLayout } from '@/common/DetailLayout'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { PrnActionSheets, PrnStatusSection } from './PrnActions'
 import { PrnDoctorQueue } from './PrnDoctorQueue'
 import { PrnOverview } from './PrnOverview'
 import { measurementWithCondition } from './measurements'
-import { loadPrescriptionBoard, loadWaitingPrnBatches } from './prescriptions'
+import { loadPrescriptionBoard } from './prescriptions'
 import { recordEffectiveness, recordPrn } from './prnApi'
 import { STATUS_FILTERS, ingredientText } from './prescriptionView'
+import { NewPrescriptionPanel } from './NewPrescriptionPanel'
 import { ResidentPicker } from './ResidentPicker'
 import { printMedicationList } from './printMedicationList'
 import { OriginalPrescriptionDialog } from './OriginalPrescriptionDialog'
@@ -123,7 +123,62 @@ function prnRowNote(order) {
 // Đơn dùng khi cần (PRN) hay định kỳ: bảng lọc theo một loại, cột số lần dùng 24 giờ chỉ có ở thuốc khi cần
 const isPrnRow = (p) => p.typeLabel === 'Khi cần (PRN)' || p.prescriptionType === 'PRN' || p.raw?.prescriptionType === 'PRN'
 
+// Thuốc cùng một đơn: cùng mã nhóm (lập nhiều thuốc một lần) hoặc cùng giấy đơn tải lên (Nhận đơn thuốc mới)
+const orderGroupKey = (p) =>
+  p.prescriptionGroupId
+    ? `g:${p.prescriptionGroupId}`
+    : p.raw?.prescriber?.prescriptionFileId
+      ? `f:${p.raw.prescriber.prescriptionFileId}`
+      : `one:${p.id}`
+
+// Xếp thuốc cùng đơn liền nhau (giữ thứ tự lần đầu gặp) để bảng hiện dạng cây theo đơn
+function groupByOrder(list) {
+  const groups = new Map()
+  for (const p of list) {
+    const key = orderGroupKey(p)
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(p)
+  }
+  return [...groups.values()].flat()
+}
+
+function OrderGroupRow({ first, count, colSpan, onViewDoc }) {
+  const prescriber = first.raw?.prescriber
+  const info = [
+    prescriber?.prescribedAt && `ngày ${formatDate(prescriber.prescribedAt)}`,
+    first.prescriberText,
+    `${count} thuốc`,
+  ].filter(Boolean)
+  return (
+    <TableRow className="bg-slate-50/80 hover:bg-slate-50/80 dark:bg-slate-800/40">
+      <TableCell colSpan={colSpan} className="py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+            <FileText className="size-4 text-[#24496f] dark:text-sky-300" aria-hidden="true" />
+            Đơn · {info.join(' · ')}
+          </span>
+          {prescriber?.prescriptionFileId && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 rounded-xl px-3 text-xs font-semibold"
+              aria-label={`Xem đơn gốc của đơn ${count} thuốc`}
+              onClick={() => onViewDoc(first)}
+            >
+              <FileText className="size-3.5" aria-hidden="true" />
+              Đơn gốc
+            </Button>
+          )}
+        </div>
+      </TableCell>
+    </TableRow>
+  )
+}
+
 function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onRecord, onViewDoc, prn = false }) {
+  const sizes = new Map()
+  for (const p of rows) sizes.set(orderGroupKey(p), (sizes.get(orderGroupKey(p)) ?? 0) + 1)
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <Table>
@@ -141,18 +196,22 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((p) => {
+          {rows.map((p, i) => {
+            const key = orderGroupKey(p)
+            const inGroup = sizes.get(key) > 1
+            const startsGroup = inGroup && orderGroupKey(rows[i - 1] ?? {}) !== key
             const order = prnOrders[p.id]
             const note = prnRowNote(order)
             const measure = p.measurements.map((m) => measurementWithCondition(m, p.measurementConditions)).join(', ')
             return (
+              <Fragment key={p.id}>
+              {startsGroup && <OrderGroupRow first={p} count={sizes.get(key)} colSpan={prn ? 7 : 6} onViewDoc={onViewDoc} />}
               <TableRow
-                key={p.id}
                 aria-selected={selectedId === p.id}
                 className={cn('cursor-pointer align-top', selectedId === p.id && 'bg-sky-50/70 dark:bg-sky-950/30')}
                 onClick={() => onOpen(p)}
               >
-                <TableCell className="min-w-40">
+                <TableCell className={cn('min-w-40', inGroup && 'pl-8')}>
                   <button
                     type="button"
                     className="text-left font-bold text-slate-900 underline-offset-2 hover:underline dark:text-slate-100"
@@ -199,7 +258,7 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex flex-wrap items-center justify-end gap-2">
-                  {p.raw?.prescriber?.prescriptionFileId && (
+                  {!inGroup && p.raw?.prescriber?.prescriptionFileId && (
                     <Button
                       type="button"
                       variant="outline"
@@ -230,6 +289,7 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
                   </div>
                 </TableCell>
               </TableRow>
+              </Fragment>
             )
           })}
         </TableBody>
@@ -238,8 +298,19 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
   )
 }
 
-export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', now, onSaved, focus, onResidentChange }) {
+export function PrescriptionPanel({
+  role,
+  canRecord = role === 'NURSING_STAFF',
+  now,
+  onSaved,
+  focus,
+  onResidentChange,
+  canEnterNew = false,
+  startNew = false,
+}) {
   const isDoctor = role === 'DOCTOR'
+  // Gộp tab "Nhận đơn thuốc mới" (D yêu cầu 2026-12-19): cột phải đổi thành form nhập đơn của cụ đang chọn
+  const [enteringNew, setEnteringNew] = useState(canEnterNew && startNew)
 
   const [resident, setResident] = useState(focus?.resident ?? null)
   const [board, setBoard] = useState(null)
@@ -248,9 +319,8 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
   const [typeFilter, setTypeFilter] = useState('PERIODIC')
   const [page, setPage] = useState(1)
   const [selectedId, setSelectedId] = useState(focus?.prescriptionId ?? null)
-  // Q-512: lô dùng khi cần chờ lập đơn (gia đình hướng dẫn sau lúc tiếp nhận); không có thì ẩn nút "Lập đơn dùng khi cần"
-  const [waitingLots, setWaitingLots] = useState([])
-  const [creating, setCreating] = useState(false)
+  // D yêu cầu 2026-12-19: bỏ nút "Lập đơn dùng khi cần" ở đây; đơn dùng khi cần lập lúc tiếp nhận hoặc ở chi tiết lô của
+  // tab Thuốc gia đình gửi (Q-512)
   const [changing, setChanging] = useState(null)
   const [commanding, setCommanding] = useState(null)
   const [recordingPrn, setRecordingPrn] = useState(null)
@@ -284,6 +354,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
   }, [])
 
   function pick(r) {
+    setEnteringNew(false)
     setResident(r)
     onResidentChange?.(r)
     setBoard(null)
@@ -312,20 +383,6 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  useEffect(() => {
-    if (!resident || !board) return undefined
-    let live = true
-    loadWaitingPrnBatches(
-      resident.id,
-      (board.prescriptions ?? []).map((p) => ({ id: p.id, status: p.statusCode })),
-    )
-      .then((lots) => live && setWaitingLots(lots))
-      .catch(() => live && setWaitingLots([]))
-    return () => {
-      live = false
-    }
-  }, [resident, board])
-
   async function saved(message) {
     onSaved?.(message)
     await load(resident.id)
@@ -345,11 +402,13 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
 
   const awaiting = (board?.prescriptions ?? []).filter((p) => p.awaitingReconciliation).length
   const residentName = resident?.personalInfo?.fullName ?? `người cao tuổi mã ${resident?.id}`
-  const prescriptions = (board?.prescriptions ?? []).filter((p) => {
-    const matchStatus = statusFilter === 'Tất cả' || p.status === statusFilter
-    const matchType = typeFilter === 'PRN' ? isPrnRow(p) : !isPrnRow(p)
-    return matchStatus && matchType
-  })
+  const prescriptions = groupByOrder(
+    (board?.prescriptions ?? []).filter((p) => {
+      const matchStatus = statusFilter === 'Tất cả' || p.status === statusFilter
+      const matchType = typeFilter === 'PRN' ? isPrnRow(p) : !isPrnRow(p)
+      return matchStatus && matchType
+    }),
+  )
   const activeCount = (board?.prescriptions ?? []).filter((p) => p.status === 'ACTIVE' || p.status === 'Hiệu lực').length
   // Bảng đơn thuốc (mẫu Danh sách và khung chi tiết): 10 đơn mỗi trang, bấm dòng mở chi tiết và lệnh của đơn
   const totalPages = Math.max(1, Math.ceil(prescriptions.length / PAGE_SIZE))
@@ -572,6 +631,19 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
 
       {/* Cột phải: Banner cụ đang chọn, thanh lọc pill và lưới thẻ đơn thuốc */}
       <div className="flex min-w-0 flex-1 flex-col gap-5">
+        {enteringNew && resident ? (
+          <NewPrescriptionPanel
+            key={resident.id}
+            embedded
+            initialResident={resident}
+            onCancel={() => setEnteringNew(false)}
+            onDone={() => {
+              setEnteringNew(false)
+              load(resident.id)
+            }}
+          />
+        ) : (
+        <>
         <ProblemAlert problem={problem} />
         {isDoctor && <PrnDoctorQueue onSaved={onSaved} />}
 
@@ -665,13 +737,13 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
                   <option value="PRN">Loại: Khi cần (PRN)</option>
                 </select>
               )}
-              {(isDoctor || canRecord) && board && waitingLots.length > 0 && (
+              {canEnterNew && (
                 <Button
-                  onClick={() => setCreating(true)}
+                  onClick={() => setEnteringNew(true)}
                   className="h-9.5 gap-2 rounded-xl bg-[#24496f] hover:bg-[#193552] text-white px-4 text-xs font-bold shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5"
                 >
-                  <Plus className="size-4" aria-hidden="true" />
-                  {`Lập đơn dùng khi cần (${waitingLots.length} lô chờ)`}
+                  <FilePlus2 className="size-4" aria-hidden="true" />
+                  Nhận đơn thuốc mới
                 </Button>
               )}
               {board && (
@@ -700,7 +772,7 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
           <div className="flex items-center gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-4 shadow-xs dark:border-amber-900/50 dark:bg-amber-950/40">
             <ShieldAlert className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
             <p className="text-xs font-semibold text-amber-950 dark:text-amber-200">
-              {`${awaiting} thuốc của ${residentName} đang tạm dừng (trở về từ bệnh viện): nhập giấy ra viện ở tab Nhận đơn thuốc mới, hoặc Tiếp tục thuốc có căn cứ.`}
+              {`${awaiting} thuốc của ${residentName} đang tạm dừng (trở về từ bệnh viện): bấm Nhận đơn thuốc mới để nhập giấy ra viện, hoặc Tiếp tục thuốc có căn cứ.`}
             </p>
           </div>
         )}
@@ -733,6 +805,12 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
             <FileText className="mb-2 size-9 text-slate-400" aria-hidden="true" />
             <p className="text-sm font-bold text-slate-800 dark:text-slate-200">Không có đơn thuốc nào</p>
             <p className="mt-0.5 text-xs text-slate-500">Đổi bộ lọc trạng thái hoặc nhập đơn mới.</p>
+            {canEnterNew && (
+              <Button type="button" className="mt-3 h-9 rounded-xl px-3 text-xs font-bold" onClick={() => setEnteringNew(true)}>
+                <FilePlus2 className="size-4" aria-hidden="true" />
+                Nhận đơn thuốc mới
+              </Button>
+            )}
           </div>
         )}
 
@@ -793,22 +871,10 @@ export function PrescriptionPanel({ role, canRecord = role === 'NURSING_STAFF', 
             )}
           </DetailLayout>
         )}
+        </>
+        )}
       </div>
 
-      {resident && board && (
-        <PrescriptionSheet
-          open={creating}
-          onOpenChange={setCreating}
-          residentId={resident.id}
-          resident={board.resident ?? { name: resident.personalInfo.fullName, allergies: [] }}
-          medications={board.medications}
-          allergenMap={allergenMap}
-          isDoctor={isDoctor}
-          prefill={{ prescriberType: 'FAMILY', prescriptionType: 'PRN' }}
-          cabinetBatches={waitingLots}
-          onSaved={saved}
-        />
-      )}
       <ChangeDosageSheet
         prescription={changing}
         onClose={() => setChanging(null)}

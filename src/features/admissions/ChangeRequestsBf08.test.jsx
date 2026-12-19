@@ -34,6 +34,12 @@ const PENDING_SIGNATURE = {
   },
 }
 
+// D chốt 2026-12-19: yêu cầu gửi trên app phải hẹn ngày ký trước khi ghi nhận bản đã ký
+const APPOINTED = {
+  ...PENDING_SIGNATURE,
+  addendum: { ...PENDING_SIGNATURE.addendum, signingAppointmentDate: '2026-11-20' },
+}
+
 function permissions(ops) {
   api.on('GET', '/me/permissions', json(200, ops))
 }
@@ -137,9 +143,17 @@ describe('BF-08 sửa đổi', () => {
     expect(within(footer).getByRole('button', { name: 'Ghi nhận phụ lục đã ký' })).toBeInTheDocument()
   })
 
-  it('A_ghiNhanPhuLucDaKy_oChonTepDungFileInput', async () => {
+  it('D20261219_guiTrenApp_chuaHenNgayKy_khoaGhiNhanDaKy', async () => {
     api.on('GET', '/residency-change-requests', json(200, [PENDING_SIGNATURE]))
     api.on('GET', '/residency-change-requests/12', json(200, PENDING_SIGNATURE, { ETag: '"5"' }))
+    renderPage({ id: 12 })
+    expect(await screen.findByRole('button', { name: 'Ghi nhận phụ lục đã ký' })).toBeDisabled()
+    expect(screen.getByText(/Hẹn ngày ký với gia đình trước/)).toBeInTheDocument()
+  })
+
+  it('A_ghiNhanPhuLucDaKy_oChonTepDungFileInput', async () => {
+    api.on('GET', '/residency-change-requests', json(200, [PENDING_SIGNATURE]))
+    api.on('GET', '/residency-change-requests/12', json(200, APPOINTED, { ETag: '"5"' }))
     renderPage({ id: 12 })
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận phụ lục đã ký' }))
     const dialog = await screen.findByRole('dialog')
@@ -148,7 +162,7 @@ describe('BF-08 sửa đổi', () => {
 
   it('W2_ghiNhanPhuLucDaKy_guiNgayNguoiKyTepVaIfMatch_baoNgayDoi', async () => {
     api.on('GET', '/residency-change-requests', json(200, [PENDING_SIGNATURE]))
-    api.on('GET', '/residency-change-requests/12', json(200, PENDING_SIGNATURE, { ETag: '"5"' }))
+    api.on('GET', '/residency-change-requests/12', json(200, APPOINTED, { ETag: '"5"' }))
     api.on('POST', '/files', json(201, { fileId: 88 }))
     api.on(
       'POST',
@@ -182,7 +196,7 @@ describe('BF-08 sửa đổi', () => {
   // D chốt 2026-12-14: bỏ hẳn ô người ký phía viện ở form ghi nhận phụ lục đã ký
   it('W2a_khongConONguoiKyPhiaVien', async () => {
     api.on('GET', '/residency-change-requests', json(200, [PENDING_SIGNATURE]))
-    api.on('GET', '/residency-change-requests/12', json(200, PENDING_SIGNATURE, { ETag: '"5"' }))
+    api.on('GET', '/residency-change-requests/12', json(200, APPOINTED, { ETag: '"5"' }))
     renderPage({ id: 12 })
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận phụ lục đã ký' }))
     const dialog = await screen.findByRole('dialog')
@@ -238,6 +252,64 @@ describe('BF-08 sửa đổi', () => {
   })
 
   // Q-554 (D chốt 2026-12-18): chỉ Hành chính ghi nhận phụ lục đã ký; Quản lý viện chỉ xem phụ lục
+  // Q-559 (D chốt 2026-12-18): Hành chính hẹn ngày ký phụ lục, người đại diện được báo trên app
+  it('Q559_henNgayKy_guiNgayVaLyDo_baoDaHen', async () => {
+    api.on('GET', '/residency-change-requests', json(200, [PENDING_SIGNATURE]))
+    api.on('GET', '/residency-change-requests/12', json(200, PENDING_SIGNATURE, { ETag: '"5"' }))
+    api.on(
+      'POST',
+      '/residency-change-requests/12/signing-appointment',
+      json(200, {
+        ...PENDING_SIGNATURE,
+        addendum: { ...PENDING_SIGNATURE.addendum, signingAppointmentDate: '2026-11-22' },
+      }),
+    )
+    renderPage({ id: 12 })
+    fireEvent.click(await screen.findByRole('button', { name: 'Hẹn ngày ký' }))
+    const dialog = await screen.findByRole('dialog', { name: /Hẹn ngày ký/ })
+
+    fireEvent.change(within(dialog).getByLabelText('Ngày hẹn ký'), { target: { value: '2026-11-18' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi hẹn cho gia đình' }))
+    expect(await within(dialog).findByText('Ngày hẹn không được trước hôm nay')).toBeInTheDocument()
+    expect(within(dialog).getByText('Nhập lý do')).toBeInTheDocument()
+    expect(api.calls('POST', '/residency-change-requests/12/signing-appointment')).toHaveLength(0)
+
+    fireEvent.change(within(dialog).getByLabelText('Ngày hẹn ký'), { target: { value: '2026-11-22' } })
+    fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Gia đình hẹn được ngày này' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi hẹn cho gia đình' }))
+
+    await waitFor(() => expect(api.calls('POST', '/residency-change-requests/12/signing-appointment')).toHaveLength(1))
+    const call = api.calls('POST', '/residency-change-requests/12/signing-appointment')[0][1]
+    expect(JSON.parse(call.body)).toEqual({ date: '2026-11-22', reason: 'Gia đình hẹn được ngày này' })
+    expect(await screen.findByText(/Đã hẹn ngày ký 22\/11\/2026/)).toBeInTheDocument()
+  })
+
+  it('Q559_daHen_hienNgayHen_vaNutDoiNgay', async () => {
+    const appointed = {
+      ...PENDING_SIGNATURE,
+      addendum: { ...PENDING_SIGNATURE.addendum, signingAppointmentDate: '2026-11-22' },
+    }
+    api.on('GET', '/residency-change-requests', json(200, [appointed]))
+    api.on('GET', '/residency-change-requests/12', json(200, appointed, { ETag: '"5"' }))
+    renderPage({ id: 12 })
+    const panel = await screen.findByRole('dialog')
+    expect(await within(panel).findByText('Ngày hẹn ký')).toBeInTheDocument()
+    expect(within(panel).getByText('22/11/2026')).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: 'Đổi ngày hẹn ký' })).toBeInTheDocument()
+  })
+
+  // Q-562 (D chốt 2026-12-19): người nhà đến viện làm trực tiếp, Hành chính lập yêu cầu: ký tại viện, không hẹn ngày ký
+  it('Q562_hanhChinhLapTaiVien_anHenNgayKy_vanGhiNhanDaKy', async () => {
+    const atFacility = { ...PENDING_SIGNATURE, requestedAtFacility: true }
+    api.on('GET', '/residency-change-requests', json(200, [atFacility]))
+    api.on('GET', '/residency-change-requests/12', json(200, atFacility, { ETag: '"5"' }))
+    renderPage({ id: 12 })
+    const panel = await screen.findByRole('dialog')
+    expect(await within(panel).findByRole('button', { name: 'Ghi nhận phụ lục đã ký' })).toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: 'Hẹn ngày ký' })).not.toBeInTheDocument()
+    expect(within(panel).getByRole('alert')).toHaveTextContent('In phụ lục cho người đại diện ký tại viện')
+  })
+
   it('Q554_quanLyVien_khongGhiNhanPhuLucDaKy_chiXem', async () => {
     permissions([
       ...['VIEW', 'APPROVE'].map((operation) => ({ function: 'RESIDENCY_CHANGE_REQUEST', operation })),
@@ -251,6 +323,7 @@ describe('BF-08 sửa đổi', () => {
     const alert = await within(panel).findByRole('alert')
     expect(alert).toHaveTextContent('Hành chính in phụ lục cho người đại diện ký và ghi nhận bản đã ký')
     expect(within(panel).queryByRole('button', { name: 'Ghi nhận phụ lục đã ký' })).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: 'Hẹn ngày ký' })).not.toBeInTheDocument()
   })
 
   // Q-554 (D chốt 2026-12-18): chỉ Hành chính ghi nhận phụ lục đã ký; Quản lý viện chỉ xem phụ lục
