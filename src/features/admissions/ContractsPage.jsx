@@ -108,6 +108,7 @@ export function ContractsPage({ contractId = null } = {}) {
       detailKey={opened}
       onClose={() => setOpened(null)}
       label="Chi tiết hợp đồng"
+      popup="xl"
       renderDetail={(titles) => (
         <ContractDetail
           key={opened}

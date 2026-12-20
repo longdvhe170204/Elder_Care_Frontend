@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   ApiError,
   getCatalogsByType,
@@ -150,7 +150,6 @@ export function AssessmentTab({
   residentStatus,
   allowedCommands = [],
   onChanged,
-  autoOpen = false,
 }) {
   const [state, setState] = useState('loading')
   const [level, setLevel] = useState(null)
@@ -226,17 +225,6 @@ export function AssessmentTab({
       setBusy(false)
     }
   }
-
-  // Mở từ việc tổng quan của Bác sĩ (đánh giá lại theo đề nghị đổi mức): vào thẳng form, có nháp thì mở nháp, chưa có
-  // thì lập đánh giá lại rồi mở; chỉ làm một lần
-  const autoOpened = useRef(false)
-  useEffect(() => {
-    if (!autoOpen || autoOpened.current || state !== 'ready') return
-    autoOpened.current = true
-    if (draft) setSheetOpen(true) // eslint-disable-line react-hooks/set-state-in-effect -- mở form khi vào từ việc tổng quan
-    else if (canCreate && createType) create()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- chạy một lần khi tab nạp xong
-  }, [autoOpen, state])
 
   async function confirmed(data) {
     setSheetOpen(false)
