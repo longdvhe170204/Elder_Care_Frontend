@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { careLevelOutcome, serviceChoices, supplementLevelError, validateChange } from './changeRequestRules'
+import { careLevelOutcome, keptCareLevel, serviceChoices, supplementLevelError, validateChange } from './changeRequestRules'
 
 it('FR_043_banTruChiDungMucCoBan', () => {
   const contract = { residenceType: 'DAY_CARE', careLevel: 'BASIC' }
@@ -166,7 +166,7 @@ describe('careLevelOutcome', () => {
   it('theo mức Bác sĩ: nêu đề nghị ban đầu', () => {
     const r = { ...base, newValue: { careLevel: 'SPECIAL' }, careLevelDecision: { decision: 'FOLLOW_ASSESSMENT', requestedCareLevel: 'REGULAR' } }
     expect(careLevelOutcome(r, label).text).toBe(
-      'Sau khi Bác sĩ đánh giá mức Đặc biệt, người đại diện đồng ý đổi theo mức Bác sĩ (đề nghị ban đầu: Thường xuyên).',
+      'Đã thống nhất với người đại diện (đề nghị ban đầu: Thường xuyên).',
     )
   })
 
@@ -178,7 +178,7 @@ describe('careLevelOutcome', () => {
 
   it('đánh giá đúng mức đề nghị', () => {
     expect(careLevelOutcome({ ...base, assessedCareLevel: { careLevel: 'REGULAR' } }, label).text).toBe(
-      'Sau khi Bác sĩ đánh giá, mức chăm sóc đúng với đề nghị của người đại diện (Thường xuyên).',
+      'Đúng với đề nghị của người đại diện (Thường xuyên).',
     )
   })
 
@@ -203,5 +203,22 @@ describe('khung giờ lịch đến', () => {
     expect(run('07:30', '17:00')).toBeUndefined()
     expect(run('08:00', '17:00')).toBe('Giờ đến trong khoảng 07:00 – 07:30')
     expect(run('07:30', '16:30')).toBe('Giờ về trong khoảng 17:00 – 18:00')
+  })
+})
+
+describe('keptCareLevel (Q-571)', () => {
+  const request = {
+    changeTypes: ['BED'],
+    careLevelDecision: { decision: 'FOLLOW_ASSESSMENT' },
+    assessedCareLevel: { careLevel: 'REGULAR' },
+  }
+
+  it('phần đổi mức đã gỡ thì trả mức được giữ', () => {
+    expect(keptCareLevel(request)).toBe('REGULAR')
+  })
+
+  it('còn đổi mức hoặc không có quyết định thì null', () => {
+    expect(keptCareLevel({ ...request, changeTypes: ['CARE_LEVEL'] })).toBeNull()
+    expect(keptCareLevel({ ...request, careLevelDecision: null })).toBeNull()
   })
 })

@@ -166,10 +166,10 @@ describe('PrescriptionPanel', () => {
     const header = await screen.findByText(/Đơn · BV Bạch Mai · 2 thuốc/)
     const rows = screen.getAllByRole('row').map((r) => r.textContent)
     const at = rows.findIndex((r) => r.includes('Đơn · BV Bạch Mai'))
-    // Hai thuốc cùng đơn nằm ngay dưới dòng đơn, thuốc lẻ xếp sau
+    // Đơn mới nhất lên đầu (thuốc lẻ 30); hai thuốc cùng đơn nằm ngay dưới dòng đơn
     expect(rows[at + 1]).toContain('Thuốc 7')
     expect(rows[at + 2]).toContain('Thuốc 8')
-    expect(rows[at + 3]).toContain('Thuốc 30')
+    expect(rows[at - 1]).toContain('Thuốc 30')
     expect(screen.queryByRole('button', { name: /Xem đơn gốc của Amlodipin/ })).toBeNull()
     expect(header).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Xem đơn gốc của đơn 2 thuốc' }))

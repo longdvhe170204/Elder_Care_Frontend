@@ -263,11 +263,11 @@ export function careLevelOutcome(request, labelOf) {
   const note = decision?.note ? `Ghi chú: ${decision.note}` : null
   if (decision?.decision === 'FOLLOW_ASSESSMENT') {
     const first = decision.requestedCareLevel ? ` (đề nghị ban đầu: ${labelOf(decision.requestedCareLevel)})` : ''
-    return { text: `Sau khi Bác sĩ đánh giá mức ${assessed}, người đại diện đồng ý đổi theo mức Bác sĩ${first}.`, note }
+    return { text: `Đã thống nhất với người đại diện${first}.`, note }
   }
   const wanted = labelOf(requestedCode)
   if (assessedCode === requestedCode) {
-    return { text: `Sau khi Bác sĩ đánh giá, mức chăm sóc đúng với đề nghị của người đại diện (${wanted}).`, note }
+    return { text: `Đúng với đề nghị của người đại diện (${wanted}).`, note }
   }
   if (decision) {
     return {
@@ -279,6 +279,12 @@ export function careLevelOutcome(request, labelOf) {
     return { text: `Sau khi Bác sĩ đánh giá mức ${assessed}, khác mức đề nghị (${wanted}), người đại diện rút đề nghị.`, note: null }
   }
   return null
+}
+
+// Q-571: Bác sĩ chốt đúng mức hợp đồng thì phần đổi mức đã bị gỡ khỏi yêu cầu; trả mức được giữ, còn lại null
+export function keptCareLevel(request) {
+  if (request?.careLevelDecision?.decision !== 'FOLLOW_ASSESSMENT' || request.changeTypes?.includes('CARE_LEVEL')) return null
+  return request.assessedCareLevel?.careLevel ?? null
 }
 
 export function assessedLevelFor(assessment, contract) {

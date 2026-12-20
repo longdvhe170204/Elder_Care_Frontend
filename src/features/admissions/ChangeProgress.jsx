@@ -15,7 +15,8 @@ export function ChangeProgress({ progress }) {
   const { steps, total, position, current } = progress
   const failed = current?.state === 'failed'
   const headline = current
-    ? `Bước ${position} trên ${total}: ${current.label}${failed ? ' không thành' : ''}`
+    ? // Đang chờ duyệt thì nói rõ yêu cầu đã gửi đi (D 2026-12-21)
+      `Bước ${position} trên ${total}: ${current.label === 'Duyệt' && !failed ? 'Đã gửi Quản lý viện duyệt' : current.label}${failed ? ' không thành' : ''}`
     : `Đã xong ${total} bước`
   // Chỉ tô đen nhãn Đã xong, Tiếp theo, Còn lại; tên bước để chữ thường (D yêu cầu 2026-12-20, thay 2026-12-18)
   const done = steps.filter((s) => s.state === 'done').map((s) => s.label)

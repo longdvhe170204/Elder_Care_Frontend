@@ -152,7 +152,8 @@ describe('AssessmentSheet', () => {
       onConfirmed,
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: /vẫn giữ mức đã đề nghị/ }))
+    // Q-571: không còn ô chọn quyết định, chỉ một dòng nhắc; xác nhận thì yêu cầu theo mức Bác sĩ chọn
+    expect(await screen.findByText(/khác mức người đại diện mong muốn/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận đánh giá' }))
 
     expect(
@@ -182,12 +183,17 @@ describe('AssessmentSheet', () => {
     ).toHaveTextContent('Người đại diện mong muốn: Thường xuyên (yêu cầu điều chỉnh hợp đồng)')
   })
 
-  // D 2026-12-20: mức Bác sĩ trùng mức hợp đồng thì không có lựa chọn theo mức Bác sĩ, chỉ giữ hoặc hủy
-  it('Q_565_mucDanhGiaTrungHopDong_chiGiuHoacHuy', async () => {
+  it('Q_571_mucChotTrungHopDong_chiCoDoiMuc_xacNhanThiHuyYeuCau', async () => {
+    api.on('PUT', '/assessments/9', json(200, { ...DRAFT, type: 'REASSESSMENT' }, { ETag: '"2"' }))
+    api.on('POST', '/assessments/9/confirm', json(200, { assessment: { id: 9, status: 'CONFIRMED' }, effects: {} }))
+    api.on('GET', '/approval-requests/54', json(200, {}, { ETag: '"3"' }))
+    api.on('POST', '/approval-requests/54/cancel', json(200, {}))
+    const onConfirmed = vi.fn()
     renderReassessment(
       [
         {
           id: 54,
+          approvalRequestId: 54,
           residentId: 5,
           careLevelReview: 'AWAITING_ASSESSMENT',
           changeTypes: ['CARE_LEVEL'],
@@ -196,11 +202,13 @@ describe('AssessmentSheet', () => {
         },
       ],
       { comment: 'Tình trạng chung: Mệt mỏi', careLevel: 'SPECIAL' },
+      onConfirmed,
     )
 
-    expect(await screen.findByText(/trùng mức hiện tại/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /đồng ý theo mức Bác sĩ/ })).toBeNull()
-    expect(screen.getByRole('button', { name: /rút đề nghị/ })).toBeInTheDocument()
+    expect(await screen.findByText(/yêu cầu đổi mức được hủy/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận đánh giá' }))
+    await vi.waitFor(() => expect(onConfirmed).toHaveBeenCalled())
+    expect(api.calls('POST', '/approval-requests/54/cancel')).toHaveLength(1)
   })
 
   it('Q_565_khongCoYeuCauDoiMuc_khongCoDongMucMongMuon', async () => {
@@ -229,7 +237,7 @@ describe('AssessmentSheet', () => {
       onConfirmed,
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: /vẫn giữ mức đã đề nghị/ }))
+    await screen.findByText(/khác mức người đại diện mong muốn/)
     expect(screen.queryByRole('button', { name: 'Lưu nháp' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Ghi quyết định' }))
     await vi.waitFor(() => expect(onConfirmed).toHaveBeenCalled())
