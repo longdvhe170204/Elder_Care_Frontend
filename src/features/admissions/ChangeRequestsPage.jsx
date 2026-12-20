@@ -134,6 +134,7 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
     setAnnouncement(message)
     load()
     if (id) open(id)
+    else setShown(null)
   }
 
   if (failure?.status === 403) return <PermissionDeniedState label="Yêu cầu điều chỉnh hợp đồng" />
@@ -412,7 +413,7 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
                           {String(r.addendum.addendumNo).padStart(2, '0')}
                         </span>
                       ) : (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-muted-foreground">Chưa có</span>
                       )}
                     </TableCell>
                     <TableCell>

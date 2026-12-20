@@ -239,17 +239,15 @@ describe('AssessmentTab', () => {
     open()
 
     const sheet = await openDraft()
+    // Bấm là xác nhận luôn, không mở hộp chồng lên phiếu (chủ dự án 2026-12-20)
     fireEvent.click(within(sheet).getByRole('button', { name: 'Xác nhận đánh giá' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Xác nhận đánh giá' })
-    expect(within(dialog).getByText(/trở thành mức chăm sóc hiện hành ngay/)).toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận' }))
 
     expect(await within(sheet).findByText('Nhập nhận xét đánh giá trước khi xác nhận')).toBeInTheDocument()
     expect(within(sheet).getByText('Chọn một mức chăm sóc trước khi xác nhận')).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Xác nhận đánh giá' })).not.toBeInTheDocument()
   })
 
-  it('Bác sĩ xác nhận hợp lệ: lưu nháp rồi xác nhận với ETag mới, hiện tác động', async () => {
+  it('Bác sĩ xác nhận hợp lệ: lưu nháp rồi xác nhận với ETag mới, hiện kết quả', async () => {
     const draft = detail({ comment: 'Tỉnh táo', careLevel: 'REGULAR' })
     routes({ list: [assessment()], draft })
     api.on('PUT', '/assessments/7', json(200, draft, { ETag: '"3"' }))
@@ -270,31 +268,10 @@ describe('AssessmentTab', () => {
 
     const sheet = await openDraft()
     fireEvent.click(within(sheet).getByRole('button', { name: 'Xác nhận đánh giá' }))
-    fireEvent.click(
-      within(await screen.findByRole('dialog', { name: 'Xác nhận đánh giá' })).getByRole('button', {
-        name: 'Xác nhận',
-      }),
-    )
 
     expect(await screen.findByText(/Mức chăm sóc hiện hành đã được cập nhật/)).toBeInTheDocument()
     const [, init] = api.calls('POST', '/assessments/7/confirm')[0]
     expect(new Headers(init.headers).get('If-Match')).toBe('"3"')
-  })
-
-  it('đánh giá lại khi đã lưu trú với mức khác: hộp xác nhận nói mức hiện hành giữ nguyên và báo Hành chính', async () => {
-    const draft = detail({ type: 'REASSESSMENT', comment: 'Yếu đi', careLevel: 'SPECIAL' })
-    routes({
-      list: [assessment({ type: 'REASSESSMENT' })],
-      draft,
-      level: { careLevel: 'BASIC', effectiveFrom: '2026-10-01T00:00:00Z', basisType: 'ASSESSMENT', basisId: 1 },
-    })
-    open({ residentStatus: 'IN_RESIDENCE' })
-
-    const sheet = await openDraft()
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Xác nhận đánh giá' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Xác nhận đánh giá' })
-    expect(within(dialog).getByText(/Mức hiện hành \(Chăm sóc cơ bản\) giữ nguyên/)).toBeInTheDocument()
-    expect(within(dialog).getByText(/Hành chính được báo/)).toBeInTheDocument()
   })
 
   it('hủy nháp bắt buộc có lý do', async () => {

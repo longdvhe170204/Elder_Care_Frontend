@@ -12,14 +12,6 @@ import {
 } from '@/api'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
@@ -28,6 +20,8 @@ import { StatusBadge } from '@/common/StatusBadge'
 import { problemOf } from '@/common/problem'
 import { formatDate, formatDateTime } from '@/common/dateTime'
 import { ChangeContent } from '@/features/admissions/ChangeParts'
+import { CARE_LEVELS, labelOf } from '@/features/admissions/admissionLabels'
+import { careLevelOutcome } from '@/features/admissions/changeRequestRules'
 import { DisposalContent } from '@/features/belongings/DisposalContent'
 import {
   ACTION_LABELS,
@@ -281,6 +275,7 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
   }
 
   const content = Object.entries(request.content ?? {})
+  const outcome = change ? careLevelOutcome(change, (code) => labelOf(CARE_LEVELS, code)) : null
 
   return (
     <div className="flex flex-col gap-4 type-body-sm">
@@ -318,6 +313,17 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
           <dd className="tabular-nums text-foreground">{formatDate(request.requestedEffectiveDate)}</dd>
           <dt className="font-semibold text-foreground">Lý do</dt>
           <dd className="text-foreground break-words">{request.reason}</dd>
+          {/* Q-565 (D yêu cầu 2026-12-20): Quản lý viện duyệt ở đây thấy ngay kết quả Bác sĩ đánh giá lại, không phải mở trang điều chỉnh */}
+          {change?.assessedCareLevel && change.careLevelReview !== 'AWAITING_ASSESSMENT' && change.changeTypes?.includes('CARE_LEVEL') && (
+            <>
+              <dt className="font-semibold text-foreground">Đánh giá mức chăm sóc</dt>
+              <dd className="flex flex-col gap-1 text-foreground">
+                <span>{`Mức ${labelOf(CARE_LEVELS, change.assessedCareLevel.careLevel)} (ngày ${formatDate(change.assessedCareLevel.confirmedAt)})`}</span>
+                {outcome && <strong className="font-semibold">{outcome.text}</strong>}
+                {outcome?.note && <span>{outcome.note}</span>}
+              </dd>
+            </>
+          )}
           {request.decidedAt && (
             <>
               <dt className="font-semibold text-foreground">Quyết định</dt>
@@ -414,22 +420,21 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
         </section>
       )}
 
-      <Dialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{CONFIRM_TITLES[confirming] ?? ''}</DialogTitle>
-            <DialogDescription>
-              {[typeLabel(request.type, request.content), subject?.residentName, request.displayCode]
-                .filter(Boolean)
-                .join(' · ')}
-            </DialogDescription>
-          </DialogHeader>
+      {/* Ý kiến khi Từ chối, Trả về nháp (hoặc tự duyệt) nhập ngay trong khung, không mở hộp chồng lên (DESIGN.md mục 5,
+          6.58.0; D kiểm thử 2026-12-20) */}
+      {confirming !== null && (
+        <section
+          aria-label={CONFIRM_TITLES[confirming] ?? ''}
+          className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-2xs"
+        >
+          <h3 className="type-card-title font-bold text-foreground">{CONFIRM_TITLES[confirming] ?? ''}</h3>
           <Field data-invalid={!!errors.comment || undefined}>
             <FieldLabel htmlFor="approval-comment" className="font-semibold text-foreground">
               Ý kiến
             </FieldLabel>
             <Textarea
               id="approval-comment"
+              autoFocus
               rows={3}
               maxLength={TEXT_MAX}
               value={comment}
@@ -448,16 +453,16 @@ export function ApprovalRequestDetail({ id, onChanged, onNavigate, Title = 'h2',
               </FieldDescription>
             )}
           </Field>
-          <DialogFooter>
+          <div className="flex justify-end gap-2">
             <Button variant="outline" className="h-10" onClick={() => setConfirming(null)}>
               Hủy
             </Button>
             <Button className="h-10" disabled={busy} onClick={confirmed}>
               Xác nhận
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </div>
+        </section>
+      )}
 
       {(allowed.includes('submit') || allowed.includes('cancel')) && (
         <div className="flex flex-wrap gap-2">

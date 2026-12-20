@@ -82,6 +82,8 @@ export function validateChange({ types, value, date, contract, today }) {
   }
   if (types.includes('DURATION')) {
     if (!value.endDate) errors.endDate = 'Nhập ngày kết thúc mới'
+    else if (value.endDate === (contract?.currentEndDate ?? contract?.endDate))
+      errors.endDate = 'Ngày kết thúc mới trùng ngày kết thúc hiện tại'
     else if (date && value.endDate < date) errors.endDate = 'Ngày kết thúc mới phải từ ngày hiệu lực trở đi'
     else if (contract?.startDate && value.endDate <= contract.startDate)
       errors.endDate = 'Ngày kết thúc mới phải sau ngày bắt đầu hợp đồng'
@@ -116,6 +118,11 @@ export function validateChange({ types, value, date, contract, today }) {
           r.departureTime <= r.arrivalTime,
       )
       if (bad >= 0) errors.arrivalSchedule = 'Chọn giờ đến và giờ về; giờ về phải sau giờ đến'
+      // Q-567: giờ đến trong 07:00–07:30, giờ về trong 17:00–18:00
+      else if (rows.some((r) => r.arrivalTime < '07:00' || r.arrivalTime > '07:30'))
+        errors.arrivalSchedule = 'Giờ đến trong khoảng 07:00 – 07:30'
+      else if (rows.some((r) => r.departureTime < '17:00' || r.departureTime > '18:00'))
+        errors.arrivalSchedule = 'Giờ về trong khoảng 17:00 – 18:00'
     }
   }
   return errors
@@ -173,6 +180,11 @@ const STEP_LABELS = {
   apply: 'Áp dụng',
 }
 
+const DRAFT_NEXT = {
+  AWAITING_ASSESSMENT: 'Bác sĩ đánh giá lại',
+  AWAITING_FAMILY_DECISION: 'Bác sĩ ghi quyết định của người đại diện',
+}
+
 export function changeSteps(r) {
   const keys = ['draft', 'approve', 'sign', 'apply']
 
@@ -200,8 +212,8 @@ export function changeSteps(r) {
   const currentIndex = currentKey === null ? keys.length : keys.indexOf(currentKey)
   const steps = keys.map((key, i) => ({
     key,
-    // Còn Nháp thì việc tiếp theo là Hành chính gửi duyệt, chưa tới lượt Quản lý viện duyệt
-    label: key === 'approve' && r.status === 'DRAFT' ? 'Gửi duyệt' : STEP_LABELS[key],
+    // Còn Nháp thì việc tiếp theo là Hành chính gửi duyệt, chưa tới lượt Quản lý viện duyệt; đổi mức thì chờ Bác sĩ trước (Q-564)
+    label: key === 'approve' && r.status === 'DRAFT' ? DRAFT_NEXT[r.careLevelReview] ?? 'Gửi duyệt' : STEP_LABELS[key],
     state: i < currentIndex ? 'done' : i === currentIndex ? (r.status === 'APPLY_FAILED' ? 'failed' : 'current') : 'todo',
   }))
   return {
@@ -230,14 +242,43 @@ export function careLevelReviewNote(request, labelOf) {
     case 'AWAITING_ASSESSMENT':
       return { tone: 'attention', title: 'Chờ Bác sĩ đánh giá lại', text: `Đề nghị đổi sang mức ${wanted}. Bác sĩ đánh giá lại trước, Hành chính gửi duyệt sau.` }
     case 'AWAITING_FAMILY_DECISION':
-      return { tone: 'attention', title: 'Chờ gia đình quyết định', text: `Bác sĩ đánh giá mức ${assessed}, khác mức gia đình đề nghị (${wanted}). Gia đình chọn tiếp tục với mức đã đề nghị hoặc hủy yêu cầu.` }
-    case 'CONTINUED':
-      return { tone: 'default', title: 'Gia đình chọn tiếp tục', text: `Gia đình giữ mức ${wanted} dù Bác sĩ đánh giá mức ${assessed}.` }
-    case 'MATCHED':
-      return { tone: 'default', title: 'Bác sĩ đã đánh giá', text: `Bác sĩ đánh giá đúng mức đề nghị (${wanted}).` }
+      return { tone: 'attention', title: 'Chờ Bác sĩ ghi quyết định của người đại diện', text: `Bác sĩ đánh giá mức ${assessed}, khác mức người đại diện đề nghị (${wanted}). Bác sĩ trao đổi với người đại diện rồi ghi quyết định.` }
     default:
+      // Đã có kết quả thì không còn việc chờ: kết quả hiện ở dòng chữ đậm của careLevelOutcome
       return null
   }
+}
+
+// Q-565 (D duyệt câu chữ 2026-12-20): kết quả sau khi Bác sĩ đánh giá lại, dòng chữ đậm dưới "Đánh giá mức chăm sóc"
+// cho Hành chính, Quản lý viện ở mọi trạng thái của yêu cầu; null khi chưa có đánh giá. Hủy sau khi Bác sĩ đánh giá khác
+// mức đề nghị là người đại diện rút đề nghị (Bác sĩ ghi bằng lệnh hủy, không có dấu quyết định).
+export function careLevelOutcome(request, labelOf) {
+  const assessedCode = request?.assessedCareLevel?.careLevel
+  const requestedCode = request?.newValue?.careLevel
+  if (!assessedCode || !requestedCode || !request.changeTypes?.includes('CARE_LEVEL')) return null
+  // Đánh giá cũ (trước khi lập yêu cầu) chưa trả lời đề nghị: chưa có kết quả để báo
+  if (request.careLevelReview === 'AWAITING_ASSESSMENT') return null
+  const assessed = labelOf(assessedCode)
+  const decision = request.careLevelDecision
+  const note = decision?.note ? `Ghi chú: ${decision.note}` : null
+  if (decision?.decision === 'FOLLOW_ASSESSMENT') {
+    const first = decision.requestedCareLevel ? ` (đề nghị ban đầu: ${labelOf(decision.requestedCareLevel)})` : ''
+    return { text: `Sau khi Bác sĩ đánh giá mức ${assessed}, người đại diện đồng ý đổi theo mức Bác sĩ${first}.`, note }
+  }
+  const wanted = labelOf(requestedCode)
+  if (assessedCode === requestedCode) {
+    return { text: `Sau khi Bác sĩ đánh giá, mức chăm sóc đúng với đề nghị của người đại diện (${wanted}).`, note }
+  }
+  if (decision) {
+    return {
+      text: `Sau khi Bác sĩ đánh giá mức ${assessed}, khác mức đề nghị (${wanted}), người đại diện vẫn giữ mức ${wanted}.`,
+      note,
+    }
+  }
+  if (request.status === 'CANCELLED') {
+    return { text: `Sau khi Bác sĩ đánh giá mức ${assessed}, khác mức đề nghị (${wanted}), người đại diện rút đề nghị.`, note: null }
+  }
+  return null
 }
 
 export function assessedLevelFor(assessment, contract) {
@@ -286,7 +327,8 @@ export function supplementLevelError(catalog, contractLines, changes, level) {
 // Dịch vụ trên form: dòng đang có trong hợp đồng (trừ phí chăm sóc, phí lưu trú) để bớt; dịch vụ Hiệu lực chưa có, thuộc 4 loại, để thêm,
 // nhóm theo loại (phụ phí chăm sóc chỉ khi mức sau thay đổi là Đặc biệt). Dòng hợp đồng không còn trong danh mục thì hiện
 // mã.
-const NOT_REMOVABLE_TYPES = new Set(['CARE', 'RESIDENCY_FEE'])
+// Q-566: phí bán trú cũng luôn thu khi còn bán trú, như phí lưu trú
+const NOT_REMOVABLE_TYPES = new Set(['CARE', 'RESIDENCY_FEE', 'DAY_CARE_SESSION'])
 
 export function serviceChoices(catalog, contractLines, level) {
   const byId = new Map((catalog ?? []).map((s) => [s.id, s]))
@@ -301,4 +343,17 @@ export function serviceChoices(catalog, contractLines, level) {
     items: (catalog ?? []).filter((s) => s.type === type && s.status === 'ACTIVE' && !inContract.has(s.id)),
   })).filter((g) => g.items.length > 0)
   return { removable, addGroups }
+}
+
+export const vietnamToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+
+// Việc Hành chính còn phải làm trên bản nháp trước khi gửi duyệt (D chốt 2026-12-19): chọn giường (gia đình chỉ chọn loại
+// phòng mong muốn, Q-548) và chọn lại ngày hiệu lực khi ngày mong muốn đã qua
+export function draftTodoOf(request) {
+  const needsBed =
+    !!request.changeTypes?.includes('BED') &&
+    !request.newValue?.newBedId &&
+    request.newValue?.residenceType !== 'DAY_CARE'
+  const staleDate = !!request.requestedEffectiveDate && request.requestedEffectiveDate < vietnamToday()
+  return { needsBed, staleDate, any: needsBed || staleDate }
 }

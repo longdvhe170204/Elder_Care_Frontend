@@ -291,7 +291,10 @@ export function ContractDetail({
   const shown = { ...contract, ...(current?.content ?? {}) }
   const services = shown.services ?? []
   const prices = usePriceVersions(services.map((s) => s.serviceId))
-  const priceOf = (id) => (prices[id] ? priceOn(prices[id], shown.startDate ?? vietnamToday()) : undefined)
+  // Đơn giá đã ghi của phiên bản đang hiệu lực (phụ lục ghi giá lúc áp dụng); chưa có thì theo bảng giá ngày bắt đầu
+  const recorded = Object.fromEntries((current?.recordedUnitPrices ?? []).map((r) => [r.serviceId, r.unitPrice]))
+  const priceOf = (id) =>
+    recorded[id] ?? (prices[id] ? priceOn(prices[id], shown.startDate ?? vietnamToday()) : undefined)
   const lines = services.map((s) => ({
     type: catalog[s.serviceId]?.type,
     billingPeriod: catalog[s.serviceId]?.billingPeriod,
@@ -310,33 +313,34 @@ export function ContractDetail({
       : (deposit.requiredAmount ?? null)
   const initialCost = advance != null && depositRequired != null ? advance + depositRequired : null
 
-  // Loại phòng, dịch vụ đăng ký ghi bằng tên (4b, chủ dự án duyệt 2026-11-21); không đọc được danh mục thì ghi "mã …"
+  // Loại phòng, dịch vụ đăng ký ghi bằng tên (4b, chủ dự án duyệt 2026-11-21); không đọc được danh mục thì ghi "mã …".
+  // Theo nội dung đang hiệu lực (phụ lục có thể thêm loại phòng, dịch vụ), không theo bản gốc (kiểm thử 2026-12-20)
   useEffect(() => {
     let cancelled = false
-    if (contract.roomTypeId)
+    if (shown.roomTypeId)
       getRoomTypes({ query: {} })
-        .then(({ data }) => !cancelled && setRoomTypeName(data.find((t) => t.id === contract.roomTypeId)?.name ?? null))
+        .then(({ data }) => !cancelled && setRoomTypeName(data.find((t) => t.id === shown.roomTypeId)?.name ?? null))
         .catch(() => {})
-    if (contract.services?.length)
+    if (shown.services?.length)
       getServices({ query: {} })
         .then(({ data }) => !cancelled && setCatalog(Object.fromEntries(data.map((s) => [s.id, s]))))
         .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [contract.roomTypeId, contract.services?.length])
+  }, [shown.roomTypeId, shown.services?.length])
 
   useEffect(() => {
     let cancelled = false
     if (active)
       getContractsByIdContent({ path: { id: contract.id }, query: { date: vietnamToday() } })
         .then(({ data }) => !cancelled && setCurrent(data))
-        .catch(() => {})
+        .catch(() => !cancelled && setCurrent({}))
     getContractsByIdDeposit({ path: { id: contract.id } })
       .then(({ data }) => !cancelled && setDeposit(data))
       .catch(() => {})
     getContractsByIdAddenda({ path: { id: contract.id } })
-      .then(({ data }) => !cancelled && setAddenda(data))
+      .then(({ data }) => !cancelled && setAddenda([...data].sort((a, b) => (a.addendumNo ?? 0) - (b.addendumNo ?? 0))))
       .catch(() => {})
     if (draft)
       getContractsByIdNonStandardTerms({ path: { id: contract.id } })
@@ -461,26 +465,29 @@ export function ContractDetail({
       {contract.overdueSince && (
         <p className="type-body-sm text-destructive">{`Quá hạn từ ${formatDate(contract.overdueSince)}`}</p>
       )}
-      <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-        <Info label="Loại lưu trú">{labelOf(RESIDENCE_TYPES, shown.residenceType)}</Info>
-        <Info label="Thời gian">
-          {`Từ ${formatDate(shown.startDate)}${shown.endDate ? ` đến ${formatDate(shown.endDate)}` : ''}`}
-        </Info>
-        {/* Kiểm thử bán trú 2026-12-09: lịch đến đã lưu ở hợp đồng nhưng màn xem không hiện, Hành chính không xem lại được */}
-        {shown.residenceType === 'DAY_CARE' && (
-          <Info label="Lịch đến">
-            {shown.arrivalSchedule?.length ? arrivalScheduleLabel(shown.arrivalSchedule) : 'Chưa có lịch đến'}
+      {/* Chưa đọc xong nội dung đang hiệu lực thì chưa hiện, tránh chớp giá trị bản gốc (kiểm thử 2026-12-20) */}
+      {active && current === null ? (
+        <p className="type-body-sm text-muted-foreground">Đang tải nội dung hợp đồng</p>
+      ) : (
+        <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          <Info label="Loại lưu trú">{labelOf(RESIDENCE_TYPES, shown.residenceType)}</Info>
+          <Info label="Thời gian">
+            {`Từ ${formatDate(shown.startDate)}${shown.endDate ? ` đến ${formatDate(shown.endDate)}` : ''}`}
           </Info>
-        )}
-        <Info label="Mức chăm sóc">{labelOf(CARE_LEVELS, shown.careLevel)}</Info>
-        <Info label="Kỳ tính phí lưu trú">{labelOf(BILLING_PERIODS, shown.residencyFeeBillingPeriod)}</Info>
-        {contract.roomTypeId && (
-          <Info label="Loại phòng">{roomTypeName ?? `Loại phòng mã ${contract.roomTypeId}`}</Info>
-        )}
-        {bed && <Info label="Giường đã phân bổ">{bedText(bed.location)}</Info>}
-        {contract.signedDate && <Info label="Ngày ký">{formatDate(contract.signedDate)}</Info>}
-        {contract.terminationReason && <Info label="Lý do chấm dứt">{contract.terminationReason}</Info>}
-      </div>
+          {/* Kiểm thử bán trú 2026-12-09: lịch đến đã lưu ở hợp đồng nhưng màn xem không hiện, Hành chính không xem lại được */}
+          {shown.residenceType === 'DAY_CARE' && (
+            <Info label="Lịch đến">
+              {shown.arrivalSchedule?.length ? arrivalScheduleLabel(shown.arrivalSchedule) : 'Chưa có lịch đến'}
+            </Info>
+          )}
+          <Info label="Mức chăm sóc">{labelOf(CARE_LEVELS, shown.careLevel)}</Info>
+          <Info label="Kỳ tính phí lưu trú">{labelOf(BILLING_PERIODS, shown.residencyFeeBillingPeriod)}</Info>
+          {shown.roomTypeId && <Info label="Loại phòng">{roomTypeName ?? `Loại phòng mã ${shown.roomTypeId}`}</Info>}
+          {bed && <Info label="Giường đã phân bổ">{bedText(bed.location)}</Info>}
+          {contract.signedDate && <Info label="Ngày ký">{formatDate(contract.signedDate)}</Info>}
+          {contract.terminationReason && <Info label="Lý do chấm dứt">{contract.terminationReason}</Info>}
+        </div>
+      )}
       {mismatch && (
         <p className="type-body-sm rounded-md border border-warning-foreground/40 bg-warning px-3 py-2 text-warning-foreground">
           {mismatch}
@@ -488,7 +495,10 @@ export function ContractDetail({
       )}
       {current?.addendumId && (
         <p className="type-caption text-muted-foreground">
-          {`Theo phụ lục hiệu lực từ ${formatDate(current.effectiveFrom)}; bản gốc giữ nguyên.`}
+          {(() => {
+            const no = addenda.find((a) => a.id === current.addendumId)?.addendumNo
+            return `Đang áp dụng theo phụ lục${no != null ? ` ${String(no).padStart(2, '0')}` : ''} từ ${formatDate(current.effectiveFrom)}`
+          })()}
         </p>
       )}
       {services.length > 0 && (
@@ -599,8 +609,12 @@ export function ContractDetail({
                           {(a.changeTypes ?? []).map((type) => (
                             <div key={type}>
                               <dt className="font-semibold text-foreground">{labelOf(CHANGE_TYPES, type)}</dt>
-                              <dd className="text-muted-foreground">
-                                {`${changeValueText(type, a.contentBefore, bedNames)} → ${changeValueText(type, a.contentAfter, bedNames)}`}
+                              {/* Giường mới xuống dòng riêng dưới loại phòng (kiểm thử 2026-12-20) */}
+                              <dd className="whitespace-pre-line text-muted-foreground">
+                                {`${changeValueText(type, a.contentBefore, bedNames, a.contentAfter)} → ${changeValueText(type, a.contentAfter, bedNames)}`.replace(
+                                  ' · ',
+                                  '\n',
+                                )}
                               </dd>
                             </div>
                           ))}
