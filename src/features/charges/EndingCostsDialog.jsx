@@ -310,16 +310,11 @@ export function EndingCostsDialog({
                 </>
               ) : (
                 <>
-                  <Button
-                    variant="outline"
-                    className="h-11"
-                    disabled={pending || open.length === 0}
-                    onClick={() => ask('SUBMIT')}
-                  >
-                    Gửi chốt
-                  </Button>
-                  <Button className="h-11" onClick={onClose}>
+                  <Button variant="outline" className="h-11" onClick={onClose}>
                     Đóng
+                  </Button>
+                  <Button className="h-11" disabled={pending || open.length === 0} onClick={() => ask('SUBMIT')}>
+                    Gửi chốt
                   </Button>
                 </>
               )}
