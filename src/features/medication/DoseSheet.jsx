@@ -406,7 +406,7 @@ function DoseForm({ dose, entry, onChange, errors, onReceive, onReturn, onHandof
             {/* FR-044, Q-393: hiện các lô Được sử dụng kèm hạn, không chọn lô, không đề xuất lô (Q-307) */}
             {dose.source === 'Gia đình gửi' && (
               <Field>
-                <FieldLabel>Lô thuốc gia đình gửi được sử dụng</FieldLabel>
+                <FieldLabel>Thuốc gia đình gửi được sử dụng</FieldLabel>
                 <ul className="flex flex-wrap gap-2">
                   {dose.lots.map((l) => (
                     <li key={l.code} className="flex items-center gap-3 rounded-md border px-3 py-1.5">

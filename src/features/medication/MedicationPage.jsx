@@ -19,7 +19,6 @@ import { DoseTags } from './DoseTags'
 import { handoffDoseReceipt, loadDoseRound, receiveDoses, recordDoses, returnDose, todayVN } from './doseRound'
 import { hhmm } from './doseRoundView'
 import { windowOf } from './medicationTime'
-import { NewPrescriptionPanel } from './NewPrescriptionPanel'
 import { FamilyMedicationPanel } from './FamilyMedicationPanel'
 import { MedicationCatalogPage } from '@/features/medication-catalog/MedicationCatalogPage'
 import { DoseHistoryPanel } from './DoseHistoryPanel'
@@ -425,7 +424,11 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   // Q-514: Bác sĩ, Quản lý viện sửa cờ thuốc không kê đơn khi người tiếp nhận khai sai
   const canEditCatalog = can('MEDICATION_CATALOG', 'UPDATE')
   // Thuốc gia đình gửi cùng dòng quyền (006 FR-049)
-  const mode = ['reconciliation', 'family', 'newrx', 'takeaway'].includes(chosenMode) && !canReconcile ? 'scheduled' : chosenMode
+  const allowed = ['reconciliation', 'family', 'newrx', 'takeaway'].includes(chosenMode) && !canReconcile ? 'scheduled' : chosenMode
+  // Gộp tab "Nhận đơn thuốc mới" vào "Thuốc của cụ" (D yêu cầu 2026-12-19): liên kết cũ mode=newrx mở "Thuốc của cụ" kèm
+  // form nhập đơn của đúng người
+  const mode = allowed === 'newrx' ? 'prescriptions' : allowed
+  const startNew = allowed === 'newrx'
   const [filter, setFilter] = useState('Tất cả')
   const [search, setSearch] = useState('')
   const [round, setRound] = useState(null)
@@ -558,7 +561,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
             : mode === 'orders'
               ? 'Xem và quản lý đơn thuốc đang hiệu lực, tạm dừng hoặc chờ đối chiếu.'
               : mode === 'family'
-                ? 'Lô thuốc gia đình gửi: gửi thêm thuốc đang dùng, thuốc dùng khi cần; báo sắp hết, hoàn trả, hủy.'
+                ? 'Thuốc gia đình gửi: gửi thêm thuốc đang dùng, thuốc dùng khi cần; báo sắp hết, hoàn trả, hủy.'
                 : mode === 'takeaway'
                   ? 'Giao thuốc cho lượt vắng và nhận lại thuốc chưa dùng khi trở về.'
                   : mode === 'history'
@@ -643,19 +646,6 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
             </ToggleGroupItem>
             {canReconcile && (
               <ToggleGroupItem
-                value="newrx"
-                className={cn(
-                  'rounded-full px-4 py-2.5 text-sm font-extrabold transition-all duration-200',
-                  mode === 'newrx'
-                    ? '!bg-white !text-[#24496F] shadow-md border-2 border-[#24496F] -translate-y-0.5'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
-                )}
-              >
-                Nhận đơn thuốc mới
-              </ToggleGroupItem>
-            )}
-            {canReconcile && (
-              <ToggleGroupItem
                 value="family"
                 className={cn(
                   'rounded-full px-4 py-2.5 text-sm font-extrabold transition-all duration-200',
@@ -664,7 +654,7 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 hover:shadow-xs dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white',
                 )}
               >
-                Lô thuốc
+                Thuốc gia đình gửi
               </ToggleGroupItem>
             )}
             {canReconcile && (
@@ -884,16 +874,6 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
         />
       ) : mode === 'takeaway' ? (
         <TakeAwayPanel canRecord={canRecord} onSaved={setAnnouncement} initialResident={picked} onResidentChange={pickResident} />
-      ) : mode === 'newrx' ? (
-        <NewPrescriptionPanel
-          initialResident={picked}
-          onResidentChange={pickResident}
-          onSaved={setAnnouncement}
-          onDone={(resident) => {
-            openOrder(resident)
-            setMode('prescriptions')
-          }}
-        />
       ) : mode === 'temporary' ? (
         <TemporaryNursePanel onSaved={setAnnouncement} />
       ) : mode === 'reconciliation' ? (
@@ -907,6 +887,8 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
         <PrescriptionPanel
           role={role}
           canRecord={canRecord}
+          canEnterNew={canReconcile}
+          startNew={startNew}
           onSaved={setAnnouncement}
           focus={orderFocus ?? (picked ? { resident: picked } : null)}
           onResidentChange={pickResident}

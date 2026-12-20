@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileText, ShieldAlert, Trash2 } from 'lucide-react'
+import { FileText, Trash2 } from 'lucide-react'
 import { getResidentsByResidentIdFamilyMedications } from '@/api/api006'
 import { getResidentsByResidentIdFamilyContacts } from '@/api/api012'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -13,13 +13,12 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { cn } from '@/lib/utils'
 import { todayVN } from './doseRound'
-import { IssueConfirmations } from './IssueConfirmations'
 import { MEASUREMENTS } from './measurements'
-import { checkPrescription, createPrescription, createPrescriptionBatch, idempotencyKeys, waitingPrnBatches } from './prescriptions'
+import { createPrescription, createPrescriptionBatch, idempotencyKeys, waitingPrnBatches } from './prescriptions'
 import { DAY_LABELS, newPrescriptionBody, parseSlots } from './prescriptionView'
 
-// Khung Nhập đơn thuốc (spec 006 User Story 1; FR-004 → FR-008): chọn thuốc từ danh mục, kiểm tra trùng hoạt chất và
-// dị ứng do backend tính (POST .../prescriptions/check hoặc 409 ISSUES_REQUIRE_CONFIRMATION), vấn đề phải có lý do
+// Khung Nhập đơn thuốc (spec 006 User Story 1; FR-004 → FR-006): chọn thuốc từ danh mục. Q-563 bỏ kiểm tra trùng hoạt
+// chất, dị ứng (BR-M07-06), người kê đơn chịu trách nhiệm
 // xác nhận mới lưu (BR-M07-06). Viện không kê đơn nội bộ và không cấp thuốc (Q-461): đơn là toa của cơ sở bên ngoài
 // hoặc hướng dẫn của người đại diện cho thuốc không kê đơn dùng khi cần (BR-M07-05, BR-M07-33); nguồn thuốc luôn là
 // gia đình gửi.
@@ -131,7 +130,6 @@ function PrescriptionForm({
     prescribedAt: prefill?.prescribedAt || todayVN(),
     confirmations: {},
   })
-  const [check, setCheck] = useState(null)
   const [familyContacts, setFamilyContacts] = useState([])
   const [familyBatches, setFamilyBatches] = useState(cabinetBatches ?? null)
   const [showKnownList, setShowKnownList] = useState(false)
@@ -248,7 +246,6 @@ function PrescriptionForm({
     ])
     setCustomDraft({ name: '', concentration: '', usageUnit: 'viên', activeIngredient: '', route: 'Uống' })
     setErrorMsg('')
-    setCheck(null)
   }
 
   function toggleBatchLine(batch) {
@@ -272,23 +269,6 @@ function PrescriptionForm({
       next.batchKey = batchKey
       setLines((all) => [...all, next])
     }
-    setCheck(null)
-  }
-
-  async function runCheck() {
-    const message = invalid()
-    setErrorMsg(message)
-    if (message) return
-    setProblem(null)
-    try {
-      const results = await Promise.all(lines.map((l) => checkPrescription(residentId, newPrescriptionBody(lineForm(l)))))
-      setCheck({
-        issues: results.flatMap((r) => r.issues),
-        reviewItems: results.flatMap((r) => r.reviewItems),
-      })
-    } catch (error) {
-      setProblem(problemOf(error))
-    }
   }
 
   async function submit(event) {
@@ -296,28 +276,10 @@ function PrescriptionForm({
     const message = invalid()
     setErrorMsg(message)
     if (message) return
-    const unconfirmed = (check?.issues ?? []).filter((i) => !header.confirmations[i.issueCode]?.trim())
-    if (unconfirmed.length > 0) {
-      setErrorMsg(`Còn ${unconfirmed.length} vấn đề chưa có lý do xác nhận (FR-007)`)
-      return
-    }
     setSaving(true)
     setProblem(null)
     const bodies = lines.map((l) => newPrescriptionBody(lineForm(l)))
     if (onCollect) {
-      if (check === null && residentId) {
-        try {
-          const res = await checkPrescription(residentId, bodies[0])
-          if (res?.issues?.length > 0) {
-            setCheck({ issues: res.issues, reviewItems: res.reviewItems ?? [] })
-            setErrorMsg(`Phát hiện ${res.issues.length} vấn đề trùng hoạt chất/dị ứng — nhập lý do xác nhận bên dưới rồi bấm lại.`)
-            setSaving(false)
-            return
-          }
-        } catch {
-          // Bỏ qua nếu endpoint check chưa khả dụng trong môi trường tối giản
-        }
-      }
       const firstLine = lines[0]
       const med = usable.find((m) => m.id === Number(firstLine.medicationId)) ?? {
         id: firstLine.medicationId || undefined,
@@ -343,12 +305,7 @@ function PrescriptionForm({
       }
       onOpenChange(false)
     } catch (error) {
-      if (error?.problem?.errorCode === 'ISSUES_REQUIRE_CONFIRMATION') {
-        setCheck({ issues: error.problem.issues ?? [], reviewItems: check?.reviewItems ?? [] })
-        setErrorMsg('Đơn có vấn đề cần lý do xác nhận trước khi lưu (FR-007)')
-      } else {
-        setProblem(problemOf(error))
-      }
+      setProblem(problemOf(error))
       setSaving(false)
     }
   }
@@ -365,7 +322,7 @@ function PrescriptionForm({
                 : 'Nhập toa bên ngoài'}
         </SheetTitle>
         <SheetDescription>
-          Cho {resident.name}. Hệ thống tự kiểm tra trùng thuốc và dị ứng.
+          Cho {resident.name}.
         </SheetDescription>
         <AllergyNote allergies={resident.allergies} />
       </SheetHeader>
@@ -516,7 +473,7 @@ function PrescriptionForm({
                   </span>
                   {familyBatches.length === 0 ? (
                     <p className="rounded-lg border border-dashed bg-slate-50 px-3 py-2 text-xs text-muted-foreground">
-                      Chưa có lô thuốc dùng khi cần nào của cụ. Có thể nhập thuốc ngay bên dưới.
+                      Chưa có thuốc dùng khi cần nào gia đình gửi cho cụ. Có thể nhập thuốc ngay bên dưới.
                     </p>
                   ) : (
                     <div className="flex max-h-40 flex-col divide-y overflow-y-auto rounded-lg border">
@@ -663,7 +620,6 @@ function PrescriptionForm({
                                       } else {
                                         setLines((all) => all.filter((l) => Number(l.medicationId) !== m.id))
                                       }
-                                      setCheck(null)
                                     }}
                                   />
                                   <span>
@@ -763,7 +719,6 @@ function PrescriptionForm({
                             route: matched.defaultRoute || line.route,
                           }),
                         })
-                        setCheck(null)
                       }}
                       className="h-10"
                     />
@@ -777,7 +732,6 @@ function PrescriptionForm({
                       value={line.customConcentration}
                       onChange={(e) => {
                         patchLine({ customConcentration: e.target.value, medicationId: '' })
-                        setCheck(null)
                       }}
                       className="h-10"
                     />
@@ -791,7 +745,6 @@ function PrescriptionForm({
                       value={line.customActiveIngredient}
                       onChange={(e) => {
                         patchLine({ customActiveIngredient: e.target.value })
-                        setCheck(null)
                       }}
                       className="h-10"
                     />
@@ -1040,19 +993,6 @@ function PrescriptionForm({
             </div>
           )
         })}
-
-        <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-2 type-label">
-              <ShieldAlert className="size-5" aria-hidden="true" />
-              Kiểm tra trùng thuốc, dị ứng
-            </span>
-            <Button type="button" variant="outline" size="sm" onClick={runCheck}>
-              Kiểm tra ngay
-            </Button>
-          </div>
-          <IssueConfirmations check={check} reasons={header.confirmations} onReason={(code, text) => set({ confirmations: { ...header.confirmations, [code]: text } })} />
-        </div>
 
         {confirmBatchLabel && lines.length === 1 && (
           <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-sm font-medium text-emerald-950 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-100">

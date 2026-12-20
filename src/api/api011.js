@@ -66,7 +66,7 @@ export const postDietAssignmentsByIdCancel = (params) => request('POST', '/diet-
 /** Thực đơn chung đã Công bố, Đã áp dụng theo khoảng ngày (mọi người dùng app; mặc định hôm nay) (FR-028) */
 export const getMenusShared = (params) => request('GET', '/menus/shared', params)
 
-/** Danh sách thực đơn tuần (Nhân viên bếp, Quản lý viện); lọc tuần, trạng thái (FR-023, FR-029) */
+/** Danh sách thực đơn tuần (Nhân viên bếp, Bác sĩ, Quản lý viện); lọc tuần, trạng thái (FR-023, FR-029) */
 export const getMenus = (params) => request('GET', '/menus', params)
 
 /** Tạo thực đơn Nháp, tùy chọn sao chép từ thực đơn trước (Nhân viên bếp) (FR-023, FR-024) */

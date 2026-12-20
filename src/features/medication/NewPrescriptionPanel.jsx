@@ -18,7 +18,8 @@ import { OPEN, SLOT, lineToItem, ordersToStop, splitTimes } from './newPrescript
 // dùng ngay; thuốc dùng khi cần theo dặn gia đình giữ hoặc ngừng theo ý kiến bác sĩ khám trên danh sách thuốc in.
 const emptyLine = () => ({ name: '', strength: '', dose: '1', unit: 'viên', times: '08:00', note: '', endDate: '', qty: '', expiry: '' })
 
-export function NewPrescriptionPanel({ initialResident = null, onResidentChange, onSaved, onDone }) {
+// embedded: nằm trong cột phải của tab "Thuốc của cụ" (gộp tab 2026-12-19), người cao tuổi cố định, có nút quay lại
+export function NewPrescriptionPanel({ initialResident = null, onResidentChange, onSaved, onDone, embedded = false, onCancel }) {
   const [resident, setResident] = useState(initialResident)
   const [board, setBoard] = useState(null)
   const [header, setHeader] = useState({
@@ -35,8 +36,6 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
   const [uploading, setUploading] = useState(false)
   const [lines, setLines] = useState([emptyLine()])
   const [prnMarks, setPrnMarks] = useState({})
-  const [issues, setIssues] = useState([])
-  const [reasons, setReasons] = useState({})
   const [problem, setProblem] = useState(null)
   const [submitted, setSubmitted] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -84,8 +83,6 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
     setShowDoc(false)
     setHeader((h) => ({ ...h, fileId: null }))
     setPrnMarks({})
-    setIssues([])
-    setReasons({})
     setProblem(null)
     setSubmitted(false)
     key.current = crypto.randomUUID()
@@ -110,36 +107,39 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
         facility: !header.facility.trim() && 'Nhập cơ sở kê đơn',
         prescriber: !header.prescriber.trim() && 'Nhập bác sĩ kê đơn',
         date: !header.date && 'Chọn ngày kê',
+        giver: !header.giver?.trim() && 'Nhập người giao thuốc',
+        file: !header.fileId && 'Tải ảnh hoặc PDF đơn thuốc',
       }
     : {}
   const today = todayVN()
+  // Mọi ô của mọi dòng bắt buộc trừ Ghi chú (D yêu cầu 2026-12-19); dòng thừa thì xóa
   const lineErrorsOf = (l) => {
     const times = splitTimes(l.times)
+    const blank = (v) => !String(v ?? '').trim()
     return {
+      name: blank(l.name) && 'Nhập tên thuốc',
+      strength: blank(l.strength) && 'Nhập hàm lượng',
+      unit: blank(l.unit) && 'Nhập đơn vị',
       dose: !(Number(String(l.dose).replace(',', '.')) > 0) && 'Liều lớn hơn 0',
       times: (times.length === 0 || times.some((t) => !SLOT.test(t))) && 'Giờ dạng HH:mm, cách nhau dấu phẩy',
-      endDate:
-        !!l.endDate &&
-        (l.endDate < today ? 'Không được trước hôm nay' : header.date && l.endDate < header.date && 'Không được trước ngày kê'),
+      endDate: !l.endDate
+        ? 'Chọn ngày'
+        : (l.endDate < today ? 'Không được trước hôm nay' : header.date && l.endDate < header.date && 'Không được trước ngày kê'),
+      qty: !(Number(String(l.qty ?? '').replace(',', '.')) > 0) && (blank(l.qty) ? 'Nhập số lượng' : 'Số lượng lớn hơn 0'),
+      expiry: !l.expiry ? 'Chọn hạn dùng' : l.expiry < today && 'Thuốc đã hết hạn',
     }
   }
-  const lineErrors = filled.map((l) => Object.values(lineErrorsOf(l)).some(Boolean))
-  const cellError = (msg) => msg && <span className="text-xs font-normal text-destructive">{msg}</span>
-  // Dưới ô Dùng đến ngày: ghi rõ từ hôm nay đến ngày nào, bao nhiêu ngày (tính cả hôm nay) để người nhập soát với đơn
-  const endHint = (end) => {
-    if (!end || end < today) return null
-    const n = Math.round((Date.parse(end) - Date.parse(today)) / 86400000) + 1
-    return `Từ hôm nay đến ${end.slice(8, 10)}/${end.slice(5, 7)} (${n} ngày)`
-  }
+  const lineErrors = lines.map((l) => Object.values(lineErrorsOf(l)).some(Boolean))
+  const cellError = (msg) => msg && <span className="block whitespace-normal text-xs font-normal text-destructive">{msg}</span>
   const unmarked = prnOrders.filter((o) => !prnMarks[o.id])
   const missing =
     !header.facility.trim() ||
     !header.prescriber.trim() ||
     !header.date ||
-    filled.length === 0 ||
+    !header.giver?.trim() ||
+    !header.fileId ||
     lineErrors.some(Boolean) ||
-    unmarked.length > 0 ||
-    issues.some((i) => !reasons[`${i.lineNumber}:${i.issueCode}`]?.trim())
+    unmarked.length > 0
 
   const setLine = (i, patch) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)))
   function setName(i, name) {
@@ -153,14 +153,7 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
     setSaving(true)
     setProblem(null)
     try {
-      const items = filled.map((l, idx) => {
-        const item = lineToItem(l, header, medications)
-        const confirms = issues
-          .filter((i) => i.lineNumber === idx + 1)
-          .map((i) => ({ issueCode: i.issueCode, reason: reasons[`${i.lineNumber}:${i.issueCode}`].trim() }))
-        if (confirms.length) item.prescription.issueConfirmations = confirms
-        return item
-      })
+      const items = filled.map((l) => lineToItem(l, header, medications))
       const { data } = await postResidentsByResidentIdPrescriptionsNewPrescription({
         path: { residentId: resident.id },
         headers: { 'Idempotency-Key': key.current },
@@ -173,12 +166,7 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
       )
       onDone?.({ ...resident, profileCode: board?.resident?.profileCode, personalInfo: { fullName: residentName } })
     } catch (error) {
-      if (error?.problem?.errorCode === 'ISSUES_REQUIRE_CONFIRMATION') {
-        setIssues(error.problem.issues ?? [])
-        key.current = crypto.randomUUID()
-      } else {
-        setProblem(problemOf(error))
-      }
+      setProblem(problemOf(error))
     } finally {
       setSaving(false)
     }
@@ -186,8 +174,8 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
 
   const field = 'flex flex-col gap-1 text-xs font-medium text-muted-foreground'
   return (
-    <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
-      <ResidentPicker onPick={pick} selectedId={resident?.id} />
+    <div className={embedded ? 'flex flex-col gap-4' : 'grid gap-4 lg:grid-cols-[320px_1fr]'}>
+      {!embedded && <ResidentPicker onPick={pick} selectedId={resident?.id} />}
       {!resident ? (
         <p className="rounded-2xl border bg-card px-4 py-6 text-center type-body-sm text-muted-foreground">
           Chọn người cao tuổi để nhập đơn thuốc mới.
@@ -198,6 +186,11 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
           className="flex flex-col gap-4 rounded-2xl border bg-card p-4 shadow-sm"
         >
           <header className="flex flex-col gap-1">
+            {embedded && (
+              <Button type="button" variant="outline" size="sm" className="mb-1 self-start rounded-xl" onClick={onCancel}>
+                Quay lại danh sách thuốc
+              </Button>
+            )}
             <h2 className="type-title">Nhận đơn thuốc mới · {residentName}</h2>
             <p className="type-body-sm text-muted-foreground">
               Chép đúng đơn của nơi kê. Lưu là dùng ngay; thuốc theo đơn cũ ngừng hết (Q-520).
@@ -221,25 +214,33 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
               <Input id="new-rx-date" type="date" value={header.date} onChange={(e) => setHeader((h) => ({ ...h, date: e.target.value }))} aria-invalid={headerErrors.date ? true : undefined} />
               {cellError(headerErrors.date)}
             </div>
-            <label className={field}>
-              Người giao thuốc
-              <Input value={header.giver} onChange={(e) => setHeader((h) => ({ ...h, giver: e.target.value }))} />
-            </label>
+            <div className={field}>
+              <label htmlFor="new-rx-giver">Người giao thuốc *</label>
+              <Input id="new-rx-giver" value={header.giver} onChange={(e) => setHeader((h) => ({ ...h, giver: e.target.value }))} aria-invalid={headerErrors.giver ? true : undefined} />
+              {cellError(headerErrors.giver)}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-medium hover:bg-muted">
+            <label
+              className={cn(
+                'inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-medium hover:bg-muted',
+                headerErrors.file && 'border-destructive text-destructive ring-3 ring-destructive/20',
+              )}
+            >
               <FileUp className="size-4" aria-hidden />
-              {uploading ? 'Đang tải lên…' : doc ? 'Đổi ảnh/PDF đơn' : 'Tải ảnh/PDF đơn'}
+              {uploading ? 'Đang tải lên…' : doc ? 'Đổi ảnh/PDF đơn' : 'Tải ảnh/PDF đơn *'}
               <input
                 type="file"
                 accept="application/pdf,image/jpeg,image/png"
                 className="sr-only"
                 aria-label="Tải ảnh hoặc PDF đơn thuốc"
+                aria-invalid={headerErrors.file ? true : undefined}
                 disabled={uploading}
                 onChange={(e) => chooseFile(e.target.files?.[0])}
               />
             </label>
+            {cellError(headerErrors.file)}
             {doc && (
               <>
                 <Button type="button" variant="outline" size="sm" aria-pressed={showDoc} onClick={() => setShowDoc((v) => !v)}>
@@ -264,15 +265,15 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-8">#</TableHead>
-                    <TableHead>Thuốc</TableHead>
-                    <TableHead>Hàm lượng</TableHead>
-                    <TableHead>Liều</TableHead>
-                    <TableHead>Đơn vị</TableHead>
-                    <TableHead>Giờ dùng</TableHead>
-                    <TableHead>Ghi chú</TableHead>
-                    <TableHead>Dùng đến ngày</TableHead>
-                    <TableHead>Số lượng giao</TableHead>
-                    <TableHead>Hạn dùng</TableHead>
+                    <TableHead className="min-w-48">Thuốc *</TableHead>
+                    <TableHead>Hàm lượng *</TableHead>
+                    <TableHead>Liều *</TableHead>
+                    <TableHead>Đơn vị *</TableHead>
+                    <TableHead>Giờ dùng *</TableHead>
+                    <TableHead className="min-w-44">Ghi chú</TableHead>
+                    <TableHead className="w-40">Dùng đến ngày *</TableHead>
+                    <TableHead className="w-24">Số lượng giao *</TableHead>
+                    <TableHead className="w-40">Hạn dùng *</TableHead>
                     <TableHead className="w-10">
                       <span className="sr-only">Xóa</span>
                     </TableHead>
@@ -280,8 +281,7 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
                 </TableHeader>
                 <TableBody>
                   {lines.map((l, i) => {
-                    const errs = submitted && l.name.trim() ? lineErrorsOf(l) : {}
-                    if (submitted && filled.length === 0 && i === 0) errs.name = 'Nhập ít nhất một thuốc'
+                    const errs = submitted ? lineErrorsOf(l) : {}
                     const bad = Object.values(errs).some(Boolean)
                     return (
                       <TableRow key={i} className={cn(bad && 'bg-red-50/60 dark:bg-red-950/20')}>
@@ -291,14 +291,16 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
                           {cellError(errs.name)}
                         </TableCell>
                         <TableCell>
-                          <Input aria-label={`Hàm lượng dòng ${i + 1}`} value={l.strength} onChange={(e) => setLine(i, { strength: e.target.value })} />
+                          <Input aria-label={`Hàm lượng dòng ${i + 1}`} value={l.strength} onChange={(e) => setLine(i, { strength: e.target.value })} aria-invalid={errs.strength ? true : undefined} />
+                          {cellError(errs.strength)}
                         </TableCell>
                         <TableCell>
                           <Input aria-label={`Liều dòng ${i + 1}`} inputMode="decimal" value={l.dose} onChange={(e) => setLine(i, { dose: e.target.value })} aria-invalid={errs.dose ? true : undefined} />
                           {cellError(errs.dose)}
                         </TableCell>
                         <TableCell>
-                          <Input aria-label={`Đơn vị dòng ${i + 1}`} value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} />
+                          <Input aria-label={`Đơn vị dòng ${i + 1}`} value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} aria-invalid={errs.unit ? true : undefined} />
+                          {cellError(errs.unit)}
                         </TableCell>
                         <TableCell>
                           <Input aria-label={`Giờ dùng dòng ${i + 1}`} placeholder="08:00, 20:00" value={l.times} onChange={(e) => setLine(i, { times: e.target.value })} aria-invalid={errs.times ? true : undefined} />
@@ -308,16 +310,16 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
                           <Input aria-label={`Ghi chú dòng ${i + 1}`} placeholder="Sau ăn" value={l.note} onChange={(e) => setLine(i, { note: e.target.value })} />
                         </TableCell>
                         <TableCell>
-                          <Input aria-label={`Dùng đến ngày dòng ${i + 1}`} type="date" value={l.endDate} onChange={(e) => setLine(i, { endDate: e.target.value })} aria-invalid={errs.endDate ? true : undefined} />
-                          {errs.endDate ? cellError(errs.endDate) : (
-                            <span className="text-xs font-normal text-muted-foreground">{endHint(l.endDate)}</span>
-                          )}
+                          <Input aria-label={`Dùng đến ngày dòng ${i + 1}`} className="w-40" type="date" min={today} value={l.endDate} onChange={(e) => setLine(i, { endDate: e.target.value })} aria-invalid={errs.endDate ? true : undefined} />
+                          {cellError(errs.endDate)}
                         </TableCell>
                         <TableCell>
-                          <Input aria-label={`Số lượng dòng ${i + 1}`} inputMode="decimal" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} />
+                          <Input aria-label={`Số lượng dòng ${i + 1}`} className="w-24" inputMode="decimal" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} aria-invalid={errs.qty ? true : undefined} />
+                          {cellError(errs.qty)}
                         </TableCell>
                         <TableCell>
-                          <Input aria-label={`Hạn dùng dòng ${i + 1}`} type="date" value={l.expiry} onChange={(e) => setLine(i, { expiry: e.target.value })} />
+                          <Input aria-label={`Hạn dùng dòng ${i + 1}`} className="w-40" type="date" min={today} value={l.expiry} onChange={(e) => setLine(i, { expiry: e.target.value })} aria-invalid={errs.expiry ? true : undefined} />
+                          {cellError(errs.expiry)}
                         </TableCell>
                         <TableCell>
                           <Button
@@ -377,25 +379,6 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
                   </div>
                 </div>
               ))}
-            </div>
-          )}
-
-          {issues.length > 0 && (
-            <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-900 dark:bg-amber-950/20">
-              <h3 className="type-label text-amber-900 dark:text-amber-200">Trùng hoạt chất hoặc dị ứng: ghi lý do để lưu</h3>
-              {issues.map((i) => {
-                const k = `${i.lineNumber}:${i.issueCode}`
-                return (
-                  <label key={k} className={field}>
-                    Dòng {i.lineNumber}: {i.issueType === 'ALLERGY_CONFLICT' ? 'Dị ứng' : 'Trùng hoạt chất'} {i.activeIngredient ?? ''}
-                    <Input
-                      value={reasons[k] ?? ''}
-                      onChange={(e) => setReasons((r) => ({ ...r, [k]: e.target.value }))}
-                      aria-invalid={(submitted && !reasons[k]?.trim()) || undefined}
-                    />
-                  </label>
-                )
-              })}
             </div>
           )}
 

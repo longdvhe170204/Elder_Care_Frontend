@@ -431,9 +431,8 @@ describe('MyWork', () => {
     expect(onNavigate).toHaveBeenCalledWith('residency-changes', { id: 17 })
   })
 
-  // Kiểm thử 2026-12-17: Bác sĩ đánh giá lại ra mức khác, Hành chính chưa lập yêu cầu đổi mức thì có việc ở Tổng quan; mở
-  // form lập yêu cầu chọn sẵn người cao tuổi và mức mới
-  it('canLapYeuCauDoiMuc_moFormChonSanNguoiVaMuc', async () => {
+  // D yêu cầu 2026-12-19: Bác sĩ mở việc đánh giá lại mức chăm sóc thì vào thẳng phần Đánh giá của người đó
+  it('Q564_danhGiaLaiMuc_moThangPhanDanhGia', async () => {
     api.on(
       'GET',
       '/me/work-items',
@@ -441,25 +440,20 @@ describe('MyWork', () => {
         total: 1,
         items: [
           {
-            flow: 'CARE_LEVEL_CHANGE',
-            subject: { type: 'CARE_LEVEL_CHANGE', id: 9101 },
-            residentId: 9101,
-            title: 'Lê Thị Cúc · NCT-2026-009101 · Mức mới: Đặc biệt',
-            steps: ['CREATE_CARE_LEVEL_CHANGE_REQUEST'],
-            since: '2026-12-17T01:10:00Z',
+            flow: 'RESIDENCY_CHANGE',
+            subject: { type: 'RESIDENCY_CHANGE_REQUEST', id: 21 },
+            residentId: 9109,
+            title: 'Mạnh nv · NCT-2026-009109',
+            steps: ['REASSESS_CARE_LEVEL'],
+            since: '2026-12-19T03:00:00Z',
           },
         ],
       }),
     )
     const onNavigate = vi.fn()
     render(<MyWork inbox={null} onNavigate={onNavigate} />)
-
-    const group = await screen.findByRole('group', { name: 'Đổi mức chăm sóc (1)' })
-    expect(within(group).getByText(/^Lập yêu cầu đổi mức chăm sóc/)).toBeInTheDocument()
-    fireEvent.click(
-      within(group).getByRole('button', { name: 'Mở Lê Thị Cúc · NCT-2026-009101 · Mức mới: Đặc biệt' }),
-    )
-    expect(onNavigate).toHaveBeenCalledWith('residency-changes', { createFor: 9101, careLevel: 'SPECIAL' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Mở Mạnh nv · NCT-2026-009109' }))
+    expect(onNavigate).toHaveBeenCalledWith('residents', { residentId: 9109, part: 'assessment' })
   })
 
   it('BF06_keHoachChamSocCanXemLai_moThangKeHoachCuaNguoiDo', async () => {

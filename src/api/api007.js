@@ -99,6 +99,33 @@ export const postAlertsByIdChangeLevel = (params) => request('POST', '/alerts/{i
 /** Đóng (kết quả bắt buộc; lý do với cảnh báo công việc Bắt buộc quá hạn; nguy kịch cần kết quả xác nhận lại và lựa chọn) (FR-029, FR-050d, BR-M04-06) */
 export const postAlertsByIdClose = (params) => request('POST', '/alerts/{id}/close', params)
 
+/** Tên, phòng, tầng của người cao tuổi trong cảnh báo, cho người xem được cảnh báo đó. Đề xuất 2026-12-08, Đức Anh duyệt 2026-12-08 (FR-044a) */
+export const getAlertsByIdResident = (params) => request('GET', '/alerts/{id}/resident', params)
+
+/** Gắn người cao tuổi vào cảnh báo nút bấm đang mở và chưa gắn ai (một lần, không đổi được). Đề xuất 2026-12-07, Đức Anh duyệt 2026-12-08 (FR-029) */
+export const postAlertsByIdResident = (params) => request('POST', '/alerts/{id}/resident', params)
+
+/** Gợi ý người cao tuổi đang ở phòng đặt nút khi gắn người vào cảnh báo nút bấm chưa gắn ai; rỗng nếu nút không gắn phòng. Đề xuất 2026-12-11, Đức Anh yêu cầu (FR-029) */
+export const getAlertsByIdRoomResidents = (params) => request('GET', '/alerts/{id}/room-residents', params)
+
+/** Danh sách nút khẩn cấp cố định, tầng và phòng đang hoạt động (chỉ Quản lý viện). Đề xuất 2026-12-08, Đức Anh duyệt 2026-12-08; thêm phòng của nút (roomId) và danh sách phòng của tầng 2026-12-11, Đức Anh yêu cầu (FR-026) */
+export const getAlertButtons = (params) => request('GET', '/alert-buttons', params)
+
+/** Thêm nút; khóa nút chỉ trả một lần. Đề xuất 2026-12-08, Đức Anh duyệt 2026-12-08; có thể gắn nút với một phòng của tầng (roomId), không nhập locationLabel thì lấy tên phòng và tầng, 2026-12-11, Đức Anh yêu cầu (FR-026) */
+export const postAlertButtons = (params) => request('POST', '/alert-buttons', params)
+
+/** Bật hoặc tắt nút. Đề xuất 2026-12-08, Đức Anh duyệt 2026-12-08 (FR-026) */
+export const putAlertButtonsById = (params) => request('PUT', '/alert-buttons/{id}', params)
+
+/** Đổi phòng (hoặc bỏ phòng) của nút đã có, khóa nút giữ nguyên (chỉ Quản lý viện). Đề xuất 2026-12-11, Đức Anh yêu cầu (FR-026) */
+export const putAlertButtonsByIdRoom = (params) => request('PUT', '/alert-buttons/{id}/room', params)
+
+/** Bấm nút khẩn cấp cố định tại chỗ; tạo hoặc gộp cảnh báo Khẩn cấp của chỗ đặt nút (FR-026) */
+export const postFixedButtonsPress = (params) => request('POST', '/fixed-buttons/press', params)
+
+/** Trạng thái cảnh báo đang mở của nút (đã gửi, đã có người nhận, đã tới nơi) (FR-047f) */
+export const getFixedButtonsCurrent = (params) => request('GET', '/fixed-buttons/current', params)
+
 /** Ghi kết quả theo dõi vào cảnh báo đang mở (bổ sung 2026-11-22, Q-443); không đổi trạng thái (FR-087) */
 export const postAlertsByIdFollowUps = (params) => request('POST', '/alerts/{id}/follow-ups', params)
 

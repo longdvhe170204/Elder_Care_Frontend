@@ -323,7 +323,7 @@ export function PrnStatusSection({ order, canRecord, onRecord, onRecordEffect, c
 
       {!order.available && (
         <div className="rounded-2xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-900 shadow-xs dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200">
-          <span className="font-bold">Hết thuốc dùng được</span>: không còn lô thuốc gia đình gửi Được sử dụng, còn hạn. Tiếp
+          <span className="font-bold">Hết thuốc dùng được</span>: không còn thuốc gia đình gửi Được sử dụng, còn hạn. Tiếp
           nhận thêm thuốc ở tab Thuốc gia đình gửi.
         </div>
       )}

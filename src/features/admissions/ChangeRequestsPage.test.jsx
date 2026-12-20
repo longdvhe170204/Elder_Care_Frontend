@@ -164,8 +164,8 @@ describe('ChangeRequestsPage', () => {
     expect(api.calls('POST', '/residency-change-requests')).toHaveLength(0)
   })
 
-  it('FR_039_bacSi_chonNguoiCaoTuoi_chiMucChamSoc_khongCoXacNhan', async () => {
-    // Bác sĩ: lập được yêu cầu, không có quyền xem hợp đồng (Phụ lục 27)
+  it('Q564_bacSi_khongLapYeuCauDieuChinh', async () => {
+    // Q-564: đổi mức chỉ do gia đình đề nghị hoặc Hành chính lập tại quầy; Bác sĩ chỉ đánh giá lại
     api.on(
       'GET',
       '/me/permissions',
@@ -174,42 +174,9 @@ describe('ChangeRequestsPage', () => {
         ['VIEW', 'CREATE', 'UPDATE'].map((operation) => ({ function: 'RESIDENCY_CHANGE_REQUEST', operation })),
       ),
     )
-    api.on(
-      'GET',
-      '/residents',
-      json(200, { items: [{ id: 9004, status: 'IN_RESIDENCE', personalInfo: { fullName: 'Phạm Văn Hùng' } }] }),
-    )
-    api.on('POST', '/residency-change-requests', json(201, REQUEST))
-    api.on(
-      'GET',
-      '/residents/9004/assessments',
-      json(200, [{ id: 91, status: 'CONFIRMED', careLevel: 'SPECIAL', confirmedAt: '2026-11-18T03:00:00Z' }]),
-    )
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Lập yêu cầu điều chỉnh' }))
-    const dialog = screen.getByRole('dialog')
-    await within(dialog).findByRole('option', { name: 'Phạm Văn Hùng' })
-
-    expect(within(dialog).queryByLabelText('Hợp đồng')).not.toBeInTheDocument()
-    expect(within(dialog).queryByRole('checkbox', { name: 'Dịch vụ' })).not.toBeInTheDocument()
-    expect(within(dialog).queryByText('Xác nhận với người đại diện')).not.toBeInTheDocument()
-
-    fireEvent.change(within(dialog).getByLabelText('Người cao tuổi'), { target: { value: '9004' } })
-    // FR-043j: mức mới lấy từ lần đánh giá gần nhất đã xác nhận, không chọn tay
-    expect(await within(dialog).findByText(/Theo đánh giá ngày 18\/11\/2026/)).toBeInTheDocument()
-    expect(within(dialog).queryByRole('button', { name: 'Đặc biệt' })).not.toBeInTheDocument()
-    fireEvent.change(within(dialog).getByLabelText('Ngày hiệu lực mong muốn'), { target: { value: '2026-11-20' } })
-    fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Đánh giá lại' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu yêu cầu' }))
-
-    await waitFor(() => expect(api.calls('POST', '/residency-change-requests')).toHaveLength(1))
-    expect(JSON.parse(api.calls('POST', '/residency-change-requests')[0][1].body)).toEqual({
-      residentId: 9004,
-      changeTypes: ['CARE_LEVEL'],
-      newValue: { careLevel: 'SPECIAL' },
-      requestedEffectiveDate: '2026-11-20',
-      reason: 'Đánh giá lại',
-    })
+    expect(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Lập yêu cầu điều chỉnh' })).not.toBeInTheDocument()
   })
 
   it('lapYeuCau_khongCoPhanXacNhan_khongBatTaiBangChung', async () => {
@@ -264,7 +231,7 @@ describe('ChangeRequestsPage', () => {
     expect(screen.queryByRole('button', { name: 'Gửi người đại diện xác nhận' })).not.toBeInTheDocument()
   })
 
-  it('FR_043j_danhGiaTrungMucHopDong_khongChonDuocDoiMuc', async () => {
+  it('Q564_tangHayHaMucDeuChonDuoc', async () => {
     api.on(
       'GET',
       '/residents/5/assessments',
@@ -275,9 +242,40 @@ describe('ChangeRequestsPage', () => {
     const dialog = screen.getByRole('dialog')
     await within(dialog).findByRole('option', { name: /HD-031/ })
     fireEvent.change(within(dialog).getByLabelText('Hợp đồng'), { target: { value: '31' } })
-    // D yêu cầu 2026-12-18: Mức chăm sóc vẫn hiện, khóa tới khi Bác sĩ đánh giá lại ra mức khác
-    expect(await within(dialog).findByText('Chờ Bác sĩ đánh giá lại ra mức khác mức của hợp đồng')).toBeInTheDocument()
-    expect(within(dialog).getByRole('checkbox', { name: 'Mức chăm sóc' })).toBeDisabled()
+    // Q-564: tăng hay hạ đều chọn được, đều chờ Bác sĩ đánh giá lại trước khi gửi duyệt
+    await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: 'Mức chăm sóc' })).toBeEnabled())
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Mức chăm sóc' }))
+    expect(await within(dialog).findByRole('button', { name: 'Đặc biệt' })).toBeEnabled()
+    expect(within(dialog).getByRole('button', { name: 'Cơ bản' })).toBeEnabled()
+    expect(within(dialog).getByRole('button', { name: 'Thường xuyên (hiện tại)' })).toBeDisabled()
+  })
+
+  it('Q564_bacSiDanhGiaKhacMuc_choGiaDinhQuyetDinh_hanhChinhBamTiepTuc', async () => {
+    const lower = {
+      ...REQUEST,
+      newValue: { careLevel: 'BASIC' },
+      careLevelReview: 'AWAITING_FAMILY_DECISION',
+      assessedCareLevel: { assessmentId: 90, careLevel: 'REGULAR', confirmedAt: '2026-11-18T03:00:00Z' },
+    }
+    api.on('GET', '/residency-change-requests', json(200, [lower]))
+    api.on('GET', '/residency-change-requests/12', json(200, lower))
+    api.on('POST', '/residency-change-requests/12/continue-after-assessment', json(200, { ...lower, careLevelReview: 'CONTINUED' }))
+    renderPage()
+    await openRequest()
+    expect(screen.getByText(/Bác sĩ đánh giá mức Thường xuyên, khác mức gia đình đề nghị \(Cơ bản\)/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Gia đình tiếp tục' }))
+    await waitFor(() => expect(api.calls('POST', '/residency-change-requests/12/continue-after-assessment')).toHaveLength(1))
+  })
+
+  it('Q564_choBacSiDanhGiaLai_khongGuiDuyetDuoc', async () => {
+    const waiting = { ...REQUEST, careLevelReview: 'AWAITING_ASSESSMENT' }
+    api.on('GET', '/residency-change-requests', json(200, [waiting]))
+    api.on('GET', '/residency-change-requests/12', json(200, waiting))
+    renderPage()
+    await openRequest()
+    expect(screen.getByText('Chờ Bác sĩ đánh giá lại')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeDisabled()
   })
 
   it('FR_037_lapYeuCauDoiMuc_guiGiaTriMoi', async () => {
@@ -289,7 +287,7 @@ describe('ChangeRequestsPage', () => {
     fireEvent.change(within(dialog).getByLabelText('Hợp đồng'), { target: { value: '31' } })
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: 'Mức chăm sóc' })).toBeEnabled())
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Mức chăm sóc' }))
-    expect(await within(dialog).findByText(/Theo đánh giá của BS Minh/)).toBeInTheDocument()
+    expect(await within(dialog).findByText(/Bác sĩ đánh giá gần nhất: Đặc biệt \(BS Minh, ngày/)).toBeInTheDocument()
     fireEvent.change(within(dialog).getByLabelText('Ngày hiệu lực mong muốn'), { target: { value: '2026-11-20' } })
     fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Sau đợt đánh giá mới' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu yêu cầu' }))
@@ -301,30 +299,6 @@ describe('ChangeRequestsPage', () => {
       newValue: { careLevel: 'SPECIAL' },
       requestedEffectiveDate: '2026-11-20',
       reason: 'Sau đợt đánh giá mới',
-    })
-  })
-
-  // Kiểm thử 2026-12-17: mở từ việc "Lập yêu cầu đổi mức chăm sóc" ở Tổng quan thì form chọn sẵn hợp đồng của người cao
-  // tuổi, loại Mức chăm sóc và mức mới
-  it('moTuViecCuaToi_chonSanHopDongLoaiVaMuc', async () => {
-    api.on('POST', '/residency-change-requests', json(201, REQUEST))
-    render(
-      <PermissionsProvider>
-        <ChangeRequestsPage createFor={5} careLevel="SPECIAL" />
-      </PermissionsProvider>,
-    )
-    const dialog = await screen.findByRole('dialog')
-    await waitFor(() => expect(within(dialog).getByLabelText('Hợp đồng')).toHaveValue('31'))
-    expect(within(dialog).getByRole('checkbox', { name: 'Mức chăm sóc' })).toBeChecked()
-    fireEvent.change(within(dialog).getByLabelText('Ngày hiệu lực mong muốn'), { target: { value: '2026-11-20' } })
-    fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Theo đánh giá lại' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu yêu cầu' }))
-
-    await waitFor(() => expect(api.calls('POST', '/residency-change-requests')).toHaveLength(1))
-    expect(JSON.parse(api.calls('POST', '/residency-change-requests')[0][1].body)).toMatchObject({
-      contractId: 31,
-      changeTypes: ['CARE_LEVEL'],
-      newValue: { careLevel: 'SPECIAL' },
     })
   })
 
@@ -504,7 +478,7 @@ describe('ChangeRequestsPage', () => {
       'GET',
       '/rooms',
       json(200, [
-        { id: 101, roomTypeId: 1, allowedCareLevels: ['REGULAR'] },
+        { id: 101, roomTypeId: 1, allowedCareLevels: ['FREQUENT'] },
         { id: 301, roomTypeId: 1, allowedCareLevels: ['SPECIAL'] },
       ]),
     )
@@ -708,8 +682,8 @@ describe('ChangeRequestsPage', () => {
       'GET',
       '/rooms',
       json(200, [
-        { id: 201, roomTypeId: 2, allowedCareLevels: ['REGULAR'] },
-        { id: 301, roomTypeId: 3, allowedCareLevels: ['REGULAR', 'SPECIAL'] },
+        { id: 201, roomTypeId: 2, allowedCareLevels: ['FREQUENT'] },
+        { id: 301, roomTypeId: 3, allowedCareLevels: ['FREQUENT', 'SPECIAL'] },
         { id: 302, roomTypeId: 3, allowedCareLevels: ['SPECIAL'] },
       ]),
     )
