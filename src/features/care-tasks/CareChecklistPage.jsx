@@ -48,7 +48,7 @@ function HourColumn({ children }) {
 }
 
 // taskId: mở thẳng một việc (từ cảnh báo quá hạn, sự cố)
-export function CareChecklistPage({ shiftId: initialShiftId, taskId = null, role }) {
+export function CareChecklistPage({ shiftId: initialShiftId, taskId = null, role, onNavigate }) {
   const { status, can } = usePermissions()
   const permitted = can('TASK_CHECKLIST', 'VIEW') && role !== 'DOCTOR'
   const [shiftId, setShiftId] = useState(initialShiftId ? String(initialShiftId) : '')
@@ -367,7 +367,12 @@ export function CareChecklistPage({ shiftId: initialShiftId, taskId = null, role
                 })}
               </section>
             )}
-            <CareChecklistSources data={data} />
+            <CareChecklistSources
+              data={data}
+              openRound={onNavigate && (can('MEDICATION_ADMINISTRATION', 'VIEW') || can('MEDICATION_ADMINISTRATION', 'PROFESSIONAL'))
+                ? () => onNavigate('medication')
+                : undefined}
+            />
           </>
         )
       )}

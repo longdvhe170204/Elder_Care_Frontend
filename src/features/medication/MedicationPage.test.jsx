@@ -49,6 +49,35 @@ const renderPage = (ui) => render(<PermissionsProvider>{ui}</PermissionsProvider
 afterEach(() => vi.unstubAllGlobals())
 
 describe('MedicationPage', () => {
+  it('Q494_caTruoc_chiLayLieuTonTheoChecklist_vaTachHaiLieuCungGioKhacNgay', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-11-08T00:10:00Z'))
+      api.on('GET', '/me/shifts', json(200, [
+        { id: 2, startsAt: '2026-11-08T00:00:00Z', endsAt: '2026-11-08T11:00:00Z' },
+      ]))
+      const missed = { ...DOSE, doseKey: 'night', scheduledTime: '2026-11-07T15:00:00Z', currentStatus: 'MISSED' }
+      const late = { ...DOSE, doseKey: 'early', scheduledTime: '2026-11-07T22:00:00Z' }
+      api.on('GET', '/checklist', json(200, { medicationDoses: [missed, late].map(d => ({
+        doseKey: d.doseKey, previousShift: true, plannedAt: d.scheduledTime, status: d.currentStatus,
+      })) }))
+      api.on('GET', '/medication-doses/rounds', json(200, [
+        missed, late,
+        { ...missed, doseKey: 'other', medicationName: 'Ngoài phân công' },
+        { ...DOSE, doseKey: 'tonight', scheduledTime: '2026-11-08T15:00:00Z', currentStatus: 'UPCOMING' },
+      ]))
+      renderPage(<MedicationPage role="NURSING_STAFF" />)
+      expect(await screen.findByText(/Ca trước · 07.11 · 22:00/)).toBeTruthy()
+      expect(screen.getByText(/Ca trước · 08.11 · 05:00/)).toBeTruthy()
+      expect(screen.getByText('⏰ 22:00')).toBeTruthy()
+      expect(screen.queryByText('Ngoài phân công')).toBeNull()
+      const url = new URL(api.calls('GET', '/medication-doses/rounds')[0][0], 'http://x')
+      expect(new Date(url.searchParams.get('from')).toISOString()).toBe('2026-11-07T15:00:00.000Z')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('FR_026_vongPhatThuoc_hienTenNguoiVaThuocTuApi', async () => {
     renderPage(<MedicationPage role="NURSING_STAFF" />)
     expect(await screen.findByText('Metformin 500mg')).toBeTruthy()

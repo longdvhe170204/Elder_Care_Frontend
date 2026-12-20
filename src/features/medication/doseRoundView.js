@@ -1,7 +1,10 @@
 // Chuyển dữ liệu hợp đồng (api-006 Dose, api-001 Profile, api-003 ResidentLocation) sang dữ liệu cho màn Phát thuốc.
 // Chỉ đọc trường có trong hợp đồng (DESIGN.md mục 13 điều 6); thiếu thì hiện "chưa có", không bịa.
 
-const STATUS = {
+export const DOSE_STATUS = {
+  SCHEDULED: 'Chưa đến giờ',
+  UNAVAILABLE: 'Không còn trong lịch',
+  DISPENSED_FOR_TRIP: 'Mang theo',
   UPCOMING: 'Chưa đến giờ',
   DUE: 'Đến giờ',
   LATE: 'Trễ',
@@ -73,6 +76,8 @@ export function doseView(dose, now = new Date(), me = null) {
     ...receiptOf(dose, me),
     id: dose.doseKey,
     time: hhmm(dose.scheduledTime),
+    scheduledTime: dose.scheduledTime,
+    previousShift: dose.previousShift === true,
     from: hhmm(dose.windowFrom),
     to: hhmm(dose.windowTo),
     residentCode: String(dose.residentId),
@@ -80,7 +85,7 @@ export function doseView(dose, now = new Date(), me = null) {
     dose: `${number(dose.dosage)} ${dose.dosageUnit}`,
     route: dose.route,
     source: SOURCE[dose.medicationSource],
-    status: STATUS[dose.currentStatus ?? dose.status],
+    status: DOSE_STATUS[dose.currentStatus ?? dose.status],
     controlled: dose.requiresOnline,
     sharedFloor: false,
     lots: (dose.usableBatches ?? []).map((batch) => ({

@@ -1,9 +1,10 @@
+import { DOSE_STATUS } from '../medication/doseRoundView'
 import { careTime } from './careChecklistView'
 
 const COMMON_KIND = { ROUTINE: 'Sinh hoạt', ACTIVITY: 'Hoạt động toàn viện' }
 
 // Nguồn điều dưỡng được trả riêng, không biến thành care_task hoặc nút ghi thuốc của M04.
-export function CareChecklistSources({ data }) {
+export function CareChecklistSources({ data, openRound }) {
   const doses = data.medicationDoses ?? [],
     alerts = data.openAlerts ?? [],
     common = data.commonSchedule ?? []
@@ -30,6 +31,16 @@ export function CareChecklistSources({ data }) {
           {doses.map((dose) => (
             <div key={dose.doseKey} className="rounded-lg border bg-card p-4">
               <p>{dose.medication?.description ?? `Liều thuốc ${dose.doseKey}`}</p>
+              {dose.previousShift && (
+                <p className="type-label">
+                  Ca trước · {DOSE_STATUS[dose.status]} · Người cao tuổi #{dose.residentId} · Chỉ xem
+                </p>
+              )}
+              {dose.previousShift && openRound && (
+                <button type="button" className="type-label text-primary underline" onClick={openRound}>
+                  Mở màn Phát thuốc
+                </button>
+              )}
               {dose.plannedAt && (
                 <p className="type-body-sm text-muted-foreground">Dự kiến {careTime(dose.plannedAt)}</p>
               )}
