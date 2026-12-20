@@ -73,7 +73,7 @@ function ReassessmentCell({ item }) {
 
 // residentId: mở sẵn khung chi tiết của hồ sơ này (từ nút "Mở hồ sơ" khi tra căn cước ở màn khác)
 // part: mở sẵn một phần của hồ sơ đó (ví dụ assessment khi Bác sĩ mở việc đánh giá lại mức chăm sóc)
-export function ResidentListPage({ role, onNavigate = () => {}, residentId = null, part = null }) {
+export function ResidentListPage({ role, onNavigate = () => {}, residentId = null, part = null, openForm = false }) {
   const [text, setText] = useState('')
   const [applied, setApplied] = useState('')
   const [filter, setFilter] = useState('ALL')
@@ -142,6 +142,7 @@ export function ResidentListPage({ role, onNavigate = () => {}, residentId = nul
           key={selectedId}
           residentId={selectedId}
           initialPart={residentId != null && Number(residentId) === selectedId ? part : null}
+          initialOpenForm={openForm}
           {...titles}
           onChanged={() => setReloadKey((k) => k + 1)}
         />

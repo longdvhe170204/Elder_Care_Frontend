@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { cn } from 'cn'
 import { getContracts } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -37,7 +38,8 @@ const PAGE_SIZE = 10
 // contractId: mở từ thông báo nhắc hợp đồng sắp hết hạn, quá hạn (demo 2026-11-25), chọn sẵn bộ lọc và mở chi tiết
 export function ContractsPage({ contractId = null } = {}) {
   const { can } = usePermissions()
-  const [filter, setFilter] = useState('DRAFT')
+  // Mặc định mở nhóm Hiệu lực, nhóm hay dùng nhất (kiểm thử 2026-12-20)
+  const [filter, setFilter] = useState('ACTIVE')
   const [contracts, setContracts] = useState(null)
   const [failure, setFailure] = useState(null)
   const [opened, setOpened] = useState(contractId)
@@ -190,7 +192,11 @@ export function ContractsPage({ contractId = null } = {}) {
             </TableHeader>
             <TableBody>
               {pageRows.map((c) => (
-                <TableRow key={c.id} className={c.id === opened ? 'bg-accent/40' : undefined}>
+                <TableRow
+                  key={c.id}
+                  className={cn('cursor-pointer', c.id === opened && 'bg-accent/40')}
+                  onClick={() => setOpened(c.id)}
+                >
                   <TableCell className="whitespace-normal pl-4">
                     <button
                       type="button"
@@ -204,7 +210,7 @@ export function ContractsPage({ contractId = null } = {}) {
                   </TableCell>
                   <TableCell className="whitespace-normal">{labelOf(RESIDENCE_TYPES, c.currentResidenceType ?? c.residenceType)}</TableCell>
                   <TableCell className="whitespace-normal tabular-nums">
-                    {`Từ ${formatDate(c.startDate)}${c.endDate ? ` đến ${formatDate(c.endDate)}` : ''}`}
+                    {`Từ ${formatDate(c.startDate)}${(c.currentEndDate ?? c.endDate) ? ` đến ${formatDate(c.currentEndDate ?? c.endDate)}` : ''}`}
                     {c.overdueSince && (
                       <span className="block type-caption text-destructive">{`Quá hạn từ ${formatDate(c.overdueSince)}`}</span>
                     )}

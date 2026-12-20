@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { AlertTriangle, ChevronDown } from 'lucide-react'
 import {
+  getApprovalRequestsById,
   getCatalogsByType,
   getAssessmentsById,
+  getResidencyChangeRequests,
   getServices,
+  postApprovalRequestsByIdCancel,
   postAssessmentsByIdConfirm,
   postAssessmentsByIdDiscardDraft,
+  postResidencyChangeRequestsByIdContinueAfterAssessment,
   putAssessmentsById,
 } from '@/api'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { CARE_LEVELS, labelOf } from '../admissions/admissionLabels'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
@@ -119,18 +125,6 @@ function bodyOf(form) {
 const sameForm = (a, b) =>
   JSON.stringify({ ...a, careNeedIds: [...a.careNeedIds].sort() }) ===
   JSON.stringify({ ...b, careNeedIds: [...b.careNeedIds].sort() })
-
-// Tác động của lệnh Xác nhận, nêu trước khi bấm (research H-10; FR-033, FR-035, FR-036).
-function effectOf({ type, residentStatus, currentLevel, level }) {
-  const chosen = CARE_LEVEL_LABELS[level] ?? 'mức đã chọn'
-  if (type === 'INITIAL' || residentStatus === 'ADMISSION_IN_PROGRESS') {
-    return `${chosen} sẽ trở thành mức chăm sóc hiện hành ngay khi xác nhận.`
-  }
-  if (currentLevel !== level) {
-    return `Mức hiện hành (${CARE_LEVEL_LABELS[currentLevel] ?? 'chưa có'}) giữ nguyên. Hành chính được báo lập yêu cầu điều chỉnh hợp đồng loại đổi mức sang ${chosen}; yêu cầu đổi mức chưa kết thúc của người này chuyển sang Được thay thế.`
-  }
-  return 'Mức chăm sóc không đổi. Yêu cầu đổi mức chưa kết thúc của người này (nếu có) chuyển sang Được thay thế.'
-}
 
 function RefSection({ id, title, children }) {
   return (
@@ -265,13 +259,18 @@ function DiscardDialog({ open, busy, onCancel, onDiscard }) {
   )
 }
 
+// Q-565: quyết định của gia đình khi mức Bác sĩ đánh giá khác mức đề nghị
+const DECISIONS = [
+  ['KEEP_REQUESTED', 'Người đại diện vẫn giữ mức đã đề nghị'],
+  ['FOLLOW_ASSESSMENT', 'Người đại diện đồng ý theo mức Bác sĩ'],
+  ['WITHDRAW', 'Người đại diện rút đề nghị (hủy yêu cầu)'],
+]
+
 export function AssessmentSheet({
   assessmentId,
   residentId,
   residentName,
   resident,
-  residentStatus,
-  currentLevel,
   careNeedOptions: givenNeeds,
   canConfirm,
   onClose,
@@ -323,9 +322,34 @@ export function AssessmentSheet({
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
-  const [confirmOpen, setConfirmOpen] = useState(false)
+  // Q-565: đánh giá đã xác nhận nhưng chưa ghi được quyết định của người đại diện; bấm lại chỉ ghi quyết định
+  const [confirmedOnly, setConfirmedOnly] = useState(null)
   const [discardOpen, setDiscardOpen] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)
+  // Q-565 (D chốt 2026-12-19): yêu cầu đổi mức của gia đình đang chờ lần đánh giá này; mức ra khác mức đề nghị thì Bác sĩ
+  // ghi quyết định của gia đình ngay lúc xác nhận. Không đọc được (không có quyền) thì không hỏi
+  const [pending, setPending] = useState(null)
+  const [decision, setDecision] = useState('')
+  useEffect(() => {
+    let live = true
+    if (!canConfirm || !residentId) return undefined
+    getResidencyChangeRequests({ query: { status: ['DRAFT'] } })
+      .then(({ data }) => {
+        const found = (data ?? []).find(
+          (r) =>
+            Number(r.residentId) === Number(residentId) &&
+            r.careLevelReview === 'AWAITING_ASSESSMENT' &&
+            r.changeTypes?.includes('CARE_LEVEL'),
+        )
+        if (live) setPending(found ?? null)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [canConfirm, residentId])
+  const requestedLevel = pending?.newValue?.careLevel ?? null
+  const needsDecision = !!requestedLevel && !!form?.careLevel && form.careLevel !== requestedLevel
 
   const load = useCallback(async () => {
     try {
@@ -358,7 +382,8 @@ export function AssessmentSheet({
   }, [load])
 
   const dirty = !!form && !!detail && !sameForm(form, formOf(detail))
-  const requestClose = () => (dirty ? setConfirmClose(true) : onClose())
+  const requestClose = () =>
+    confirmedOnly ? onConfirmed?.(confirmedOnly) : dirty ? setConfirmClose(true) : onClose()
 
   const set = (name) => (value) => {
     setSaved(false)
@@ -411,15 +436,26 @@ export function AssessmentSheet({
     setFieldErrors({})
     setBusy(true)
     try {
-      const tag = await persist()
-      const { data } = await postAssessmentsByIdConfirm({
-        path: { id: assessmentId },
-        headers: { 'If-Match': tag },
-      })
-      setConfirmOpen(false)
-      onConfirmed?.(data)
+      let data = confirmedOnly
+      if (!data) {
+        const tag = await persist()
+        ;({ data } = await postAssessmentsByIdConfirm({
+          path: { id: assessmentId },
+          headers: { 'If-Match': tag },
+        }))
+      }
+      if (needsDecision) {
+        try {
+          await recordDecision()
+        } catch (decisionError) {
+          // Đánh giá đã xác nhận: giữ khung mở, báo lỗi; bấm lại chỉ ghi quyết định
+          setConfirmedOnly(data)
+          setFailure({ ...problemOf(decisionError), title: 'Đã xác nhận đánh giá, chưa ghi được quyết định của người đại diện' })
+          return
+        }
+      }
+      onConfirmed?.(needsDecision ? { ...data, representativeDecision: decision } : data)
     } catch (error) {
-      setConfirmOpen(false)
       const problem = problemOf(error)
       const codes = problem.unmetConditions.map((c) => c.code)
       if (problem.errorCode === 'CONDITION_NOT_MET' && codes.length > 0) {
@@ -434,6 +470,26 @@ export function AssessmentSheet({
     } finally {
       setBusy(false)
     }
+  }
+
+  async function recordDecision() {
+    const id = pending.approvalRequestId
+    if (decision === 'WITHDRAW') {
+      const { etag: tag } = await getApprovalRequestsById({ path: { id } })
+      await postApprovalRequestsByIdCancel({
+        path: { id },
+        headers: { 'If-Match': tag },
+        body: {
+          reason: 'Người đại diện rút đề nghị sau khi Bác sĩ đánh giá lại',
+        },
+      })
+      return
+    }
+    await postResidencyChangeRequestsByIdContinueAfterAssessment({
+      path: { id },
+      headers: { 'Idempotency-Key': crypto.randomUUID() },
+      body: { decision },
+    })
   }
 
   async function discard(reason) {
@@ -564,6 +620,38 @@ export function AssessmentSheet({
                       ))}
                     </ToggleGroup>
                     {fieldErrors.careLevel && <FieldError>{fieldErrors.careLevel}</FieldError>}
+                    {/* Có yêu cầu đổi mức đang chờ: luôn cho Bác sĩ thấy mức người đại diện mong muốn (chỉ tham khảo, không chọn sẵn, Q-307) */}
+                    {requestedLevel && !isInitial && (
+                      <p className="type-caption text-muted-foreground">
+                        {`Người đại diện mong muốn: ${labelOf(CARE_LEVELS, requestedLevel)} (yêu cầu điều chỉnh hợp đồng)`}
+                      </p>
+                    )}
+                    {/* Q-565: mức vừa chọn khác mức người đại diện đề nghị thì báo ngay và hỏi quyết định của người đại diện */}
+                    {needsDecision && (
+                      <Alert role="group" aria-label="Quyết định của người đại diện">
+                        <AlertTriangle aria-hidden="true" />
+                        <AlertTitle>{`Khác mức người đại diện mong muốn (${labelOf(CARE_LEVELS, requestedLevel)})`}</AlertTitle>
+                        <AlertDescription className="flex flex-col gap-2">
+                          <span>Cần trao đổi lại với người đại diện.</span>
+                          {DECISIONS.map(([value, label]) => (
+                            <Button
+                              key={value}
+                              type="button"
+                              variant={decision === value ? 'default' : 'outline'}
+                              aria-pressed={decision === value}
+                              className="h-11 justify-start"
+                              onClick={() => setDecision(value)}
+                            >
+                              {value === 'KEEP_REQUESTED'
+                                ? `${label} (${labelOf(CARE_LEVELS, requestedLevel)})`
+                                : value === 'FOLLOW_ASSESSMENT'
+                                  ? `${label} (${labelOf(CARE_LEVELS, form.careLevel)})`
+                                  : label}
+                            </Button>
+                          ))}
+                        </AlertDescription>
+                      </Alert>
+                    )}
                     {/* Chỉ để tham khảo, không chọn sẵn (Q-307) */}
                     {isInitial && detail.reference?.familyChosenCareLevel && (
                       <p className="type-caption text-muted-foreground">
@@ -677,8 +765,13 @@ export function AssessmentSheet({
                   {busy ? 'Đang lưu…' : 'Lưu nháp'}
                 </Button>
                 {canConfirm && (
-                  <Button type="button" className="h-11" disabled={busy} onClick={() => setConfirmOpen(true)}>
-                    Xác nhận đánh giá
+                  <Button
+                    type="button"
+                    className="h-11"
+                    disabled={busy || (needsDecision && !decision)}
+                    onClick={confirm}
+                  >
+                    {confirmedOnly ? 'Ghi quyết định' : 'Xác nhận đánh giá'}
                   </Button>
                 )}
               </>
@@ -686,26 +779,6 @@ export function AssessmentSheet({
           </div>
         </div>
       </SheetContent>
-
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Xác nhận đánh giá</DialogTitle>
-            <DialogDescription>
-              {detail && effectOf({ type: detail.type, residentStatus, currentLevel, level: form?.careLevel })} Sau khi
-              xác nhận không sửa được nữa, chỉ đính chính.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" className="h-11" onClick={() => setConfirmOpen(false)}>
-              Quay lại soạn
-            </Button>
-            <Button type="button" className="h-11" disabled={busy} onClick={confirm}>
-              Xác nhận
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Sửa dị ứng, bệnh nền, tiền sử khi thấy sai (Q-476 (2)); đóng thì nạp lại phần tham khảo */}
       {editHealth && (

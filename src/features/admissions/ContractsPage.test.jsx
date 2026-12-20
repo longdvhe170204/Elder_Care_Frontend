@@ -98,6 +98,7 @@ beforeEach(() => {
 describe('ContractsPage', () => {
   it('FR_029_bangHopDong_locTheoTrangThai_vaDauQuaHan', async () => {
     renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^Nháp/ }))
     expect(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Phạm Thị Mai' })).not.toBeInTheDocument()
 
@@ -120,6 +121,7 @@ describe('ContractsPage', () => {
       }),
     )
     renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^Nháp/ }))
     expect(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Hiệu lực 1' }))
     expect(await screen.findByRole('button', { name: 'Phạm Thị Mai' })).toBeInTheDocument()
@@ -133,6 +135,7 @@ describe('ContractsPage', () => {
   // Q-482: không còn Gửi ký; hợp đồng Nháp ghi nhận đã ký trực tiếp, tải được PDF
   it('FR_020_nutLenh_chiTheoAllowedCommands', async () => {
     renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^Nháp/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
     expect(await screen.findByRole('button', { name: 'Nộp bản scan' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tải PDF hợp đồng' })).toBeInTheDocument()
@@ -142,6 +145,7 @@ describe('ContractsPage', () => {
 
   it('FR_030_datCoc_chiDoc_hienKhoanCanCocVaTrangThai', async () => {
     renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^Nháp/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
     expect(await screen.findByText(/10\.000\.000/)).toBeInTheDocument()
     // Q-482: hợp đồng Nháp chưa thu cọc được (sổ cọc mở khi Hiệu lực)
@@ -192,7 +196,7 @@ describe('ContractsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Hiệu lực 1' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Phạm Thị Mai' }))
 
-    expect(await screen.findByText('Theo phụ lục hiệu lực từ 18/11/2026; bản gốc giữ nguyên.')).toBeInTheDocument()
+    expect(await screen.findByText(/^Đang áp dụng theo phụ lục .*từ 18\/11\/2026$/)).toBeInTheDocument()
     expect(screen.getByText('Đặc biệt')).toBeInTheDocument()
     const row = within(await screen.findByRole('table', { name: 'Phụ lục' })).getAllByRole('row')[1]
     expect(row).toHaveTextContent('Mức chăm sóc')
@@ -282,6 +286,7 @@ describe('ContractsPage', () => {
       }),
     )
     renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^Nháp/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Nguyễn Thị Lan' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Tải PDF hợp đồng' }))
     expect(await screen.findByText('Cần đúng một dịch vụ chăm sóc theo mức của hợp đồng')).toBeInTheDocument()
@@ -310,6 +315,7 @@ describe('ContractsPage', () => {
     api.on('GET', '/rooms', json(200, [{ id: 1, roomTypeId: 1 }]))
     api.on('GET', '/room-types', json(200, [{ id: 1, name: 'Phòng đôi' }]))
     renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^Nháp/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Lê Văn Hải' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Nộp bản scan' }))
 
@@ -352,6 +358,7 @@ describe('ContractsPage', () => {
   // Ô tìm theo họ tên (không phân biệt dấu) hoặc mã hợp đồng, lọc trong nhóm trạng thái đang chọn
   it('timHopDong_theoTenKhongDau_hoacMaHopDong', async () => {
     renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^Nháp/ }))
     expect(await screen.findByRole('button', { name: 'Lê Văn Hải' })).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Tìm hợp đồng'), { target: { value: 'nguyen thi lan' } })

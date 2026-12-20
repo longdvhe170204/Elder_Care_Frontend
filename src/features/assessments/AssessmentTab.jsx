@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ApiError,
   getCatalogsByType,
@@ -64,7 +64,7 @@ function CareLevelCard({ level, careNote, residentId }) {
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <StatusBadge status={CARE_LEVEL_LABELS[level.careLevel]} />
           <span className="type-caption text-muted-foreground tabular-nums">
-            từ {formatDate(level.effectiveFrom)}, {BASIS_TYPE_LABELS[level.basisType]}
+            {`từ ${formatDate(level.effectiveFrom)}${BASIS_TYPE_LABELS[level.basisType] ? `, ${BASIS_TYPE_LABELS[level.basisType]}` : ''}`}
           </span>
         </p>
       ) : (
@@ -150,6 +150,7 @@ export function AssessmentTab({
   residentStatus,
   allowedCommands = [],
   onChanged,
+  autoOpen = false,
 }) {
   const [state, setState] = useState('loading')
   const [level, setLevel] = useState(null)
@@ -226,9 +227,20 @@ export function AssessmentTab({
     }
   }
 
+  // Mở từ việc tổng quan của Bác sĩ (đánh giá lại theo đề nghị đổi mức): vào thẳng form, có nháp thì mở nháp, chưa có
+  // thì lập đánh giá lại rồi mở; chỉ làm một lần
+  const autoOpened = useRef(false)
+  useEffect(() => {
+    if (!autoOpen || autoOpened.current || state !== 'ready') return
+    autoOpened.current = true
+    if (draft) setSheetOpen(true) // eslint-disable-line react-hooks/set-state-in-effect -- mở form khi vào từ việc tổng quan
+    else if (canCreate && createType) create()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chạy một lần khi tab nạp xong
+  }, [autoOpen, state])
+
   async function confirmed(data) {
     setSheetOpen(false)
-    setResult(data.effects)
+    setResult({ ...data.effects, representativeDecision: data.representativeDecision })
     await load()
     onChanged?.()
   }
@@ -271,7 +283,13 @@ export function AssessmentTab({
       {result && (
         <p role="status" className="type-body-sm rounded-lg border bg-muted/30 p-3">
           Đã xác nhận đánh giá. {result.currentCareLevelChanged ? 'Mức chăm sóc hiện hành đã được cập nhật. ' : ''}
-          {result.administratorNotified ? 'Đã báo Hành chính lập yêu cầu đổi mức. ' : ''}
+          {result.representativeDecision === 'WITHDRAW'
+            ? 'Đã ghi người đại diện rút đề nghị, yêu cầu điều chỉnh đã hủy. '
+            : result.representativeDecision
+              ? 'Đã ghi quyết định của người đại diện. Hành chính hoàn thiện rồi gửi duyệt. '
+              : result.administratorNotified
+                ? 'Đã báo Hành chính lập yêu cầu đổi mức. '
+                : ''}
           {result.supersededRequestIds?.length > 0
             ? `${result.supersededRequestIds.length} yêu cầu đổi mức chưa kết thúc đã chuyển sang Được thay thế. `
             : ''}
@@ -303,8 +321,6 @@ export function AssessmentTab({
               residentId={residentId}
               residentName={residentName}
               resident={residentProfile}
-              residentStatus={residentStatus}
-              currentLevel={level?.careLevel ?? null}
               careNeedOptions={careNeeds}
               canConfirm={canConfirm}
               onClose={() => setSheetOpen(false)}
@@ -314,10 +330,7 @@ export function AssessmentTab({
           )}
         </section>
       ) : (
-        <section aria-labelledby="assessment-new-title" className="flex flex-col gap-2">
-          <h3 id="assessment-new-title" className="type-card-title">
-            Lập đánh giá
-          </h3>
+        <section aria-label="Lập đánh giá" className="flex flex-col gap-2">
           <ProblemAlert problem={failure} />
           {createType === null ? (
             <p className="type-body-sm text-muted-foreground">

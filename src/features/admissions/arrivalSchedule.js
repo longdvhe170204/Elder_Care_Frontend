@@ -83,15 +83,31 @@ export function arrivalScheduleDiff(before, after) {
 }
 
 // Dịch vụ: dòng của yêu cầu có action ADD, REMOVE ("Thêm: A, B; bớt: C"); dòng của hợp đồng không có action (liệt kê tên)
-export function serviceListLabel(lines, names = {}) {
-  const list = lines ?? []
-  if (list.length === 0) return 'Không có dịch vụ'
+// Dòng của hợp đồng: bỏ phí lưu trú, dịch vụ chăm sóc, buổi bán trú (đổi qua loại thay đổi khác, không phải "dịch vụ"
+// với người đọc; D kiểm thử 2026-12-20)
+const NOT_EXTRA = ['CARE', 'RESIDENCY_FEE', 'DAY_CARE_SESSION']
+
+// Bên trước của yêu cầu dịch vụ: dịch vụ thêm thì "Chưa có A", bớt thì "Đang có B" (D duyệt 2026-12-20)
+export function serviceBeforeLabel(lines, names = {}) {
+  const nameOf = (s) => names[s.serviceId] ?? s.serviceName ?? s.name ?? `Dịch vụ mã ${s.serviceId}`
+  const added = lines.filter((s) => s.action === 'ADD').map(nameOf)
+  const removed = lines.filter((s) => s.action === 'REMOVE').map(nameOf)
+  const parts = []
+  if (added.length) parts.push(`Chưa có ${added.join(', ')}`)
+  if (removed.length) parts.push(`${added.length ? 'đang' : 'Đang'} có ${removed.join(', ')}`)
+  return parts.join('; ')
+}
+
+export function serviceListLabel(lines, names = {}, types = {}) {
+  const all = lines ?? []
+  const list = all.some((s) => s.action) ? all : all.filter((s) => !NOT_EXTRA.includes(types[s.serviceId] ?? s.type))
+  if (list.length === 0) return 'Chưa có dịch vụ thêm'
   const nameOf = (s) => names[s.serviceId] ?? s.serviceName ?? s.name ?? `Dịch vụ mã ${s.serviceId}`
   if (!list.some((s) => s.action)) return list.map(nameOf).join(', ')
   const added = list.filter((s) => s.action === 'ADD').map(nameOf)
   const removed = list.filter((s) => s.action === 'REMOVE').map(nameOf)
   const parts = []
-  if (added.length) parts.push(`Thêm: ${added.join(', ')}`)
-  if (removed.length) parts.push(`${added.length ? 'bớt' : 'Bớt'}: ${removed.join(', ')}`)
+  if (added.length) parts.push(`Thêm ${added.join(', ')}`)
+  if (removed.length) parts.push(`${added.length ? 'bớt' : 'Bớt'} ${removed.join(', ')}`)
   return parts.join('; ')
 }
