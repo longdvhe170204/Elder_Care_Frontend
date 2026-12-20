@@ -28,6 +28,11 @@ function fill(username, password) {
 }
 
 describe('LoginPage', () => {
+  it('không hiển thị hướng dẫn đăng nhập trên ứng dụng di động', () => {
+    render(<LoginPage onNavigate={vi.fn()} />)
+    expect(screen.queryByText(/đăng nhập trên ứng dụng di động/i)).not.toBeInTheDocument()
+  })
+
   it('dangNhapXong_veManDichTheoHash', async () => {
     window.history.replaceState(null, '', '/login#residents')
     api.on('POST', '/auth/login', json(200, { mustChangePassword: false, user: user() }))

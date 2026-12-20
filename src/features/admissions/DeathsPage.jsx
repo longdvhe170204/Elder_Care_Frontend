@@ -16,7 +16,7 @@ import { StatusBadge } from '@/common/StatusBadge'
 import { formatDateTime } from '@/common/dateTime'
 import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
-import { POST_DEATH_ITEMS, POST_DEATH_STATUS, newKey } from './admissionLabels'
+import { POST_DEATH_ITEMS, POST_DEATH_STATUS, WAIT_ACCOUNTANT, newKey } from './admissionLabels'
 import { Info, ReasonField, ResidentSelect } from './FormParts'
 
 // Qua đời (004 T065, T109; US8, FR-068 → FR-072, FR-071a, BR-M02-21, Q-522): bản ghi qua đời (nguyên nhân bị ẩn với Hành chính,
@@ -37,7 +37,6 @@ const HANDLERS = {
   },
   BELONGINGS: { page: 'belongings', label: 'Đồ gửi', params: (residentId) => ({ residentId }) },
   STORED_MEDICATION: { page: 'medication', label: 'Thuốc', params: (residentId) => ({ residentId }) },
-  ALERTS_INCIDENTS: { page: 'alerts', label: 'Cảnh báo', params: () => ({}) },
   SETTLEMENT: { page: 'balance', label: 'Số dư', params: (residentId) => ({ residentId, focus: 'resident' }) },
 }
 
@@ -209,7 +208,9 @@ export function DeathsPage({ onNavigate, residentId: initialResidentId = '' }) {
             </TableHeader>
             <TableBody>
               {tasks.items.map((i) => {
-                const handler = i.status === 'NOT_COMPLETED' && record ? HANDLERS[i.code] : null
+                const waiting =
+                  i.status === 'NOT_COMPLETED' && i.code === 'SETTLEMENT' && !can('BALANCE_LEDGER', 'CREATE')
+                const handler = i.status === 'NOT_COMPLETED' && !waiting && record ? HANDLERS[i.code] : null
                 return (
                   <TableRow key={i.code}>
                     <TableCell className="whitespace-normal">
@@ -220,6 +221,7 @@ export function DeathsPage({ onNavigate, residentId: initialResidentId = '' }) {
                       <StatusBadge status={POST_DEATH_STATUS[i.status] ?? i.status} />
                     </TableCell>
                     <TableCell className="text-right">
+                      {waiting && <span className="type-body-sm text-muted-foreground">{WAIT_ACCOUNTANT}</span>}
                       {handler && onNavigate && (
                         <Button
                           variant="outline"

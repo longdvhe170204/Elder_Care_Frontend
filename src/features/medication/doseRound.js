@@ -1,4 +1,5 @@
 import { postCorrectionsByRecordTypeByOriginalRecordId } from '@/api/api000'
+import { getChecklist } from '@/api/api005'
 import { getMeShifts } from '@/api/api008'
 import { addDays } from '@/features/activities/sessionView'
 import { getResidentsById } from '@/api/api001'
@@ -29,8 +30,8 @@ async function currentShift(now) {
   try {
     const day = todayVN(now)
     const { data } = await getMeShifts({ query: { from: day, to: addDays(day, 1) } })
-    const shift = (data ?? []).find((s) => new Date(s.startsAt) <= now && now <= new Date(s.endsAt))
-    return shift ? { start: hhmm(shift.startsAt), end: hhmm(shift.endsAt) } : null
+    const shift = (data ?? []).find((s) => new Date(s.startsAt) <= now && now < new Date(s.endsAt))
+    return shift ?? null
   } catch {
     return null
   }
@@ -47,6 +48,20 @@ async function myAccountId() {
   }
 }
 
+// Chỉ mở rộng vòng hiện tại theo các khóa liều tồn mà checklist của ca cho phép xem.
+// Vẫn lấy trạng thái và quyền thao tác từ rounds, không tự tạo thẻ từ dữ liệu checklist.
+async function previousDoses(shiftId) {
+  try {
+    const { data } = await getChecklist({ query: { shiftId } })
+    return (data.medicationDoses ?? []).filter(
+      (d) => d.previousShift && ['LATE', 'MISSED'].includes(d.status) && d.doseKey && d.plannedAt,
+    )
+  } catch {
+    // Checklist có quyền riêng. Vẫn tải được vòng phát thuốc thông thường.
+    return []
+  }
+}
+
 export async function loadDoseRound(arg = new Date()) {
   const opts = arg instanceof Date ? { now: arg } : (arg ?? {})
   const now = opts.now ?? new Date()
@@ -54,9 +69,20 @@ export async function loadDoseRound(arg = new Date()) {
   if (opts.from) query.from = opts.from
   if (opts.to) query.to = opts.to
   if (opts.floorAreaId != null) query.floorAreaId = opts.floorAreaId
-  const { data: doses } = await getMedicationDosesRounds(
+  const shift = await currentShift(now)
+  const previous = opts.includePrevious && shift?.id ? await previousDoses(shift.id) : []
+  const keys = new Set(previous.map((d) => d.doseKey))
+  for (const dose of previous) {
+    if (new Date(dose.plannedAt) < new Date(query.from)) query.from = dose.plannedAt
+  }
+  const { data: rows } = await getMedicationDosesRounds(
     Object.keys(query).length > 0 ? { query } : {},
   )
+  const doses = rows.flatMap((dose) => {
+    const previousShift = keys.has(dose.doseKey) && ['LATE', 'MISSED'].includes(dose.currentStatus ?? dose.status)
+    if (query.from !== opts.from && new Date(dose.scheduledTime) < new Date(opts.from) && !previousShift) return []
+    return [{ ...dose, previousShift }]
+  })
   const ids = [...new Set(doses.map((d) => d.residentId))]
   const profiles = {}
   const locations = {}
@@ -71,7 +97,10 @@ export async function loadDoseRound(arg = new Date()) {
     }),
   )
   const me = await myAccountId()
-  return { ...doseRoundView({ doses, profiles, locations, now, me }), shift: await currentShift(now) }
+  return {
+    ...doseRoundView({ doses, profiles, locations, now, me }),
+    shift: shift ? { start: hhmm(shift.startsAt), end: hhmm(shift.endsAt) } : null,
+  }
 }
 
 // Chỉ số đo trước khi dùng của một khung: [{ code, value }] từ entry.measure { MÃ: 'giá trị' } (BR-M07-26)

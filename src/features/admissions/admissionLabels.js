@@ -158,11 +158,12 @@ export const END_CASES = [
 
 export const ENDING_STATUS = { PREPARING: 'Đang chuẩn bị', COMPLETED: 'Đã kết thúc', CANCELLED: 'Đã hủy' }
 
+// Điều kiện, việc quyết toán do Kế toán làm, hiện cho vai trò khác (nhóm chốt 2026-12-19)
+export const WAIT_ACCOUNTANT = 'Chờ Kế toán quyết toán'
 export const POST_DEATH_ITEMS = {
   BELONGINGS: 'Đồ gửi',
   STORED_MEDICATION: 'Thuốc gia đình gửi',
   FINAL_PERIOD_COSTS: 'Chi phí kỳ cuối',
-  ALERTS_INCIDENTS: 'Cảnh báo, sự cố',
   SETTLEMENT: 'Quyết toán số dư và tiền cọc',
 }
 

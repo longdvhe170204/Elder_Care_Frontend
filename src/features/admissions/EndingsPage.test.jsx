@@ -404,7 +404,15 @@ describe('EndingsPage', () => {
   // Demo 2026-11-25: điều kiện dạng bảng; dòng chưa đạt có nút Xử lý mở thẳng màn xử lý của người cao tuổi đó
   it('dieuKienChuaDat_coNutXuLy_moManXuLy', async () => {
     const onNavigate = vi.fn()
-    renderPage('OFFICE_STAFF', onNavigate)
+    api.on(
+      'GET',
+      '/me/permissions',
+      json(200, [
+        { function: 'RESIDENCY_END_DEATH', operation: 'VIEW' },
+        { function: 'BALANCE_LEDGER', operation: 'CREATE' },
+      ]),
+    )
+    renderPage('ACCOUNTANT', onNavigate)
     await openEnding()
     const table = screen.getByRole('table', { name: 'Điều kiện kết thúc' })
     const row = (name) => within(table).getByText(name).closest('tr')
@@ -418,6 +426,15 @@ describe('EndingsPage', () => {
     fireEvent.click(within(row('Số dư và tiền cọc đã quyết toán')).getByRole('button', { name: /Xử lý/ }))
     expect(onNavigate).toHaveBeenLastCalledWith('balance', { residentId: 5, focus: 'resident' }, { endingId: 14 })
     expect(within(row('Đã bàn giao người cao tuổi')).queryByRole('button', { name: /Xử lý/ })).toBeNull()
+  })
+
+  // Nhóm chốt 2026-12-19: quyết toán là việc của Kế toán; vai trò khác thấy đang chờ ai, không có nút Xử lý
+  it('quyetToan_hanhChinh_khongCoNutXuLy_hienChoKeToan', async () => {
+    renderPage()
+    await openEnding()
+    const row = screen.getByText('Số dư và tiền cọc đã quyết toán').closest('tr')
+    expect(within(row).queryByRole('button')).toBeNull()
+    expect(within(row).getByText('Chờ Kế toán quyết toán')).toBeInTheDocument()
   })
 
   it('FR_063_dieuKien_datMauXanh_chuaDatMauDo_khongHienMaSpec', async () => {

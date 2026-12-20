@@ -11,14 +11,15 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { formatDateTime } from '@/common/dateTime'
 import { addDays, todayInVietnam } from '@/features/activities/sessionView'
+import { DOSE_STATUS } from '@/features/medication/doseRoundView'
 import { STATUS as TASK_STATUS } from '@/features/care-tasks/careChecklistView'
 import { STATUS_LABEL as INCIDENT_STATUS } from '@/features/incidents/incidentView'
 import { STATUS_LABEL as ALERT_STATUS } from '@/features/alerts/alertView'
 
 const STATUS = { PENDING_APPROVAL: 'Chờ Trưởng tầng duyệt', APPROVED: 'Đã duyệt, chờ nhận' }
 const ROLE = { NURSING_STAFF: 'Điều dưỡng', CAREGIVER: 'Nhân viên chăm sóc' }
-const ITEM = { CARE_TASK: 'Công việc', INCIDENT: 'Sự cố', ALERT: 'Cảnh báo' }
-const ITEM_STATUS = { CARE_TASK: TASK_STATUS, INCIDENT: INCIDENT_STATUS, ALERT: ALERT_STATUS }
+const ITEM = { MEDICATION_DOSE: 'Liều thuốc', CARE_TASK: 'Công việc', INCIDENT: 'Sự cố', ALERT: 'Cảnh báo' }
+const ITEM_STATUS = { MEDICATION_DOSE: DOSE_STATUS, CARE_TASK: TASK_STATUS, INCIDENT: INCIDENT_STATUS, ALERT: ALERT_STATUS }
 const nextAction = (b) => b.allowedCommands?.includes('approve') ? 'Cần duyệt và chỉ định'
   : b.allowedCommands?.includes('receive') ? 'Cần nhận bàn giao'
     : b.status === 'PENDING_APPROVAL' ? 'Chờ Trưởng tầng duyệt' : 'Chờ người được chỉ định nhận'

@@ -83,10 +83,10 @@ beforeEach(() => {
   api.on('GET', '/care-tasks/5', json(200, { ...work[0], result: null, handlingHistory: [] }))
 })
 afterEach(() => vi.unstubAllGlobals())
-const view = () =>
+const view = (onNavigate) =>
   render(
     <PermissionsProvider>
-      <CareChecklistPage shiftId={9} />
+      <CareChecklistPage shiftId={9} onNavigate={onNavigate} />
     </PermissionsProvider>,
   )
 
@@ -227,6 +227,13 @@ it('FR_030_hienNguonThuocCanhBaoVaBanGiao', async () => {
       nonPerformanceReasonTypes: [],
       medicationDoses: [
         {
+          doseKey: 'night-1',
+          residentId: 77,
+          previousShift: true,
+          status: 'MISSED',
+          plannedAt: '2026-11-01T00:00:00Z',
+        },
+        {
           doseKey: 'dose-1',
           residentId: 77,
           medication: { description: 'Liều thuốc kiểm thử' },
@@ -241,8 +248,16 @@ it('FR_030_hienNguonThuocCanhBaoVaBanGiao', async () => {
       ],
     }),
   )
-  view()
+  api.on('GET', '/me/permissions', json(200, [
+    { function: 'TASK_CHECKLIST', operation: 'VIEW' },
+    { function: 'MEDICATION_ADMINISTRATION', operation: 'VIEW' },
+  ]))
+  const navigate = vi.fn()
+  view(navigate)
   expect(await screen.findByText('Liều thuốc kiểm thử')).toBeInTheDocument()
+  expect(screen.getByText(/Ca trước · Bỏ lỡ/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Mở màn Phát thuốc' }))
+  expect(navigate).toHaveBeenCalledWith('medication')
   const common = screen.getByRole('region', { name: 'Lịch chung của viện' })
   expect(within(common).getByText('Ngủ trưa')).toBeInTheDocument()
   expect(within(common).getByText('Hát karaoke')).toBeInTheDocument()

@@ -61,7 +61,7 @@ export function CostItemSheet({ id, onClose, onAction, canUpdate, statementStatu
                 {item.quantity} {item.unit}
               </dd>
               <dt>Đơn giá</dt>
-              <dd>{item.unitPrice == null ? 'Chưa có đơn giá' : money(item.unitPrice)}</dd>
+              <dd>{item.unitPrice != null ? money(item.unitPrice) : item.amount == null ? 'Chưa có đơn giá' : 'Không áp dụng'}</dd>
               <dt>Thành tiền</dt>
               <dd>{money(item.amount)}</dd>
               {item.originalItemId && (
