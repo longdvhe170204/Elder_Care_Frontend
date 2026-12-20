@@ -197,10 +197,11 @@ describe('ContractsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Phạm Thị Mai' }))
 
     expect(await screen.findByText(/^Đang áp dụng theo phụ lục .*từ 18\/11\/2026$/)).toBeInTheDocument()
-    expect(screen.getByText('Đặc biệt')).toBeInTheDocument()
+    expect(screen.getAllByText('Đặc biệt').length).toBeGreaterThan(0)
     const row = within(await screen.findByRole('table', { name: 'Phụ lục' })).getAllByRole('row')[1]
     expect(row).toHaveTextContent('Mức chăm sóc')
-    expect(row).toHaveTextContent('Thường xuyên → Đặc biệt')
+    expect(row).toHaveTextContent('TrướcThường xuyên')
+    expect(row).toHaveTextContent('SauĐặc biệt')
     expect(api.calls('GET', '/contracts/33/content')[0][0]).toMatch(/date=\d{4}-\d{2}-\d{2}/)
   })
 
@@ -227,11 +228,12 @@ describe('ContractsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Hiệu lực 1' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Phạm Thị Mai' }))
 
-    expect(await screen.findByText('Phòng 2 giường → Khu A – Tầng 2 – Phòng 202 – G2')).toBeInTheDocument()
+    expect(await screen.findByText('Phòng 2 giường')).toBeInTheDocument()
+    expect(await screen.findByText('Khu A – Tầng 2 – Phòng 202 – G2')).toBeInTheDocument()
   })
 
-  // Kiểm thử BF-08 2026-12-18: phụ lục kẻ bảng (số, hiệu lực, nội dung, trạng thái), xem bản in và bản đã ký
-  it('phuLuc_keBang_xemBanInVaBanDaKy', async () => {
+  // Kiểm thử BF-08 2026-12-18: phụ lục kẻ bảng (số, hiệu lực, nội dung, trạng thái), chỉ phụ lục đã ký, xem bản đã ký
+  it('phuLuc_keBang_chiPhuLucDaKy_xemBanDaKy', async () => {
     api.on(
       'GET',
       '/contracts/33/addenda',
@@ -247,10 +249,19 @@ describe('ContractsPage', () => {
           status: 'PENDING_EFFECTIVE',
           signedFileId: 115,
         },
+        {
+          id: 9,
+          addendumNo: 5,
+          approvalRequestId: 29,
+          changeTypes: ['DURATION'],
+          contentBefore: { endDate: '2026-12-31' },
+          contentAfter: { endDate: '2027-03-31' },
+          effectiveDate: '2026-12-20',
+          status: 'PENDING_SIGNATURE',
+        },
       ]),
     )
     api.on('GET', '/files/115', new Response(new Blob(['x'], { type: 'image/jpeg' })))
-    const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Hiệu lực 1' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Phạm Thị Mai' }))
@@ -267,14 +278,15 @@ describe('ContractsPage', () => {
     expect(row).toHaveTextContent('04')
     expect(row).toHaveTextContent('19/12/2026')
     expect(row).toHaveTextContent('Ngày kết thúc')
-    expect(row).toHaveTextContent('02/02/2028 → 31/12/2026')
+    expect(row).toHaveTextContent('Trước02/02/2028')
+    expect(row).toHaveTextContent('Sau31/12/2026')
     expect(row).toHaveTextContent('Chờ hiệu lực')
 
-    fireEvent.click(within(row).getByRole('button', { name: 'Bản in phụ lục số 04' }))
-    expect(opened).toHaveBeenCalledWith(expect.stringMatching(/#addendum-print\?id=28$/), '_blank', 'noopener')
+    // D chốt 2026-12-20: bảng chỉ hiện phụ lục đã ký; Chờ ký (số 05) không hiện, không có nút in
+    expect(within(table).getAllByRole('row')).toHaveLength(2)
+    expect(within(table).queryByRole('button', { name: /Bản in/ })).not.toBeInTheDocument()
     fireEvent.click(within(row).getByRole('button', { name: 'Bản đã ký phụ lục số 04' }))
     await waitFor(() => expect(api.calls('GET', '/files/115')).toHaveLength(1))
-    opened.mockRestore()
   })
 
   it('FR_025_taiPdf409_hienDieuKienChuaThoa', async () => {

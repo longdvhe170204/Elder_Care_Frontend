@@ -176,7 +176,9 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
               canUpdate={can('RESIDENCY_CHANGE_REQUEST', 'UPDATE')}
               canConfirm={can('ADMISSION_CONTRACT_DEPOSIT', 'VIEW')}
               canApprove={can('RESIDENCY_CHANGE_REQUEST', 'APPROVE')}
-              onPrint={(r) => onNavigate('addendum-print', { id: r.approvalRequestId })}
+              onPrint={(r) =>
+                onNavigate('addendum-print', { id: r.approvalRequestId }, { id: r.approvalRequestId })
+              }
               onEdit={(request) => setSheet({ request, etag: shown.etag })}
               onReload={() => open(shown.request.approvalRequestId)}
               onSubmitted={changed}

@@ -112,7 +112,7 @@ const PARTS = [
 ]
 
 // Nội dung một phần của hồ sơ; dùng trong khung phần của ResidentDetail và ResidentPartSheet
-function PartContent({ part, residentId, profile, onChanged, autoOpen = false }) {
+function PartContent({ part, residentId, profile, onChanged }) {
   const allowedCommands = profile.allowedCommands ?? []
   if (part === 'health')
     return (
@@ -132,7 +132,6 @@ function PartContent({ part, residentId, profile, onChanged, autoOpen = false })
         residentStatus={profile.status}
         allowedCommands={allowedCommands}
         onChanged={onChanged}
-        autoOpen={autoOpen}
       />
     )
   if (part === 'status')
@@ -222,7 +221,6 @@ export function ResidentDetail({
   Description = 'p',
   inline = false,
   initialPart = null,
-  initialOpenForm = false,
 }) {
   const { can } = usePermissions()
   const [profile, setProfile] = useState(null)
@@ -487,7 +485,6 @@ export function ResidentDetail({
       residentId={residentId}
       profile={profile}
       onChanged={changed}
-      autoOpen={initialOpenForm && part === initialPart}
     />
   )
   const backToProfile = () => {

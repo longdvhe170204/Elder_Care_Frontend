@@ -178,8 +178,29 @@ describe('AssessmentSheet', () => {
     ])
 
     expect(
-      await screen.findByText('Người đại diện mong muốn: Thường xuyên (yêu cầu điều chỉnh hợp đồng)'),
-    ).toBeInTheDocument()
+      (await screen.findByText('Người đại diện mong muốn:')).parentElement,
+    ).toHaveTextContent('Người đại diện mong muốn: Thường xuyên (yêu cầu điều chỉnh hợp đồng)')
+  })
+
+  // D 2026-12-20: mức Bác sĩ trùng mức hợp đồng thì không có lựa chọn theo mức Bác sĩ, chỉ giữ hoặc hủy
+  it('Q_565_mucDanhGiaTrungHopDong_chiGiuHoacHuy', async () => {
+    renderReassessment(
+      [
+        {
+          id: 54,
+          residentId: 5,
+          careLevelReview: 'AWAITING_ASSESSMENT',
+          changeTypes: ['CARE_LEVEL'],
+          previousValue: { careLevel: 'SPECIAL' },
+          newValue: { careLevel: 'REGULAR' },
+        },
+      ],
+      { comment: 'Tình trạng chung: Mệt mỏi', careLevel: 'SPECIAL' },
+    )
+
+    expect(await screen.findByText(/trùng mức hiện tại/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /đồng ý theo mức Bác sĩ/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /rút đề nghị/ })).toBeInTheDocument()
   })
 
   it('Q_565_khongCoYeuCauDoiMuc_khongCoDongMucMongMuon', async () => {
@@ -187,5 +208,31 @@ describe('AssessmentSheet', () => {
 
     await screen.findByRole('group', { name: 'Mức chăm sóc' })
     expect(screen.queryByText(/Người đại diện mong muốn/)).toBeNull()
+  })
+
+  // D 2026-12-20: phiếu đã xác nhận mà chưa ghi quyết định thì mở lại chính phiếu đó, chỉ ghi quyết định
+  it('Q_565_moLaiPhieuDaXacNhan_chiGhiQuyetDinh', async () => {
+    api.on('POST', '/residency-change-requests/54/continue-after-assessment', json(200, {}))
+    const onConfirmed = vi.fn()
+    renderReassessment(
+      [
+        {
+          id: 54,
+          approvalRequestId: 54,
+          residentId: 5,
+          careLevelReview: 'AWAITING_FAMILY_DECISION',
+          changeTypes: ['CARE_LEVEL'],
+          newValue: { careLevel: 'REGULAR' },
+        },
+      ],
+      { status: 'CONFIRMED', comment: 'Tình trạng chung: Mệt mỏi', careLevel: 'SPECIAL' },
+      onConfirmed,
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: /vẫn giữ mức đã đề nghị/ }))
+    expect(screen.queryByRole('button', { name: 'Lưu nháp' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi quyết định' }))
+    await vi.waitFor(() => expect(onConfirmed).toHaveBeenCalled())
+    expect(api.calls('POST', '/assessments/9/confirm')).toHaveLength(0)
   })
 })

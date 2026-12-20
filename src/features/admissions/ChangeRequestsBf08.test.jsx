@@ -231,9 +231,21 @@ describe('BF-08 sửa đổi', () => {
     expect(JSON.parse(call.body)).toEqual({ reason: 'Sửa ngày hiệu lực' })
   })
 
+  // D chốt 2026-12-20: chỉ in phụ lục ở bước Chờ ký; đã ký thì xem bản đã ký, không in lại
+  it('inPhuLuc_daKy_khongCoNutIn', async () => {
+    const signed = { ...PENDING_SIGNATURE, addendum: { ...PENDING_SIGNATURE.addendum, status: 'PENDING_EFFECTIVE' } }
+    api.on('GET', '/residency-change-requests', json(200, [signed]))
+    api.on('GET', '/residency-change-requests/12', json(200, signed, { ETag: '"7"' }))
+    api.on('GET', '/approval-requests/12', json(200, { id: 12, allowedCommands: [] }))
+    renderPage({ id: 12 })
+    const panel = await screen.findByRole('dialog')
+    expect(await within(panel).findByText('Phụ lục số 02')).toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: 'In phụ lục' })).not.toBeInTheDocument()
+  })
+
   // Kiểm thử BF-08 2026-12-18: Quản lý viện (xem, duyệt) không có nút In phụ lục; Hành chính in để người đại diện ký
   it('inPhuLuc_chiHanhChinh_quanLyVienKhongCo', async () => {
-    const signed = { ...PENDING_SIGNATURE, addendum: { ...PENDING_SIGNATURE.addendum, status: 'PENDING_EFFECTIVE' } }
+    const signed = PENDING_SIGNATURE
     api.on('GET', '/residency-change-requests', json(200, [signed]))
     api.on('GET', '/residency-change-requests/12', json(200, signed, { ETag: '"7"' }))
     api.on('GET', '/approval-requests/12', json(200, { id: 12, allowedCommands: [] }))

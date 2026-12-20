@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, ChevronDown } from 'lucide-react'
 import {
-  getApprovalRequestsById,
   getCatalogsByType,
   getAssessmentsById,
   getResidencyChangeRequests,
   getServices,
-  postApprovalRequestsByIdCancel,
   postAssessmentsByIdConfirm,
   postAssessmentsByIdDiscardDraft,
-  postResidencyChangeRequestsByIdContinueAfterAssessment,
   putAssessmentsById,
 } from '@/api'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { CARE_LEVELS, labelOf } from '../admissions/admissionLabels'
+import { DECISIONS, recordCareDecision } from './careDecision'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
@@ -259,13 +257,6 @@ function DiscardDialog({ open, busy, onCancel, onDiscard }) {
   )
 }
 
-// Q-565: quyết định của gia đình khi mức Bác sĩ đánh giá khác mức đề nghị
-const DECISIONS = [
-  ['KEEP_REQUESTED', 'Người đại diện vẫn giữ mức đã đề nghị'],
-  ['FOLLOW_ASSESSMENT', 'Người đại diện đồng ý theo mức Bác sĩ'],
-  ['WITHDRAW', 'Người đại diện rút đề nghị (hủy yêu cầu)'],
-]
-
 export function AssessmentSheet({
   assessmentId,
   residentId,
@@ -338,7 +329,7 @@ export function AssessmentSheet({
         const found = (data ?? []).find(
           (r) =>
             Number(r.residentId) === Number(residentId) &&
-            r.careLevelReview === 'AWAITING_ASSESSMENT' &&
+            ['AWAITING_ASSESSMENT', 'AWAITING_FAMILY_DECISION'].includes(r.careLevelReview) &&
             r.changeTypes?.includes('CARE_LEVEL'),
         )
         if (live) setPending(found ?? null)
@@ -349,7 +340,11 @@ export function AssessmentSheet({
     }
   }, [canConfirm, residentId])
   const requestedLevel = pending?.newValue?.careLevel ?? null
+  // Mở lại phiếu đã xác nhận mà chưa ghi quyết định: chỉ xem và ghi quyết định (D yêu cầu 2026-12-20)
+  const locked = detail?.status === 'CONFIRMED'
   const needsDecision = !!requestedLevel && !!form?.careLevel && form.careLevel !== requestedLevel
+  // Mức Bác sĩ trùng mức hợp đồng thì không có gì để "theo": người đại diện chỉ giữ mức đề nghị hoặc hủy (2026-12-20)
+  const sameAsContract = needsDecision && form.careLevel === pending.previousValue?.careLevel
 
   const load = useCallback(async () => {
     try {
@@ -436,7 +431,7 @@ export function AssessmentSheet({
     setFieldErrors({})
     setBusy(true)
     try {
-      let data = confirmedOnly
+      let data = confirmedOnly ?? (locked ? detail : null)
       if (!data) {
         const tag = await persist()
         ;({ data } = await postAssessmentsByIdConfirm({
@@ -446,7 +441,7 @@ export function AssessmentSheet({
       }
       if (needsDecision) {
         try {
-          await recordDecision()
+          await recordCareDecision(pending.approvalRequestId, decision)
         } catch (decisionError) {
           // Đánh giá đã xác nhận: giữ khung mở, báo lỗi; bấm lại chỉ ghi quyết định
           setConfirmedOnly(data)
@@ -470,26 +465,6 @@ export function AssessmentSheet({
     } finally {
       setBusy(false)
     }
-  }
-
-  async function recordDecision() {
-    const id = pending.approvalRequestId
-    if (decision === 'WITHDRAW') {
-      const { etag: tag } = await getApprovalRequestsById({ path: { id } })
-      await postApprovalRequestsByIdCancel({
-        path: { id },
-        headers: { 'If-Match': tag },
-        body: {
-          reason: 'Người đại diện rút đề nghị sau khi Bác sĩ đánh giá lại',
-        },
-      })
-      return
-    }
-    await postResidencyChangeRequestsByIdContinueAfterAssessment({
-      path: { id },
-      headers: { 'Idempotency-Key': crypto.randomUUID() },
-      body: { decision },
-    })
   }
 
   async function discard(reason) {
@@ -545,7 +520,7 @@ export function AssessmentSheet({
                   aria-busy={busy || undefined}
                   className="flex flex-col gap-2"
                 >
-                  <fieldset className="grid items-start gap-x-3 gap-y-1.5 md:grid-cols-2" data-invalid={!!fieldErrors.comment || undefined}>
+                  <fieldset disabled={locked} className="grid items-start gap-x-3 gap-y-1.5 md:grid-cols-2" data-invalid={!!fieldErrors.comment || undefined}>
                     <legend className="type-label mb-2">
                       Nhận xét đánh giá
                       <span aria-hidden="true" className="text-destructive">
@@ -600,6 +575,7 @@ export function AssessmentSheet({
                       </span>
                     </FieldLabel>
                     <ToggleGroup
+                      disabled={locked}
                       variant="outline"
                       spacing={2}
                       aria-labelledby="assessment-level-label"
@@ -622,18 +598,30 @@ export function AssessmentSheet({
                     {fieldErrors.careLevel && <FieldError>{fieldErrors.careLevel}</FieldError>}
                     {/* Có yêu cầu đổi mức đang chờ: luôn cho Bác sĩ thấy mức người đại diện mong muốn (chỉ tham khảo, không chọn sẵn, Q-307) */}
                     {requestedLevel && !isInitial && (
-                      <p className="type-caption text-muted-foreground">
-                        {`Người đại diện mong muốn: ${labelOf(CARE_LEVELS, requestedLevel)} (yêu cầu điều chỉnh hợp đồng)`}
+                      <p className="type-body-sm text-muted-foreground">
+                        <strong className="font-semibold text-foreground">Người đại diện mong muốn:</strong>
+                        {` ${labelOf(CARE_LEVELS, requestedLevel)} (yêu cầu điều chỉnh hợp đồng)`}
                       </p>
                     )}
                     {/* Q-565: mức vừa chọn khác mức người đại diện đề nghị thì báo ngay và hỏi quyết định của người đại diện */}
                     {needsDecision && (
                       <Alert role="group" aria-label="Quyết định của người đại diện">
-                        <AlertTriangle aria-hidden="true" />
-                        <AlertTitle>{`Khác mức người đại diện mong muốn (${labelOf(CARE_LEVELS, requestedLevel)})`}</AlertTitle>
+                        <AlertTriangle aria-hidden="true" className="text-warning-foreground!" />
+                        <AlertTitle className="text-warning-foreground">{`Khác mức người đại diện mong muốn (${labelOf(CARE_LEVELS, requestedLevel)})`}</AlertTitle>
                         <AlertDescription className="flex flex-col gap-2">
-                          <span>Cần trao đổi lại với người đại diện.</span>
-                          {DECISIONS.map(([value, label]) => (
+                          <span>
+                            {sameAsContract ? (
+                              <>
+                                <strong className="font-semibold text-foreground">
+                                  {`Mức đánh giá trùng mức hiện tại (${labelOf(CARE_LEVELS, form.careLevel)}): không cần đổi mức.`}
+                                </strong>{' '}
+                                Trao đổi với người đại diện để hủy yêu cầu.
+                              </>
+                            ) : (
+                              'Cần trao đổi lại với người đại diện.'
+                            )}
+                          </span>
+                          {DECISIONS.filter(([value]) => !(sameAsContract && value === 'FOLLOW_ASSESSMENT')).map(([value, label]) => (
                             <Button
                               key={value}
                               type="button"
@@ -708,6 +696,7 @@ export function AssessmentSheet({
                         />
                       </CollapsibleTrigger>
                       <CollapsibleContent className="flex flex-col gap-5">
+                        <fieldset disabled={locked}>
                         <ChoiceTray
                           id="assessment-basis"
                           label="Căn cứ, lý do"
@@ -716,6 +705,7 @@ export function AssessmentSheet({
                           onChange={set('basis')}
                           placeholder="Bấm để chọn hoặc gõ"
                         />
+                        </fieldset>
                       </CollapsibleContent>
                     </Collapsible>
                   )}
@@ -744,7 +734,7 @@ export function AssessmentSheet({
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-3 border-t px-6 py-4">
-            {state === 'ready' && (
+            {state === 'ready' && !locked && (
               <Button
                 type="button"
                 variant="ghost"
@@ -761,17 +751,19 @@ export function AssessmentSheet({
             <span className="flex-1" />
             {state === 'ready' && (
               <>
-                <Button type="submit" form={FORM_ID} variant="outline" className="h-11" disabled={busy}>
-                  {busy ? 'Đang lưu…' : 'Lưu nháp'}
-                </Button>
+                {!locked && (
+                  <Button type="submit" form={FORM_ID} variant="outline" className="h-11" disabled={busy}>
+                    {busy ? 'Đang lưu…' : 'Lưu nháp'}
+                  </Button>
+                )}
                 {canConfirm && (
                   <Button
                     type="button"
                     className="h-11"
-                    disabled={busy || (needsDecision && !decision)}
+                    disabled={busy || (needsDecision && !decision) || (locked && !needsDecision)}
                     onClick={confirm}
                   >
-                    {confirmedOnly ? 'Ghi quyết định' : 'Xác nhận đánh giá'}
+                    {confirmedOnly || locked ? 'Ghi quyết định' : 'Xác nhận đánh giá'}
                   </Button>
                 )}
               </>
