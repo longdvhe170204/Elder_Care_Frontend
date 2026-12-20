@@ -209,9 +209,6 @@ export function LoginPage({ onNavigate = goTo }) {
               Quên mật khẩu? Liên hệ Quản lý viện để được cấp lại.
             </p>
           )}
-          <p className="text-center text-xs text-muted-foreground">
-            Người thân, người cao tuổi đăng nhập trên ứng dụng di động Elder_Care.
-          </p>
         </>
       )}
     </LoginShell>

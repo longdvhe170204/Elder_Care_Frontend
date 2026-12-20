@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { getApprovalRequestsById, getMeWorkItems } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { formatDate } from '@/common/dateTime'
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
+import { formatDate, formatDateTime } from '@/common/dateTime'
+import { typeLabel as alertTypeLabel } from '@/features/alerts/alertView'
 import { actorLabel, amountText, typeLabel } from '@/features/approval-requests/approvalStatus'
 import { subjectText, useRequestSubject } from '@/features/approval-requests/requestSubject'
 import { ReassessSheet } from '@/features/assessments/ReassessSheet'
@@ -11,12 +13,15 @@ import { BedAllocationSheet } from '@/features/beds/BedAllocationSheet'
 import { AdmissionTasksSheet } from '@/features/residents/AdmissionTasksSheet'
 
 // Việc của tôi (000 FR-073 → FR-076, T118; chủ dự án duyệt 2026-11-29): thẻ đầu Tổng quan, thay thẻ "Cần chú ý" (chỉ tiêu
-// cần chú ý chuyển lên đầu thẻ Tình hình). Trên là việc đang chờ bạn do backend tính lúc xem (GET /me/work-items), nhóm
-// theo luồng; chỉ việc cần xử lý, không liệt kê thông báo chưa xem (chủ dự án 2026-11-29, thông báo ở mục menu Thông báo).
+// cần chú ý chuyển lên đầu thẻ Tình hình). Trên là việc đang chờ bạn do backend tính lúc xem (GET /me/work-items), giữ
+// thứ tự ưu tiên; chỉ việc cần xử lý, không liệt kê thông báo chưa xem (chủ dự án 2026-11-29, thông báo ở mục menu Thông báo).
 // Bấm Mở để xử lý ngay: lượt tiếp nhận mở màn Hồ sơ tiếp nhận, trừ việc chỉ còn Thu tiền ban đầu (Kế toán) mở thẳng popup
 // ghi nhận tiền tại chỗ (chủ dự án 2026-12-01);
 // người cao tuổi (người không xem được lượt đăng ký) mở theo bước đầu của việc: đánh giá đầu vào mở khung Việc tiếp nhận,
 // phân bổ giường (Trưởng tầng) mở khung phân bổ giường tại chỗ, người thân mở màn Người thân và quyền.
+
+const PREVIEW_LIMIT = 5
+const PRIORITIES = { CRITICAL: 'Khẩn cấp', HIGH: 'Cao', MEDIUM: 'Trung bình', NORMAL: 'Thông thường' }
 
 const FLOW_LABELS = {
   ADMISSION: 'Tiếp nhận',
@@ -121,13 +126,23 @@ const APP_ONLY = new Set(['BED'])
 
 function WorkRow({ item, title = item.title, detail, onOpen }) {
   const appOnly = APP_ONLY.has(item.subject.type)
+  const action = detail ?? item.steps.map((s) => STEP_LABELS[s] ?? s).join(', ')
+  const caption =
+    item.flow === 'ALERT'
+      ? `${item.alertTypeName ?? alertTypeLabel(item.alertType)} · ${formatDateTime(item.since)} · ${action}`
+      : `${action} · chờ từ ${formatDate(item.since)}${appOnly ? ' · Làm trên app' : ''}`
   return (
     <div className="flex items-center gap-3 border-t px-2 py-2.5 first-of-type:border-t-0">
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col wrap-anywhere">
+        {item.priority && !['ALERT', 'INCIDENT'].includes(item.flow) && (
+          <span
+            className={`type-caption font-semibold ${item.priority === 'CRITICAL' ? 'text-destructive' : 'text-primary'}`}
+          >
+            {PRIORITIES[item.priority]}
+          </span>
+        )}
         <span className="type-body">{title}</span>
-        <span className="type-caption text-muted-foreground">
-          {`${detail ?? item.steps.map((s) => STEP_LABELS[s] ?? s).join(', ')} · chờ từ ${formatDate(item.since)}${appOnly ? ' · Làm trên app' : ''}`}
-        </span>
+        <span className="type-caption text-muted-foreground">{caption}</span>
       </span>
       {!appOnly && (
         <Button
@@ -172,20 +187,61 @@ function ApprovalRow({ item, onOpen }) {
   )
 }
 
-function WorkGroup({ flow, items, onOpen }) {
-  const label = `${FLOW_LABELS[flow] ?? flow} (${items.length})`
-  return (
-    <div role="group" aria-label={label} className="flex flex-col">
-      <h3 className="type-label">{label}</h3>
-      {items.map((item) => {
+// Chỉ nhóm các dòng liền nhau để không đảo thứ tự ưu tiên từ API.
+function WorkList({ items, onOpen }) {
+  const groups = []
+  for (const item of items) {
+    if (groups.at(-1)?.flow !== item.flow) groups.push({ flow: item.flow, rows: [] })
+    groups.at(-1).rows.push(item)
+  }
+  return groups.map(({ flow, rows }) => (
+    <div
+      key={`${flow}:${rows[0].subject.type}:${rows[0].subject.id}`}
+      role="group"
+      aria-label={`${FLOW_LABELS[flow] ?? flow} (${rows.length})`}
+    >
+      {rows.map((item) => {
         const Row = item.subject.type === 'APPROVAL_REQUEST' ? ApprovalRow : WorkRow
         return <Row key={`${item.subject.type}:${item.subject.id}`} item={item} onOpen={onOpen} />
       })}
     </div>
+  ))
+}
+
+function AllWork({ items, onOpen, onClose }) {
+  const [priority, setPriority] = useState('')
+  const visible = priority ? items.filter((item) => item.priority === priority) : items
+  return (
+    <Sheet open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent className="overflow-hidden sm:max-w-xl">
+        <SheetHeader>
+          <SheetTitle className="type-title">Việc của tôi ({items.length})</SheetTitle>
+          <SheetDescription>Mức ưu tiên cao hơn hiện trước. Cùng mức, việc chờ lâu hơn hiện trước.</SheetDescription>
+          <select
+            aria-label="Mức ưu tiên"
+            className="min-h-11 rounded-lg border bg-background px-3"
+            value={priority}
+            onChange={(event) => setPriority(event.target.value)}
+          >
+            <option value="">Tất cả mức ưu tiên</option>
+            {Object.entries(PRIORITIES).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </SheetHeader>
+        <div className="min-h-0 divide-y overflow-y-auto px-4 pb-4">
+          {!visible.length && <p>Không có việc ở mức này.</p>}
+          <WorkList items={visible} onOpen={onOpen} />
+        </div>
+      </SheetContent>
+    </Sheet>
   )
 }
 
 export function MyWork({ onNavigate, reloadKey }) {
+  const [showAll, setShowAll] = useState(false)
   const [work, setWork] = useState(null)
   const [tasksFor, setTasksFor] = useState(null)
   const [bedFor, setBedFor] = useState(null)
@@ -205,6 +261,7 @@ export function MyWork({ onNavigate, reloadKey }) {
   }, [reloadKey, reload])
 
   function open(item) {
+    setShowAll(false)
     if (item.flow === 'ADMISSION' && item.steps.length === 1 && item.steps[0] === 'DEPOSIT') {
       const [fullName, profileCode] = item.title.split(' · ')
       setPaymentFor({ id: item.residentId, fullName, profileCode })
@@ -242,20 +299,23 @@ export function MyWork({ onNavigate, reloadKey }) {
   }
 
   const items = work?.items ?? []
-  const flows = [...new Set(items.map((i) => i.flow))]
   return (
     <Card role="region" aria-labelledby="dashboard-my-work">
-      <CardHeader>
+      <CardHeader className="flex flex-wrap items-center justify-between">
         <CardTitle id="dashboard-my-work" className="type-card-title">
           {items.length > 0 ? `Việc của tôi (${items.length})` : 'Việc của tôi'}
         </CardTitle>
+        {items.length > PREVIEW_LIMIT && (
+          <Button variant="ghost" size="sm" onClick={() => setShowAll(true)}>
+            Xem tất cả
+          </Button>
+        )}
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+      <CardContent className="divide-y">
         {items.length === 0 && <p className="type-body text-success-foreground">Không có việc chờ bạn.</p>}
-        {flows.map((flow) => (
-          <WorkGroup key={flow} flow={flow} items={items.filter((i) => i.flow === flow)} onOpen={open} />
-        ))}
+        <WorkList items={items.slice(0, PREVIEW_LIMIT)} onOpen={open} />
       </CardContent>
+      {showAll && <AllWork items={items} onOpen={open} onClose={() => setShowAll(false)} />}
       {bedFor && (
         <BedAllocationSheet
           resident={bedFor}
