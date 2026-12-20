@@ -19,7 +19,6 @@ import { COST_TYPE, FLAGS, STATEMENT_STATUS, excess, money, periodLabel } from '
 
 const STATUS_TONE = { OPEN: 'attention', AWAITING_FINALIZATION: 'occupied', FINALIZED: 'settled' }
 const CONFIRM = {
-  SUBMIT: 'Xác nhận gửi chốt',
   FINALIZE: 'Xác nhận duyệt và chốt',
   RETURN: 'Xác nhận trả lại',
 }
@@ -157,6 +156,7 @@ export function EndingCostsDialog({
       onChanged(lines[0])
       await load()
     } catch (error) {
+      setConfirming(null)
       setFailure(problemOf(error))
     } finally {
       setPending(false)
@@ -240,12 +240,6 @@ export function EndingCostsDialog({
           )}
           {data?.statements.length > 0 && <p className="type-body font-medium">Tổng cộng: {money(data.total)}</p>}
           {message && <p className="type-body-sm whitespace-pre-line">{message}</p>}
-          {confirming === 'SUBMIT' && (
-            <p className="type-body-sm">
-              Gửi {open.length} bảng đang mở cho Quản lý viện chốt? Mọi khoản Nháp chuyển Đã kiểm tra; khoản chưa có đơn
-              giá làm bảng đó không gửi được.
-            </p>
-          )}
           {confirming === 'FINALIZE' && (
             <p className="type-body-sm">
               Duyệt và chốt {awaiting.length} bảng, tổng {money(awaiting.reduce((sum, s) => sum + (s.total ?? 0), 0))}?
@@ -279,12 +273,12 @@ export function EndingCostsDialog({
           )}
         </DialogDescription>
         <DialogFooter className="flex-wrap gap-2">
-          {confirming ? (
+          {confirming && confirming !== 'SUBMIT' ? (
             <>
               <Button variant="outline" className="h-11" disabled={pending} onClick={() => setConfirming(null)}>
                 Quay lại
               </Button>
-              <Button className="h-11" disabled={pending} onClick={confirming === 'SUBMIT' ? submitAll : decide}>
+              <Button className="h-11" disabled={pending} onClick={decide}>
                 {CONFIRM[confirming]}
               </Button>
             </>
@@ -316,16 +310,11 @@ export function EndingCostsDialog({
                 </>
               ) : (
                 <>
-                  <Button
-                    variant="outline"
-                    className="h-11"
-                    disabled={pending || open.length === 0}
-                    onClick={() => ask('SUBMIT')}
-                  >
-                    Gửi chốt
-                  </Button>
-                  <Button className="h-11" onClick={onClose}>
+                  <Button variant="outline" className="h-11" onClick={onClose}>
                     Đóng
+                  </Button>
+                  <Button className="h-11" disabled={pending || open.length === 0} onClick={() => ask('SUBMIT')}>
+                    Gửi chốt
                   </Button>
                 </>
               )}
@@ -333,6 +322,24 @@ export function EndingCostsDialog({
           )}
         </DialogFooter>
         <ProblemDialog problem={failure} />
+        {/* Nhóm yêu cầu 2026-12-20: Gửi chốt hỏi lại ở hộp riêng, không đồng ý thì không gửi */}
+        <Dialog open={confirming === 'SUBMIT'} onOpenChange={(next) => !next && !pending && setConfirming(null)}>
+          <DialogContent showCloseButton={false}>
+            <DialogTitle>Xác nhận gửi chốt</DialogTitle>
+            <DialogDescription className="text-foreground">
+              Gửi {open.length} bảng, tổng {money(open.reduce((sum, s) => sum + (s.total ?? 0), 0))} cho Quản lý viện
+              duyệt và chốt? Quản lý viện có thể trả lại nếu cần sửa.
+            </DialogDescription>
+            <DialogFooter>
+              <Button variant="outline" className="h-11" disabled={pending} onClick={() => setConfirming(null)}>
+                Không gửi
+              </Button>
+              <Button className="h-11" disabled={pending} onClick={submitAll}>
+                Đồng ý gửi
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </DialogContent>
     </Dialog>
   )

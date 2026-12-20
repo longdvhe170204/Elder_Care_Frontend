@@ -286,7 +286,9 @@ export function StatementDetail({
                   {item.description || 'Khoản chưa có mô tả'}
                 </Button>
                 <p className="type-body-sm tabular-nums text-muted-foreground">
-                  {item.quantity} {item.unit} × {item.unitPrice == null ? 'Chưa có đơn giá' : money(item.unitPrice)}
+                  {item.quantity} {item.unit}
+                  {/* Khoản mua hộ có số tiền thực mua, không có đơn giá: chỉ báo thiếu khi chưa tính được tiền */}
+                  {item.unitPrice != null ? ` × ${money(item.unitPrice)}` : item.amount == null && ' × Chưa có đơn giá'}
                   {/* Góp ý demo BF-10 (2026-12-01): phí lưu trú tháng cuối chia theo số ngày (15.7) */}
                   {item.costType === 'RESIDENCY_FEE' &&
                     item.unitPrice != null &&

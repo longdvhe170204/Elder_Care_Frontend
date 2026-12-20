@@ -749,7 +749,10 @@ async function openGather() {
       <ChargesPage statementId={31} />
     </PermissionsProvider>,
   )
-  return screen.findByRole('dialog', { name: 'Chi phí kết thúc lưu trú' })
+  const dialog = await screen.findByRole('dialog', { name: 'Chi phí kết thúc lưu trú' })
+  // Popup hiện trước khi tải xong các kỳ; chờ số liệu thì nút lệnh mới bật
+  await within(dialog).findByText(/^Tổng cộng:/)
+  return dialog
 }
 
 it('quanLyVien_duyetVaChotMoiKyTrongMotPopup', async () => {
@@ -808,4 +811,19 @@ it('quanLyVien_bangThuong_vanMoChiTietTungBang', async () => {
   )
   expect(await screen.findByRole('button', { name: 'Duyệt và chốt bảng' })).toBeInTheDocument()
   expect(screen.queryByRole('dialog', { name: 'Chi phí kết thúc lưu trú' })).toBeNull()
+})
+
+it('khoanMuaHo_coSoTienKhongDonGia_khongBaoThieuDonGia', async () => {
+  permissions(true)
+  statement = {
+    ...statement,
+    items: [{ ...manual, costType: 'PURCHASE_ASSISTANCE', unit: 'mục', unitPrice: null, amount: 450000 }, missing],
+  }
+  render(
+    <PermissionsProvider>
+      <ChargesPage statementId={31} />
+    </PermissionsProvider>,
+  )
+  expect(await screen.findByText('1 mục')).toBeInTheDocument()
+  expect(screen.getAllByText(/Chưa có đơn giá/)).toHaveLength(1)
 })
