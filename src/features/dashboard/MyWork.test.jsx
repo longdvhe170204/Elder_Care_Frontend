@@ -36,6 +36,45 @@ beforeEach(() => {
 })
 
 describe('MyWork', () => {
+  it('hiển thị loại cảnh báo, giờ phát sinh tại Việt Nam và tên loại thủ công', async () => {
+    const items = Array.from({ length: 6 }, (_, id) => ({
+      flow: 'ALERT',
+      subject: { type: 'ALERT', id },
+      steps: ['RECEIVE_ALERT'],
+      title: 'Cảnh báo ' + id,
+      since: '2026-12-20T19:05:00Z',
+      alertType: id === 5 ? 'FALL' : 'CHI_SO',
+      alertTypeName: id === 5 ? 'Té ngã' : null,
+    }))
+    api.on('GET', '/me/work-items', json(200, { total: 6, items }))
+    render(<MyWork />)
+    const all = await screen.findByRole('button', { name: 'Xem tất cả' })
+    expect(screen.getAllByText('Chỉ số vượt ngưỡng · 21/12/2026 02:05 · Tiếp nhận')).toHaveLength(5)
+    fireEvent.click(all)
+    expect(await screen.findByText('Té ngã · 21/12/2026 02:05 · Tiếp nhận')).toBeInTheDocument()
+  })
+
+  it('FR_076 giữ thứ tự xen kẽ, xem trước năm việc và lọc toàn bộ danh sách', async () => {
+    const items = ['ALERT', 'INCIDENT', 'ALERT', 'INCIDENT', 'ALERT', 'INCIDENT'].map((flow, id) => ({
+      flow,
+      subject: { type: flow, id },
+      steps: ['RECEIVE_' + flow],
+      since: '2026-12-15T02:00:00Z',
+      title: 'Việc ' + id,
+      priority: id < 3 ? 'CRITICAL' : 'MEDIUM',
+    }))
+    api.on('GET', '/me/work-items', json(200, { total: 6, items }))
+    render(<MyWork />)
+    const all = await screen.findByRole('button', { name: 'Xem tất cả' })
+    expect(screen.getAllByText(/^Việc [0-9]/).map((el) => el.textContent)).toEqual(
+      items.slice(0, 5).map((i) => i.title),
+    )
+    fireEvent.click(all)
+    const popup = within(await screen.findByRole('dialog'))
+    fireEvent.change(popup.getByRole('combobox'), { target: { value: 'MEDIUM' } })
+    expect(popup.getAllByText(/^Việc [0-9]/).map((el) => el.textContent)).toEqual(['Việc 3', 'Việc 4', 'Việc 5'])
+  })
+
   it('viecChoBan_nhomTheoLuong_tenBuoc_moManXuLy', async () => {
     api.on('GET', '/me/work-items', json(200, ITEMS))
     const onNavigate = vi.fn()
@@ -284,6 +323,8 @@ describe('MyWork', () => {
 
     const costs = await screen.findByRole('group', { name: 'Chốt chi phí (1)' })
     expect(within(costs).getByText('Chốt hoặc trả lại · chờ từ 15/12/2026')).toBeInTheDocument()
+    expect(screen.queryByText('ALERT 2')).toBeNull()
+    const seeAll = screen.getByRole('button', { name: 'Xem tất cả' })
     const opens = [
       ['COST_PERIOD 1', 'charges', { periodId: 1 }],
       ['PURCHASE_ASSISTANCE_REQUEST 81', 'charges', { workspace: 'purchases', purchaseId: 81 }],
@@ -293,7 +334,13 @@ describe('MyWork', () => {
       ['CALL_REMINDER 3', 'notifications', undefined],
     ]
     for (const [title, page, params] of opens) {
-      fireEvent.click(screen.getByRole('button', { name: `Mở ${title}` }))
+      if (['ALERT 2', 'INCIDENT 5'].includes(title)) {
+        fireEvent.click(seeAll)
+        const dialog = await screen.findByRole('dialog')
+        fireEvent.click(within(dialog).getByRole('button', { name: `Mở ${title}` }))
+      } else {
+        fireEvent.click(screen.getByRole('button', { name: `Mở ${title}` }))
+      }
       expect(onNavigate).toHaveBeenLastCalledWith(page, params)
     }
     // Web không có màn xác nhận giường: nêu việc, không có nút Mở
