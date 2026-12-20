@@ -479,7 +479,14 @@ export function ResidentDetail({
         </div>
       </form>
     ) : null
-  const partBody = <PartContent part={part} residentId={residentId} profile={profile} onChanged={changed} />
+  const partBody = (
+    <PartContent
+      part={part}
+      residentId={residentId}
+      profile={profile}
+      onChanged={changed}
+    />
+  )
   const backToProfile = () => {
     setPartOpen(false)
     load()

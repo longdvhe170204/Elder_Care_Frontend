@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { pickResident } from '@/test/pickResident'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import {
   getCostsBillingSources,
   getCostsResidentsByResidentIdEndingCosts,
@@ -177,7 +177,10 @@ async function gatherForEnding() {
   render(<BillingSources preset={{ residentId: 42, until: '2026-11-28' }} />)
   await screen.findByText(/Khoảng ngày: 01\/11\/2026/)
   fireEvent.click(screen.getByRole('button', { name: 'Gom toàn bộ chi phí chưa lập' }))
-  return screen.findByRole('dialog', { name: 'Chi phí kết thúc lưu trú' })
+  const dialog = await screen.findByRole('dialog', { name: 'Chi phí kết thúc lưu trú' })
+  // Popup hiện trước khi tải xong các kỳ; chờ số liệu thì nút lệnh mới bật
+  await within(dialog).findByText(/^Tổng cộng:/)
+  return dialog
 }
 
 it('Q556_gomKetThuc_hienMoiKhoanTheoKy', async () => {
@@ -196,9 +199,17 @@ it('Q556_gomKetThuc_hienMoiKhoanTheoKy', async () => {
 it('Q556_guiChotTatCa_chiGuiBangDangMoSauXacNhan', async () => {
   postCostsStatementsBatchSubmitForFinalization.mockResolvedValue({ data: { succeededIds: [8], skipped: [] } })
   await gatherForEnding()
-  fireEvent.click(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt tất cả' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi chốt' }))
   expect(postCostsStatementsBatchSubmitForFinalization).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận gửi chốt' }))
+  // Không đồng ý thì đóng hộp xác nhận, không gửi
+  let confirm = await screen.findByRole('dialog', { name: 'Xác nhận gửi chốt' })
+  expect(confirm).toHaveTextContent(/Gửi 1 bảng, tổng 1\.000\.000/)
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Không gửi' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Xác nhận gửi chốt' })).toBeNull())
+  expect(postCostsStatementsBatchSubmitForFinalization).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi chốt' }))
+  confirm = await screen.findByRole('dialog', { name: 'Xác nhận gửi chốt' })
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Đồng ý gửi' }))
   await waitFor(() => expect(postCostsStatementsBatchSubmitForFinalization).toHaveBeenCalled())
   expect(postCostsStatementsBatchSubmitForFinalization.mock.calls[0][0].body).toEqual({ statementIds: [8] })
   expect(await screen.findByText('Đã gửi Quản lý viện chốt 1 bảng.')).toBeInTheDocument()

@@ -17,12 +17,12 @@ const row = (status, progress = {}) => ({
 describe('BF-09 việc tiếp theo của bảng chi phí', () => {
   // Q-555 (2026-12-18): không còn bước kiểm tra; bảng mở chỉ còn việc gửi chốt, trừ khi có khoản thiếu đơn giá
   it('Q555_bangMo_conNhap_hanhChinhGuiChotLuon', () => {
-    expect(nextStep(row('OPEN', { draftItems: 3 }))).toEqual({ actor: 'OFFICE_STAFF', text: 'Gửi Quản lý viện chốt' })
+    expect(nextStep(row('OPEN', { draftItems: 3 }))).toEqual({ actor: 'OFFICE_STAFF', text: 'Gửi chốt' })
   })
 
   it('Q555_bangMo_thieuDonGia_boSungTruocKhiGui', () => {
     expect(nextStep(row('OPEN', { draftItems: 3, unpricedItems: 1 })).text).toBe(
-      'Bổ sung đơn giá cho 1 khoản rồi gửi Quản lý viện chốt',
+      'Bổ sung đơn giá cho 1 khoản rồi gửi chốt',
     )
   })
 

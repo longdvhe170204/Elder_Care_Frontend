@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Pager } from '@/common/Pager'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { formatDate } from '@/common/dateTime'
 import { openFile, uploadFile } from '@/common/files'
@@ -240,6 +241,8 @@ const STATUS_DOT = {
   ACTIVE: 'bg-success-foreground',
 }
 
+const ADDENDA_PER_PAGE = 5
+
 // Chi tiết hợp đồng (audit BF-01 2026-11-27, chủ dự án duyệt bản phác): đầu khung số hợp đồng và chấm trạng thái; phần lệnh
 // (Nộp bản scan, Hủy, Gửi duyệt điều khoản) mở ngay dưới đầu khung; thông tin hai cột;
 // Chi phí có đơn giá và tổng phí cố định theo kỳ ("Mỗi tháng", "Mỗi ngày", "Mỗi buổi"); Đặt cọc "Cần … · đã thu …"; chân khung: "Hủy hợp đồng…" chữ đỏ bên trái, lệnh khác bên
@@ -262,6 +265,10 @@ export function ContractDetail({
 }) {
   const [deposit, setDeposit] = useState(null)
   const [addenda, setAddenda] = useState([])
+  const signedAddenda = addenda.filter((a) => !['CANCELLED', 'PENDING_SIGNATURE'].includes(a.status))
+  const [addendaPage, setAddendaPage] = useState(0)
+  const addendaPages = Math.ceil(signedAddenda.length / ADDENDA_PER_PAGE)
+  const shownAddendaPage = Math.max(0, Math.min(addendaPage, addendaPages - 1))
   const [current, setCurrent] = useState(null)
   const [terms, setTerms] = useState([])
   const [mode, setMode] = useState(null)
@@ -291,7 +298,10 @@ export function ContractDetail({
   const shown = { ...contract, ...(current?.content ?? {}) }
   const services = shown.services ?? []
   const prices = usePriceVersions(services.map((s) => s.serviceId))
-  const priceOf = (id) => (prices[id] ? priceOn(prices[id], shown.startDate ?? vietnamToday()) : undefined)
+  // Đơn giá đã ghi của phiên bản đang hiệu lực (phụ lục ghi giá lúc áp dụng); chưa có thì theo bảng giá ngày bắt đầu
+  const recorded = Object.fromEntries((current?.recordedUnitPrices ?? []).map((r) => [r.serviceId, r.unitPrice]))
+  const priceOf = (id) =>
+    recorded[id] ?? (prices[id] ? priceOn(prices[id], shown.startDate ?? vietnamToday()) : undefined)
   const lines = services.map((s) => ({
     type: catalog[s.serviceId]?.type,
     billingPeriod: catalog[s.serviceId]?.billingPeriod,
@@ -310,33 +320,34 @@ export function ContractDetail({
       : (deposit.requiredAmount ?? null)
   const initialCost = advance != null && depositRequired != null ? advance + depositRequired : null
 
-  // Loại phòng, dịch vụ đăng ký ghi bằng tên (4b, chủ dự án duyệt 2026-11-21); không đọc được danh mục thì ghi "mã …"
+  // Loại phòng, dịch vụ đăng ký ghi bằng tên (4b, chủ dự án duyệt 2026-11-21); không đọc được danh mục thì ghi "mã …".
+  // Theo nội dung đang hiệu lực (phụ lục có thể thêm loại phòng, dịch vụ), không theo bản gốc (kiểm thử 2026-12-20)
   useEffect(() => {
     let cancelled = false
-    if (contract.roomTypeId)
+    if (shown.roomTypeId)
       getRoomTypes({ query: {} })
-        .then(({ data }) => !cancelled && setRoomTypeName(data.find((t) => t.id === contract.roomTypeId)?.name ?? null))
+        .then(({ data }) => !cancelled && setRoomTypeName(data.find((t) => t.id === shown.roomTypeId)?.name ?? null))
         .catch(() => {})
-    if (contract.services?.length)
+    if (shown.services?.length)
       getServices({ query: {} })
         .then(({ data }) => !cancelled && setCatalog(Object.fromEntries(data.map((s) => [s.id, s]))))
         .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [contract.roomTypeId, contract.services?.length])
+  }, [shown.roomTypeId, shown.services?.length])
 
   useEffect(() => {
     let cancelled = false
     if (active)
       getContractsByIdContent({ path: { id: contract.id }, query: { date: vietnamToday() } })
         .then(({ data }) => !cancelled && setCurrent(data))
-        .catch(() => {})
+        .catch(() => !cancelled && setCurrent({}))
     getContractsByIdDeposit({ path: { id: contract.id } })
       .then(({ data }) => !cancelled && setDeposit(data))
       .catch(() => {})
     getContractsByIdAddenda({ path: { id: contract.id } })
-      .then(({ data }) => !cancelled && setAddenda(data))
+      .then(({ data }) => !cancelled && setAddenda([...data].sort((a, b) => (a.addendumNo ?? 0) - (b.addendumNo ?? 0))))
       .catch(() => {})
     if (draft)
       getContractsByIdNonStandardTerms({ path: { id: contract.id } })
@@ -461,26 +472,29 @@ export function ContractDetail({
       {contract.overdueSince && (
         <p className="type-body-sm text-destructive">{`Quá hạn từ ${formatDate(contract.overdueSince)}`}</p>
       )}
-      <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-        <Info label="Loại lưu trú">{labelOf(RESIDENCE_TYPES, shown.residenceType)}</Info>
-        <Info label="Thời gian">
-          {`Từ ${formatDate(shown.startDate)}${shown.endDate ? ` đến ${formatDate(shown.endDate)}` : ''}`}
-        </Info>
-        {/* Kiểm thử bán trú 2026-12-09: lịch đến đã lưu ở hợp đồng nhưng màn xem không hiện, Hành chính không xem lại được */}
-        {shown.residenceType === 'DAY_CARE' && (
-          <Info label="Lịch đến">
-            {shown.arrivalSchedule?.length ? arrivalScheduleLabel(shown.arrivalSchedule) : 'Chưa có lịch đến'}
+      {/* Chưa đọc xong nội dung đang hiệu lực thì chưa hiện, tránh chớp giá trị bản gốc (kiểm thử 2026-12-20) */}
+      {active && current === null ? (
+        <p className="type-body-sm text-muted-foreground">Đang tải nội dung hợp đồng</p>
+      ) : (
+        <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          <Info label="Loại lưu trú">{labelOf(RESIDENCE_TYPES, shown.residenceType)}</Info>
+          <Info label="Thời gian">
+            {`Từ ${formatDate(shown.startDate)}${shown.endDate ? ` đến ${formatDate(shown.endDate)}` : ''}`}
           </Info>
-        )}
-        <Info label="Mức chăm sóc">{labelOf(CARE_LEVELS, shown.careLevel)}</Info>
-        <Info label="Kỳ tính phí lưu trú">{labelOf(BILLING_PERIODS, shown.residencyFeeBillingPeriod)}</Info>
-        {contract.roomTypeId && (
-          <Info label="Loại phòng">{roomTypeName ?? `Loại phòng mã ${contract.roomTypeId}`}</Info>
-        )}
-        {bed && <Info label="Giường đã phân bổ">{bedText(bed.location)}</Info>}
-        {contract.signedDate && <Info label="Ngày ký">{formatDate(contract.signedDate)}</Info>}
-        {contract.terminationReason && <Info label="Lý do chấm dứt">{contract.terminationReason}</Info>}
-      </div>
+          {/* Kiểm thử bán trú 2026-12-09: lịch đến đã lưu ở hợp đồng nhưng màn xem không hiện, Hành chính không xem lại được */}
+          {shown.residenceType === 'DAY_CARE' && (
+            <Info label="Lịch đến">
+              {shown.arrivalSchedule?.length ? arrivalScheduleLabel(shown.arrivalSchedule) : 'Chưa có lịch đến'}
+            </Info>
+          )}
+          <Info label="Mức chăm sóc">{labelOf(CARE_LEVELS, shown.careLevel)}</Info>
+          <Info label="Kỳ tính phí lưu trú">{labelOf(BILLING_PERIODS, shown.residencyFeeBillingPeriod)}</Info>
+          {shown.roomTypeId && <Info label="Loại phòng">{roomTypeName ?? `Loại phòng mã ${shown.roomTypeId}`}</Info>}
+          {bed && <Info label="Giường đã phân bổ">{bedText(bed.location)}</Info>}
+          {contract.signedDate && <Info label="Ngày ký">{formatDate(contract.signedDate)}</Info>}
+          {contract.terminationReason && <Info label="Lý do chấm dứt">{contract.terminationReason}</Info>}
+        </div>
+      )}
       {mismatch && (
         <p className="type-body-sm rounded-md border border-warning-foreground/40 bg-warning px-3 py-2 text-warning-foreground">
           {mismatch}
@@ -488,7 +502,10 @@ export function ContractDetail({
       )}
       {current?.addendumId && (
         <p className="type-caption text-muted-foreground">
-          {`Theo phụ lục hiệu lực từ ${formatDate(current.effectiveFrom)}; bản gốc giữ nguyên.`}
+          {(() => {
+            const no = addenda.find((a) => a.id === current.addendumId)?.addendumNo
+            return `Đang áp dụng theo phụ lục${no != null ? ` ${String(no).padStart(2, '0')}` : ''} từ ${formatDate(current.effectiveFrom)}`
+          })()}
         </p>
       )}
       {services.length > 0 && (
@@ -569,8 +586,9 @@ export function ContractDetail({
           </ul>
         </section>
       )}
-      {addenda.length > 0 && (
-        // Kiểm thử BF-08 2026-12-18: phụ lục kẻ bảng; xem bản in (màn In phụ lục, thẻ mới) và bản đã ký (tệp đã tải lên)
+      {signedAddenda.length > 0 && (
+        // Kiểm thử BF-08 2026-12-18: phụ lục kẻ bảng, xem bản đã ký (tệp đã tải lên). D chốt 2026-12-20: chỉ hiện phụ lục
+        // đã ký, bỏ Chờ ký và Đã hủy (in phụ lục ở màn Điều chỉnh hợp đồng)
         <section className="flex flex-col gap-2">
           <h3 id="contract-addenda" className="type-label">
             Phụ lục
@@ -579,58 +597,52 @@ export function ContractDetail({
             <Table aria-labelledby="contract-addenda" className="type-body-sm">
               <TableHeader>
                 <TableRow className="bg-muted/50">
-                  <TableHead className="w-12">Số</TableHead>
-                  <TableHead className="w-24">Hiệu lực</TableHead>
-                  <TableHead>Nội dung thay đổi</TableHead>
-                  <TableHead className="w-28">Trạng thái</TableHead>
-                  <TableHead className="w-28">Xem</TableHead>
+                  <TableHead className="w-16 px-4">Số</TableHead>
+                  <TableHead className="w-32 px-4">Hiệu lực</TableHead>
+                  <TableHead className="px-4">Nội dung thay đổi</TableHead>
+                  <TableHead className="w-36 px-4">Trạng thái</TableHead>
+                  <TableHead className="w-36 px-4">Xem</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {addenda.map((a) => {
+                {signedAddenda
+                  .slice(shownAddendaPage * ADDENDA_PER_PAGE, (shownAddendaPage + 1) * ADDENDA_PER_PAGE)
+                  .map((a) => {
                   const no = a.addendumNo != null ? String(a.addendumNo).padStart(2, '0') : null
                   const name = no ? `phụ lục số ${no}` : `phụ lục hiệu lực ${formatDate(a.effectiveDate)}`
                   return (
                     <TableRow key={a.id} className="align-top">
-                      <TableCell className="tabular-nums font-semibold">{no ?? '—'}</TableCell>
-                      <TableCell className="tabular-nums">{formatDate(a.effectiveDate)}</TableCell>
-                      <TableCell className="whitespace-normal">
-                        <dl className="flex flex-col gap-1.5">
+                      <TableCell className="px-4 py-4 tabular-nums font-semibold">{no ?? '—'}</TableCell>
+                      <TableCell className="px-4 py-4 tabular-nums">{formatDate(a.effectiveDate)}</TableCell>
+                      <TableCell className="px-4 py-4 whitespace-normal">
+                        <dl className="flex flex-col gap-4">
                           {(a.changeTypes ?? []).map((type) => (
-                            <div key={type}>
+                            <div key={type} className="flex flex-col gap-1">
                               <dt className="font-semibold text-foreground">{labelOf(CHANGE_TYPES, type)}</dt>
-                              <dd className="text-muted-foreground">
-                                {`${changeValueText(type, a.contentBefore, bedNames)} → ${changeValueText(type, a.contentAfter, bedNames)}`}
-                              </dd>
+                              {[
+                                ['Trước', changeValueText(type, a.contentBefore, bedNames, a.contentAfter)],
+                                ['Sau', changeValueText(type, a.contentAfter, bedNames)],
+                              ].map(([side, text]) => (
+                                // Mỗi mục lịch đến, loại phòng, giường một dòng (kiểm thử 2026-12-20)
+                                <dd key={side} className="grid grid-cols-[3.5rem_1fr] gap-3">
+                                  <span className="font-semibold text-foreground">{side}</span>
+                                  <span className="whitespace-pre-line text-foreground">
+                                    {text.split(/; | · /).join('\n')}
+                                  </span>
+                                </dd>
+                              ))}
                             </div>
                           ))}
                         </dl>
                       </TableCell>
-                      <TableCell>{ADDENDUM_STATUS[a.status] ?? a.status}</TableCell>
-                      <TableCell>
-                        <div className="flex flex-col items-start gap-1">
-                          {a.approvalRequestId && (
-                            <Button
-                              type="button"
-                              variant="link"
-                              className="h-auto p-0"
-                              aria-label={`Bản in ${name}`}
-                              onClick={() =>
-                                window.open(
-                                  `${window.location.pathname}#addendum-print?id=${a.approvalRequestId}`,
-                                  '_blank',
-                                  'noopener',
-                                )
-                              }
-                            >
-                              Bản in
-                            </Button>
-                          )}
+                      <TableCell className="px-4 py-4">{ADDENDUM_STATUS[a.status] ?? a.status}</TableCell>
+                      <TableCell className="px-4 py-4">
+                        <div className="flex flex-col items-start gap-2">
                           {a.signedFileId && (
                             <Button
                               type="button"
-                              variant="link"
-                              className="h-auto p-0"
+                              variant="outline"
+                              className="h-9 px-3 font-semibold"
                               aria-label={`Bản đã ký ${name}`}
                               onClick={() => openFile(a.signedFileId).catch((e) => setFailure(problemOf(e)))}
                             >
@@ -645,6 +657,7 @@ export function ContractDetail({
               </TableBody>
             </Table>
           </div>
+          <Pager page={shownAddendaPage} pages={addendaPages} setPage={setAddendaPage} label="Trang phụ lục" />
         </section>
       )}
     </div>

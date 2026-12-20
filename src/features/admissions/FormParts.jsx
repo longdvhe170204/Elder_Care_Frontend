@@ -87,7 +87,7 @@ export function ReasonField({
         aria-invalid={!!error || undefined}
       />
       {showCount && (
-        <span className="self-end type-caption tabular-nums text-muted-foreground">{`${value.length} / 2000`}</span>
+        <span className="self-end type-caption tabular-nums text-muted-foreground">{`${value.trim().length} / 2000`}</span>
       )}
       {error && <FieldError>{error}</FieldError>}
     </Field>

@@ -7,6 +7,7 @@ import { formatDate, formatDateTime } from '@/common/dateTime'
 import { typeLabel as alertTypeLabel } from '@/features/alerts/alertView'
 import { actorLabel, amountText, typeLabel } from '@/features/approval-requests/approvalStatus'
 import { subjectText, useRequestSubject } from '@/features/approval-requests/requestSubject'
+import { ReassessSheet } from '@/features/assessments/ReassessSheet'
 import { PaymentSheet } from '@/features/balance/PaymentSheet'
 import { BedAllocationSheet } from '@/features/beds/BedAllocationSheet'
 import { AdmissionTasksSheet } from '@/features/residents/AdmissionTasksSheet'
@@ -77,11 +78,12 @@ const STEP_LABELS = {
   REVISE_RECONCILIATION: 'Sửa và gửi lại phiếu',
   PUBLISH_MENU: 'Công bố hoặc trả lại',
   REVIEW_CARE_PLAN: 'Lập hoặc sửa kế hoạch chăm sóc',
-  COMPLETE_CHANGE_REQUEST: 'Hoàn thiện, xác nhận và gửi duyệt',
+  COMPLETE_CHANGE_REQUEST: 'Hoàn thiện và gửi duyệt',
   REVISE_CHANGE_REQUEST: 'Người đại diện không đồng ý: sửa, gửi lại hoặc hủy',
   SIGN_ADDENDUM: 'Ghi nhận phụ lục đã ký',
   CARE_LEVEL_ASSESSED: 'Bác sĩ đã đánh giá lại mức chăm sóc: mở phiếu để tiếp tục',
-  REASSESS_CARE_LEVEL: 'Đánh giá lại mức chăm sóc theo đề nghị hạ mức của gia đình',
+  REASSESS_CARE_LEVEL: 'Đánh giá lại mức chăm sóc theo đề nghị đổi mức của người đại diện',
+  DECIDE_CARE_LEVEL: 'Ghi quyết định của người đại diện về mức chăm sóc',
   FINALIZE_STATEMENTS: 'Chốt hoặc trả lại',
   DECIDE_PURCHASE_ASSISTANCE: 'Đồng ý hoặc từ chối',
   DECIDE_PICKUP_EXCEPTION: 'Duyệt hoặc từ chối',
@@ -243,6 +245,8 @@ export function MyWork({ onNavigate, reloadKey }) {
   const [work, setWork] = useState(null)
   const [tasksFor, setTasksFor] = useState(null)
   const [bedFor, setBedFor] = useState(null)
+  const [reassessFor, setReassessFor] = useState(null)
+  const [decideFor, setDecideFor] = useState(null)
   const [paymentFor, setPaymentFor] = useState(null)
   const [reload, setReload] = useState(0)
 
@@ -278,9 +282,9 @@ export function MyWork({ onNavigate, reloadKey }) {
         shiftId: item.subject.id,
         ...(item.residentId ? { residentId: item.residentId } : {}),
       })
-    // D yêu cầu 2026-12-19: Bác sĩ đánh giá lại mức chăm sóc mở thẳng phần Đánh giá của người cao tuổi đó
-    else if (item.steps.includes('REASSESS_CARE_LEVEL') && item.residentId)
-      onNavigate?.('residents', { residentId: item.residentId, part: 'assessment' })
+    // D yêu cầu 2026-12-19: Bác sĩ đánh giá lại mức chăm sóc mở thẳng form Đánh giá lại của người cao tuổi đó
+    else if (item.steps.includes('REASSESS_CARE_LEVEL') && item.residentId) setReassessFor(item.residentId)
+    else if (item.steps.includes('DECIDE_CARE_LEVEL') && item.residentId) setDecideFor(item)
     else if (OPEN_PAGES[item.subject.type]) {
       const [page, params] = OPEN_PAGES[item.subject.type]
       onNavigate?.(page, params?.(item.subject.id, item))
@@ -324,6 +328,33 @@ export function MyWork({ onNavigate, reloadKey }) {
             setReload((n) => n + 1)
           }}
           onOpenWaitingList={() => onNavigate?.('waiting-list')}
+        />
+      )}
+      {reassessFor !== null && (
+        <ReassessSheet
+          residentId={reassessFor}
+          onClose={() => {
+            setReassessFor(null)
+            setReload((n) => n + 1)
+          }}
+          onConfirmed={() => {
+            setReassessFor(null)
+            setReload((n) => n + 1)
+          }}
+        />
+      )}
+      {decideFor && (
+        <ReassessSheet
+          residentId={decideFor.residentId}
+          requestId={decideFor.subject.id}
+          onClose={() => {
+            setDecideFor(null)
+            setReload((n) => n + 1)
+          }}
+          onConfirmed={() => {
+            setDecideFor(null)
+            setReload((n) => n + 1)
+          }}
         />
       )}
       {paymentFor && (

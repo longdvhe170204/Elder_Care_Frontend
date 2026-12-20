@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { serviceChoices, supplementLevelError, validateChange } from './changeRequestRules'
+import { careLevelOutcome, serviceChoices, supplementLevelError, validateChange } from './changeRequestRules'
 
 it('FR_043_banTruChiDungMucCoBan', () => {
   const contract = { residenceType: 'DAY_CARE', careLevel: 'BASIC' }
@@ -98,6 +98,16 @@ describe('dòng bớt được', () => {
     const lines = [{ serviceId: 1 }, { serviceId: 2 }, { serviceId: 3 }, { serviceId: 4 }]
     expect(serviceChoices(catalog, lines, 'REGULAR').removable.map((s) => s.id)).toEqual([3, 4])
   })
+
+  // Q-566: phí bán trú luôn thu khi còn bán trú
+  it('anPhiBanTru', () => {
+    const catalog = [
+      { id: 5, type: 'DAY_CARE_SESSION', name: 'Bán trú theo tháng', status: 'ACTIVE' },
+      { id: 3, type: 'ACTIVITY', name: 'Hoạt động ngoài trời', status: 'ACTIVE' },
+    ]
+    const lines = [{ serviceId: 5 }, { serviceId: 3 }]
+    expect(serviceChoices(catalog, lines, 'BASIC').removable.map((s) => s.id)).toEqual([3])
+  })
 })
 
 // Q-509: phụ phí chăm sóc (sonde…) chỉ đăng ký được khi mức sau thay đổi là Chăm sóc đặc biệt
@@ -132,5 +142,66 @@ describe('validateChange ngày hiệu lực mong muốn', () => {
 
   it('homNay_hopLe', () => {
     expect(validateChange({ ...base, date: '2026-12-14' }).date).toBeUndefined()
+  })
+})
+
+// Q-565: dòng chữ đậm sau khi Bác sĩ đánh giá lại, cho Hành chính, Quản lý viện ở mọi trạng thái
+describe('careLevelOutcome', () => {
+  const L = { BASIC: 'Cơ bản', REGULAR: 'Thường xuyên', SPECIAL: 'Đặc biệt' }
+  const label = (c) => L[c]
+  const base = {
+    status: 'PENDING_APPROVAL',
+    changeTypes: ['CARE_LEVEL'],
+    newValue: { careLevel: 'REGULAR' },
+    assessedCareLevel: { careLevel: 'SPECIAL', confirmedAt: '2026-12-20T00:00:00Z' },
+  }
+
+  it('giữ mức đề nghị', () => {
+    expect(careLevelOutcome({ ...base, careLevelDecision: { decision: 'KEEP_REQUESTED', note: 'Đã gọi' } }, label)).toEqual({
+      text: 'Sau khi Bác sĩ đánh giá mức Đặc biệt, khác mức đề nghị (Thường xuyên), người đại diện vẫn giữ mức Thường xuyên.',
+      note: 'Ghi chú: Đã gọi',
+    })
+  })
+
+  it('theo mức Bác sĩ: nêu đề nghị ban đầu', () => {
+    const r = { ...base, newValue: { careLevel: 'SPECIAL' }, careLevelDecision: { decision: 'FOLLOW_ASSESSMENT', requestedCareLevel: 'REGULAR' } }
+    expect(careLevelOutcome(r, label).text).toBe(
+      'Sau khi Bác sĩ đánh giá mức Đặc biệt, người đại diện đồng ý đổi theo mức Bác sĩ (đề nghị ban đầu: Thường xuyên).',
+    )
+  })
+
+  it('rút đề nghị: yêu cầu đã hủy sau khi Bác sĩ đánh giá khác mức', () => {
+    expect(careLevelOutcome({ ...base, status: 'CANCELLED' }, label).text).toBe(
+      'Sau khi Bác sĩ đánh giá mức Đặc biệt, khác mức đề nghị (Thường xuyên), người đại diện rút đề nghị.',
+    )
+  })
+
+  it('đánh giá đúng mức đề nghị', () => {
+    expect(careLevelOutcome({ ...base, assessedCareLevel: { careLevel: 'REGULAR' } }, label).text).toBe(
+      'Sau khi Bác sĩ đánh giá, mức chăm sóc đúng với đề nghị của người đại diện (Thường xuyên).',
+    )
+  })
+
+  it('chưa có đánh giá hoặc chưa có quyết định thì không có dòng', () => {
+    expect(careLevelOutcome({ ...base, assessedCareLevel: null }, label)).toBeNull()
+    expect(careLevelOutcome({ ...base, status: 'DRAFT' }, label)).toBeNull()
+  })
+})
+
+// Q-567: khung giờ đến, giờ về của bán trú
+describe('khung giờ lịch đến', () => {
+  const run = (arrivalTime, departureTime) =>
+    validateChange({
+      types: ['ARRIVAL_SCHEDULE'],
+      value: { arrivalSchedule: [{ dayOfWeek: 1, arrivalTime, departureTime }] },
+      date: '2026-12-20',
+      contract: { residenceType: 'DAY_CARE' },
+      today: '2026-12-20',
+    }).arrivalSchedule
+  it('trongKhung_khongLoi_ngoaiKhung_baoLoi', () => {
+    expect(run('07:00', '18:00')).toBeUndefined()
+    expect(run('07:30', '17:00')).toBeUndefined()
+    expect(run('08:00', '17:00')).toBe('Giờ đến trong khoảng 07:00 – 07:30')
+    expect(run('07:30', '16:30')).toBe('Giờ về trong khoảng 17:00 – 18:00')
   })
 })

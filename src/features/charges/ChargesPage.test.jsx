@@ -80,6 +80,9 @@ beforeEach(() => {
     json(200, { items: [{ id: 5, profileCode: 'NCT-0005', personalInfo: { fullName: 'Nguyễn Thị Lan' } }] }),
   )
   api.on('GET', '/costs/statements/31', () => json(200, statement, { ETag: etag }))
+  api.on('GET', '/costs/residents/5/ending-costs', () =>
+    json(200, { residentId: 5, total: statement.total, statements: [statement] }),
+  )
   api.on('GET', '/costs/items/3', () =>
     json(200, {
       ...manual,
@@ -136,7 +139,7 @@ it('Q555_hanhChinh_khongTichKhoan_khongKiemTra_khongBoLoc', async () => {
   await openStatement()
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Kiểm tra|Lọc khoản|theo bộ lọc/ })).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Gửi chốt' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Xem khoản #3' }))
   await screen.findByText('Tài khoản #70')
   expect(screen.queryByRole('button', { name: 'Bỏ kiểm tra' })).not.toBeInTheDocument()
@@ -301,10 +304,10 @@ it('FR_032_gui_chot_hien_canh_bao_ky_truoc_bang_khong_va_ba_loai', async () => {
   )
   statement = { ...statement, items: [{ ...event, status: 'CHECKED' }, manual] }
   await openStatement()
-  fireEvent.click(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi chốt' }))
   fireEvent.click(
-    within(screen.getByRole('dialog', { name: 'Gửi Quản lý viện chốt bảng' })).getByRole('button', {
-      name: 'Xác nhận gửi',
+    within(screen.getByRole('dialog', { name: 'Gửi chốt bảng' })).getByRole('button', {
+      name: 'Xác nhận gửi chốt',
     }),
   )
   expect(await screen.findByText('Chi phí tăng so với kỳ trước từ tổng bằng 0 đồng.')).toBeInTheDocument()
@@ -419,11 +422,10 @@ it('bangKyCuoi_hanhChinhGuiQuanLyChot_khongChotLuon', async () => {
   statement = { ...statement, finalPeriod: true, items: [{ ...event, status: 'CHECKED' }, manual] }
   api.on('POST', '/costs/statements/31/submit-for-finalization', json(200, {}))
   await openStatement()
-  expect(screen.queryByRole('button', { name: 'Gửi Quản lý viện chốt' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt bảng kỳ cuối' }))
-  const dialog = screen.getByRole('dialog', { name: 'Gửi Quản lý viện chốt bảng' })
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi chốt' }))
+  const dialog = screen.getByRole('dialog', { name: 'Gửi chốt bảng' })
   expect(within(dialog).queryByText(/chốt luôn/)).toBeNull()
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gửi' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gửi chốt' }))
   await waitFor(() => expect(api.calls('POST', '/costs/statements/31/submit-for-finalization')).toHaveLength(1))
   expect(api.calls('POST', '/costs/statements/31/finalize')).toHaveLength(0)
 })
@@ -535,7 +537,7 @@ it('chiTietBang_coKhoiTongHopVaThanhLenhChanKhung', async () => {
   expect(screen.getByText('3 khoản, 1 thiếu đơn giá')).toBeInTheDocument()
   expect(screen.getByText('Các khoản (3)')).toBeInTheDocument()
   const foot = screen.getByRole('group', { name: 'Lệnh của bảng' })
-  expect(within(foot).getByRole('button', { name: 'Gửi Quản lý viện chốt' })).toBeInTheDocument()
+  expect(within(foot).getByRole('button', { name: 'Gửi chốt' })).toBeInTheDocument()
 })
 
 async function openPeriod() {
@@ -560,12 +562,12 @@ it('Q471_hanhChinhGuiChotNhieuBang_hienBangBiBoQuaKemLyDo', async () => {
     }),
   )
   await openPeriod()
-  expect(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt bảng đã chọn' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Gửi chốt bảng đã chọn' })).toBeDisabled()
   fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn bảng của Nguyễn Thị Lan' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt bảng đã chọn' }))
-  const dialog = screen.getByRole('dialog', { name: 'Gửi Quản lý viện chốt các bảng' })
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi chốt bảng đã chọn' }))
+  const dialog = screen.getByRole('dialog', { name: 'Gửi chốt các bảng' })
   expect(api.calls('POST', '/costs/statements/batch-submit-for-finalization')).toHaveLength(0)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gửi' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gửi chốt' }))
   // Báo một lần trong hộp Thông báo, câu rõ: chưa gửi được bảng nào, bảng nào vì sao; không có nút Xem Chờ chốt
   const notice = await screen.findByRole('dialog', { name: 'Thông báo' })
   expect(within(notice).getByText(/Chưa gửi bảng nào cho Quản lý viện duyệt\./)).toBeInTheDocument()
@@ -583,8 +585,8 @@ it('BF09_guiDuyetDuoc_baoDaGuiQuanLyVienDuyet', async () => {
   api.on('POST', '/costs/statements/batch-submit-for-finalization', json(200, { succeededIds: [31], skipped: [] }))
   await openPeriod()
   fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn bảng của Nguyễn Thị Lan' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt bảng đã chọn' }))
-  fireEvent.click(within(screen.getByRole('dialog', { name: 'Gửi Quản lý viện chốt các bảng' })).getByRole('button', { name: 'Xác nhận gửi' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi chốt bảng đã chọn' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Gửi chốt các bảng' })).getByRole('button', { name: 'Xác nhận gửi chốt' }))
   const notice = await screen.findByRole('dialog', { name: 'Thông báo' })
   expect(within(notice).getByText(/Đã gửi Quản lý viện duyệt 1 bảng\./)).toBeInTheDocument()
 })
@@ -601,7 +603,7 @@ it('Q471_quanLyChotNhieuBang_guiKemTongDaXem_STATEMENT_CHANGED_taiLai', async ()
     }),
   )
   await openPeriod()
-  expect(screen.queryByRole('button', { name: 'Gửi Quản lý viện chốt bảng đã chọn' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Gửi chốt bảng đã chọn' })).toBeNull()
   fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn bảng của Nguyễn Thị Lan' }))
   fireEvent.click(screen.getByRole('button', { name: 'Duyệt và chốt bảng đã chọn' }))
   const dialog = screen.getByRole('dialog', { name: 'Duyệt và chốt các bảng' })
@@ -642,7 +644,7 @@ it('BF09_cotViecTiepTheo_vaLocViecCuaToi_theoVaiTro', async () => {
     </PermissionsProvider>,
   )
   const table = await screen.findByRole('table', { name: 'Bảng chi phí' })
-  expect(within(table).getByText('Bổ sung đơn giá cho 1 khoản rồi gửi Quản lý viện chốt')).toBeInTheDocument()
+  expect(within(table).getByText('Bổ sung đơn giá cho 1 khoản rồi gửi chốt')).toBeInTheDocument()
   expect(within(table).getByText('Việc của bạn')).toBeInTheDocument()
   expect(within(table).queryByText('Duyệt và chốt bảng')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Tất cả' }))
@@ -654,7 +656,7 @@ it('BF09_cotViecTiepTheo_vaLocViecCuaToi_theoVaiTro', async () => {
 it('Q555_danhSach_khongConLenhKiemTraNhieuBang', async () => {
   await openPeriod()
   expect(screen.queryByRole('button', { name: /Kiểm tra khoản nháp/ })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt bảng đã chọn' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Gửi chốt bảng đã chọn' })).toBeInTheDocument()
 })
 
 // BF-09: bảng còn khoản nháp thì nút gửi chốt khóa và nói lý do; chi tiết có thanh bốn bước và việc tiếp theo
@@ -662,7 +664,7 @@ it('BF09_chiTiet_thanhTienDo_nutGuiChotKhoaKemLyDo', async () => {
   await openStatement()
   expect(screen.getByRole('list', { name: 'Tiến độ bảng chi phí' })).toBeInTheDocument()
   expect(screen.getByText('Việc tiếp theo, Hành chính:')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Gửi Quản lý viện chốt' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Gửi chốt' })).toBeDisabled()
   expect(screen.getByText(/Còn 1 khoản chưa có đơn giá/)).toBeInTheDocument()
 })
 
@@ -731,3 +733,97 @@ it('chonTatCaVaPhanTrang_chonBangTrenTrangVaChuyenTrang', async () => {
   expect(screen.getByText('Trang 2 / 2 (11 bảng)')).toBeInTheDocument()
 })
 
+// Nhóm chốt 2026-12-19: Hành chính gửi chốt mọi kỳ của lần gom kết thúc lưu trú một lần thì Quản lý viện cũng xem, duyệt và
+// chốt mọi kỳ trong một popup
+function endingGather(items = {}) {
+  permissions(true)
+  statement = { ...statement, status: 'AWAITING_FINALIZATION', items: [manual], total: 500 }
+  const last = { ...statement, id: 32, period: '2026-11', finalPeriod: true, total: 700, items: [{ ...manual, id: 4, description: 'Phí kỳ sau', amount: 700, ...items }] }
+  api.on('GET', '/costs/residents/5/ending-costs', () =>
+    json(200, { residentId: 5, total: 1200, statements: [statement, last] }),
+  )
+}
+async function openGather() {
+  render(
+    <PermissionsProvider>
+      <ChargesPage statementId={31} />
+    </PermissionsProvider>,
+  )
+  const dialog = await screen.findByRole('dialog', { name: 'Chi phí kết thúc lưu trú' })
+  // Popup hiện trước khi tải xong các kỳ; chờ số liệu thì nút lệnh mới bật
+  await within(dialog).findByText(/^Tổng cộng:/)
+  return dialog
+}
+
+it('quanLyVien_duyetVaChotMoiKyTrongMotPopup', async () => {
+  endingGather()
+  api.on('POST', '/costs/statements/batch-finalize', json(200, { succeededIds: [31, 32], skipped: [] }))
+  const dialog = await openGather()
+  expect(dialog).toHaveTextContent('Nguyễn Thị Lan')
+  expect(dialog).toHaveTextContent('Tháng 10/2026')
+  expect(dialog).toHaveTextContent('Tháng 11/2026')
+  expect(within(dialog).queryByRole('button', { name: 'Gửi chốt' })).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Duyệt và chốt' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận duyệt và chốt' }))
+  expect(await screen.findByText('Đã duyệt và chốt 2 bảng.')).toBeInTheDocument()
+  const call = api.calls('POST', '/costs/statements/batch-finalize')[0][1]
+  expect(JSON.parse(call.body)).toEqual({
+    statements: [
+      { statementId: 31, expectedTotal: 500 },
+      { statementId: 32, expectedTotal: 700 },
+    ],
+  })
+})
+
+it('quanLyVien_chotMoiKy_coKhoanVuot_batBuocLyDo', async () => {
+  endingGather({ flags: ['EXCEEDS_CONSENT'] })
+  api.on('POST', '/costs/statements/batch-finalize', json(200, { succeededIds: [31, 32], skipped: [] }))
+  const dialog = await openGather()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Duyệt và chốt' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận duyệt và chốt' }))
+  expect(await within(dialog).findByText('Cần nhập lý do trước khi thực hiện.')).toBeInTheDocument()
+  expect(api.calls('POST', '/costs/statements/batch-finalize')).toHaveLength(0)
+  fireEvent.change(within(dialog).getByLabelText('Lý do chấp nhận phần vượt (bắt buộc)'), { target: { value: 'Giá tăng' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận duyệt và chốt' }))
+  await waitFor(() => expect(api.calls('POST', '/costs/statements/batch-finalize')).toHaveLength(1))
+  expect(JSON.parse(api.calls('POST', '/costs/statements/batch-finalize')[0][1].body).excessApprovalReason).toBe('Giá tăng')
+})
+
+it('quanLyVien_traLaiMoiKyMotLan_batBuocLyDo', async () => {
+  endingGather()
+  api.on('POST', '/costs/statements/31/return', json(200, {}))
+  api.on('POST', '/costs/statements/32/return', json(200, {}))
+  const dialog = await openGather()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Trả lại Hành chính' }))
+  fireEvent.change(within(dialog).getByLabelText('Lý do (bắt buộc)'), { target: { value: 'Sai đơn giá' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận trả lại' }))
+  expect(await screen.findByText('Đã trả lại Hành chính 2 bảng.')).toBeInTheDocument()
+  expect(JSON.parse(api.calls('POST', '/costs/statements/32/return')[0][1].body)).toEqual({ reason: 'Sai đơn giá', itemIds: [] })
+})
+
+it('quanLyVien_bangThuong_vanMoChiTietTungBang', async () => {
+  endingGather()
+  api.on('GET', '/costs/residents/5/ending-costs', json(200, { residentId: 5, total: 500, statements: [statement] }))
+  render(
+    <PermissionsProvider>
+      <ChargesPage statementId={31} />
+    </PermissionsProvider>,
+  )
+  expect(await screen.findByRole('button', { name: 'Duyệt và chốt bảng' })).toBeInTheDocument()
+  expect(screen.queryByRole('dialog', { name: 'Chi phí kết thúc lưu trú' })).toBeNull()
+})
+
+it('khoanMuaHo_coSoTienKhongDonGia_khongBaoThieuDonGia', async () => {
+  permissions(true)
+  statement = {
+    ...statement,
+    items: [{ ...manual, costType: 'PURCHASE_ASSISTANCE', unit: 'mục', unitPrice: null, amount: 450000 }, missing],
+  }
+  render(
+    <PermissionsProvider>
+      <ChargesPage statementId={31} />
+    </PermissionsProvider>,
+  )
+  expect(await screen.findByText('1 mục')).toBeInTheDocument()
+  expect(screen.getAllByText(/Chưa có đơn giá/)).toHaveLength(1)
+})

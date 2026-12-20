@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import {
   getResidentsByResidentIdRelationships,
   postApprovalRequestsByIdCancel,
+  postApprovalRequestsByIdApprove,
+  postApprovalRequestsByIdReject,
   postApprovalRequestsByIdReturnToDraft,
   postApprovalRequestsByIdSubmit,
   postResidencyChangeRequestsByIdAddendumSignature,
@@ -24,7 +26,24 @@ import {
   addendumNoText,
   isoDate,
 } from './changeRequestRules'
-import { DialogShell, ReasonField, SectionCard } from './FormParts'
+import { ReasonField, SectionCard } from './FormParts'
+
+// Form lệnh thay nội dung khung chi tiết yêu cầu, không mở hộp chồng lên khung (DESIGN.md mục 5, 6.58.0; D yêu cầu
+// 2026-12-20). "Đóng" về lại chi tiết.
+function ActionPanel({ title, titleAs: TitleTag = 'h2', description, children, footer }) {
+  return (
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-clip [&_svg]:stroke-[2.5]">
+      <div className="shrink-0 flex flex-col gap-1 border-b border-border/60 pb-3 pr-8">
+        <TitleTag className="type-title font-bold text-foreground">{title}</TitleTag>
+        {description && <p className="text-xs text-muted-foreground leading-relaxed">{description}</p>}
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto py-3 pr-1">{children}</div>
+      {footer && (
+        <div className="shrink-0 flex items-center justify-end gap-2.5 border-t border-border/60 pt-3">{footer}</div>
+      )}
+    </div>
+  )
+}
 
 // Lệnh trên yêu cầu thay đổi lưu trú theo BF-08 sửa đổi (004 FR-043d → FR-043h; Q-417 → Q-421): ghi nhận phụ lục đã
 // ký, ý kiến người cao tuổi, trả về nháp, hủy, gửi duyệt kèm cảnh báo và lý do. Kiểm thật ở backend; lỗi 409 hiện mô tả
@@ -68,7 +87,7 @@ export function RepresentativeSelect({ id, residentId, value, onChange, error, l
   }, [only, value, onChange])
   return (
     <Field data-invalid={!!error || undefined}>
-      <FieldLabel htmlFor={id} className="font-semibold text-foreground">
+      <FieldLabel htmlFor={id} className={"font-semibold text-foreground after:ml-1 after:text-destructive after:content-['*']"}>
         {label}
       </FieldLabel>
       <select
@@ -93,7 +112,7 @@ export function RepresentativeSelect({ id, residentId, value, onChange, error, l
 
 // Ghi nhận phụ lục đã ký (FR-043d, W2, W2a): ngày ký (không sau hôm nay), người đại diện ký, bản scan, ghi chú. Bỏ ô
 // người ký phía viện (D chốt 2026-12-14). Ký muộn hơn ngày hiệu lực thì backend dời ngày; báo ngày mới sau khi lưu.
-export function SignatureSheet({ request, etag, onClose, onDone }) {
+export function SignatureSheet({ request, etag, onClose, onDone, titleAs }) {
   const [signedDate, setSignedDate] = useState(isoDate())
   const [signer, setSigner] = useState(null)
   const [file, setFile] = useState(null)
@@ -144,7 +163,8 @@ export function SignatureSheet({ request, etag, onClose, onDone }) {
   }
 
   return (
-    <DialogShell
+    <ActionPanel
+      titleAs={titleAs}
       title={`Ghi nhận ${addendumNoText(request.addendum?.addendumNo).toLowerCase()} đã ký`}
       onClose={onClose}
       footer={
@@ -164,7 +184,7 @@ export function SignatureSheet({ request, etag, onClose, onDone }) {
         <SectionCard title="Thông tin ký kết">
           <FieldGroup>
             <Field data-invalid={!!shown('signedDate') || undefined}>
-              <FieldLabel htmlFor="sign-date" className="font-semibold text-foreground">
+              <FieldLabel htmlFor="sign-date" className={"font-semibold text-foreground after:ml-1 after:text-destructive after:content-['*']"}>
                 Ngày ký
               </FieldLabel>
               <Input
@@ -190,7 +210,7 @@ export function SignatureSheet({ request, etag, onClose, onDone }) {
         <SectionCard title="Bản scan & Ghi chú">
           <FieldGroup>
             <Field data-invalid={!!shown('file') || undefined}>
-              <FieldLabel htmlFor="sign-file" className="font-semibold text-foreground">
+              <FieldLabel htmlFor="sign-file" className={"font-semibold text-foreground after:ml-1 after:text-destructive after:content-['*']"}>
                 Bản scan phụ lục đã ký
               </FieldLabel>
               <FileInput
@@ -210,13 +230,13 @@ export function SignatureSheet({ request, etag, onClose, onDone }) {
           </FieldGroup>
         </SectionCard>
       </div>
-    </DialogShell>
+    </ActionPanel>
   )
 }
 
 // Hẹn ngày ký phụ lục (FR-043m, Q-559): ngày không trước hôm nay, lý do; người đại diện được báo trên app. Đặt lại thì
 // ghi đè ngày cũ và báo lại.
-export function AppointmentSheet({ request, onClose, onDone }) {
+export function AppointmentSheet({ request, onClose, onDone, titleAs }) {
   const current = request.addendum?.signingAppointmentDate
   const [date, setDate] = useState(current ?? '')
   const [reason, setReason] = useState('')
@@ -250,7 +270,8 @@ export function AppointmentSheet({ request, onClose, onDone }) {
   }
 
   return (
-    <DialogShell
+    <ActionPanel
+      titleAs={titleAs}
       title={`Hẹn ngày ký ${addendumNoText(request.addendum?.addendumNo).toLowerCase()}`}
       onClose={onClose}
       footer={
@@ -259,7 +280,7 @@ export function AppointmentSheet({ request, onClose, onDone }) {
             Đóng
           </Button>
           <Button className="h-10 px-5 font-bold" disabled={busy} onClick={save}>
-            Gửi hẹn cho gia đình
+            Gửi hẹn cho người đại diện
           </Button>
         </>
       }
@@ -268,7 +289,7 @@ export function AppointmentSheet({ request, onClose, onDone }) {
         <ProblemAlert problem={failure} />
         <FieldGroup>
           <Field data-invalid={!!shown('date') || undefined}>
-            <FieldLabel htmlFor="appointment-date" className="font-semibold text-foreground">
+            <FieldLabel htmlFor="appointment-date" className={"font-semibold text-foreground after:ml-1 after:text-destructive after:content-['*']"}>
               Ngày hẹn ký
             </FieldLabel>
             <Input
@@ -286,49 +307,71 @@ export function AppointmentSheet({ request, onClose, onDone }) {
             </FieldDescription>
             {shown('date') && <FieldError>{shown('date')}</FieldError>}
           </Field>
-          <ReasonField id="appointment-reason" value={reason} onChange={setReason} error={shown('reason')} />
+          <ReasonField id="appointment-reason" value={reason} onChange={setReason} error={shown('reason')} required />
         </FieldGroup>
       </div>
-    </DialogShell>
+    </ActionPanel>
   )
 }
 
-// Lệnh cần lý do trên yêu cầu phê duyệt (Trả về nháp, Hủy): một khung chung
+// Lệnh trên yêu cầu phê duyệt có ô lý do, ý kiến (Duyệt, Từ chối, Trả về nháp, Hủy): một khung chung. Duyệt, Từ chối
+// ngay ở màn Điều chỉnh hợp đồng (D chốt 2026-12-20); ý kiến gửi ở trường comment, Duyệt không có ô ý kiến
 const REASON_COMMANDS = {
+  approve: {
+    title: 'Duyệt yêu cầu',
+    action: 'Duyệt',
+    call: postApprovalRequestsByIdApprove,
+    done: 'Đã duyệt yêu cầu',
+    field: 'comment',
+    optional: true,
+    noField: true,
+  },
+  reject: {
+    title: 'Từ chối yêu cầu',
+    action: 'Từ chối',
+    call: postApprovalRequestsByIdReject,
+    done: 'Đã từ chối yêu cầu',
+    field: 'comment',
+    label: 'Ý kiến',
+  },
   'return-to-draft': {
     title: 'Trả về nháp',
-    description: 'Yêu cầu về Nháp để người lập sửa; xác nhận người đại diện trước đó bị bỏ, phải xác nhận lại.',
     action: 'Trả về nháp',
     call: postApprovalRequestsByIdReturnToDraft,
     done: 'Đã trả yêu cầu về Nháp',
   },
   cancel: {
     title: 'Hủy yêu cầu',
-    description: 'Hủy khi gia đình hoặc viện không còn muốn thay đổi. Phụ lục chưa áp dụng (nếu có) chuyển Đã hủy.',
     action: 'Hủy yêu cầu',
     call: postApprovalRequestsByIdCancel,
     done: 'Đã hủy yêu cầu',
   },
 }
 
-export function ReasonCommandSheet({ command, request, etag, onClose, onDone }) {
+export function ReasonCommandSheet({ command, request, etag, onClose, onDone, titleAs }) {
   const spec = REASON_COMMANDS[command]
   const [reason, setReason] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
-  const error = submitted && !reason.trim() ? 'Nhập lý do' : null
+  const label = spec.label ?? 'Lý do'
+  const error = submitted && !spec.optional && !reason.trim() ? `Nhập ${label.toLowerCase()}` : null
 
   async function save() {
     setSubmitted(true)
-    if (!reason.trim()) return
+    if (!spec.optional && !reason.trim()) return
     setBusy(true)
     setFailure(null)
     try {
       await spec.call({
         path: { id: request.approvalRequestId },
         headers: { 'If-Match': etag },
-        body: { reason: reason.trim() },
+        body:
+          spec.field === 'comment'
+            ? reason.trim()
+              ? { comment: reason.trim() }
+              : {}
+            : { reason: reason.trim() },
       })
       onDone(spec.done, request.approvalRequestId)
     } catch (e) {
@@ -339,7 +382,8 @@ export function ReasonCommandSheet({ command, request, etag, onClose, onDone }) 
   }
 
   return (
-    <DialogShell
+    <ActionPanel
+      titleAs={titleAs}
       title={spec.title}
       description={spec.description}
       onClose={onClose}
@@ -355,18 +399,27 @@ export function ReasonCommandSheet({ command, request, etag, onClose, onDone }) 
       }
     >
       <div className="flex flex-col gap-4">
-        <FieldGroup>
-          <ReasonField id={`reason-${command}`} value={reason} onChange={setReason} error={error} />
-        </FieldGroup>
+        {!spec.noField && (
+          <FieldGroup>
+            <ReasonField
+              id={`reason-${command}`}
+              label={label}
+              value={reason}
+              onChange={setReason}
+              error={error}
+              required={!spec.optional}
+            />
+          </FieldGroup>
+        )}
         <ProblemAlert problem={failure} />
       </div>
-    </DialogShell>
+    </ActionPanel>
   )
 }
 
 // Gửi duyệt (W11): cảnh báo không chặn hỏi xác nhận. D chốt 2026-12-18: bỏ ý kiến người cao tuổi khỏi BF-08 (thay
 // Q-417), không còn bắt lý do khi người cao tuổi không đồng ý.
-export function SubmitSheet({ request, etag, onClose, onDone }) {
+export function SubmitSheet({ request, etag, onClose, onDone, titleAs }) {
   const warnings = (request.warnings ?? []).map((w) => WARNING_LABELS[w] ?? w)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
@@ -389,9 +442,9 @@ export function SubmitSheet({ request, etag, onClose, onDone }) {
   }
 
   return (
-    <DialogShell
+    <ActionPanel
+      titleAs={titleAs}
       title="Gửi duyệt"
-      description="Yêu cầu chuyển Chờ duyệt; nội dung bị khóa."
       onClose={onClose}
       footer={
         <>
@@ -416,6 +469,6 @@ export function SubmitSheet({ request, etag, onClose, onDone }) {
         )}
         <ProblemAlert problem={failure} />
       </div>
-    </DialogShell>
+    </ActionPanel>
   )
 }

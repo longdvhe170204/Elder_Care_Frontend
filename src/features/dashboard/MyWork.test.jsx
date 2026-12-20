@@ -471,7 +471,7 @@ describe('MyWork', () => {
     render(<MyWork inbox={null} onNavigate={onNavigate} />)
 
     const group = await screen.findByRole('group', { name: 'Điều chỉnh hợp đồng (3)' })
-    expect(within(group).getByText(/^Hoàn thiện, xác nhận và gửi duyệt/)).toBeInTheDocument()
+    expect(within(group).getByText(/^Hoàn thiện và gửi duyệt/)).toBeInTheDocument()
     expect(within(group).getByText(/^Người đại diện không đồng ý: sửa, gửi lại hoặc hủy/)).toBeInTheDocument()
     expect(within(group).getByText(/^Ghi nhận phụ lục đã ký/)).toBeInTheDocument()
     fireEvent.click(within(group).getByRole('button', { name: 'Mở Lê Thị Cúc · NCT-2026-009101 #17' }))
@@ -497,10 +497,16 @@ describe('MyWork', () => {
         ],
       }),
     )
+    api.on('GET', '/residents/9109', json(200, { id: 9109, status: 'IN_RESIDENCE', personalInfo: { fullName: 'Mạnh nv' } }))
+    const draft = { id: 7, residentId: 9109, type: 'REASSESSMENT', status: 'DRAFT', bases: [], careNeeds: [] }
+    api.on('GET', '/residents/9109/assessments', json(200, [draft]))
+    api.on('GET', '/assessments/7', json(200, draft, { ETag: '"1"' }))
     const onNavigate = vi.fn()
     render(<MyWork inbox={null} onNavigate={onNavigate} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Mở Mạnh nv · NCT-2026-009109' }))
-    expect(onNavigate).toHaveBeenCalledWith('residents', { residentId: 9109, part: 'assessment' })
+    // D yêu cầu 2026-12-20: phiếu đánh giá lại mở ngay tại Tổng quan, không chuyển màn
+    expect(await screen.findByRole('dialog', { name: /Đánh giá lại/ })).toBeInTheDocument()
+    expect(onNavigate).not.toHaveBeenCalled()
   })
 
   it('BF06_keHoachChamSocCanXemLai_moThangKeHoachCuaNguoiDo', async () => {

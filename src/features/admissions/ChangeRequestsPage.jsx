@@ -134,6 +134,7 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
     setAnnouncement(message)
     load()
     if (id) open(id)
+    else setShown(null)
   }
 
   if (failure?.status === 403) return <PermissionDeniedState label="Yêu cầu điều chỉnh hợp đồng" />
@@ -175,7 +176,9 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
               canUpdate={can('RESIDENCY_CHANGE_REQUEST', 'UPDATE')}
               canConfirm={can('ADMISSION_CONTRACT_DEPOSIT', 'VIEW')}
               canApprove={can('RESIDENCY_CHANGE_REQUEST', 'APPROVE')}
-              onPrint={(r) => onNavigate('addendum-print', { id: r.approvalRequestId })}
+              onPrint={(r) =>
+                onNavigate('addendum-print', { id: r.approvalRequestId }, { id: r.approvalRequestId })
+              }
               onEdit={(request) => setSheet({ request, etag: shown.etag })}
               onReload={() => open(shown.request.approvalRequestId)}
               onSubmitted={changed}
@@ -412,7 +415,7 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
                           {String(r.addendum.addendumNo).padStart(2, '0')}
                         </span>
                       ) : (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-muted-foreground">Chưa có</span>
                       )}
                     </TableCell>
                     <TableCell>

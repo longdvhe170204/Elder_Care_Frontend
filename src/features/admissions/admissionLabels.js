@@ -1,5 +1,5 @@
 import { formatDate, formatDateTime } from '@/common/dateTime'
-import { arrivalScheduleLabel, serviceListLabel } from './arrivalSchedule'
+import { arrivalScheduleLabel, serviceBeforeLabel, serviceListLabel } from './arrivalSchedule'
 
 // Nhãn tiếng Việt của enum feature 004 (api-004; glossary mục 10; thuật ngữ nghiep-vu.md mục 2.4).
 
@@ -132,9 +132,11 @@ export const REQUEST_STATUS = {
 }
 
 export const ADDENDUM_STATUS = {
+  PENDING_SIGNATURE: 'Chờ ký',
   PENDING_EFFECTIVE: 'Chờ hiệu lực',
   APPLIED: 'Đã áp dụng',
   NOT_APPLICABLE: 'Áp dụng không thành',
+  CANCELLED: 'Đã hủy',
 }
 
 export const ABSENCE_TYPES = {
@@ -156,11 +158,12 @@ export const END_CASES = [
 
 export const ENDING_STATUS = { PREPARING: 'Đang chuẩn bị', COMPLETED: 'Đã kết thúc', CANCELLED: 'Đã hủy' }
 
+// Điều kiện, việc quyết toán do Kế toán làm, hiện cho vai trò khác (nhóm chốt 2026-12-19)
+export const WAIT_ACCOUNTANT = 'Chờ Kế toán quyết toán'
 export const POST_DEATH_ITEMS = {
   BELONGINGS: 'Đồ gửi',
   STORED_MEDICATION: 'Thuốc gia đình gửi',
   FINAL_PERIOD_COSTS: 'Chi phí kỳ cuối',
-  ALERTS_INCIDENTS: 'Cảnh báo, sự cố',
   SETTLEMENT: 'Quyết toán số dư và tiền cọc',
 }
 
@@ -177,24 +180,30 @@ export function vietnamIso(local) {
 
 // Giá trị của một loại thay đổi lưu trú thành chữ: trước, sau của yêu cầu và của phụ lục (giường lưu bedId hoặc newBedId;
 // loại "Loại phòng" có giá trị trước là roomTypeId, Q-445). `names` từ useBedChangeNames; chưa có tên thì ghi mã. Lịch đến
-// ghi thứ và giờ, dịch vụ ghi tên (arrivalSchedule.js).
-export function changeValueText(type, value, names = {}) {
-  if (!value) return '—'
+// ghi thứ và giờ, dịch vụ ghi tên (arrivalSchedule.js). `other` là giá trị bên kia (sau, với giá trị trước): dịch vụ bên trước
+// ghi theo từng dòng thêm, bớt ("Chưa có A", "Đang có B"). Không có giá trị thì ghi "Chưa có …", không dùng dấu gạch.
+export function changeValueText(type, value, names = {}, other) {
+  if (type === 'SERVICE' && other?.services?.some((s) => s.action)) return serviceBeforeLabel(other.services, names.services)
+  if (!value) return 'Chưa có'
   switch (type) {
     case 'RESIDENCE_TYPE':
       return labelOf(RESIDENCE_TYPES, value.residenceType)
     case 'CARE_LEVEL':
       return labelOf(CARE_LEVELS, value.careLevel)
     case 'DURATION':
-      return value.endDate ? formatDate(value.endDate) : '—'
+      return value.endDate ? formatDate(value.endDate) : 'Chưa có ngày kết thúc'
     case 'BED': {
       const bed = value.newBedId ?? value.bedId
-      if (bed) return names.beds?.[bed] ?? `Giường mã ${bed}`
+      if (bed) {
+        const label = names.beds?.[bed] ?? `Giường mã ${bed}`
+        const type = names.roomTypes?.[names.bedRoomTypes?.[bed]]
+        return type ? `${type} · ${label}` : label
+      }
       if (value.roomTypeId) return names.roomTypes?.[value.roomTypeId] ?? `Loại phòng mã ${value.roomTypeId}`
-      return '—'
+      return 'Chưa có giường'
     }
     case 'SERVICE':
-      return serviceListLabel(value.services, names.services)
+      return serviceListLabel(value.services, names.services, names.serviceTypes)
     default:
       return arrivalScheduleLabel(value.arrivalSchedule)
   }
@@ -212,10 +221,11 @@ export function costItemLabel(item, serviceNames = {}) {
 }
 
 export function money(value) {
-  return value === undefined || value === null ? '—' : `${Number(value).toLocaleString('vi-VN')} đ`
+  return value === undefined || value === null ? 'Chưa có giá' : `${Number(value).toLocaleString('vi-VN')} đ`
 }
 
-export const SELECT = 'h-11 w-full rounded-md border border-input bg-transparent px-3'
+export const SELECT =
+  'h-11 w-full rounded-md border border-input bg-transparent px-3 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground'
 
 export const newKey = () => ({ 'Idempotency-Key': crypto.randomUUID() })
 

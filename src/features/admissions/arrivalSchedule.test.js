@@ -46,13 +46,13 @@ describe('arrivalScheduleDiff', () => {
 describe('serviceListLabel', () => {
   it('ghi tên dịch vụ thêm, bớt; chưa có tên thì ghi mã', () => {
     expect(serviceListLabel([{ serviceId: 3, action: 'ADD' }, { serviceId: 9, action: 'REMOVE' }], { 3: 'Vật lý trị liệu' })).toBe(
-      'Thêm: Vật lý trị liệu; bớt: Dịch vụ mã 9',
+      'Thêm Vật lý trị liệu; bớt Dịch vụ mã 9',
     )
-    expect(serviceListLabel([{ serviceId: 9, action: 'REMOVE' }], {})).toBe('Bớt: Dịch vụ mã 9')
+    expect(serviceListLabel([{ serviceId: 9, action: 'REMOVE' }], {})).toBe('Bớt Dịch vụ mã 9')
   })
 
-  it('dịch vụ của hợp đồng liệt kê tên; rỗng ghi Không có dịch vụ', () => {
+  it('dịch vụ của hợp đồng liệt kê tên; rỗng ghi Chưa có dịch vụ thêm', () => {
     expect(serviceListLabel([{ serviceId: 3 }, { serviceId: 4 }], { 3: 'Đưa đón', 4: 'Giặt riêng' })).toBe('Đưa đón, Giặt riêng')
-    expect(serviceListLabel([], {})).toBe('Không có dịch vụ')
+    expect(serviceListLabel([], {})).toBe('Chưa có dịch vụ thêm')
   })
 })

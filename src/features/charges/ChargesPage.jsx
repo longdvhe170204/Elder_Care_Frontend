@@ -21,6 +21,7 @@ import { usePermissions } from '@/common/permissions/permissions'
 import { problemOf } from '@/common/problem'
 import { StatementBatchActions } from './StatementBatchActions'
 import { StatementDetail } from './StatementDetail'
+import { EndingCostsDialog } from './EndingCostsDialog'
 import { BillingSources } from './BillingSources'
 import { PostFinalizationChanges } from './PostFinalizationChanges'
 import { PurchaseRequests } from './PurchaseRequests'
@@ -98,6 +99,12 @@ export function ChargesPage({
   const [search, setSearch] = useState('')
   const residents = useResidentDirectory()
   const [opened, setOpened] = useState(statementId)
+  // Người cao tuổi đang mở popup chi phí kết thúc lưu trú mọi kỳ để Quản lý viện duyệt và chốt
+  const [endingOf, setEndingOf] = useState(null)
+  const openEndingCosts = useCallback((id) => {
+    setOpened(null)
+    setEndingOf(id)
+  }, [])
   const [failure, setFailure] = useState(null)
   const [denied, setDenied] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -592,6 +599,7 @@ export function ChargesPage({
               onChanged={changed}
               onDenied={deny}
               onOpenBalance={onNavigate ? (id) => onNavigate('balance', { residentId: id, focus: 'resident' }) : null}
+              onEndingCosts={can('PERIOD_CLOSING', 'FINALIZE') ? openEndingCosts : null}
               after={afterOf(openedRow)}
               Title={SheetTitle}
               Description={SheetDescription}
@@ -599,6 +607,15 @@ export function ChargesPage({
           )}
         </SheetContent>
       </Sheet>
+      {endingOf !== null && (
+        <EndingCostsDialog
+          approve
+          residentId={endingOf}
+          residentName={residentLabel(residents, endingOf)}
+          onClose={() => setEndingOf(null)}
+          onChanged={changed}
+        />
+      )}
     </div>
   )
 }
