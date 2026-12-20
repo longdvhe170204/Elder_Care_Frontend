@@ -155,9 +155,10 @@ function groupStatus(doses) {
 function groupsOf(doses, residents) {
   const map = new Map()
   for (const d of doses) {
-    const key = `${d.time}:${d.residentCode}`
+    const slot = `${todayVN(new Date(d.scheduledTime))}T${d.time}`
+    const key = `${slot}:${d.residentCode}`
     if (!map.has(key))
-      map.set(key, { key, time: d.time, resident: residents.find((r) => r.code === d.residentCode), doses: [] })
+      map.set(key, { key, slot, time: d.time, resident: residents.find((r) => r.code === d.residentCode), doses: [] })
     map.get(key).doses.push(d)
   }
   return [...map.values()].map((g) => ({ ...g, status: groupStatus(g.doses) }))
@@ -447,8 +448,8 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
     // Ca đêm (18:00 -> 07:00): từ 00:00..06:59 lùi mốc bắt đầu về 18:00 hôm qua để giữ đủ liều đã phát tối qua
     const start = hourVN < 7 ? new Date(todayStart.getTime() - 6 * 3600 * 1000) : todayStart
     const end = new Date(todayStart.getTime() + (hourVN >= 18 ? 31 : 24) * 3600 * 1000)
-    return { from: start.toISOString(), to: end.toISOString() }
-  }, [])
+    return { from: start.toISOString(), to: end.toISOString(), includePrevious: canRecord }
+  }, [canRecord])
 
   const reload = useCallback(async () => {
     try {
@@ -498,10 +499,11 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
   const visible = searchedGroups.filter((g) => filter === 'Tất cả' || g.status === filter)
   const active = visible.filter((g) => g.status !== 'Đã xong')
   const done = visible.filter((g) => g.status === 'Đã xong')
-  const times = [...new Set(active.map((g) => g.time))].sort()
+  const slots = [...new Set(active.map((g) => g.slot))].sort()
   // Dải "Cần làm ngay" (DESIGN.md 6.7, 7.2): thẻ có liều Trễ, đã có sẵn trong dữ liệu; không tự gợi ý (Q-307)
   const lateGroups = groups.filter((g) => g.status === 'Trễ')
-  const current = times.find((t) => windowOf(t).from <= shift.now && shift.now <= windowOf(t).to)
+  const current = active.find((g) => g.slot.startsWith(todayVN()) &&
+    windowOf(g.time).from <= shift.now && shift.now <= windowOf(g.time).to)?.slot
 
   // Nhận thuốc, Trả lại thuốc (Q-463): ghi xong tải lại vòng thuốc, khung liều giữ mở theo nhóm vừa tải
   async function receive(doses) {
@@ -964,19 +966,22 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
         </div>
       ) : (
         <div className="flex flex-col gap-6">
-          {times.map((t) => {
-            const inSlot = active.filter((g) => g.time === t)
+          {slots.map((slot) => {
+            const inSlot = active.filter((g) => g.slot === slot)
+            const t = inSlot[0].time
+            const previous = inSlot.some((g) => g.doses.some((d) => d.previousShift))
+            const date = `${slot.slice(8, 10)}/${slot.slice(5, 7)}`
             const urgent = inSlot.some((g) => g.status === 'Trễ' || g.status === 'Bỏ lỡ')
             const first = inSlot[0].doses[0]
             const w = { from: first.from ?? windowOf(t).from, to: first.to ?? windowOf(t).to }
             return (
               <Section
-                key={t}
-                label={t}
-                sub={`${w.from} → ${w.to}${t === current ? ', bây giờ' : ''}`}
+                key={slot}
+                label={previous ? `Ca trước · ${date} · ${t}` : t}
+                sub={`${w.from} → ${w.to}${slot === current ? ', bây giờ' : ''}`}
                 count={inSlot.length}
                 urgent={urgent}
-                current={t === current}
+                current={slot === current}
                 defaultOpen={inSlot.some((g) => OPEN.includes(g.status) || g.status === 'Bỏ lỡ')}
               >
                 {inSlot.map((g) => (
