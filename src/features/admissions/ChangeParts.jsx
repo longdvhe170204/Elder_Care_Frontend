@@ -550,7 +550,7 @@ export function ChangeRequestView({
             </Button>
           )}
           {/* Hành chính in phụ lục cho người đại diện ký; Quản lý viện không in (kiểm thử BF-08 2026-12-18) */}
-          {addendum && onPrint && canUpdate && (
+          {addendum?.status === 'PENDING_SIGNATURE' && onPrint && canUpdate && (
             <Button
               variant="outline"
               className="h-10 flex-1 min-w-[110px] font-semibold border-border/80 shadow-2xs hover:bg-accent"

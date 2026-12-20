@@ -315,7 +315,7 @@ export function AppointmentSheet({ request, onClose, onDone, titleAs }) {
 }
 
 // Lệnh trên yêu cầu phê duyệt có ô lý do, ý kiến (Duyệt, Từ chối, Trả về nháp, Hủy): một khung chung. Duyệt, Từ chối
-// ngay ở màn Điều chỉnh hợp đồng (D chốt 2026-12-20); ý kiến gửi ở trường comment, Duyệt không bắt buộc ý kiến
+// ngay ở màn Điều chỉnh hợp đồng (D chốt 2026-12-20); ý kiến gửi ở trường comment, Duyệt không có ô ý kiến
 const REASON_COMMANDS = {
   approve: {
     title: 'Duyệt yêu cầu',
@@ -323,8 +323,8 @@ const REASON_COMMANDS = {
     call: postApprovalRequestsByIdApprove,
     done: 'Đã duyệt yêu cầu',
     field: 'comment',
-    label: 'Ý kiến',
     optional: true,
+    noField: true,
   },
   reject: {
     title: 'Từ chối yêu cầu',
@@ -399,16 +399,18 @@ export function ReasonCommandSheet({ command, request, etag, onClose, onDone, ti
       }
     >
       <div className="flex flex-col gap-4">
-        <FieldGroup>
-          <ReasonField
-            id={`reason-${command}`}
-            label={label}
-            value={reason}
-            onChange={setReason}
-            error={error}
-            required={!spec.optional}
-          />
-        </FieldGroup>
+        {!spec.noField && (
+          <FieldGroup>
+            <ReasonField
+              id={`reason-${command}`}
+              label={label}
+              value={reason}
+              onChange={setReason}
+              error={error}
+              required={!spec.optional}
+            />
+          </FieldGroup>
+        )}
         <ProblemAlert problem={failure} />
       </div>
     </ActionPanel>

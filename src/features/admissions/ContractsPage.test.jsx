@@ -247,6 +247,16 @@ describe('ContractsPage', () => {
           status: 'PENDING_EFFECTIVE',
           signedFileId: 115,
         },
+        {
+          id: 9,
+          addendumNo: 5,
+          approvalRequestId: 29,
+          changeTypes: ['DURATION'],
+          contentBefore: { endDate: '2026-12-31' },
+          contentAfter: { endDate: '2027-03-31' },
+          effectiveDate: '2026-12-20',
+          status: 'PENDING_SIGNATURE',
+        },
       ]),
     )
     api.on('GET', '/files/115', new Response(new Blob(['x'], { type: 'image/jpeg' })))
@@ -270,8 +280,10 @@ describe('ContractsPage', () => {
     expect(row).toHaveTextContent('02/02/2028 → 31/12/2026')
     expect(row).toHaveTextContent('Chờ hiệu lực')
 
-    fireEvent.click(within(row).getByRole('button', { name: 'Bản in phụ lục số 04' }))
-    expect(opened).toHaveBeenCalledWith(expect.stringMatching(/#addendum-print\?id=28$/), '_blank', 'noopener')
+    // D chốt 2026-12-20: đã ký thì chỉ còn bản đã ký; Chờ ký thì có bản in
+    expect(within(row).queryByRole('button', { name: 'Bản in phụ lục số 04' })).not.toBeInTheDocument()
+    fireEvent.click(within(within(table).getAllByRole('row')[2]).getByRole('button', { name: 'Bản in phụ lục số 05' }))
+    expect(opened).toHaveBeenCalledWith(expect.stringMatching(/#addendum-print\?id=29$/), '_blank', 'noopener')
     fireEvent.click(within(row).getByRole('button', { name: 'Bản đã ký phụ lục số 04' }))
     await waitFor(() => expect(api.calls('GET', '/files/115')).toHaveLength(1))
     opened.mockRestore()

@@ -623,7 +623,7 @@ export function ContractDetail({
                       <TableCell>{ADDENDUM_STATUS[a.status] ?? a.status}</TableCell>
                       <TableCell>
                         <div className="flex flex-col items-start gap-1">
-                          {a.approvalRequestId && (
+                          {a.approvalRequestId && a.status === 'PENDING_SIGNATURE' && (
                             <Button
                               type="button"
                               variant="link"
