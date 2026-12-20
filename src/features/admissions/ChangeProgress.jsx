@@ -17,18 +17,12 @@ export function ChangeProgress({ progress }) {
   const headline = current
     ? `Bước ${position} trên ${total}: ${current.label}${failed ? ' không thành' : ''}`
     : `Đã xong ${total} bước`
-  // Bước đã xong và bước tiếp theo in đậm (D yêu cầu 2026-12-18)
+  // Chỉ tô đen nhãn Đã xong, Tiếp theo, Còn lại; tên bước để chữ thường (D yêu cầu 2026-12-20, thay 2026-12-18)
   const done = steps.filter((s) => s.state === 'done').map((s) => s.label)
   const todo = steps.filter((s) => s.state === 'todo').map((s) => s.label)
   const next = current && !failed ? current.label : todo[0]
   const left = todo.filter((label) => label !== next)
-  const strong = (labels) =>
-    labels.map((label, i) => (
-      <span key={label}>
-        {i > 0 && ', '}
-        <strong className="font-semibold text-foreground">{label}</strong>
-      </span>
-    ))
+  const lead = (text) => <strong className="font-semibold text-foreground">{text}</strong>
   const caption = done.length > 0 || next || left.length > 0
 
   return (
@@ -50,9 +44,9 @@ export function ChangeProgress({ progress }) {
       <p className="type-label font-bold text-foreground">{headline}</p>
       {caption && (
         <p className="type-caption text-muted-foreground leading-relaxed">
-          {done.length > 0 && <>Đã xong: {strong(done)}. </>}
-          {next && <>Tiếp theo: {strong([next])}. </>}
-          {left.length > 0 && <>Còn lại: {left.join(', ')}.</>}
+          {done.length > 0 && <>{lead('Đã xong:')} {done.join(', ')}. </>}
+          {next && <>{lead('Tiếp theo:')} {next}. </>}
+          {left.length > 0 && <>{lead('Còn lại:')} {left.join(', ')}.</>}
         </p>
       )}
     </div>

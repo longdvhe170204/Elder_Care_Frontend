@@ -424,7 +424,7 @@ describe('MyWork', () => {
     render(<MyWork inbox={null} onNavigate={onNavigate} />)
 
     const group = await screen.findByRole('group', { name: 'Điều chỉnh hợp đồng (3)' })
-    expect(within(group).getByText(/^Hoàn thiện, xác nhận và gửi duyệt/)).toBeInTheDocument()
+    expect(within(group).getByText(/^Hoàn thiện và gửi duyệt/)).toBeInTheDocument()
     expect(within(group).getByText(/^Người đại diện không đồng ý: sửa, gửi lại hoặc hủy/)).toBeInTheDocument()
     expect(within(group).getByText(/^Ghi nhận phụ lục đã ký/)).toBeInTheDocument()
     fireEvent.click(within(group).getByRole('button', { name: 'Mở Lê Thị Cúc · NCT-2026-009101 #17' }))
@@ -453,7 +453,7 @@ describe('MyWork', () => {
     const onNavigate = vi.fn()
     render(<MyWork inbox={null} onNavigate={onNavigate} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Mở Mạnh nv · NCT-2026-009109' }))
-    expect(onNavigate).toHaveBeenCalledWith('residents', { residentId: 9109, part: 'assessment' })
+    expect(onNavigate).toHaveBeenCalledWith('residents', { residentId: 9109, part: 'assessment', openForm: true })
   })
 
   it('BF06_keHoachChamSocCanXemLai_moThangKeHoachCuaNguoiDo', async () => {

@@ -53,7 +53,6 @@ function renderSheet(resident = { id: 5, allowedCommands: ['WRITE_INITIAL_HEALTH
       residentId={5}
       residentName="Lê Thị Cúc"
       resident={resident}
-      residentStatus="ADMISSION_IN_PROGRESS"
       canConfirm
       onClose={vi.fn()}
     />,
@@ -112,5 +111,81 @@ describe('AssessmentSheet', () => {
 
     const aside = await screen.findByRole('complementary', { name: 'Thông tin tham khảo' })
     expect(within(aside).queryByRole('button', { name: /^Sửa/ })).toBeNull()
+  })
+
+  // Q-565: Bác sĩ mở form đánh giá lại khi có yêu cầu điều chỉnh hợp đồng đổi mức đang chờ thì thấy ngay mức người đại diện
+  // mong muốn; không có yêu cầu đó thì không có dòng này
+  function renderReassessment(changeRequests, draft = {}, onConfirmed = vi.fn()) {
+    api.on('GET', '/assessments/9', json(200, { ...DRAFT, type: 'REASSESSMENT', ...draft }, { ETag: '"1"' }))
+    api.on('GET', '/residency-change-requests', json(200, changeRequests))
+    render(
+      <AssessmentSheet
+        assessmentId={9}
+        residentId={5}
+        residentName="Lê Thị Cúc"
+        resident={{ id: 5, allowedCommands: [] }}
+        canConfirm
+        onClose={vi.fn()}
+        onConfirmed={onConfirmed}
+      />,
+    )
+  }
+
+  it('Q_565_ghiQuyetDinhLoi_giuKhungBaoLoi_bamLaiChiGhiQuyetDinh', async () => {
+    const draft = { comment: 'Tình trạng chung: Mệt mỏi', careLevel: 'SPECIAL' }
+    api.on('PUT', '/assessments/9', json(200, { ...DRAFT, type: 'REASSESSMENT', ...draft }, { ETag: '"2"' }))
+    api.on('POST', '/assessments/9/confirm', json(200, { assessment: { id: 9, status: 'CONFIRMED' }, effects: {} }))
+    api.on('POST', '/residency-change-requests/54/continue-after-assessment', problem(403, 'PERMISSION_DENIED'))
+    const onConfirmed = vi.fn()
+    renderReassessment(
+      [
+        {
+          id: 54,
+          approvalRequestId: 54,
+          residentId: 5,
+          careLevelReview: 'AWAITING_ASSESSMENT',
+          changeTypes: ['CARE_LEVEL'],
+          newValue: { careLevel: 'REGULAR' },
+        },
+      ],
+      draft,
+      onConfirmed,
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: /vẫn giữ mức đã đề nghị/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận đánh giá' }))
+
+    expect(
+      await screen.findByText('Đã xác nhận đánh giá, chưa ghi được quyết định của người đại diện'),
+    ).toBeInTheDocument()
+    expect(onConfirmed).not.toHaveBeenCalled()
+
+    api.on('POST', '/residency-change-requests/54/continue-after-assessment', json(200, {}))
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi quyết định' }))
+    await vi.waitFor(() => expect(onConfirmed).toHaveBeenCalled())
+    expect(api.calls('POST', '/assessments/9/confirm')).toHaveLength(1)
+  })
+
+  it('Q_565_coYeuCauDoiMucDangCho_hienMucGiaDinhMongMuon', async () => {
+    renderReassessment([
+      {
+        id: 54,
+        residentId: 5,
+        careLevelReview: 'AWAITING_ASSESSMENT',
+        changeTypes: ['CARE_LEVEL'],
+        newValue: { careLevel: 'REGULAR' },
+      },
+    ])
+
+    expect(
+      await screen.findByText('Người đại diện mong muốn: Thường xuyên (yêu cầu điều chỉnh hợp đồng)'),
+    ).toBeInTheDocument()
+  })
+
+  it('Q_565_khongCoYeuCauDoiMuc_khongCoDongMucMongMuon', async () => {
+    renderReassessment([])
+
+    await screen.findByRole('group', { name: 'Mức chăm sóc' })
+    expect(screen.queryByText(/Người đại diện mong muốn/)).toBeNull()
   })
 })

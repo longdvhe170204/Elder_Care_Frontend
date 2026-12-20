@@ -137,7 +137,7 @@ describe('BF-08 sửa đổi', () => {
     expect(within(panel).getByText('Bước 3 trên 4: Ký phụ lục')).toBeInTheDocument()
     const alert = within(panel).getByRole('alert')
     expect(alert.className).toMatch(/bg-warning/)
-    expect(within(alert).getByText(/Phụ lục số 02 chờ ký/)).toBeInTheDocument()
+    expect(within(alert).getByText('Hẹn ngày ký với người đại diện trước')).toBeInTheDocument()
     // nút chính ở chân khung là việc của bước hiện tại
     const footer = within(panel).getByRole('group', { name: 'Lệnh của yêu cầu' })
     expect(within(footer).getByRole('button', { name: 'Ghi nhận phụ lục đã ký' })).toBeInTheDocument()
@@ -148,7 +148,7 @@ describe('BF-08 sửa đổi', () => {
     api.on('GET', '/residency-change-requests/12', json(200, PENDING_SIGNATURE, { ETag: '"5"' }))
     renderPage({ id: 12 })
     expect(await screen.findByRole('button', { name: 'Ghi nhận phụ lục đã ký' })).toBeDisabled()
-    expect(screen.getByText(/Hẹn ngày ký với gia đình trước/)).toBeInTheDocument()
+    expect(screen.getByText(/Hẹn ngày ký với người đại diện trước/)).toBeInTheDocument()
   })
 
   it('A_ghiNhanPhuLucDaKy_oChonTepDungFileInput', async () => {
@@ -269,14 +269,14 @@ describe('BF-08 sửa đổi', () => {
     const dialog = await screen.findByRole('dialog', { name: /Hẹn ngày ký/ })
 
     fireEvent.change(within(dialog).getByLabelText('Ngày hẹn ký'), { target: { value: '2026-11-18' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi hẹn cho gia đình' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi hẹn cho người đại diện' }))
     expect(await within(dialog).findByText('Ngày hẹn không được trước hôm nay')).toBeInTheDocument()
     expect(within(dialog).getByText('Nhập lý do')).toBeInTheDocument()
     expect(api.calls('POST', '/residency-change-requests/12/signing-appointment')).toHaveLength(0)
 
     fireEvent.change(within(dialog).getByLabelText('Ngày hẹn ký'), { target: { value: '2026-11-22' } })
     fireEvent.change(within(dialog).getByLabelText('Lý do'), { target: { value: 'Gia đình hẹn được ngày này' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi hẹn cho gia đình' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi hẹn cho người đại diện' }))
 
     await waitFor(() => expect(api.calls('POST', '/residency-change-requests/12/signing-appointment')).toHaveLength(1))
     const call = api.calls('POST', '/residency-change-requests/12/signing-appointment')[0][1]
@@ -307,7 +307,7 @@ describe('BF-08 sửa đổi', () => {
     const panel = await screen.findByRole('dialog')
     expect(await within(panel).findByRole('button', { name: 'Ghi nhận phụ lục đã ký' })).toBeInTheDocument()
     expect(within(panel).queryByRole('button', { name: 'Hẹn ngày ký' })).not.toBeInTheDocument()
-    expect(within(panel).getByRole('alert')).toHaveTextContent('In phụ lục cho người đại diện ký tại viện')
+    expect(within(panel).queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('Q554_quanLyVien_khongGhiNhanPhuLucDaKy_chiXem', async () => {
@@ -320,8 +320,9 @@ describe('BF-08 sửa đổi', () => {
     api.on('GET', '/approval-requests/12', json(200, { id: 12, allowedCommands: [] }))
     renderPage({ id: 12 })
     const panel = await screen.findByRole('dialog')
-    const alert = await within(panel).findByRole('alert')
-    expect(alert).toHaveTextContent('Hành chính in phụ lục cho người đại diện ký và ghi nhận bản đã ký')
+    // Kiểm thử 2026-12-20: bỏ khung giải thích; Quản lý viện chỉ xem phụ lục
+    expect(await within(panel).findByText('Ngày hiệu lực')).toBeInTheDocument()
+    expect(within(panel).queryByRole('alert')).not.toBeInTheDocument()
     expect(within(panel).queryByRole('button', { name: 'Ghi nhận phụ lục đã ký' })).not.toBeInTheDocument()
     expect(within(panel).queryByRole('button', { name: 'Hẹn ngày ký' })).not.toBeInTheDocument()
   })
@@ -337,7 +338,7 @@ describe('BF-08 sửa đổi', () => {
     api.on('GET', '/approval-requests/12', json(200, { id: 12, allowedCommands: [] }))
     renderPage({ id: 12 })
     const panel = await screen.findByRole('dialog')
-    expect(await within(panel).findByText(/Hành chính in phụ lục cho người đại diện ký/)).toBeInTheDocument()
+    expect(await within(panel).findByText('Ngày hiệu lực')).toBeInTheDocument()
     expect(within(panel).queryByRole('button', { name: 'Ghi nhận phụ lục đã ký' })).not.toBeInTheDocument()
   })
 
@@ -385,9 +386,6 @@ describe('BF-08 sửa đổi', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Gửi duyệt' }))
     expect(screen.queryByText('Ý kiến người cao tuổi')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Ghi ý kiến/ })).not.toBeInTheDocument()
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).queryByLabelText('Lý do vẫn gửi duyệt')).not.toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi duyệt' }))
     await waitFor(() => expect(api.calls('POST', '/approval-requests/12/submit')).toHaveLength(1))
     expect(JSON.parse(api.calls('POST', '/approval-requests/12/submit')[0][1].body)).toEqual({})
     expect(api.calls('GET', '/residency-change-requests/12/resident-opinions')).toHaveLength(0)
