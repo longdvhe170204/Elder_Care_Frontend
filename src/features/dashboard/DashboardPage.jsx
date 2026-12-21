@@ -45,7 +45,7 @@ const ATTENTION = [
 ]
 // Cột "Tình hình" theo bản phác phương án B (DESIGN.md 5.1): một số chính kèm biểu đồ, còn lại là dòng gọn
 const SITUATION_MAIN = 'RES.AT_DATE'
-const SITUATION_ROWS = ['BED.STATUS', 'TASK.TODAY', 'SHIFT.UNCONFIRMED_HANDOVERS', 'HEALTH.CONTAINMENT_ZONES']
+const SITUATION_ROWS = ['BED.STATUS']
 
 const GROUPS_KEY = 'elder-care-dashboard-groups'
 
