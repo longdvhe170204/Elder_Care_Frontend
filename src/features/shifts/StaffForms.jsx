@@ -148,14 +148,16 @@ export function StaffProfileForm({ person, etag, departments, floors = [], onCre
             </option>
           ))}
         </optgroup>
-        <optgroup label="Chỉ có hồ sơ">
-          {OTHER_POSITIONS.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-          <option value={OTHER}>Khác (nhập tay)</option>
-        </optgroup>
+        {person && (
+          <optgroup label="Chỉ có hồ sơ">
+            {OTHER_POSITIONS.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+            <option value={OTHER}>Khác (nhập tay)</option>
+          </optgroup>
+        )}
       </Choice>
       {option === OTHER && field('position', 'Chức danh khác', 'text', true)}
       {field('specialty', 'Chuyên môn', 'text')}
