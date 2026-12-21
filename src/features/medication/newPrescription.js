@@ -3,6 +3,14 @@ export const OPEN = ['ACTIVE', 'SUSPENDED', 'PENDING_EFFECTIVE']
 export const SLOT = /^([01]\d|2[0-3]):[0-5]\d$/
 
 
+// Số dương, tối đa 6 chữ số và 2 số lẻ (cột DECIMAL(10,2)); nhận cả dấu phẩy
+export function toPositive(text) {
+  const raw = String(text ?? '').trim()
+  if (!/^\d{1,6}([.,]\d{1,2})?$/.test(raw)) return null
+  const n = Number(raw.replace(',', '.'))
+  return n > 0 ? n : null
+}
+
 export function splitTimes(text) {
   return (text ?? '')
     .split(/[,;\s]+/)
@@ -32,7 +40,7 @@ export function lineToItem(line, header, medications) {
           customConcentration: line.strength.trim(),
           customUsageUnit: line.unit.trim() || 'viên',
         }),
-    dosage: Number(String(line.dose).replace(',', '.')),
+    dosage: toPositive(line.dose),
     route: 'Uống',
     prescriptionType: 'PERIODIC',
     frequency: { type: 'TIMED_SLOTS', timedSlots: splitTimes(line.times) },
@@ -52,7 +60,7 @@ export function lineToItem(line, header, medications) {
   }
   return {
     prescription,
-    ...(Number(line.qty) > 0 && { quantity: Number(line.qty), unit: line.unit.trim() || 'viên' }),
+    ...(toPositive(line.qty) && { quantity: toPositive(line.qty), unit: line.unit.trim() || 'viên' }),
     ...(line.expiry && { expiryDate: line.expiry }),
   }
 }

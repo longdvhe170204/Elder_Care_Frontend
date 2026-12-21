@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import {
   getResidentsByResidentIdRelationships,
   postApprovalRequestsByIdCancel,
-  postApprovalRequestsByIdApprove,
   postApprovalRequestsByIdReject,
   postApprovalRequestsByIdReturnToDraft,
   postApprovalRequestsByIdSubmit,
@@ -30,9 +29,9 @@ import { ReasonField, SectionCard } from './FormParts'
 
 // Form lệnh thay nội dung khung chi tiết yêu cầu, không mở hộp chồng lên khung (DESIGN.md mục 5, 6.58.0; D yêu cầu
 // 2026-12-20). "Đóng" về lại chi tiết.
-function ActionPanel({ title, titleAs: TitleTag = 'h2', description, children, footer }) {
+function ActionPanel({ title, titleAs: TitleTag = 'h2', description, children, footer, compact }) {
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col overflow-clip [&_svg]:stroke-[2.5]">
+    <div data-compact={compact || undefined} className="flex h-full min-h-0 flex-1 flex-col overflow-clip [&_svg]:stroke-[2.5]">
       <div className="shrink-0 flex flex-col gap-1 border-b border-border/60 pb-3 pr-8">
         <TitleTag className="type-title font-bold text-foreground">{title}</TitleTag>
         {description && <p className="text-xs text-muted-foreground leading-relaxed">{description}</p>}
@@ -315,17 +314,8 @@ export function AppointmentSheet({ request, onClose, onDone, titleAs }) {
 }
 
 // Lệnh trên yêu cầu phê duyệt có ô lý do, ý kiến (Duyệt, Từ chối, Trả về nháp, Hủy): một khung chung. Duyệt, Từ chối
-// ngay ở màn Điều chỉnh hợp đồng (D chốt 2026-12-20); ý kiến gửi ở trường comment, Duyệt không có ô ý kiến
+// ngay ở màn Điều chỉnh hợp đồng (D chốt 2026-12-20); ý kiến gửi ở trường comment; Duyệt bấm là xong, không qua khung này
 const REASON_COMMANDS = {
-  approve: {
-    title: 'Duyệt yêu cầu',
-    action: 'Duyệt',
-    call: postApprovalRequestsByIdApprove,
-    done: 'Đã duyệt yêu cầu',
-    field: 'comment',
-    optional: true,
-    noField: true,
-  },
   reject: {
     title: 'Từ chối yêu cầu',
     action: 'Từ chối',
@@ -383,6 +373,7 @@ export function ReasonCommandSheet({ command, request, etag, onClose, onDone, ti
 
   return (
     <ActionPanel
+      compact
       titleAs={titleAs}
       title={spec.title}
       description={spec.description}
@@ -399,18 +390,16 @@ export function ReasonCommandSheet({ command, request, etag, onClose, onDone, ti
       }
     >
       <div className="flex flex-col gap-4">
-        {!spec.noField && (
-          <FieldGroup>
-            <ReasonField
-              id={`reason-${command}`}
-              label={label}
-              value={reason}
-              onChange={setReason}
-              error={error}
-              required={!spec.optional}
-            />
-          </FieldGroup>
-        )}
+        <FieldGroup>
+          <ReasonField
+            id={`reason-${command}`}
+            label={label}
+            value={reason}
+            onChange={setReason}
+            error={error}
+            required={!spec.optional}
+          />
+        </FieldGroup>
         <ProblemAlert problem={failure} />
       </div>
     </ActionPanel>

@@ -12,7 +12,7 @@ import { loadPrescriptionBoard } from './prescriptions'
 import { PrescriptionDocViewer } from './PrescriptionDocViewer'
 import { ResidentPicker } from './ResidentPicker'
 import { todayVN } from './doseRound'
-import { OPEN, SLOT, lineToItem, ordersToStop, splitTimes } from './newPrescription'
+import { OPEN, SLOT, lineToItem, ordersToStop, splitTimes, toPositive } from './newPrescription'
 
 // Q-520: nhập đơn thuốc mới thay phiếu đối chiếu. Cả đơn nhập một lần; lưu là thuốc theo đơn cũ ngừng hết, thuốc mới
 // dùng ngay; thuốc dùng khi cần theo dặn gia đình giữ hoặc ngừng theo ý kiến bác sĩ khám trên danh sách thuốc in.
@@ -101,31 +101,40 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
   const stopping = ordersToStop(orders, prnMarks)
   const keeping = prnOrders.filter((o) => prnMarks[o.id] === 'keep')
   const filled = lines.filter((l) => l.name.trim())
-  // Bấm lưu rồi thì ô nào thiếu hoặc sai tô đỏ và ghi lỗi ngay dưới ô đó (DESIGN.md 7.4)
-  const headerErrors = submitted
-    ? {
-        facility: !header.facility.trim() && 'Nhập cơ sở kê đơn',
-        prescriber: !header.prescriber.trim() && 'Nhập bác sĩ kê đơn',
-        date: !header.date && 'Chọn ngày kê',
-        giver: !header.giver?.trim() && 'Nhập người giao thuốc',
-        file: !header.fileId && 'Tải ảnh hoặc PDF đơn thuốc',
-      }
-    : {}
   const today = todayVN()
+  const blank = (v) => !String(v ?? '').trim()
+  const hasLetter = (v) => /\p{L}/u.test(v ?? '')
+  // Tên người: chỉ chữ, khoảng trắng và dấu . ' -
+  const personName = (v) => /^\p{L}[\p{L}\p{M} .'-]*$/u.test(String(v ?? '').trim())
+  // Ô gõ sai thì báo ngay; ô còn trống chỉ báo khi đã bấm lưu (DESIGN.md 7.4)
+  const shown = (errors, values) =>
+    Object.fromEntries(Object.entries(errors).map(([k, msg]) => [k, (submitted || !blank(values[k])) && msg]))
+  const headerIssues = {
+    facility: blank(header.facility) ? 'Nhập cơ sở kê đơn' : !hasLetter(header.facility) && 'Tên cơ sở phải có chữ',
+    prescriber: blank(header.prescriber)
+      ? 'Nhập bác sĩ kê đơn'
+      : !personName(header.prescriber) && 'Họ tên chỉ gồm chữ',
+    date: !header.date ? 'Chọn ngày kê' : header.date > today && 'Không được sau hôm nay',
+    giver: blank(header.giver) ? 'Nhập người giao thuốc' : !personName(header.giver) && 'Họ tên chỉ gồm chữ',
+    file: !header.fileId && 'Tải ảnh hoặc PDF đơn thuốc',
+  }
+  const headerErrors = shown(headerIssues, { ...header, file: header.fileId })
   // Mọi ô của mọi dòng bắt buộc trừ Ghi chú (D yêu cầu 2026-12-19); dòng thừa thì xóa
   const lineErrorsOf = (l) => {
     const times = splitTimes(l.times)
-    const blank = (v) => !String(v ?? '').trim()
     return {
-      name: blank(l.name) && 'Nhập tên thuốc',
-      strength: blank(l.strength) && 'Nhập hàm lượng',
-      unit: blank(l.unit) && 'Nhập đơn vị',
-      dose: !(Number(String(l.dose).replace(',', '.')) > 0) && 'Liều lớn hơn 0',
-      times: (times.length === 0 || times.some((t) => !SLOT.test(t))) && 'Giờ dạng HH:mm, cách nhau dấu phẩy',
+      name: blank(l.name) ? 'Nhập tên thuốc' : !hasLetter(l.name) && 'Tên thuốc phải có chữ',
+      strength: blank(l.strength) ? 'Nhập hàm lượng' : !/\d/.test(l.strength) && 'Hàm lượng phải có số, vd 500mg',
+      unit: blank(l.unit) ? 'Nhập đơn vị' : !/^\p{L}[\p{L}\p{M} ]*$/u.test(l.unit.trim()) && 'Đơn vị chỉ gồm chữ, vd viên',
+      dose: blank(l.dose) ? 'Nhập liều' : !toPositive(l.dose) && 'Liều phải là số lớn hơn 0',
+      times:
+        times.length === 0 || times.some((t) => !SLOT.test(t))
+          ? 'Giờ dạng HH:mm, cách nhau dấu phẩy'
+          : new Set(times).size < times.length && 'Giờ dùng bị trùng',
       endDate: !l.endDate
         ? 'Chọn ngày'
         : (l.endDate < today ? 'Không được trước hôm nay' : header.date && l.endDate < header.date && 'Không được trước ngày kê'),
-      qty: !(Number(String(l.qty ?? '').replace(',', '.')) > 0) && (blank(l.qty) ? 'Nhập số lượng' : 'Số lượng lớn hơn 0'),
+      qty: blank(l.qty) ? 'Nhập số lượng' : !toPositive(l.qty) && 'Nhập số lớn hơn 0',
       expiry: !l.expiry ? 'Chọn hạn dùng' : l.expiry < today && 'Thuốc đã hết hạn',
     }
   }
@@ -133,11 +142,7 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
   const cellError = (msg) => msg && <span className="block whitespace-normal text-xs font-normal text-destructive">{msg}</span>
   const unmarked = prnOrders.filter((o) => !prnMarks[o.id])
   const missing =
-    !header.facility.trim() ||
-    !header.prescriber.trim() ||
-    !header.date ||
-    !header.giver?.trim() ||
-    !header.fileId ||
+    Object.values(headerIssues).some(Boolean) ||
     lineErrors.some(Boolean) ||
     unmarked.length > 0
 
@@ -174,7 +179,7 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
 
   const field = 'flex flex-col gap-1 text-xs font-medium text-muted-foreground'
   return (
-    <div className={embedded ? 'flex flex-col gap-4' : 'grid gap-4 lg:grid-cols-[320px_1fr]'}>
+    <div className={embedded ? 'flex min-w-0 flex-col gap-4' : 'grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]'}>
       {!embedded && <ResidentPicker onPick={pick} selectedId={resident?.id} />}
       {!resident ? (
         <p className="rounded-2xl border bg-card px-4 py-6 text-center type-body-sm text-muted-foreground">
@@ -183,7 +188,7 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
       ) : (
         <section
           aria-label={`Nhận đơn thuốc mới của ${residentName}`}
-          className="flex flex-col gap-4 rounded-2xl border bg-card p-4 shadow-sm"
+          className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-4 shadow-sm"
         >
           <header className="flex flex-col gap-1">
             {embedded && (
@@ -201,22 +206,22 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className={field}>
               <label htmlFor="new-rx-facility">Cơ sở kê đơn *</label>
-              <Input id="new-rx-facility" value={header.facility} onChange={(e) => setHeader((h) => ({ ...h, facility: e.target.value }))} aria-invalid={headerErrors.facility ? true : undefined} />
+              <Input id="new-rx-facility" maxLength={255} value={header.facility} onChange={(e) => setHeader((h) => ({ ...h, facility: e.target.value }))} aria-invalid={headerErrors.facility ? true : undefined} />
               {cellError(headerErrors.facility)}
             </div>
             <div className={field}>
               <label htmlFor="new-rx-prescriber">Bác sĩ kê đơn *</label>
-              <Input id="new-rx-prescriber" value={header.prescriber} onChange={(e) => setHeader((h) => ({ ...h, prescriber: e.target.value }))} aria-invalid={headerErrors.prescriber ? true : undefined} />
+              <Input id="new-rx-prescriber" maxLength={255} value={header.prescriber} onChange={(e) => setHeader((h) => ({ ...h, prescriber: e.target.value }))} aria-invalid={headerErrors.prescriber ? true : undefined} />
               {cellError(headerErrors.prescriber)}
             </div>
             <div className={field}>
               <label htmlFor="new-rx-date">Ngày kê *</label>
-              <Input id="new-rx-date" type="date" value={header.date} onChange={(e) => setHeader((h) => ({ ...h, date: e.target.value }))} aria-invalid={headerErrors.date ? true : undefined} />
+              <Input id="new-rx-date" type="date" max={today} value={header.date} onChange={(e) => setHeader((h) => ({ ...h, date: e.target.value }))} aria-invalid={headerErrors.date ? true : undefined} />
               {cellError(headerErrors.date)}
             </div>
             <div className={field}>
               <label htmlFor="new-rx-giver">Người giao thuốc *</label>
-              <Input id="new-rx-giver" value={header.giver} onChange={(e) => setHeader((h) => ({ ...h, giver: e.target.value }))} aria-invalid={headerErrors.giver ? true : undefined} />
+              <Input id="new-rx-giver" maxLength={255} value={header.giver} onChange={(e) => setHeader((h) => ({ ...h, giver: e.target.value }))} aria-invalid={headerErrors.giver ? true : undefined} />
               {cellError(headerErrors.giver)}
             </div>
           </div>
@@ -252,8 +257,8 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
             )}
           </div>
 
-          <div className={cn('grid gap-4', doc && showDoc && 'xl:grid-cols-[minmax(0,1fr)_380px]')}>
-          <div className="flex flex-col gap-2">
+          <div className={cn('grid grid-cols-1 gap-4', doc && showDoc && 'xl:grid-cols-[minmax(0,1fr)_380px]')}>
+          <div className="flex min-w-0 flex-col gap-2">
             <h3 className="type-label">Các thuốc trong đơn ({filled.length})</h3>
             <datalist id="new-rx-catalog">
               {medications.map((m) => (
@@ -281,17 +286,17 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
                 </TableHeader>
                 <TableBody>
                   {lines.map((l, i) => {
-                    const errs = submitted ? lineErrorsOf(l) : {}
+                    const errs = shown(lineErrorsOf(l), { ...l, times: l.times })
                     const bad = Object.values(errs).some(Boolean)
                     return (
                       <TableRow key={i} className={cn(bad && 'bg-red-50/60 dark:bg-red-950/20')}>
                         <TableCell>{i + 1}</TableCell>
                         <TableCell>
-                          <Input aria-label={`Tên thuốc dòng ${i + 1}`} list="new-rx-catalog" value={l.name} onChange={(e) => setName(i, e.target.value)} aria-invalid={errs.name ? true : undefined} />
+                          <Input maxLength={255} aria-label={`Tên thuốc dòng ${i + 1}`} list="new-rx-catalog" value={l.name} onChange={(e) => setName(i, e.target.value)} aria-invalid={errs.name ? true : undefined} />
                           {cellError(errs.name)}
                         </TableCell>
                         <TableCell>
-                          <Input aria-label={`Hàm lượng dòng ${i + 1}`} value={l.strength} onChange={(e) => setLine(i, { strength: e.target.value })} aria-invalid={errs.strength ? true : undefined} />
+                          <Input maxLength={100} aria-label={`Hàm lượng dòng ${i + 1}`} value={l.strength} onChange={(e) => setLine(i, { strength: e.target.value })} aria-invalid={errs.strength ? true : undefined} />
                           {cellError(errs.strength)}
                         </TableCell>
                         <TableCell>
@@ -299,7 +304,7 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
                           {cellError(errs.dose)}
                         </TableCell>
                         <TableCell>
-                          <Input aria-label={`Đơn vị dòng ${i + 1}`} value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} aria-invalid={errs.unit ? true : undefined} />
+                          <Input maxLength={30} aria-label={`Đơn vị dòng ${i + 1}`} value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} aria-invalid={errs.unit ? true : undefined} />
                           {cellError(errs.unit)}
                         </TableCell>
                         <TableCell>
@@ -307,7 +312,7 @@ export function NewPrescriptionPanel({ initialResident = null, onResidentChange,
                           {cellError(errs.times)}
                         </TableCell>
                         <TableCell>
-                          <Input aria-label={`Ghi chú dòng ${i + 1}`} placeholder="Sau ăn" value={l.note} onChange={(e) => setLine(i, { note: e.target.value })} />
+                          <Input maxLength={500} aria-label={`Ghi chú dòng ${i + 1}`} placeholder="Sau ăn" value={l.note} onChange={(e) => setLine(i, { note: e.target.value })} />
                         </TableCell>
                         <TableCell>
                           <Input aria-label={`Dùng đến ngày dòng ${i + 1}`} className="w-40" type="date" min={today} value={l.endDate} onChange={(e) => setLine(i, { endDate: e.target.value })} aria-invalid={errs.endDate ? true : undefined} />
