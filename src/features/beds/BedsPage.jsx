@@ -11,6 +11,7 @@ import { PermissionDeniedState } from '@/common/PageState'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { StructureForm } from './StructureForm'
+import { BedReadinessForm } from './BedReadinessForm'
 import { BedTransfersPanel } from './BedTransfersPanel'
 import { BedAllocationsPanel } from './BedAllocationsPanel'
 import { LocationHistoryPanel } from './LocationHistoryPanel'
@@ -41,6 +42,7 @@ export function BedsPage() {
   const [tab, setTab] = useState('structure')
   const [opened, setOpened] = useState(null)
   const [notice, setNotice] = useState(null)
+  const [readinessBed, setReadinessBed] = useState(null)
   const load = useCallback(async () => {
     try {
       setState({ status: 'ready', ...(await fetchCatalogs()) })
@@ -79,6 +81,8 @@ export function BedsPage() {
     )
   const allocationAllowed = (operation) =>
     permissions.some((permission) => permission.function === 'BED_ALLOCATION' && permission.operation === operation)
+  const readinessAllowed = (operation) =>
+    permissions.some((permission) => permission.function === 'BED_READINESS' && permission.operation === operation)
   const historyAllowed =
     allocationAllowed('VIEW') ||
     permissions.some(
@@ -293,7 +297,18 @@ export function BedsPage() {
                                             {bedStates[bed.state] ?? bed.state}
                                           </p>
                                         </div>
-                                        {controls('beds', bed)}
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          {bed.state === 'AWAITING_READY' && readinessAllowed('CREATE') && (
+                                            <Button
+                                              size="sm"
+                                              aria-label={`Xác nhận sẵn sàng ${bed.location.label}`}
+                                              onClick={() => setReadinessBed(bed)}
+                                            >
+                                              Xác nhận sẵn sàng
+                                            </Button>
+                                          )}
+                                          {controls('beds', bed)}
+                                        </div>
                                       </li>
                                     ))}
                                 </ul>
@@ -349,6 +364,22 @@ export function BedsPage() {
           ))}
         </section>
       )}
+      <Sheet open={Boolean(readinessBed)} onOpenChange={(value) => !value && setReadinessBed(null)}>
+        <SheetContent className="flex flex-col gap-4 sm:max-w-xl">
+          {readinessBed && (
+            <BedReadinessForm
+              key={readinessBed.id}
+              bed={readinessBed}
+              onSaved={async () => {
+                setReadinessBed(null)
+                setNotice('Đã xác nhận giường sẵn sàng.')
+                await load()
+              }}
+              onClose={() => setReadinessBed(null)}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
       <Sheet open={Boolean(opened)} onOpenChange={(value) => !value && setOpened(null)}>
         <SheetContent className="flex flex-col gap-4 sm:max-w-3xl">
           {opened && (

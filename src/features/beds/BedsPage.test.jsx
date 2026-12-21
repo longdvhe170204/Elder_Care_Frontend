@@ -200,3 +200,64 @@ it('FR_021_allocationViewerCanOpenTransfersWithoutConfigurationAccess', async ()
   expect(screen.queryByRole('tab', { name: 'Cơ cấu' })).not.toBeInTheDocument()
   expect(api.calls('GET', '/areas')).toHaveLength(0)
 })
+
+const waitingBed = {
+  id: 6,
+  code: 'G2',
+  state: 'AWAITING_READY',
+  location: { roomId: 3, label: 'Khu A – Tầng 1 – Phòng 101 – G2' },
+}
+
+function withWaitingBed(permissions) {
+  api.on('GET', '/me/permissions', json(200, permissions))
+  api.on('GET', '/beds', json(200, { beds: [waitingBed], residentsWithoutBed: [] }))
+}
+
+it('BR_M03_09_truongTangXacNhanGiuongSanSangTrenWeb', async () => {
+  withWaitingBed([
+    { function: 'ROOM_BED_CONFIGURATION', operation: 'VIEW' },
+    { function: 'BED_READINESS', operation: 'CREATE' },
+  ])
+  api.on(
+    'GET',
+    '/beds/6/readiness-conditions',
+    json(200, { allowed: true, disinfectionRequired: false, unmetConditions: [] }),
+  )
+  api.on('POST', '/beds/6/confirm-readiness', json(200, { ...waitingBed, state: 'EMPTY' }))
+  render(<BedsPage />)
+  fireEvent.click(await screen.findByRole('button', { name: /Xác nhận sẵn sàng Khu A/ }))
+  const confirm = await screen.findByRole('button', { name: 'Xác nhận sẵn sàng' })
+  await waitFor(() => expect(confirm).toBeEnabled())
+  fireEvent.click(confirm)
+  await waitFor(() => expect(api.calls('POST', '/beds/6/confirm-readiness')).toHaveLength(1))
+  const request = api.calls('POST', '/beds/6/confirm-readiness')[0][1]
+  expect(request.headers['Idempotency-Key']).toBeTruthy()
+  expect(await screen.findByText('Đã xác nhận giường sẵn sàng.')).toBeInTheDocument()
+})
+
+it('BR_M03_09_giuongCachLyBatBuocKhuKhuanVaBaoHoMoiBamDuoc', async () => {
+  withWaitingBed([
+    { function: 'ROOM_BED_CONFIGURATION', operation: 'VIEW' },
+    { function: 'BED_READINESS', operation: 'CREATE' },
+  ])
+  api.on(
+    'GET',
+    '/beds/6/readiness-conditions',
+    json(200, { allowed: true, disinfectionRequired: true, unmetConditions: [] }),
+  )
+  render(<BedsPage />)
+  fireEvent.click(await screen.findByRole('button', { name: /Xác nhận sẵn sàng Khu A/ }))
+  const confirm = await screen.findByRole('button', { name: 'Xác nhận sẵn sàng' })
+  expect(confirm).toBeDisabled()
+  fireEvent.click(screen.getByLabelText('Đã khử khuẩn'))
+  expect(confirm).toBeDisabled()
+  fireEvent.click(screen.getByLabelText('Đã dùng bảo hộ'))
+  expect(confirm).toBeEnabled()
+})
+
+it('BR_M03_09_khongCoQuyenXacNhanThiKhongThayNut', async () => {
+  withWaitingBed([{ function: 'ROOM_BED_CONFIGURATION', operation: 'VIEW' }])
+  render(<BedsPage />)
+  expect(await screen.findByText('Chờ sẵn sàng')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Xác nhận sẵn sàng/ })).not.toBeInTheDocument()
+})
