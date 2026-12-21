@@ -84,6 +84,7 @@ const STEP_LABELS = {
   CARE_LEVEL_ASSESSED: 'Bác sĩ đã đánh giá lại mức chăm sóc: mở phiếu để tiếp tục',
   REASSESS_CARE_LEVEL: 'Đánh giá lại mức chăm sóc theo đề nghị đổi mức của người đại diện',
   DECIDE_CARE_LEVEL: 'Ghi quyết định của người đại diện về mức chăm sóc',
+  CREATE_CARE_LEVEL_CHANGE_REQUEST: 'Lập yêu cầu đổi mức chăm sóc',
   FINALIZE_STATEMENTS: 'Chốt hoặc trả lại',
   DECIDE_PURCHASE_ASSISTANCE: 'Đồng ý hoặc từ chối',
   DECIDE_PICKUP_EXCEPTION: 'Duyệt hoặc từ chối',
