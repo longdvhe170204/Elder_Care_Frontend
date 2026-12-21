@@ -66,18 +66,19 @@ export function IntakeForm({ residentId, types, levels, locations, onDone }) {
   const [photos, setPhotos] = useState([])
   const [signedForm, setSignedForm] = useState([])
   const [giveNow, setGiveNow] = useState(false)
-  const [errors, setErrors] = useState({})
+  const [submitted, setSubmitted] = useState(false)
   const [failure, setFailure] = useState(null)
   const [busy, setBusy] = useState(false)
   const key = useRef(crypto.randomUUID())
 
   const type = types.find((t) => String(t.id) === values.typeId)
+  const errors = submitted ? validate(values, type, photos, giveNow, signedForm) : {}
   const set = (name) => (value) => setValues((v) => ({ ...v, [name]: value }))
 
   async function submit(event) {
     event.preventDefault()
     const found = validate(values, type, photos, giveNow, signedForm)
-    setErrors(found)
+    setSubmitted(true)
     setFailure(null)
     if (Object.keys(found).length > 0) return
     setBusy(true)

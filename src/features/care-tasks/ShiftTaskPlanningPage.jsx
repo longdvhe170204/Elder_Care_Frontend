@@ -147,14 +147,15 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     }
   }, [status, view])
 
-  // Ca đã công bố của ngày; lần đầu chọn ca chứa thời điểm thông báo (hoặc bây giờ), đổi ngày thì giữ ca cùng giờ
+  //B1: Ca đã công bố của ngày; lần đầu chọn ca chứa thời điểm thông báo (hoặc bây giờ), đổi ngày thì giữ ca cùng giờ
+  //
   useEffect(() => {
     if (status !== 'ready' || !view || !date) return
     let current = true
-    shiftsOn(date, manager)
+    shiftsOn(date, manager) //lấy api các ca đã công bố ở ngày.
       .then((list) => {
         if (!current) return
-        setShifts(list)
+        setShifts(list) // lưu danh sách vào shifts để hiển thị lên ô chọn ca."
         const floors = [...new Set(list.map((x) => x.floorId).filter(Boolean))]
         if (floors.length > 1)
           Promise.allSettled(floors.map((id) => getFloorsById({ path: { id } }))).then((results) => {
@@ -173,6 +174,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
         const same = sameStart.current && list.find((s) => timeOf(s.startsAt) === sameStart.current)
         const requested = list.find((s) => s.id === requestedShift.current)
         requestedShift.current = null
+        //Khi có mã ca, useEffect bên dưới sẽ tải người cao tuổi, công việc và phân công của ca đó ạ.
         const chosen =
           requested ?? same ?? pickShift(list, opened.current ? new Date(`${date}T00:00:00+07:00`) : target)
         opened.current = true

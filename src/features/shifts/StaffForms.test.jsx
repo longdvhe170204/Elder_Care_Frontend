@@ -12,9 +12,8 @@ function fill(position) {
   fireEvent.change(screen.getByLabelText('Họ tên'), { target: { value: 'Trần Thu Hà' } })
   fireEvent.change(screen.getByLabelText('Chức danh'), { target: { value: position } })
 }
-it('Q_473_chucDanhKhongDungHeThong_khongCoOTaoTaiKhoan', () => {
+it('Q_473_chuaChonChucDanh_khongCoOTaoTaiKhoan', () => {
   render(<StaffProfileForm departments={DEPARTMENTS} onDone={vi.fn()} />)
-  fill('Bảo vệ')
   expect(screen.queryByRole('checkbox', { name: 'Tạo tài khoản' })).not.toBeInTheDocument()
   fill('Điều dưỡng')
   // Q-493: không còn ô tên đăng nhập; mặc định tạo tài khoản, tên do hệ thống sinh
@@ -51,11 +50,20 @@ it('Q_473_boChonTaoTaiKhoan_chiTaoHoSo', async () => {
   await waitFor(() => expect(done).toHaveBeenCalled())
   expect(JSON.parse(api.calls('POST', '/staff')[0][1].body).createAccount).toBeUndefined()
 })
-it('Q_474_chucDanhLaOChon_coMucKhacDeNhapTay', () => {
+it('Q_474_themNhanVien_chiChonChucDanhDungHeThong', () => {
   render(<StaffProfileForm departments={DEPARTMENTS} onDone={vi.fn()} />)
   const select = screen.getByLabelText('Chức danh')
   expect(select.tagName).toBe('SELECT')
   expect(screen.getByRole('option', { name: 'Điều dưỡng' })).toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: 'Chỉ có hồ sơ' })).not.toBeInTheDocument()
+  for (const name of ['Bảo vệ', 'Lái xe', 'Nhân viên vệ sinh', 'Khác (nhập tay)']) {
+    expect(screen.queryByRole('option', { name })).not.toBeInTheDocument()
+  }
+})
+it('Q_474_suaHoSo_giuChucDanhCuVaChoNhapTay', () => {
+  render(<StaffProfileForm person={{ id: 9, position: 'Bảo vệ' }} departments={DEPARTMENTS} onDone={vi.fn()} />)
+  const select = screen.getByLabelText('Chức danh')
+  expect(select).toHaveValue('Bảo vệ')
   expect(screen.getByRole('option', { name: 'Lái xe' })).toBeInTheDocument()
   fireEvent.change(select, { target: { value: 'OTHER' } })
   fireEvent.change(screen.getByLabelText('Chức danh khác'), { target: { value: 'Thủ kho' } })
@@ -136,7 +144,7 @@ it('Q_528_dieuDuongChonTangLamViec_guiWorkFloorId', async () => {
   const done = vi.fn()
   const floors = [{ id: 31, name: 'Tầng 3 (Nhà A)' }]
   render(<StaffProfileForm departments={DEPARTMENTS} floors={floors} onDone={done} />)
-  fill('Bảo vệ')
+  fill('Kế toán')
   expect(screen.queryByLabelText('Tầng làm việc')).not.toBeInTheDocument()
   fill('Nhân viên chăm sóc')
   fireEvent.change(screen.getByLabelText('Tầng làm việc'), { target: { value: '31' } })

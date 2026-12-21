@@ -131,24 +131,24 @@ describe('DashboardPage', () => {
       return metricCalls === 1
         ? problem(403, 'PERMISSION_DENIED')
         : json(200, [
-            { code: 'TASK.TODAY', group: 'CARE_TASKS', name: 'Công việc hôm nay', definition: '', source: '005' },
+            { code: 'BED.STATUS', group: 'BEDS', name: 'Giường theo trạng thái', definition: '', source: '003' },
           ])
     })
     api.on('GET', '/dashboard', () =>
-      dashboard([{ group: 'CARE_TASKS', status: 'COMPLETE', values: [value('TASK.TODAY', 40)] }]),
+      dashboard([{ group: 'BEDS', status: 'COMPLETE', values: [value('BED.STATUS', 40)] }]),
     )
     render(<DashboardPage role="NURSING_HOME_MANAGER" />)
     const card = await screen.findByRole('region', { name: 'Tình hình' })
-    await within(card).findByText('TASK.TODAY')
+    await within(card).findByText('BED.STATUS')
     // không lặng lẽ hiện mã: báo rõ và cho thử lại ngay (trình duyệt có thể chặn request, 2026-11-20)
     expect(await screen.findByText(/Không tải được tên chỉ tiêu/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
-    expect(await within(card).findByText('Công việc hôm nay')).toBeInTheDocument()
+    expect(await within(card).findByText('Giường theo trạng thái')).toBeInTheDocument()
     expect(screen.queryByText(/Không tải được tên chỉ tiêu/)).toBeNull()
   })
 
-  // Tình hình: số chính của Người cao tuổi, Phòng giường, Công việc; chia theo tầng hiện tên tầng của 003
+  // Tình hình: số chính của Người cao tuổi, Phòng giường; chia theo tầng hiện tên tầng của 003
   it('tinhHinh_soChinh_tenTang', async () => {
     api.on(
       'GET',
@@ -158,6 +158,7 @@ describe('DashboardPage', () => {
           group: 'BEDS',
           status: 'COMPLETE',
           values: [
+            value('BED.STATUS', 9),
             value('BED.OCCUPANTS', 2, [
               { key: '9001', value: 1 },
               { key: '9002', value: 1 },
@@ -183,7 +184,8 @@ describe('DashboardPage', () => {
     )
 
     const card = await screen.findByRole('region', { name: 'Tình hình' })
-    expect(within(card).getByRole('button', { name: /TASK.TODAY/ })).toHaveTextContent('40')
+    expect(within(card).getByText('BED.STATUS')).toBeInTheDocument()
+    expect(within(card).queryByText('TASK.TODAY')).not.toBeInTheDocument()
     openGroup('Phòng, giường')
     expect(await screen.findAllByText(/Tầng 1/)).not.toHaveLength(0)
     expect(screen.queryByText(/Tầng\/khu 9001/)).not.toBeInTheDocument()

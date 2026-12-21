@@ -39,6 +39,23 @@ const photo = () => new File(['x'], 'anh.jpg', { type: 'image/jpeg' })
 describe('IntakeForm (013 T011, US1)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it('cập nhật lỗi số lượng ngay khi sửa sau lần lưu đầu tiên', () => {
+    const api = mockRoutes()
+    renderForm()
+    const amount = screen.getByLabelText('Số lượng')
+    const message = 'Nhập số lượng lớn hơn 0.'
+    fireEvent.change(amount, { target: { value: '0' } })
+    expect(screen.queryByText(message)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu tiếp nhận' }))
+    expect(screen.getByText(message)).toBeInTheDocument()
+    fireEvent.change(amount, { target: { value: '2' } })
+    expect(screen.queryByText(message)).not.toBeInTheDocument()
+    expect(screen.getByText('Chọn loại đồ.')).toBeInTheDocument()
+    fireEvent.change(amount, { target: { value: '' } })
+    expect(screen.getByText(message)).toBeInTheDocument()
+    expect(api.calls('POST', '/residents/7/belongings')).toHaveLength(0)
+  })
+
   it('FR_006_doCoGiaTriThieuAnh_baoTaiO_khongGui', async () => {
     const api = mockRoutes()
     renderForm()
