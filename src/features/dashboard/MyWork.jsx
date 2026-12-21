@@ -84,6 +84,7 @@ const STEP_LABELS = {
   CARE_LEVEL_ASSESSED: 'Bác sĩ đã đánh giá lại mức chăm sóc: mở phiếu để tiếp tục',
   REASSESS_CARE_LEVEL: 'Đánh giá lại mức chăm sóc theo đề nghị đổi mức của người đại diện',
   DECIDE_CARE_LEVEL: 'Ghi quyết định của người đại diện về mức chăm sóc',
+  CREATE_CARE_LEVEL_CHANGE_REQUEST: 'Lập yêu cầu đổi mức chăm sóc',
   FINALIZE_STATEMENTS: 'Chốt hoặc trả lại',
   DECIDE_PURCHASE_ASSISTANCE: 'Đồng ý hoặc từ chối',
   DECIDE_PICKUP_EXCEPTION: 'Duyệt hoặc từ chối',
@@ -185,6 +186,12 @@ function ApprovalRow({ item, onOpen }) {
       onOpen={onOpen}
     />
   )
+}
+
+// Backend trả theo thời điểm chờ, cũ nhất trước (WorkItemController); D 2026-12-21: việc mới nhất lên đầu để yêu cầu vừa gửi
+// không bị đẩy xuống sau các việc cũ.
+function newestFirst(items) {
+  return [...items].sort((x, y) => String(y.since ?? '').localeCompare(String(x.since ?? '')))
 }
 
 // Chỉ nhóm các dòng liền nhau để không đảo thứ tự ưu tiên từ API.
@@ -298,7 +305,7 @@ export function MyWork({ onNavigate, reloadKey }) {
     }
   }
 
-  const items = work?.items ?? []
+  const items = newestFirst(work?.items ?? [])
   return (
     <Card role="region" aria-labelledby="dashboard-my-work">
       <CardHeader className="flex flex-wrap items-center justify-between">

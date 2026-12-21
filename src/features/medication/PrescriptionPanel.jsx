@@ -131,7 +131,7 @@ const orderGroupKey = (p) =>
       ? `f:${p.raw.prescriber.prescriptionFileId}`
       : `one:${p.id}`
 
-// Xếp thuốc cùng đơn liền nhau (giữ thứ tự lần đầu gặp) để bảng hiện dạng cây theo đơn
+// Xếp thuốc cùng đơn liền nhau để bảng hiện dạng cây theo đơn; đơn mới nhất (mã thuốc lớn nhất) lên đầu
 function groupByOrder(list) {
   const groups = new Map()
   for (const p of list) {
@@ -139,7 +139,8 @@ function groupByOrder(list) {
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(p)
   }
-  return [...groups.values()].flat()
+  const newest = (items) => Math.max(...items.map((p) => Number(p.id) || 0))
+  return [...groups.values()].sort((x, y) => newest(y) - newest(x)).flat()
 }
 
 function OrderGroupRow({ first, count, colSpan, onViewDoc }) {

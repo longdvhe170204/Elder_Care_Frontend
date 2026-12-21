@@ -14,6 +14,7 @@ import {
   getResidentsById,
   getResidentsByIdAssessments,
   getServices,
+  postApprovalRequestsByIdApprove,
   postApprovalRequestsByIdSubmit,
   postResidencyChangeRequests,
   putResidencyChangeRequestsById,
@@ -53,6 +54,7 @@ import {
   assessedLevelFor,
   careLevelChoices,
   careLevelOutcome,
+  keptCareLevel,
   careLevelReviewNote,
   changeSteps,
   withCompanions,
@@ -261,7 +263,7 @@ export function ChangeContent({
 // giường khi phòng không cho phép mức mới, ngược lại null
 function useBedLevelMismatch(request) {
   const types = request?.changeTypes ?? []
-  const level = types.includes('CARE_LEVEL') ? request?.newValue?.careLevel : null
+  const level = types.includes('CARE_LEVEL') ? request?.newValue?.careLevel : keptCareLevel(request)
   const toDayCare = types.includes('RESIDENCE_TYPE') && request?.newValue?.residenceType === 'DAY_CARE'
   // Có giường mới thì kiểm giường đó; chỉ đổi mức thì kiểm phòng đang ở (Q-546: backend chặn khi gửi duyệt, báo trước ở đây)
   const bedId = types.includes('BED') ? request?.newValue?.newBedId : null
@@ -283,7 +285,7 @@ function useBedLevelMismatch(request) {
           const levels = room?.allowedCareLevels ?? []
           const fits = levels.length === 0 || levels.includes(roomLevel)
           const label = loc.label ?? (bedId ? `Giường mã ${bedId}` : 'hiện tại')
-          if (live) setFound({ key, value: fits ? null : { label, current: !bedId } })
+          if (live) setFound({ key, value: fits ? null : { label, level, current: !bedId } })
         })
       })
       .catch(() => {})
@@ -341,6 +343,7 @@ export function ChangeRequestView({
   // Q-565: chỉ Bác sĩ ghi quyết định của người đại diện, lúc xác nhận đánh giá
   const reviewNote = careLevelReviewNote(request, (code) => labelOf(CARE_LEVELS, code))
   const outcome = careLevelOutcome(request, (code) => labelOf(CARE_LEVELS, code))
+  const kept = draft ? keptCareLevel(request) : null
   const reviewBlocks = ['AWAITING_ASSESSMENT', 'AWAITING_FAMILY_DECISION'].includes(request.careLevelReview)
   const misfitBed = useBedLevelMismatch(draft && canUpdate && !reviewBlocks ? request : null)
   const [continuing, setContinuing] = useState(false)
@@ -366,6 +369,23 @@ export function ChangeRequestView({
       setContinuing(false)
     }
   }
+  // Duyệt bấm là xong, không mở khung hỏi lại (D 2026-12-21)
+  async function approveNow() {
+    setContinuing(true)
+    setContinueProblem(null)
+    try {
+      await postApprovalRequestsByIdApprove({
+        path: { id: request.approvalRequestId },
+        headers: { 'If-Match': etag },
+        body: {},
+      })
+      onSubmitted?.('Đã duyệt yêu cầu', request.approvalRequestId)
+    } catch (error) {
+      setContinueProblem(problemOf(error))
+    } finally {
+      setContinuing(false)
+    }
+  }
   const actionDone = (message, id) => {
     setAction(null)
     // Người duyệt trả về nháp thì không xem được bản nháp nữa (404): đóng chi tiết, không mở lại
@@ -376,7 +396,7 @@ export function ChangeRequestView({
   if (action === 'sign') return <SignatureSheet request={request} etag={etag} onClose={closeAction} onDone={actionDone} titleAs={Title} />
   if (action === 'appointment') return <AppointmentSheet request={request} onClose={closeAction} onDone={actionDone} titleAs={Title} />
   if (action === 'submit') return <SubmitSheet request={request} etag={etag} onClose={closeAction} onDone={actionDone} titleAs={Title} />
-  if (['approve', 'reject', 'return-to-draft', 'cancel'].includes(action))
+  if (['reject', 'return-to-draft', 'cancel'].includes(action))
     return <ReasonCommandSheet command={action} request={request} etag={etag} onClose={closeAction} onDone={actionDone} titleAs={Title} />
 
   return (
@@ -404,9 +424,19 @@ export function ChangeRequestView({
             <AlertDescription>{request.returnReason}</AlertDescription>
           </Alert>
         )}
+        {kept && (
+          <Alert variant="attention" aria-label="Giữ mức chăm sóc">
+            <AlertTitle>{`Người đại diện giữ mức ${labelOf(CARE_LEVELS, kept)}, không đổi mức chăm sóc`}</AlertTitle>
+            {request.changeTypes?.includes('BED') && (
+              <AlertDescription>
+                Giữ phòng hiện tại: bấm Điều chỉnh, <strong className="font-semibold text-warning-foreground">bỏ Loại phòng</strong>.
+              </AlertDescription>
+            )}
+          </Alert>
+        )}
         {misfitBed && (
           <Alert variant="attention" aria-label="Giường không hợp mức chăm sóc mới">
-            <AlertTitle>{`${misfitBed.current ? 'Giường đang ở' : 'Giường'} ${misfitBed.label} không cho phép mức ${labelOf(CARE_LEVELS, request.newValue?.careLevel)}`}</AlertTitle>
+            <AlertTitle>{`${misfitBed.current ? 'Giường đang ở' : 'Giường'} ${misfitBed.label} không cho phép mức ${labelOf(CARE_LEVELS, misfitBed.level)}`}</AlertTitle>
             <AlertDescription>
               {misfitBed.current
                 ? 'Bấm Điều chỉnh, chọn giường ở tầng có mức này trước khi gửi duyệt.'
@@ -427,7 +457,7 @@ export function ChangeRequestView({
                   'Đánh giá mức chăm sóc',
                   <span key="assessed" className="flex flex-col gap-1">
                     <span>{`Mức ${labelOf(CARE_LEVELS, request.assessedCareLevel.careLevel)} (ngày ${formatDate(request.assessedCareLevel.confirmedAt)})`}</span>
-                    {outcome && <strong className="font-semibold">{outcome.text}</strong>}
+                    {outcome && <span>{outcome.text}</span>}
                     {outcome?.note && <span>{outcome.note}</span>}
                   </span>,
                 ],
@@ -560,7 +590,7 @@ export function ChangeRequestView({
             </Button>
           )}
           {request.status === 'PENDING_APPROVAL' && allowed.includes('approve') && (
-            <Button className="h-10 flex-1 min-w-[110px] font-bold" disabled={!etag} onClick={() => setAction('approve')}>
+            <Button className="h-10 flex-1 min-w-[110px] font-bold" disabled={!etag || continuing} onClick={approveNow}>
               Duyệt
             </Button>
           )}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, ChevronDown } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import {
   getCatalogsByType,
   getAssessmentsById,
@@ -9,9 +9,8 @@ import {
   postAssessmentsByIdDiscardDraft,
   putAssessmentsById,
 } from '@/api'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { CARE_LEVELS, labelOf } from '../admissions/admissionLabels'
-import { DECISIONS, recordCareDecision } from './careDecision'
+import { recordCareDecision } from './careDecision'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
@@ -320,7 +319,6 @@ export function AssessmentSheet({
   // Q-565 (D chốt 2026-12-19): yêu cầu đổi mức của gia đình đang chờ lần đánh giá này; mức ra khác mức đề nghị thì Bác sĩ
   // ghi quyết định của gia đình ngay lúc xác nhận. Không đọc được (không có quyền) thì không hỏi
   const [pending, setPending] = useState(null)
-  const [decision, setDecision] = useState('')
   useEffect(() => {
     let live = true
     if (!canConfirm || !residentId) return undefined
@@ -343,8 +341,11 @@ export function AssessmentSheet({
   // Mở lại phiếu đã xác nhận mà chưa ghi quyết định: chỉ xem và ghi quyết định (D yêu cầu 2026-12-20)
   const locked = detail?.status === 'CONFIRMED'
   const needsDecision = !!requestedLevel && !!form?.careLevel && form.careLevel !== requestedLevel
-  // Mức Bác sĩ trùng mức hợp đồng thì không có gì để "theo": người đại diện chỉ giữ mức đề nghị hoặc hủy (2026-12-20)
+  // Q-571: mức chốt trùng mức hợp đồng thì không còn gì để đổi: chỉ có đổi mức thì hủy yêu cầu, còn thay đổi khác thì
+  // bỏ riêng phần đổi mức
   const sameAsContract = needsDecision && form.careLevel === pending.previousValue?.careLevel
+  const onlyCareLevel = pending?.changeTypes?.length === 1
+  const decision = sameAsContract && onlyCareLevel ? 'WITHDRAW' : 'FOLLOW_ASSESSMENT'
 
   const load = useCallback(async () => {
     try {
@@ -603,42 +604,15 @@ export function AssessmentSheet({
                         {` ${labelOf(CARE_LEVELS, requestedLevel)} (yêu cầu điều chỉnh hợp đồng)`}
                       </p>
                     )}
-                    {/* Q-565: mức vừa chọn khác mức người đại diện đề nghị thì báo ngay và hỏi quyết định của người đại diện */}
+                    {/* Q-571: mức chọn khác mức mong muốn thì chỉ nhắc một dòng; Bác sĩ chọn mức đã thống nhất */}
                     {needsDecision && (
-                      <Alert role="group" aria-label="Quyết định của người đại diện">
-                        <AlertTriangle aria-hidden="true" className="text-warning-foreground!" />
-                        <AlertTitle className="text-warning-foreground">{`Khác mức người đại diện mong muốn (${labelOf(CARE_LEVELS, requestedLevel)})`}</AlertTitle>
-                        <AlertDescription className="flex flex-col gap-2">
-                          <span>
-                            {sameAsContract ? (
-                              <>
-                                <strong className="font-semibold text-foreground">
-                                  {`Mức đánh giá trùng mức hiện tại (${labelOf(CARE_LEVELS, form.careLevel)}): không cần đổi mức.`}
-                                </strong>{' '}
-                                Trao đổi với người đại diện để hủy yêu cầu.
-                              </>
-                            ) : (
-                              'Cần trao đổi lại với người đại diện.'
-                            )}
-                          </span>
-                          {DECISIONS.filter(([value]) => !(sameAsContract && value === 'FOLLOW_ASSESSMENT')).map(([value, label]) => (
-                            <Button
-                              key={value}
-                              type="button"
-                              variant={decision === value ? 'default' : 'outline'}
-                              aria-pressed={decision === value}
-                              className="h-11 justify-start"
-                              onClick={() => setDecision(value)}
-                            >
-                              {value === 'KEEP_REQUESTED'
-                                ? `${label} (${labelOf(CARE_LEVELS, requestedLevel)})`
-                                : value === 'FOLLOW_ASSESSMENT'
-                                  ? `${label} (${labelOf(CARE_LEVELS, form.careLevel)})`
-                                  : label}
-                            </Button>
-                          ))}
-                        </AlertDescription>
-                      </Alert>
+                      <p role="status" className="type-body-sm text-warning-foreground">
+                        {sameAsContract
+                          ? onlyCareLevel
+                            ? 'Mức đã chọn trùng mức hiện tại: xác nhận thì yêu cầu đổi mức được hủy.'
+                            : 'Mức đã chọn trùng mức hiện tại: xác nhận thì phần đổi mức được bỏ khỏi yêu cầu.'
+                          : 'Mức này khác mong muốn ban đầu, đã được Bác sĩ trao đổi và thống nhất với người đại diện.'}
+                      </p>
                     )}
                     {/* Chỉ để tham khảo, không chọn sẵn (Q-307) */}
                     {isInitial && detail.reference?.familyChosenCareLevel && (
@@ -760,7 +734,7 @@ export function AssessmentSheet({
                   <Button
                     type="button"
                     className="h-11"
-                    disabled={busy || (needsDecision && !decision) || (locked && !needsDecision)}
+                    disabled={busy || (locked && !needsDecision)}
                     onClick={confirm}
                   >
                     {confirmedOnly || locked ? 'Ghi quyết định' : 'Xác nhận đánh giá'}

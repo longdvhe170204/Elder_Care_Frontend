@@ -69,6 +69,12 @@ describe('displayStatus', () => {
     expect(d.overdue).toBe(false)
   })
 
+  it('Đã duyệt và phụ lục đã ký: chữ "Chờ hiệu lực"', () => {
+    const d = displayStatus({ status: 'APPROVED', addendum: { status: 'PENDING_EFFECTIVE' } }, REQUEST_STATUS)
+    expect(d.text).toBe('Chờ hiệu lực')
+    expect(d.tone).toBeNull()
+  })
+
   it('Chờ ký từ 7 ngày: overdue', () => {
     expect(displayStatus(AWAITING, REQUEST_STATUS, new Date('2026-11-09T03:00:00')).overdue).toBe(true)
   })
