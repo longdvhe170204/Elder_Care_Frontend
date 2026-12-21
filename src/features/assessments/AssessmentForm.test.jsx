@@ -153,7 +153,7 @@ describe('AssessmentSheet', () => {
     )
 
     // Q-571: không còn ô chọn quyết định, chỉ một dòng nhắc; xác nhận thì yêu cầu theo mức Bác sĩ chọn
-    expect(await screen.findByText(/khác mức người đại diện mong muốn/)).toBeInTheDocument()
+    expect(await screen.findByText(/đã được Bác sĩ trao đổi và thống nhất/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận đánh giá' }))
 
     expect(
@@ -237,7 +237,7 @@ describe('AssessmentSheet', () => {
       onConfirmed,
     )
 
-    await screen.findByText(/khác mức người đại diện mong muốn/)
+    await screen.findByText(/đã được Bác sĩ trao đổi và thống nhất/)
     expect(screen.queryByRole('button', { name: 'Lưu nháp' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Ghi quyết định' }))
     await vi.waitFor(() => expect(onConfirmed).toHaveBeenCalled())

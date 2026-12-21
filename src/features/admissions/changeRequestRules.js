@@ -166,6 +166,8 @@ export function displayStatus(r, requestLabels, now = new Date()) {
     const days = daysSince(r.addendum.createdAt, now)
     return { text: `${base}, chờ ký`, tone: 'attention', days, overdue: days >= SIGNATURE_OVERDUE_DAYS }
   }
+  // D 2026-12-21: đã duyệt và đã ký (không còn chờ ký) thì chỉ còn chờ đến ngày hiệu lực
+  if (r.status === 'APPROVED') return { text: 'Chờ hiệu lực', tone: null, days: null, overdue: false }
   return { text: base, tone: null, days: null, overdue: false }
 }
 

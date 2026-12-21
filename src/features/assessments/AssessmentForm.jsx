@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, ChevronDown } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import {
   getCatalogsByType,
   getAssessmentsById,
@@ -606,13 +606,12 @@ export function AssessmentSheet({
                     )}
                     {/* Q-571: mức chọn khác mức mong muốn thì chỉ nhắc một dòng; Bác sĩ chọn mức đã thống nhất */}
                     {needsDecision && (
-                      <p role="status" className="type-body-sm flex items-start gap-2 text-warning-foreground">
-                        <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                      <p role="status" className="type-body-sm text-warning-foreground">
                         {sameAsContract
                           ? onlyCareLevel
                             ? 'Mức đã chọn trùng mức hiện tại: xác nhận thì yêu cầu đổi mức được hủy.'
                             : 'Mức đã chọn trùng mức hiện tại: xác nhận thì phần đổi mức được bỏ khỏi yêu cầu.'
-                          : 'Mức đang chọn khác mức người đại diện mong muốn, hãy trao đổi lại với người đại diện trước khi xác nhận.'}
+                          : 'Mức này khác mong muốn ban đầu, đã được Bác sĩ trao đổi và thống nhất với người đại diện.'}
                       </p>
                     )}
                     {/* Chỉ để tham khảo, không chọn sẵn (Q-307) */}

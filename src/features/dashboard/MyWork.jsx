@@ -187,6 +187,12 @@ function ApprovalRow({ item, onOpen }) {
   )
 }
 
+// Backend trả theo thời điểm chờ, cũ nhất trước (WorkItemController); D 2026-12-21: việc mới nhất lên đầu để yêu cầu vừa gửi
+// không bị đẩy xuống sau các việc cũ.
+function newestFirst(items) {
+  return [...items].sort((x, y) => String(y.since ?? '').localeCompare(String(x.since ?? '')))
+}
+
 // Chỉ nhóm các dòng liền nhau để không đảo thứ tự ưu tiên từ API.
 function WorkList({ items, onOpen }) {
   const groups = []
@@ -298,7 +304,7 @@ export function MyWork({ onNavigate, reloadKey }) {
     }
   }
 
-  const items = work?.items ?? []
+  const items = newestFirst(work?.items ?? [])
   return (
     <Card role="region" aria-labelledby="dashboard-my-work">
       <CardHeader className="flex flex-wrap items-center justify-between">

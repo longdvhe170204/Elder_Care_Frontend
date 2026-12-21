@@ -34,7 +34,7 @@ const FILTERS = [
   ['DRAFT', 'Nháp', (r) => r.status === 'DRAFT'],
   ['PENDING_APPROVAL', 'Chờ duyệt', (r) => r.status === 'PENDING_APPROVAL'],
   ['PENDING_SIGNATURE', 'Chờ ký', awaitingSignature],
-  ['APPROVED', 'Đã duyệt', (r) => r.status === 'APPROVED' && !awaitingSignature(r)],
+  ['APPROVED', 'Chờ hiệu lực', (r) => r.status === 'APPROVED' && !awaitingSignature(r)],
   ['DONE', 'Đã xong', (r) => ['APPLIED', 'APPLY_FAILED', 'REJECTED', 'CANCELLED', 'SUPERSEDED'].includes(r.status)],
 ]
 
