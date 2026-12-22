@@ -5,7 +5,6 @@ import {
   getFloorsById,
   getResidents,
   getResidentsById,
-  getRooms,
   getShiftsByIdAssignments,
   getShiftsByShiftIdCareTasks,
   getShiftsByShiftIdSourceData,
@@ -34,7 +33,6 @@ import { ResidentAvatar } from '@/common/ResidentAvatar'
 import { problemOf } from '@/common/problem'
 import { usePermissions } from '@/common/permissions/permissions'
 import { cn } from '@/lib/utils'
-import { ShiftDutySection } from './ShiftDutySection'
 import { ShiftResidentDetail } from './ShiftResidentDetail'
 import { ShiftSendDialog } from './ShiftSendDialog'
 import { ShiftSourceDialog } from './ShiftSourceDialog'
@@ -101,7 +99,6 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   const [data, setData] = useState(null)
   const [floorName, setFloorName] = useState('')
   const [floorNames, setFloorNames] = useState({})
-  const [rooms, setRooms] = useState([])
   const [types, setTypes] = useState([])
   const [residents, setResidents] = useState({})
   const [staffNames, setStaffNames] = useState({})
@@ -243,7 +240,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     }
   }, [status, view, shifts, shiftId, types, revision])
 
-  // Tên tầng, phòng của tầng (nơi trực chung)
+  // Tên tầng
   const floorId = data?.source.shift.floorAreaId
   useEffect(() => {
     if (!floorId) return
@@ -251,9 +248,6 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
     getFloorsById({ path: { id: floorId } })
       .then(({ data: floor }) => current && setFloorName(floor.name))
       .catch(() => current && setFloorName(''))
-    getRooms({ query: { floorId } })
-      .then(({ data: list }) => current && setRooms(Array.isArray(list) ? list : (list?.items ?? [])))
-      .catch(() => current && setRooms([]))
     return () => {
       current = false
     }
@@ -341,17 +335,6 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
   // Chủ dự án 2026-12-08: ca đã hết giờ (kể cả ca của ngày đã qua) thì chỉ xem, không đổi phân công, không gửi việc
   const ended = !!shift && new Date(shift.endsAt) <= new Date()
   const editable = manager && !ended
-  const places = [
-    ...(floorId
-      ? [{ key: `FLOOR:${floorId}`, targetType: 'FLOOR', targetId: floorId, name: floorName || 'Cả tầng' }]
-      : []),
-    ...rooms.map((r) => ({
-      key: `ROOM:${r.id}`,
-      targetType: 'ROOM',
-      targetId: r.id,
-      name: r.name || `Phòng ${r.code}`,
-    })),
-  ]
 
   // Thôi phân công cũ: Nháp thì xóa, đang hiệu lực thì kết thúc, chưa tới giờ thì hủy (008 FR-027)
   async function retire(a) {
@@ -818,7 +801,6 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
           <SummaryItem tone={board.withNurse === board.needNurse ? 'ok' : 'missing'}>
             {board.withNurse}/{board.needNurse} có điều dưỡng
           </SummaryItem>
-          <SummaryItem tone="ok">{board.duties.length} giờ trực chung</SummaryItem>
           <SummaryItem tone={missing ? 'missing' : 'muted'}>
             {missing ? `${missing} vị trí chưa có người` : 'Không có lưu ý'}
           </SummaryItem>
@@ -1001,42 +983,6 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
                 </p>
               )}
             </section>
-
-            <ShiftDutySection
-              key={shift.id}
-              shift={shift}
-              duties={board.duties}
-              places={places}
-              members={members}
-              staffName={staffName}
-              canEdit={editable}
-              busy={busy}
-              onChange={(d, staffId) => {
-                const member = members.find((m) => m.staffId === staffId)
-                replace(
-                  d,
-                  {
-                    staffId,
-                    targetType: d.targetType,
-                    targetId: d.targetId,
-                    role: member?.role ?? d.role,
-                    assignmentKind: d.assignmentKind,
-                    assignedNurse: false,
-                    startsAt: new Date(d.startsAt) < new Date() ? nextMinute() : d.startsAt,
-                    endsAt: d.endsAt,
-                  },
-                  `Đã đổi người trực ${timeOf(d.startsAt)}–${timeOf(d.endsAt)} thành ${staffName(staffId)}.`,
-                )
-              }}
-              onRemove={(d) => replace(d, null, `Đã bỏ giờ trực ${timeOf(d.startsAt)}–${timeOf(d.endsAt)}.`)}
-              onAdd={(duty) =>
-                replace(
-                  null,
-                  { ...duty, assignmentKind: 'SUPPORT', assignedNurse: false },
-                  `Đã thêm giờ trực ${timeOf(duty.startsAt)}–${timeOf(duty.endsAt)} cho ${staffName(duty.staffId)}.`,
-                )
-              }
-            />
           </div>
 
           <aside className="flex flex-col gap-4">
