@@ -12,6 +12,7 @@ import { usePermissions } from '@/common/permissions/permissions'
 import { formatDate } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
 import { CarePlanDetail } from './CarePlanDetail'
+import { CarePlanLevelTasks } from './CarePlanLevelTasks'
 import { CarePlanQueue } from './CarePlanQueue'
 import { CarePlanReviewNotice } from './CarePlanReviewNotice'
 import { ResidentSearch } from './ResidentSearch'
@@ -209,8 +210,9 @@ export function CarePlanPage({ residentId: initialResidentId = 0 }) {
                   )}
                 </>
               ) : (
-                <p>Chưa có kế hoạch chăm sóc.</p>
+                <p>Bác sĩ chưa lập kế hoạch riêng.</p>
               )}
+              <CarePlanLevelTasks residentId={residentId} typeName={typeName} reload={reload} />
             </section>
           ) : (
             <CarePlanQueue onChoose={choose} />

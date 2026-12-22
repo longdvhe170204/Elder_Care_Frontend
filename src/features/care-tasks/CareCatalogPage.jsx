@@ -421,7 +421,7 @@ function CatalogForm({ kind, row, level, deactivate, reactivate, onSaved, onRelo
                 <legend className="type-label mb-2">Loại mốc</legend>
                 {[
                   [false, 'Chỉ là mốc trên lịch chung', 'Hiện trên lịch chăm sóc hằng ngày để mọi người biết giờ giấc; không giao ai, không ghi kết quả.'],
-                  [true, 'Là việc chăm sóc cần làm', 'Nhân viên thực hiện mỗi ngày và ghi kết quả; được điền sẵn vào kế hoạch chăm sóc đầu tiên của người cao tuổi ở mức được chọn.'],
+                  [true, 'Là việc chăm sóc cần làm', 'Nhân viên thực hiện mỗi ngày và ghi kết quả; việc của mức Thường xuyên, Đặc biệt có sẵn trong kế hoạch của người cao tuổi ở mức đó từ lúc tiếp nhận; việc của mọi mức được điền sẵn khi Bác sĩ lập kế hoạch đầu tiên.'],
                 ].map(([value, title, note]) => (
                   <label
                     key={title}
