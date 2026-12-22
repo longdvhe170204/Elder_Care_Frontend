@@ -199,7 +199,8 @@ function PrescriptionTable({ rows, prnOrders, selectedId, canRecord, onOpen, onR
         <TableBody>
           {rows.map((p, i) => {
             const key = orderGroupKey(p)
-            const inGroup = sizes.get(key) > 1
+            // Đơn có đơn gốc hoặc mã nhóm vẫn có dòng tiêu đề và thụt vào dù chỉ một thuốc; chỉ thuốc lẻ không có đơn mới phẳng
+            const inGroup = sizes.get(key) > 1 || !key.startsWith('one:')
             const startsGroup = inGroup && orderGroupKey(rows[i - 1] ?? {}) !== key
             const order = prnOrders[p.id]
             const note = prnRowNote(order)

@@ -887,7 +887,8 @@ export function MedicationPage({ role, mode: initialMode = 'scheduled', resident
         <PrescriptionPanel
           role={role}
           canRecord={canRecord}
-          canEnterNew={canReconcile}
+          // Chỉ Bác sĩ nhập đơn thuốc mới, ẩn nút ở Điều dưỡng (D yêu cầu 2026-12-22)
+          canEnterNew={canReconcile && role === 'DOCTOR'}
           startNew={startNew}
           onSaved={setAnnouncement}
           focus={orderFocus ?? (picked ? { resident: picked } : null)}
