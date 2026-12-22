@@ -459,7 +459,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
             targetId: a.targetId,
             role: a.role,
             assignmentKind: 'PRIMARY',
-            assignedNurse: false,
+            assignedNurse: a.role === NURSE,
           }),
         })
         copied++
@@ -544,7 +544,7 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
                 targetId: a.targetId,
                 role: a.role,
                 assignmentKind: 'PRIMARY',
-                assignedNurse: false,
+                assignedNurse: a.role === NURSE,
               },
             })
             result.assigned++
