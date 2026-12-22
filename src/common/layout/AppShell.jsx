@@ -387,7 +387,7 @@ export function AppShell({ role, hasFunction, built, onRoleChange, session, onLo
   const pageLabel =
     page === ACCOUNT_PAGE
       ? 'Tài khoản của tôi'
-      : (groups.flatMap((g) => g.items).find((item) => item.key === page)?.label ?? 'Elder_Care')
+      : (groups.flatMap((g) => g.items).find((item) => item.key === page)?.label ?? 'Elder Care')
   const roleLabel = ROLES.find((r) => r.code === role).label
 
   // Rộng ra từ 768px thì menu trái hiện lại, ngăn kéo đóng
@@ -448,7 +448,7 @@ export function AppShell({ role, hasFunction, built, onRoleChange, session, onLo
         >
           <div className="flex items-center gap-2.5 px-4 pt-3 pb-1">
             <LeafMark />
-            <span className="flex-1 type-title text-sidebar-primary-foreground">Elder_Care</span>
+            <span className="flex-1 type-title text-sidebar-primary-foreground">Elder Care</span>
             <SheetTitle className="sr-only">Menu</SheetTitle>
             <button type="button" onClick={() => setDrawerOpen(false)} aria-label="Đóng menu" className={ICON_BUTTON}>
               <X className="size-5" aria-hidden="true" />
@@ -475,7 +475,7 @@ export function AppShell({ role, hasFunction, built, onRoleChange, session, onLo
       >
         <div className="flex items-center gap-2.5 px-4 pt-4 pb-2">
           <LeafMark />
-          <span className="type-title text-sidebar-primary-foreground">Elder_Care</span>
+          <span className="type-title text-sidebar-primary-foreground">Elder Care</span>
         </div>
         {assist && (
           <div className="px-3 pb-1">

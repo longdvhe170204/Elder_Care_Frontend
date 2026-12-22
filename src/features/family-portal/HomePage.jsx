@@ -3,7 +3,7 @@ import { ImageIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 // Trang chủ cổng người thân sau khi đăng nhập (DESIGN.md 2.1, 2.3): giới thiệu viện trước (01 → 05), rồi mới
-// tới cách Elder_Care giúp gia đình đồng hành. Mọi điều nêu ở đây lấy từ nghiệp vụ; điều chưa có trong nghiệp
+// tới cách Elder Care giúp gia đình đồng hành. Mọi điều nêu ở đây lấy từ nghiệp vụ; điều chưa có trong nghiệp
 // vụ (sân vườn, khu vận động) ghi "chờ viện xác nhận". Không số liệu, chứng nhận, tên người chưa xác minh.
 
 // Nền từng section (token --landing-*). Chữ trên nền trời chỉ dùng màu chữ chính.
@@ -214,7 +214,7 @@ export function HomePage({ onNavigate, residentName }) {
       </Band>
 
       <Band id="elder-care" tone="sky">
-        <Intro id="elder-care" title="Elder_Care giúp gia đình đồng hành">
+        <Intro id="elder-care" title="Elder Care giúp gia đình đồng hành">
           Những gì viện ghi lại mỗi ngày đến với gia đình qua cổng người thân, đúng phần người cao tuổi đồng ý chia sẻ.
         </Intro>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

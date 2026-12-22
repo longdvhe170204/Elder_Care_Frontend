@@ -628,3 +628,80 @@ it('Q490_doiDieuDuong_ganCoDieuDuongPhuTrach', async () => {
     assignedNurse: true,
   })
 })
+
+// Chép ca trước, gửi cả tuần từng lưu Điều dưỡng chính mà thiếu cờ phụ trách: người đó không ghi được liều thuốc trên app
+const NURSE_44 = { ...CAREGIVER_22, id: 601, staffId: 44, role: 'NURSING_STAFF', assignedNurse: true }
+const nurseSource = (shift) => ({
+  shift,
+  members: [
+    { staffId: 22, role: 'CAREGIVER' },
+    { staffId: 44, role: 'NURSING_STAFF' },
+  ],
+  residents: [
+    {
+      residentId: 77,
+      attendance: 'IN_RESIDENCE',
+      assignments: [],
+      planItems: [{ id: 91, taskTypeId: 9, content: 'Theo dõi sinh hiệu', performerRole: 'NURSING_STAFF' }],
+      planOccurrences: [{ itemId: 91, plannedAt: shift.startsAt }],
+      otherSources: [],
+    },
+  ],
+})
+const flagsByRole = (path) =>
+  Object.fromEntries(
+    api
+      .calls('POST', path)
+      .map(([, options]) => JSON.parse(options.body))
+      .map((body) => [body.role, body.assignedNurse]),
+  )
+
+function nurseWeek(other) {
+  api.on('GET', '/me/permissions', json(200, MANAGER))
+  api.on(
+    'GET',
+    '/shift-schedules',
+    json(200, [
+      {
+        status: 'PUBLISHED',
+        scopeType: 'FLOOR',
+        scopeId: 3,
+        shifts: [SHIFT, other].map((s) => ({ ...s, status: 'PUBLISHED' })),
+      },
+    ]),
+  )
+  api.on('GET', '/shifts/5/source-data', json(200, nurseSource(SHIFT)))
+  api.on('GET', `/shifts/${other.id}/source-data`, json(200, nurseSource(other)))
+  api.on('GET', `/shifts/${other.id}/care-tasks`, json(200, []))
+}
+
+it('chepCaTruoc_dieuDuong_ganCoDieuDuongPhuTrach', async () => {
+  const previous = { ...SHIFT, id: 4, startsAt: '2030-01-09T00:00:00Z', endsAt: '2030-01-09T08:00:00Z' }
+  nurseWeek(previous)
+  api.on('GET', '/shifts/5/assignments', json(200, []))
+  api.on('GET', '/shifts/4/assignments', json(200, [CAREGIVER_22, NURSE_44]))
+  api.on('POST', '/shifts/5/assignments', json(201, { id: 602, warnings: [] }))
+  view()
+  const copy = await screen.findByRole('button', { name: 'Chép phân công ca trước' })
+  await waitFor(() => expect(copy).toBeEnabled())
+  fireEvent.click(copy)
+  await waitFor(() => expect(api.calls('POST', '/shifts/5/assignments')).toHaveLength(2))
+  expect(flagsByRole('/shifts/5/assignments')).toEqual({ CAREGIVER: false, NURSING_STAFF: true })
+})
+
+it('guiCaTuan_dieuDuong_ganCoDieuDuongPhuTrach', async () => {
+  const next = { ...SHIFT, id: 7, startsAt: '2030-01-11T00:00:00Z', endsAt: '2030-01-11T08:00:00Z' }
+  nurseWeek(next)
+  api.on('GET', '/shifts/5/assignments', json(200, [CAREGIVER_22, NURSE_44]))
+  api.on('GET', '/shifts/7/assignments', json(200, []))
+  api.on('POST', '/shifts/7/assignments', json(201, { id: 701, warnings: [] }))
+  api.on('POST', '/shifts/5/care-tasks/plan-from-care-plans', json(200, { created: 0, skipped: 0 }))
+  api.on('POST', '/shifts/7/care-tasks/plan-from-care-plans', json(200, { created: 0, skipped: 0 }))
+  view()
+  await waitFor(() => expect(screen.getByLabelText('Điều dưỡng cho [Họ tên kiểm thử]')).toHaveValue('44'))
+  fireEvent.click(screen.getByRole('button', { name: 'Rà soát và gửi' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Gửi phân công cho nhân viên?' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi cả tuần' }))
+  await waitFor(() => expect(api.calls('POST', '/shifts/7/assignments')).toHaveLength(2))
+  expect(flagsByRole('/shifts/7/assignments')).toEqual({ CAREGIVER: false, NURSING_STAFF: true })
+})

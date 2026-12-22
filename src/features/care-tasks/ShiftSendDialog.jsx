@@ -12,7 +12,7 @@ import {
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 
-// Rà soát trước khi gửi (Q-478): số người cao tuổi đã có người phụ trách, giờ trực; Gửi thì lập việc của ca từ
+// Rà soát trước khi gửi (Q-478): số người cao tuổi đã có người phụ trách; Gửi thì lập việc của ca từ
 // kế hoạch, giao theo người phụ trách đã phân.
 // Chủ dự án 2026-12-09: gửi được cả tuần một lần (weekLabel, onWeek): sau khi gửi ca này, chép người phụ trách sang ca
 // cùng giờ, cùng tầng của các ngày sau trong tuần rồi gửi việc của từng ca đó.
@@ -49,7 +49,6 @@ export function ShiftSendDialog({ open, onOpenChange, shiftId, context, board, o
   const lines = [
     ['Người cao tuổi đã có người phụ trách', `${board.withCaregiver}/${board.present}`],
     ['Người cao tuổi cần điều dưỡng', `${board.withNurse}/${board.needNurse}`],
-    ['Giờ trực chung đã phân', `${board.duties.length}`],
     ['Việc sẽ gửi', `${board.pending}`],
   ]
   return (
