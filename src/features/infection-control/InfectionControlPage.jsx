@@ -13,6 +13,7 @@ import { PermissionDeniedState } from '@/common/PageState'
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { formatDateTime } from '@/common/dateTime'
 import { problemOf } from '@/common/problem'
+import { stillActive } from '@/common/stillActive'
 import {
   addContact,
   confirmContactList,
@@ -163,7 +164,7 @@ function IsolationSheet({ board, onClose, onSaved }) {
                 onValueChange={setFloorIds}
                 className="flex flex-wrap"
               >
-                {board.floors.map((f) => (
+                {stillActive(board.floors).map((f) => (
                   <ToggleGroupItem key={f.id} value={String(f.id)} className="h-11 px-4">
                     {f.name}
                   </ToggleGroupItem>
@@ -176,7 +177,7 @@ function IsolationSheet({ board, onClose, onSaved }) {
                 onValueChange={(n) => setAreaId(n.slice(-1))}
                 className="flex flex-wrap"
               >
-                {board.areas.map((a) => (
+                {stillActive(board.areas).map((a) => (
                   <ToggleGroupItem key={a.id} value={String(a.id)} className="h-11 px-4">
                     {a.name}
                   </ToggleGroupItem>

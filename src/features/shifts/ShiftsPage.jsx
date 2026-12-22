@@ -26,6 +26,7 @@ import { problemOf } from '@/common/problem'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDateTime } from '@/common/dateTime'
 import { PermissionsProvider, usePermissions } from '@/common/permissions/permissions'
+import { stillActive } from '@/common/stillActive'
 import { ShiftForm, Choice } from './ShiftForm'
 import { PublicationForm, ScheduleForm, TemplateForm } from './ScheduleForms'
 import { FloorManagerPanel } from './FloorManagerPanel'
@@ -50,6 +51,8 @@ function ShiftWorkspace({ initialMonth, role, onNavigate }) {
   const [templates, setTemplates] = useState([])
   const [staff, setStaff] = useState([])
   const [places, setPlaces] = useState({})
+  // Chỉ tầng, khu đang hoạt động, cho ô chọn; places giữ cả mục đã ngừng để ghi tên lịch cũ
+  const [placeChoices, setPlaceChoices] = useState({})
   const [selected, setSelected] = useState(null)
   const [panel, setPanel] = useState(null)
   const [failure, setFailure] = useState(null)
@@ -105,7 +108,9 @@ function ShiftWorkspace({ initialMonth, role, onNavigate }) {
       if (cancelled) return
       const areaNames = named(list(areas))
       // Tầng cùng tên ở hai nhà (Tầng 1 Nhà A, Tầng 1 Nhà B) ghi thêm tên nhà, không có thì tên khu
-      setPlaces({ FLOOR: named(list(floors), (f) => f.buildingName || areaNames[f.areaId]), AREA: areaNames })
+      const house = (f) => f.buildingName || areaNames[f.areaId]
+      setPlaces({ FLOOR: named(list(floors), house), AREA: areaNames })
+      setPlaceChoices({ FLOOR: named(stillActive(list(floors)), house), AREA: named(stillActive(list(areas))) })
     })
     return () => {
       cancelled = true
@@ -385,11 +390,12 @@ function ShiftWorkspace({ initialMonth, role, onNavigate }) {
                 }}
               />
             )}
-            {panel?.kind === 'schedule' && <ScheduleForm month={month} places={places} onDone={done} />}
+            {panel?.kind === 'schedule' && <ScheduleForm month={month} places={placeChoices} onDone={done} />}
             {panel?.kind === 'floorManagers' && (
               <FloorManagerPanel
                 staff={staff}
                 places={places}
+                choices={placeChoices}
                 canCreate={can('SHIFT_SCHEDULE', 'CREATE')}
                 canUpdate={can('SHIFT_SCHEDULE', 'UPDATE')}
               />

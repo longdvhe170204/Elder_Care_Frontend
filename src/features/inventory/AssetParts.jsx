@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { ProblemAlert } from '@/common/ProblemAlert'
 import { StatusBadge } from '@/common/StatusBadge'
 import { problemOf } from '@/common/problem'
+import { stillActive } from '@/common/stillActive'
 import { Choices, Info, ReasonField, SELECT, TextField } from './FormParts'
 import { ProcurementPicker } from './ProcurementPicker'
 import {
@@ -85,7 +86,12 @@ function AssetHistory({ assetId, departments }) {
           )}
         </HistorySection>
       )}
-      <HistorySection id="asset-history-maintenances" title="Bảo trì, kiểm định" items={detail.maintenances ?? []} empty="Chưa có lần bảo trì">
+      <HistorySection
+        id="asset-history-maintenances"
+        title="Bảo trì, kiểm định"
+        items={detail.maintenances ?? []}
+        empty="Chưa có lần bảo trì"
+      >
         {(m) => (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -158,7 +164,9 @@ function LocationFields({ location, onChange, error }) {
     let cancelled = false
     Promise.all([getAreas(), getFloors(), getRooms()])
       .then(([areas, floors, rooms]) => {
-        if (!cancelled) setOptions({ AREA: asList(areas.data), FLOOR: asList(floors.data), ROOM: asList(rooms.data) })
+        if (cancelled) return
+        const choices = (data) => stillActive(asList(data))
+        setOptions({ AREA: choices(areas.data), FLOOR: choices(floors.data), ROOM: choices(rooms.data) })
       })
       .catch(() => !cancelled && setOptions({ AREA: [], FLOOR: [], ROOM: [] }))
     return () => {
@@ -676,9 +684,7 @@ function EditAssetSheet({ assetId, types, departments, onClose, onDone }) {
         </SheetContent>
       </Sheet>
     )
-  return (
-    <CreateAssetSheet types={types} departments={departments} editing={detail} onClose={onClose} onDone={onDone} />
-  )
+  return <CreateAssetSheet types={types} departments={departments} editing={detail} onClose={onClose} onDone={onDone} />
 }
 
 const text = (v) => (v == null ? '' : String(v))

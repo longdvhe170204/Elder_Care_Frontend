@@ -121,20 +121,20 @@ describe('shiftBoard (Q-478)', () => {
     expect(board.sent).toBe(1)
   })
 
-  it('Q-475: người chưa có kế hoạch thì mốc sinh hoạt có loại công việc là việc chờ gửi, vai trò theo loại', () => {
+  it('Q-475, Q-571: mốc sinh hoạt có loại công việc là việc chờ gửi, kể cả khi đã có kế hoạch, vai trò theo loại', () => {
     const hung = {
       ...tam,
       otherSources: [
         { type: 'DAILY_ROUTINE', id: 50, at: '2026-12-01T01:30:00Z', description: 'Đo huyết áp buổi sáng', taskTypeId: 2 },
       ],
     }
-    const withPlan = { ...lan, otherSources: [{ type: 'DAILY_ROUTINE', id: 51, at: '2026-12-01T02:30:00Z', description: 'Tắm', taskTypeId: 1 }] }
+    const withPlan = { ...lan, otherSources: [{ type: 'DAILY_ROUTINE', id: 51, at: '2026-12-01T02:30:00Z', description: 'Hỗ trợ vận động', taskTypeId: 1 }] }
     const board = shiftBoard({ source: { ...source, residents: [hung, withPlan] }, tasks: [], assignments: [], types, now })
     expect(board.rows[0].work.pending).toBe(1)
     expect(board.rows[0].work.items[0]).toMatchObject({ label: 'Đo huyết áp buổi sáng', role: 'NURSING_STAFF', minutes: 10 })
     expect(board.rows[0].work.needsNurse).toBe(true)
-    // Đã có kế hoạch thì theo kế hoạch, mốc sinh hoạt không thêm việc
-    expect(board.rows[1].work.items.map((i) => i.label)).not.toContain('Tắm')
+    // Đã có kế hoạch: backend chỉ gửi mốc riêng của mức chăm sóc, vẫn là việc chờ gửi
+    expect(board.rows[1].work.items.map((i) => i.label)).toContain('Hỗ trợ vận động')
   })
 
   it('Q-508: việc của phụ phí chăm sóc (sonde) là việc chờ gửi cả khi đã có kế hoạch, ghi nguồn Phụ phí chăm sóc', () => {

@@ -16,6 +16,7 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { ResidentCombobox } from '@/common/ResidentCombobox'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDateTime } from '@/common/dateTime'
+import { stillActive } from '@/common/stillActive'
 import { Info, ReasonField, SELECT } from '../NutritionParts'
 import { useCommand, useLoad } from '../useNutrition'
 import { ADJUSTMENT_CHANGE, CLOSING_FLAG, MISSING_DATA, label, slipGroupName } from '../nutritionView'
@@ -85,7 +86,7 @@ export function ExtraPortionForm({ meal, floors, residents, onClose, onDone }) {
             onChange={(e) => set({ floorAreaId: e.target.value })}
           >
             <option value="">Chọn tầng/khu</option>
-            {floors.map((f) => (
+            {stillActive(floors).map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name}
               </option>

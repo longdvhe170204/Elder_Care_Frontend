@@ -7,6 +7,7 @@ import { problemOf } from '@/common/problem'
 import { getFloors } from '@/api/api003'
 import { getStaff } from '@/api/api008'
 import { getFloorsByFloorAreaIdTemporaryNurses, postFloorsByFloorAreaIdTemporaryNurses } from '@/api/api006'
+import { stillActive } from '@/common/stillActive'
 import { hhmm } from './doseRoundView'
 
 // Chỉ định Điều dưỡng tầng khác phụ trách tạm (spec 006 BR-M07-31, Q-436): khi tầng không có Điều dưỡng nào có ca, Quản lý
@@ -29,7 +30,7 @@ export function TemporaryNursePanel({ onSaved }) {
     let cancelled = false
     Promise.allSettled([getFloors({}), getStaff({ query: { status: 'WORKING' } })]).then(([f, s]) => {
       if (cancelled) return
-      if (f.status === 'fulfilled') setFloors(f.value.data ?? [])
+      if (f.status === 'fulfilled') setFloors(stillActive(f.value.data))
       else setProblem(problemOf(f.reason))
       if (s.status === 'fulfilled') {
         const withAccount = (s.value.data ?? []).filter((p) => p.accountId)
@@ -115,7 +116,9 @@ export function TemporaryNursePanel({ onSaved }) {
                 </option>
               ))}
             </select>
-            <FieldDescription>Người được chỉ định phải có giấy phép còn hiệu lực và đang có ca ở tầng khác.</FieldDescription>
+            <FieldDescription>
+              Người được chỉ định phải có giấy phép còn hiệu lực và đang có ca ở tầng khác.
+            </FieldDescription>
           </div>
           <div>
             <Button type="submit" className="h-11" disabled={saving || !floorId || !nurseId}>

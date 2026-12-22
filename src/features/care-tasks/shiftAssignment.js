@@ -56,8 +56,9 @@ export function residentWork(resident, shift, tasks, typeById, eating, now = new
   const planEntries = entries.filter((e) => e.planItemId)
   const eatingPlanned = planEntries.some((e) => typeById[e.taskTypeId]?.group === 'EATING_ASSISTANCE')
   const roleOfEntry = (e) => careRole(e.role ?? typeById[e.taskTypeId]?.defaultRole)
-  // Q-475: người chưa có kế hoạch thì mốc sinh hoạt có loại công việc thành việc mặc định (backend lập khi gửi)
-  const routine = (e) => !(resident.planItems ?? []).length && e.basis.startsWith('DAILY_ROUTINE:') && e.taskTypeId
+  // Q-475, Q-571: mốc sinh hoạt có loại công việc thành việc (backend lập khi gửi và đã lọc: người có kế hoạch chỉ còn
+  // mốc riêng của mức chăm sóc)
+  const routine = (e) => e.basis.startsWith('DAILY_ROUTINE:') && e.taskTypeId
   // Q-508: việc của phụ phí chăm sóc trong hợp đồng (sonde, thay băng…), cả khi đã có kế hoạch (backend lập khi gửi)
   const supplement = (e) => e.basis.startsWith('CARE_SUPPLEMENT:') && e.taskTypeId
   const pending = entries

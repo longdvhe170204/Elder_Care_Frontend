@@ -12,7 +12,8 @@ import { Choice } from './ShiftForm'
 import { PlaceField } from './PlaceField'
 
 // places: tên tầng, khu từ ShiftsPage ({ FLOOR: { id: tên }, AREA: {...} }) để chọn theo tên và hiện tên trên dòng giao
-export function FloorManagerPanel({ staff = [], places = {}, canCreate = false, canUpdate = false }) {
+// choices: phần còn hoạt động của places, cho ô chọn khi giao mới
+export function FloorManagerPanel({ staff = [], places = {}, choices = places, canCreate = false, canUpdate = false }) {
   const placeName = (id) => places.FLOOR?.[id] ?? places.AREA?.[id] ?? `Tầng/khu vực #${id}`
   const [rows, setRows] = useState([]),
     [revision, setRevision] = useState(0)
@@ -174,8 +175,8 @@ export function FloorManagerPanel({ staff = [], places = {}, canCreate = false, 
             label="Tầng / khu vực được giao"
             fallbackLabel="Mã tầng / khu vực được giao"
             groups={[
-              { label: 'Tầng', items: places.FLOOR ?? {} },
-              { label: 'Khu vực', items: places.AREA ?? {} },
+              { label: 'Tầng', items: choices.FLOOR ?? {} },
+              { label: 'Khu vực', items: choices.AREA ?? {} },
             ]}
             value={floor}
             onChange={setFloor}

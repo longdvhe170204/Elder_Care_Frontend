@@ -19,6 +19,7 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { StatusBadge } from '@/common/StatusBadge'
 import { formatDate, formatDateTime } from '@/common/dateTime'
+import { stillActive } from '@/common/stillActive'
 import { ITEM_RESULT, LEAVE_COMMANDS, LEAVE_KIND, SCOPE_TYPES, SWAP_STATUS } from './swapLabels'
 
 const selectClass =
@@ -158,7 +159,7 @@ function LeaveForm({ onDone, onCancel }) {
       .then(({ data }) => setStaff(data.filter((p) => p.status === 'WORKING')))
       .catch(() => setStaff(null))
     Promise.all([getFloors(), getAreas()])
-      .then(([floors, areas]) => setPlaces({ FLOOR: floors.data, AREA: areas.data }))
+      .then(([floors, areas]) => setPlaces({ FLOOR: stillActive(floors.data), AREA: stillActive(areas.data) }))
       .catch(() => setPlaces(null))
   }, [])
 

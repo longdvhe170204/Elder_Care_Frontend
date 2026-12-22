@@ -5,6 +5,7 @@ import { ProblemAlert } from '@/common/ProblemAlert'
 import { problemOf } from '@/common/problem'
 import { AssessmentBasis } from './AssessmentBasis'
 import { CarePlanItemsForm } from './CarePlanItemsForm'
+import { CarePlanLevelTasks } from './CarePlanLevelTasks'
 import { CarePlanLinkedSchedule } from './CarePlanLinkedSchedule'
 
 // Q-477: một kế hoạch, không còn bản Nháp. Bác sĩ sửa thẳng kế hoạch đang mở (base: bản chờ áp dụng nếu có, không thì
@@ -82,6 +83,7 @@ export function CarePlanDetail({
       <div className="flex flex-1 flex-col gap-5 bg-background px-6 py-5">
         {/* Q-448: căn cứ để biết lập mục nào, ngay trong hộp thoại vì hộp thoại che màn phía sau */}
         <AssessmentBasis residentId={residentId} title="Căn cứ: đánh giá của Bác sĩ" />
+        <CarePlanLevelTasks residentId={residentId} />
         <CarePlanLinkedSchedule residentId={residentId} />
         <ProblemAlert problem={problem}>
           {changed && (
