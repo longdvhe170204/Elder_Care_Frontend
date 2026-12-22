@@ -193,7 +193,7 @@ describe('MedicationPage', () => {
     api.on('GET', '/residents', json(200, { items: [] }))
     api.on('GET', '/residents/9/prescriptions', json(200, []))
     api.on('GET', '/medications', json(200, []))
-    renderPage(<MedicationPage role="NURSING_STAFF" mode="newrx" residentId="9" />)
+    renderPage(<MedicationPage role="DOCTOR" mode="newrx" residentId="9" />)
     // Gộp tab (D yêu cầu 2026-12-19): liên kết cũ mở Thuốc của cụ kèm form nhập đơn
     expect(await screen.findByRole('button', { name: 'Thuốc của cụ' })).toHaveAttribute('aria-pressed', 'true')
     expect(await screen.findByRole('button', { name: 'Lưu đơn mới và dùng ngay' })).toBeTruthy()
@@ -212,7 +212,7 @@ describe('MedicationPage', () => {
     api.on('GET', '/residents/21', json(200, QUYEN))
     api.on('GET', '/residents/21/prescriptions', json(200, []))
     api.on('GET', '/medications', json(200, []))
-    renderPage(<MedicationPage role="NURSING_STAFF" mode="prescriptions" />)
+    renderPage(<MedicationPage role="DOCTOR" mode="prescriptions" />)
     fireEvent.click(await screen.findByRole('button', { name: /Trần Thị Quyên/ }))
     const buttons = await screen.findAllByRole('button', { name: 'Nhận đơn thuốc mới' })
     expect(buttons.every((b) => !b.hasAttribute('aria-pressed'))).toBe(true)
