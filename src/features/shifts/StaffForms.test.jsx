@@ -153,3 +153,18 @@ it('Q_528_dieuDuongChonTangLamViec_guiWorkFloorId', async () => {
   await waitFor(() => expect(done).toHaveBeenCalled())
   expect(JSON.parse(api.calls('POST', '/staff')[0][1].body).workFloorId).toBe(31)
 })
+it('tangDaNgung_khongHienKhiThem_conHienKhiHoSoDangGan', () => {
+  const floors = [
+    { id: 31, name: 'Tầng 3 (Nhà A)', status: 'ACTIVE' },
+    { id: 41, name: 'Tầng 1 (Nhà B)', status: 'INACTIVE' },
+    { id: 42, name: 'Tầng 2 (Nhà B)', status: 'INACTIVE' },
+  ]
+  const names = () => [...screen.getByLabelText('Tầng làm việc').options].map((o) => o.textContent)
+  const { unmount } = render(<StaffProfileForm departments={DEPARTMENTS} floors={floors} onDone={vi.fn()} />)
+  fill('Điều dưỡng')
+  expect(names()).toEqual(['Chưa có tầng', 'Tầng 3 (Nhà A)'])
+  unmount()
+  const person = { id: 9, fullName: 'Lê Thị Hà', position: 'Điều dưỡng', workFloorId: 41 }
+  render(<StaffProfileForm person={person} departments={DEPARTMENTS} floors={floors} onDone={vi.fn()} />)
+  expect(names()).toEqual(['Chưa có tầng', 'Tầng 3 (Nhà A)', 'Tầng 1 (Nhà B), đã ngừng'])
+})

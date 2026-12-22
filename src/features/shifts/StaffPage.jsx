@@ -92,6 +92,7 @@ function StaffWorkspace() {
         setFloors(
           items.map((f) => ({
             id: f.id,
+            status: f.status,
             name: f.buildingName ? `${f.name || f.code} (${f.buildingName})` : f.name || f.code,
           })),
         )

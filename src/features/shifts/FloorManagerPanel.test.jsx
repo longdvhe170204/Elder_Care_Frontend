@@ -53,3 +53,10 @@ it('FR_024_chonTangKhuTheoTen_dongGiaoHienTen', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Giao Trưởng tầng' }))
   await waitFor(() => expect(body).toEqual({ staffId: 10, floorAreaId: 9, from: '2026-11-01' }))
 })
+it('tangDaNgung_khongChonGiaoMoi_dongGiaoCuVanHienTen', async () => {
+  api.on('GET', '/floor-manager-assignments', json(200, [{ id: 8, staffId: 10, floorAreaId: 5, from: '2026-11-01' }]))
+  render(<FloorManagerPanel canCreate places={PLACES} choices={{ FLOOR: { 6: 'Tầng 6' }, AREA: {} }} />)
+  expect(await screen.findByText(/Tầng 5/, { selector: 'p' })).toBeInTheDocument()
+  const names = [...screen.getByLabelText('Tầng / khu vực được giao').options].map((o) => o.textContent)
+  expect(names).toEqual(['Chọn', 'Tầng 6'])
+})

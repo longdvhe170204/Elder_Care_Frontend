@@ -39,6 +39,8 @@ export function StaffProfileForm({ person, etag, departments, floors = [], onCre
     [option, setOption] = useState(positionOption(person?.position)),
     [sendSms, setSendSms] = useState(true),
     [createAccount, setCreateAccount] = useState(true)
+  // Tầng đã ngừng không chọn mới được (máy chủ cũng từ chối); hồ sơ đang gắn tầng đó thì vẫn hiện để biết mà đổi
+  const floorChoices = floors.filter((f) => f.status !== 'INACTIVE' || f.id === person?.workFloorId)
   const change = (key, next) => setValue((v) => ({ ...v, [key]: next }))
   const smsAvailable = useSmsChannel()
   // Q-473: thêm mới với chức danh dùng hệ thống thì tạo luôn được tài khoản; tên đăng nhập, mật khẩu tạm do hệ thống
@@ -164,7 +166,7 @@ export function StaffProfileForm({ person, etag, departments, floors = [], onCre
       {field('startDate', 'Ngày bắt đầu làm việc', 'date')}
       {field('phoneNumber', 'Số điện thoại', 'tel')}
       {field('email', 'Email', 'email')}
-      {floors.length > 0 &&
+      {floorChoices.length > 0 &&
         (FLOOR_POSITIONS.includes((value.position ?? '').trim().toLowerCase()) || value.workFloorId) && (
           <Choice
             label="Tầng làm việc"
@@ -173,9 +175,9 @@ export function StaffProfileForm({ person, etag, departments, floors = [], onCre
             onChange={(e) => change('workFloorId', e.target.value ? Number(e.target.value) : null)}
           >
             <option value="">Chưa có tầng</option>
-            {floors.map((f) => (
+            {floorChoices.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.name}
+                {f.status === 'INACTIVE' ? `${f.name}, đã ngừng` : f.name}
               </option>
             ))}
           </Choice>

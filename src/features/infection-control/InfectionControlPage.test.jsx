@@ -45,7 +45,14 @@ const PERSON = {
 beforeEach(() => {
   api = mockRoutes()
   api.on('GET', '/isolations', json(200, [ZONE]))
-  api.on('GET', '/floors', json(200, [{ id: 101, code: 'T2', name: 'Tầng 2', areaId: 1 }]))
+  api.on(
+    'GET',
+    '/floors',
+    json(200, [
+      { id: 101, code: 'T2', name: 'Tầng 2', areaId: 1 },
+      { id: 102, code: 'B1', name: 'Tầng đã ngừng', areaId: 2, status: 'INACTIVE' },
+    ]),
+  )
   api.on('GET', '/areas', json(200, [{ id: 1, code: 'A', name: 'Khu A' }]))
   api.on('GET', '/incidents', json(200, [INFECTION]))
   api.on('GET', '/incident-types', json(200, TYPES))
@@ -84,6 +91,7 @@ describe('InfectionControlPage', () => {
     render(<InfectionControlPage role="DOCTOR" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Khoanh vùng' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Tầng 2' }))
+    expect(screen.queryByRole('button', { name: 'Tầng đã ngừng' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Trần Thị Mai/ }))
     fireEvent.change(screen.getByLabelText('Lý do'), { target: { value: 'Ho sốt nhiều người' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu khoanh vùng' }))
