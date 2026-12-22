@@ -111,6 +111,7 @@ export function RepresentativeSelect({ id, residentId, value, onChange, error, l
 
 // Ghi nhận phụ lục đã ký (FR-043d, W2, W2a): ngày ký (không sau hôm nay), người đại diện ký, bản scan, ghi chú. Bỏ ô
 // người ký phía viện (D chốt 2026-12-14). Ký muộn hơn ngày hiệu lực thì backend dời ngày; báo ngày mới sau khi lưu.
+// [BF-08 B5] Khung "Ghi nhận phụ lục đã ký": tải scan → POST .../addendum-signature → BE recordSignature
 export function SignatureSheet({ request, etag, onClose, onDone, titleAs }) {
   const [signedDate, setSignedDate] = useState(isoDate())
   const [signer, setSigner] = useState(null)
@@ -235,6 +236,7 @@ export function SignatureSheet({ request, etag, onClose, onDone, titleAs }) {
 
 // Hẹn ngày ký phụ lục (FR-043m, Q-559): ngày không trước hôm nay, lý do; người đại diện được báo trên app. Đặt lại thì
 // ghi đè ngày cũ và báo lại.
+// [BF-08 B5] Khung "Hẹn ngày ký": POST .../signing-appointment → BE appointSigning
 export function AppointmentSheet({ request, onClose, onDone, titleAs }) {
   const current = request.addendum?.signingAppointmentDate
   const [date, setDate] = useState(current ?? '')
@@ -408,6 +410,7 @@ export function ReasonCommandSheet({ command, request, etag, onClose, onDone, ti
 
 // Gửi duyệt (W11): cảnh báo không chặn hỏi xác nhận. D chốt 2026-12-18: bỏ ý kiến người cao tuổi khỏi BF-08 (thay
 // Q-417), không còn bắt lý do khi người cao tuổi không đồng ý.
+// [BF-08 B3] Khung xác nhận Gửi duyệt (khi có cảnh báo)
 export function SubmitSheet({ request, etag, onClose, onDone, titleAs }) {
   const warnings = (request.warnings ?? []).map((w) => WARNING_LABELS[w] ?? w)
   const [busy, setBusy] = useState(false)

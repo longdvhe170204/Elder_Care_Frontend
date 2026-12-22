@@ -78,7 +78,7 @@ export function validateChange({ types, value, date, contract, today }) {
   if (resultType === 'DAY_CARE' && resultLevel && resultLevel !== 'BASIC') {
     const message = 'Bán trú chỉ áp dụng mức chăm sóc cơ bản.'
     if (types.includes('CARE_LEVEL')) errors.careLevel = message
-    else if (types.includes('RESIDENCE_TYPE')) errors.residenceType = message
+    else if (types.includes('RESIDENCE_TYPE') && value.residenceType) errors.residenceType = message
   }
   if (types.includes('DURATION')) {
     if (!value.endDate) errors.endDate = 'Nhập ngày kết thúc mới'

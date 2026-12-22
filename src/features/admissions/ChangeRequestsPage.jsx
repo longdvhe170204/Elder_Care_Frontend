@@ -78,6 +78,7 @@ export function ChangeRequestsPage({ id: initialId, onNavigate = () => {} } = {}
   const [residentNames, setResidentNames] = useState({})
   const [contractNumbers, setContractNumbers] = useState({})
 
+  // [BF-08 B1] Xem danh sách: GET /residency-change-requests → BE ResidencyChangeService.list
   const load = useCallback(
     () =>
       getResidencyChangeRequests({ query: {} })
