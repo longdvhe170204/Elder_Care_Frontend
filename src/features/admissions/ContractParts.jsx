@@ -286,7 +286,6 @@ export function ContractDetail({
   )
   const allocated = useAllocatedBed(contract.residentId, contract.id)
   const collected = useInitialCollected(contract.residentId, contract.id)
-  const mismatch = roomTypeMismatch(allocated, contract.roomTypeId)
   const allowed = canUpdate ? (contract.allowedCommands ?? []) : []
   const draft = contract.status === 'DRAFT'
   const active = contract.status === 'ACTIVE'
@@ -296,6 +295,8 @@ export function ContractDetail({
     canUpdate && (draft ? !contract.awaitingTermsApproval : ['ACTIVE', 'ENDED', 'TERMINATED'].includes(contract.status))
   // BR-M02-09: hợp đồng hiệu lực tại một ngày = bản gốc + phụ lục đã áp dụng tới ngày đó
   const shown = { ...contract, ...(current?.content ?? {}) }
+  // So với loại phòng đang áp dụng (phụ lục có thể đã đổi), không theo bản gốc; chờ đọc xong nội dung hiệu lực mới báo
+  const mismatch = active && current === null ? null : roomTypeMismatch(allocated, shown.roomTypeId)
   const services = shown.services ?? []
   const prices = usePriceVersions(services.map((s) => s.serviceId))
   // Đơn giá đã ghi của phiên bản đang hiệu lực (phụ lục ghi giá lúc áp dụng); chưa có thì theo bảng giá ngày bắt đầu

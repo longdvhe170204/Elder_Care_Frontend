@@ -205,6 +205,48 @@ describe('ContractsPage', () => {
     expect(api.calls('GET', '/contracts/33/content')[0][0]).toMatch(/date=\d{4}-\d{2}-\d{2}/)
   })
 
+  // Kiểm thử 2026-12-23: phụ lục đã đổi loại phòng thì câu báo lệch so giường với loại phòng đang áp dụng, không với bản gốc
+  it.each([
+    ['giuongKhopPhuLuc_khongBaoLech', 1, null],
+    ['giuongKhacPhuLuc_vanBaoLech', 2, 'Giường thuộc phòng ba giường, hợp đồng ghi phòng đôi'],
+  ])('BR_M02_09_phuLucDoiLoaiPhong_%s', async (_name, bedRoomTypeId, warning) => {
+    const original = { ...ACTIVE, roomTypeId: 2 }
+    api.on('GET', '/contracts', json(200, [original]))
+    api.on(
+      'GET',
+      '/contracts/33/content',
+      json(200, {
+        contractId: 33,
+        version: 2,
+        effectiveFrom: '2026-11-18',
+        addendumId: 5,
+        content: { ...original, roomTypeId: 1 },
+      }),
+    )
+    api.on(
+      'GET',
+      '/bed-allocations',
+      json(200, [{ id: 7, residentId: 7, status: 'ACTIVE', location: { roomId: 1, room: 'Phòng 307', bed: 'G1' } }]),
+    )
+    api.on('GET', '/rooms', json(200, [{ id: 1, roomTypeId: bedRoomTypeId }]))
+    api.on(
+      'GET',
+      '/room-types',
+      json(200, [
+        { id: 1, name: 'Phòng đôi' },
+        { id: 2, name: 'Phòng ba giường' },
+      ]),
+    )
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Hiệu lực 1' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Phạm Thị Mai' }))
+
+    expect(await screen.findByText('Phòng 307, G1')).toBeInTheDocument()
+    expect(await screen.findByText('Phòng đôi')).toBeInTheDocument()
+    if (warning) expect(await screen.findByText(warning)).toBeInTheDocument()
+    else expect(screen.queryByText(/^Giường thuộc/)).toBeNull()
+  })
+
   // Góp ý test BF-12 (2026-11-25): phụ lục "Loại phòng" (mã BED, Q-445) ghi tên loại phòng cũ và nhãn giường mới
   it('Q445_phuLucLoaiPhong_hienTenLoaiPhongVaNhanGiuong', async () => {
     api.on(

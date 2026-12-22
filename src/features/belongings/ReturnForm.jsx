@@ -25,6 +25,8 @@ import { cn } from '@/lib/utils'
 // số giấy tờ; người thân chọn trong danh sách (họ tên lấy theo hồ sơ), người nhận khác lấy họ tên, giấy tờ từ xác nhận đã chọn.
 // Q-503 (test luồng BF-14 2026-12-04): mỗi đồ ghi trạng thái, có "Chọn tất cả", mức tình trạng điền sẵn tình trạng hiện
 // tại của đồ (người trả sửa nếu khác); in phiếu trả PDF cho các đồ đã chọn để người nhận ký rồi tải bản ký lên.
+// Chủ dự án yêu cầu 2026-12-23: người nhận mặc định là Người thân, bỏ ô chọn người thân; tự lấy người có quyền nhận theo thứ
+// tự người đại diện, liên hệ chính, người được phép đón. Không có ai hoặc không đọc được danh sách mới hiện ô nhập mã.
 
 const RECIPIENTS = [
   { value: 'FAMILY_MEMBER', label: 'Người thân' },
@@ -60,7 +62,7 @@ export function ReturnForm({
 }) {
   const [chosen, setChosen] = useState({})
   const [v, setV] = useState({
-    type: '',
+    type: 'FAMILY_MEMBER',
     familyMemberId: '',
     noSignatureReason: '',
     opinion: '',
@@ -79,7 +81,14 @@ export function ReturnForm({
   const set = (name) => (value) => setV((s) => ({ ...s, [name]: value }))
   const setItem = (id, patch) => setChosen((c) => ({ ...c, [id]: { ...c[id], ...patch } }))
   const contacts = useFamilyContacts(residentId)
-  const familyMember = contacts.members.find((m) => String(m.id) === v.familyMemberId)
+  const eligible = contacts.members.filter((m) => m.representative || m.pickupAllowed)
+  const familyMember =
+    eligible.find((m) => m.representative && m.primaryContact) ??
+    eligible.find((m) => m.representative) ??
+    eligible.find((m) => m.primaryContact) ??
+    eligible[0]
+  const familyMemberId = familyMember ? String(familyMember.id) : v.familyMemberId
+  const familyLoading = v.type === 'FAMILY_MEMBER' && contacts.status === 'loading'
   // FR-020: tình trạng lúc tiếp nhận để so với lúc trả; không đọc được thì bỏ qua, lệnh trả vẫn làm được
   function toggle(id, on) {
     const b = belongings.find((x) => x.id === id)
@@ -143,7 +152,7 @@ export function ReturnForm({
       if (isValuable(b) && !chosen[b.id].photos?.length) e[`photo-${b.id}`] = 'Chọn ảnh tình trạng của đồ có giá trị.'
     }
     if (!v.type) e.type = 'Chọn người nhận.'
-    if (v.type === 'FAMILY_MEMBER' && !/^[1-9]\d*$/.test(v.familyMemberId)) e.familyMemberId = 'Chọn người thân nhận.'
+    if (v.type === 'FAMILY_MEMBER' && !/^[1-9]\d*$/.test(familyMemberId)) e.familyMemberId = 'Nhập mã người thân nhận.'
     if (v.type === 'OTHER_PERSON' && office && !creating && !confirmation)
       e.confirmation = 'Chọn xác nhận người nhận khác.'
     if (v.type === 'RESIDENT') {
@@ -180,7 +189,7 @@ export function ReturnForm({
       }
       const recipient = { type: v.type }
       if (v.type === 'FAMILY_MEMBER') {
-        recipient.familyMemberId = Number(v.familyMemberId)
+        recipient.familyMemberId = Number(familyMemberId)
         if (familyMember) recipient.fullName = familyMember.fullName
       }
       if (v.type === 'OTHER_PERSON' && confirmation) {
@@ -312,7 +321,7 @@ export function ReturnForm({
               chỉ Hành chính trả.
             </p>
           )}
-          {v.type === 'FAMILY_MEMBER' && (
+          {v.type === 'FAMILY_MEMBER' && !familyLoading && !familyMember && (
             <MemberField
               id="return-family"
               label="Người thân nhận"
@@ -394,7 +403,7 @@ export function ReturnForm({
             <Button type="button" variant="outline" className="h-11" onClick={() => setStep(1)}>
               Quay lại đồ trả
             </Button>
-            <Button type="submit" className="h-11" disabled={busy}>
+            <Button type="submit" className="h-11" disabled={busy || familyLoading}>
               Lưu trả đồ
             </Button>
           </div>

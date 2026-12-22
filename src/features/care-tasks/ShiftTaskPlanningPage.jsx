@@ -14,6 +14,7 @@ import {
   postAssignmentsByIdCancel,
   postAssignmentsByIdEnd,
   postShiftsByIdAssignments,
+  postShiftsByIdCopyAssignments,
   postShiftsByShiftIdCareTasksPlanFromCarePlans,
 } from '@/api'
 import { Button } from '@/components/ui/button'
@@ -37,7 +38,7 @@ import { ShiftResidentDetail } from './ShiftResidentDetail'
 import { ShiftSendDialog } from './ShiftSendDialog'
 import { ShiftSourceDialog } from './ShiftSourceDialog'
 import { ShiftTaskBatchDialog } from './ShiftTaskBatchDialog'
-import { CARE_ROLE_LABELS, CAREGIVER, NURSE, present, residentAssignment, shiftBoard } from './shiftAssignment'
+import { CARE_ROLE_LABELS, CAREGIVER, NURSE, residentAssignment, shiftBoard } from './shiftAssignment'
 import { dateOf, formatDate, nextDate, shiftLabel, timeOf } from './shiftPlanning'
 import { publishedShifts } from './shiftWeek'
 import { ShiftWeekView } from './ShiftWeekView'
@@ -491,67 +492,39 @@ export function ShiftTaskPlanningPage({ shiftId: initialShiftId, residentId: foc
 
   // Chủ dự án 2026-12-09: gửi cả tuần. Mỗi ca cùng giờ, cùng tầng của các ngày còn lại tới Chủ nhật (chưa bắt đầu): chép người phụ trách
   // của ca này vào chỗ còn trống (người đó phải có trong ca, đúng vai trò), giữ người đã chọn, rồi gửi việc của ca đó.
-  // report(câu) báo đang ở ngày nào, bước nào: gửi cả tuần chạy hàng chục lệnh nối nhau, không báo thì trông như treo.
+  // Backend chép cả ca trong một lệnh (residentPrimaryOnly). report(câu) báo đang ở ngày nào, bước nào.
   async function sendWeek(report = () => {}) {
     const result = { shifts: 0, assigned: 0, created: 0, failed: 0, missed: 0, missedDays: [] }
-    const miss = (day) => {
-      result.missed++
-      if (!result.missedDays.includes(day)) result.missedDays.push(day)
+    report('Các ngày sau: đang tải lịch ca')
+    let week
+    try {
+      week = await publishedShifts(weekDates[0], nextDate(weekDates.at(-1)), manager)
+    } catch {
+      result.failed = weekDates.length
+      return result
     }
-    const mine = data.assignments.filter(
-      (a) =>
-        a.targetType === 'RESIDENT' &&
-        a.assignmentKind === 'PRIMARY' &&
-        [CAREGIVER, NURSE].includes(a.role) &&
-        residentAssignment(data.assignments, a.targetId, a.role)?.id === a.id,
-    )
     for (const [index, day] of weekDates.entries()) {
       const step = `Ngày ${formatDate(day)} (${index + 1}/${weekDates.length})`
-      report(`${step}: đang tải ca`)
-      let target
-      try {
-        target = (await shiftsOn(day, manager)).find(
-          (s) => timeOf(s.startsAt) === timeOf(shift.startsAt) && (s.floorId ?? floorId) === floorId,
-        )
-      } catch {
-        result.failed++
-        continue
-      }
+      const target = week.find(
+        (s) =>
+          dateOf(s.startsAt) === day &&
+          timeOf(s.startsAt) === timeOf(shift.startsAt) &&
+          (s.floorId ?? floorId) === floorId,
+      )
       if (!target || hasStarted(target)) continue
       result.shifts++
       try {
-        const [{ data: source }, { data: existing }] = await Promise.all([
-          getShiftsByShiftIdSourceData({ path: { shiftId: target.id } }),
-          getShiftsByIdAssignments({ path: { id: target.id } }).catch(() => ({ data: [] })),
-        ])
-        const staffRoles = new Map((source.members ?? []).map((m) => [m.staffId, m.role]))
-        const here = new Set(source.residents.filter(present).map((r) => r.residentId))
-        for (const [done, a] of mine.entries()) {
-          report(`${step}: chép người phụ trách ${done + 1}/${mine.length}`)
-          if (!here.has(a.targetId) || residentAssignment(existing, a.targetId, a.role)) continue
-          const role = staffRoles.get(a.staffId)
-          if (!role || (a.role === NURSE && role !== NURSE)) {
-            miss(day)
-            continue
-          }
-          try {
-            await postShiftsByIdAssignments({
-              path: { id: target.id },
-              headers: { 'Idempotency-Key': crypto.randomUUID() },
-              body: {
-                staffId: a.staffId,
-                targetType: 'RESIDENT',
-                targetId: a.targetId,
-                role: a.role,
-                assignmentKind: 'PRIMARY',
-                assignedNurse: a.role === NURSE,
-              },
-            })
-            result.assigned++
-          } catch {
-            // người đó trùng giờ hoặc không còn hợp lệ ở ca này: để trống, báo Trưởng tầng phân tay
-            miss(day)
-          }
+        report(`${step}: chép người phụ trách`)
+        const { data: copy } = await postShiftsByIdCopyAssignments({
+          path: { id: target.id },
+          headers: { 'Idempotency-Key': crypto.randomUUID() },
+          body: { sourceShiftId: shift.id, residentPrimaryOnly: true },
+        })
+        result.assigned += copy.copiedIds.length
+        // người đó không có trong ca, trùng giờ hoặc không còn hợp lệ: để trống, báo Trưởng tầng phân tay
+        if (copy.notCopied.length) {
+          result.missed += copy.notCopied.length
+          result.missedDays.push(day)
         }
         report(`${step}: lập việc`)
         const { data: sent } = await postShiftsByShiftIdCareTasksPlanFromCarePlans({

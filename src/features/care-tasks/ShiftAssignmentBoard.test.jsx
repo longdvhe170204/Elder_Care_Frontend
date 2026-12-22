@@ -454,8 +454,7 @@ it('guiCaTuan_chepNguoiPhuTrachVaGuiViecCaNgaySau', async () => {
       ],
     }),
   )
-  api.on('GET', '/shifts/7/assignments', json(200, []))
-  api.on('POST', '/shifts/7/assignments', json(201, { id: 701, warnings: [] }))
+  api.on('POST', '/shifts/7/copy-assignments', json(200, { copiedIds: [701], notCopied: [] }))
   api.on('POST', '/shifts/5/care-tasks/plan-from-care-plans', json(200, { created: 2, skipped: 0 }))
   api.on('POST', '/shifts/7/care-tasks/plan-from-care-plans', json(200, { created: 3, skipped: 0 }))
   view()
@@ -472,14 +471,13 @@ it('guiCaTuan_chepNguoiPhuTrachVaGuiViecCaNgaySau', async () => {
       'Đã gửi 2 việc cho nhân viên trong ca. Các ngày sau: 1 ca, phân thêm 1 vị trí, gửi 3 việc.',
     ),
   ).toBeInTheDocument()
-  expect(JSON.parse(api.calls('POST', '/shifts/7/assignments')[0][1].body)).toEqual({
-    staffId: 22,
-    targetType: 'RESIDENT',
-    targetId: 77,
-    role: 'CAREGIVER',
-    assignmentKind: 'PRIMARY',
-    assignedNurse: false,
+  // Một lệnh chép cho cả ca, không phân từng người
+  expect(api.calls('POST', '/shifts/7/copy-assignments')).toHaveLength(1)
+  expect(JSON.parse(api.calls('POST', '/shifts/7/copy-assignments')[0][1].body)).toEqual({
+    sourceShiftId: 5,
+    residentPrimaryOnly: true,
   })
+  expect(api.calls('POST', '/shifts/7/assignments')).toHaveLength(0)
 })
 
 // Kiểm thử 2026-12-11: phân công không chép được sang ngày sau (người đó không có trong ca, hoặc bị từ chối) phải được báo,
@@ -508,7 +506,7 @@ it('guiCaTuan_baoViTriKhongChepDuoc', async () => {
       },
     ]),
   )
-  // Ngày 11: người phụ trách không có trong ca; ngày 12: backend từ chối phân công
+  // Ngày 11, 12: backend không chép được người phụ trách
   api.on(
     'GET',
     '/shifts/7/source-data',
@@ -519,9 +517,12 @@ it('guiCaTuan_baoViTriKhongChepDuoc', async () => {
     '/shifts/8/source-data',
     json(200, { shift: LAST, members: [{ staffId: 22, role: 'CAREGIVER' }], residents: [resident] }),
   )
-  api.on('GET', '/shifts/7/assignments', json(200, []))
-  api.on('GET', '/shifts/8/assignments', json(200, []))
-  api.on('POST', '/shifts/8/assignments', json(409, { detail: 'Không xác định được vị trí người cao tuổi' }))
+  for (const id of [7, 8])
+    api.on(
+      'POST',
+      `/shifts/${id}/copy-assignments`,
+      json(200, { copiedIds: [], notCopied: [{ sourceAssignmentId: 600, reason: 'Nhân viên không có tên trong ca' }] }),
+    )
   api.on('POST', '/shifts/5/care-tasks/plan-from-care-plans', json(200, { created: 2, skipped: 0 }))
   api.on('POST', '/shifts/7/care-tasks/plan-from-care-plans', json(200, { created: 0, skipped: 0 }))
   api.on('POST', '/shifts/8/care-tasks/plan-from-care-plans', json(200, { created: 0, skipped: 0 }))
@@ -629,7 +630,8 @@ it('Q490_doiDieuDuong_ganCoDieuDuongPhuTrach', async () => {
   })
 })
 
-// Chép ca trước, gửi cả tuần từng lưu Điều dưỡng chính mà thiếu cờ phụ trách: người đó không ghi được liều thuốc trên app
+// Chép ca trước từng lưu Điều dưỡng chính mà thiếu cờ phụ trách: người đó không ghi được liều thuốc trên app (gửi cả tuần:
+// backend đặt cờ, AssignmentIT FR_032)
 const NURSE_44 = { ...CAREGIVER_22, id: 601, staffId: 44, role: 'NURSING_STAFF', assignedNurse: true }
 const nurseSource = (shift) => ({
   shift,
@@ -687,21 +689,4 @@ it('chepCaTruoc_dieuDuong_ganCoDieuDuongPhuTrach', async () => {
   fireEvent.click(copy)
   await waitFor(() => expect(api.calls('POST', '/shifts/5/assignments')).toHaveLength(2))
   expect(flagsByRole('/shifts/5/assignments')).toEqual({ CAREGIVER: false, NURSING_STAFF: true })
-})
-
-it('guiCaTuan_dieuDuong_ganCoDieuDuongPhuTrach', async () => {
-  const next = { ...SHIFT, id: 7, startsAt: '2030-01-11T00:00:00Z', endsAt: '2030-01-11T08:00:00Z' }
-  nurseWeek(next)
-  api.on('GET', '/shifts/5/assignments', json(200, [CAREGIVER_22, NURSE_44]))
-  api.on('GET', '/shifts/7/assignments', json(200, []))
-  api.on('POST', '/shifts/7/assignments', json(201, { id: 701, warnings: [] }))
-  api.on('POST', '/shifts/5/care-tasks/plan-from-care-plans', json(200, { created: 0, skipped: 0 }))
-  api.on('POST', '/shifts/7/care-tasks/plan-from-care-plans', json(200, { created: 0, skipped: 0 }))
-  view()
-  await waitFor(() => expect(screen.getByLabelText('Điều dưỡng cho [Họ tên kiểm thử]')).toHaveValue('44'))
-  fireEvent.click(screen.getByRole('button', { name: 'Rà soát và gửi' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Gửi phân công cho nhân viên?' })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi cả tuần' }))
-  await waitFor(() => expect(api.calls('POST', '/shifts/7/assignments')).toHaveLength(2))
-  expect(flagsByRole('/shifts/7/assignments')).toEqual({ CAREGIVER: false, NURSING_STAFF: true })
 })
