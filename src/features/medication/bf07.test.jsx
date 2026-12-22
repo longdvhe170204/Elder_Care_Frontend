@@ -358,7 +358,7 @@ describe('FamilyMedicationPanel', () => {
     expect(screen.queryByRole('button', { name: /Vũ Văn Hải/ })).toBeNull()
   })
 
-  it('M07_11_4_bacSiDuocXacNhanSuDungHoacGiuHo_khongCoNutTiepNhanVaHoanTra', async () => {
+  it('M07_11_4_bacSiDuocXacNhanSuDungHoacGiuHo_coNutTiepNhanNhungKhongCoNutHoanTra', async () => {
     api.on('GET', '/residents/5', json(200, { id: 5, personalInfo: { fullName: 'Nguyễn Thị Lan' }, activeHealthItems: [] }))
     api.on('GET', '/medications', json(200, [{ id: 10, name: 'Vitamin C', concentration: '1 g', usageUnit: 'viên', defaultRoute: 'Uống' }]))
     api.on('GET', '/residents/5/family-medications', json(200, [
@@ -373,7 +373,8 @@ describe('FamilyMedicationPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Vitamin C')
 
-    expect(screen.queryByRole('button', { name: /Tiếp nhận thuốc gia đình gửi/ })).toBeNull()
+    // Chỉ Bác sĩ tiếp nhận thuốc gia đình gửi (D yêu cầu 2026-12-22); hoàn trả, hủy vẫn của Điều dưỡng
+    expect(screen.getByRole('button', { name: /Tiếp nhận thuốc gia đình gửi/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Hoàn trả' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Hủy' })).toBeNull()
 
@@ -543,7 +544,7 @@ describe('FamilyMedicationPanel', () => {
     api.on('GET', '/medications', json(200, []))
     api.on('GET', '/residents/5/prescriptions', json(200, []))
 
-    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
+    render(<FamilyMedicationPanel role="DOCTOR" canRecord={false} onSaved={() => { }} />)
     fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Paracetamol')
     fireEvent.click(screen.getByRole('button', { name: /Tiếp nhận thuốc gia đình gửi/ }))
@@ -576,7 +577,7 @@ describe('FamilyMedicationPanel', () => {
       { id: 6, residentId: 5, medicationId: 10, prescriptionType: 'PERIODIC', status: 'ACTIVE', medicationSource: 'FAMILY_SENT', dosage: 1, frequency: { type: 'TIMED_SLOTS', timedSlots: ['08:00'] } },
     ]))
 
-    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
+    render(<FamilyMedicationPanel role="DOCTOR" canRecord={false} onSaved={() => { }} />)
     fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Paracetamol')
     fireEvent.click(screen.getByRole('button', { name: /Tiếp nhận thuốc gia đình gửi/ }))
@@ -606,7 +607,7 @@ describe('FamilyMedicationPanel', () => {
       { id: 6, residentId: 5, medicationId: 10, prescriptionType: 'PERIODIC', status: 'ACTIVE', medicationSource: 'FAMILY_SENT', dosage: 1, route: 'Uống', frequency: { type: 'TIMED_SLOTS', timedSlots: ['08:00'] } },
     ]))
 
-    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
+    render(<FamilyMedicationPanel role="DOCTOR" canRecord={false} onSaved={() => { }} />)
     fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Paracetamol')
     fireEvent.click(screen.getByRole('button', { name: /Tiếp nhận thuốc gia đình gửi/ }))
@@ -684,7 +685,7 @@ describe('FamilyMedicationPanel', () => {
     api.on('GET', '/medications', json(200, []))
     api.on('GET', '/residents/5/prescriptions', json(200, []))
 
-    render(<FamilyMedicationPanel role="NURSING_STAFF" canRecord onSaved={() => { }} />)
+    render(<FamilyMedicationPanel role="DOCTOR" canRecord={false} onSaved={() => { }} />)
     fireEvent.click(await screen.findByRole('button', { name: /Nguyễn Thị Lan\s*HS-0005/ }))
     await screen.findByText('Paracetamol')
     fireEvent.click(screen.getByRole('button', { name: /Tiếp nhận thuốc gia đình gửi/ }))

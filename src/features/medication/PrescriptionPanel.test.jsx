@@ -147,7 +147,7 @@ describe('PrescriptionPanel', () => {
     ]))
     api.on('GET', '/files/77', new Response(new Blob(['img'], { type: 'image/jpeg' }), { status: 200, headers: { 'Content-Type': 'image/jpeg' } }))
     render(<PrescriptionPanel role="NURSING_STAFF" onSaved={() => {}} focus={{ resident: RESIDENT }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Xem đơn gốc của Amlodipin 5mg' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem đơn gốc của đơn 1 thuốc' }))
     expect(screen.queryByRole('button', { name: /Xem đơn gốc của Amoxicillin/ })).toBeNull()
     const popup = await screen.findByRole('dialog', { name: /^Đơn gốc/ })
     expect(await within(popup).findByAltText('Ảnh đơn thuốc gốc')).toBeTruthy()

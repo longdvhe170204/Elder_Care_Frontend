@@ -1496,7 +1496,8 @@ export function FamilyMedicationPanel({ role, canRecord, onSaved, onReconcile, o
                   <span className="tabular-nums">{data.batches?.length ?? 0}</span> lần gửi thuốc
                 </span>
               )}
-              {canRecord && !resident.left && (
+              {/* Chỉ Bác sĩ tiếp nhận thuốc gia đình gửi (D yêu cầu 2026-12-22) */}
+              {isDoctor && !resident.left && (
                 <Button
                   onClick={() => setSheet({ type: 'RECEIVE' })}
                   className="h-9.5 gap-1.5 rounded-xl bg-[#24496f] hover:bg-[#193552] text-white px-4 text-xs font-bold shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5"
