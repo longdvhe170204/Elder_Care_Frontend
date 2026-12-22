@@ -28,9 +28,11 @@ export const getApprovalRequestsById = (params) => request('GET', '/approval-req
 export const postApprovalRequestsByIdEditContent = (params) => request('POST', '/approval-requests/{id}/edit-content', params)
 
 /** Gửi duyệt (Nháp → Chờ duyệt) (FR-033) */
+// [BF-08 B3] API gửi duyệt (chung) → BE ApprovalRequestController.submit
 export const postApprovalRequestsByIdSubmit = (params) => request('POST', '/approval-requests/{id}/submit', params)
 
 /** Duyệt (Chờ duyệt → Đã duyệt (chờ hiệu lực)); áp dụng ngay nếu ngày hiệu lực ≤ hôm nay (FR-034, FR-034a, FR-035, FR-037, FR-040, BR-M15-01) */
+// [BF-08 B4] API duyệt (chung) → BE ApprovalRequestController.approve
 export const postApprovalRequestsByIdApprove = (params) => request('POST', '/approval-requests/{id}/approve', params)
 
 /** Từ chối (FR-034, FR-036, FR-040) */

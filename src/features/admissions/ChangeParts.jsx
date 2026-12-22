@@ -349,6 +349,7 @@ export function ChangeRequestView({
   const [continuing, setContinuing] = useState(false)
   const [continueProblem, setContinueProblem] = useState(null)
   // Gửi duyệt: không có cảnh báo thì gửi ngay (không hỏi lại); có cảnh báo mới mở khung xác nhận để người dùng đọc
+  // [BF-08 B3] Nút "Gửi duyệt": POST /approval-requests/{id}/submit → BE ApprovalRequestService.submit
   async function submitNow() {
     if (warnings.length > 0) {
       setAction('submit')
@@ -370,6 +371,7 @@ export function ChangeRequestView({
     }
   }
   // Duyệt bấm là xong, không mở khung hỏi lại (D 2026-12-21)
+  // [BF-08 B4] Nút "Duyệt": POST /approval-requests/{id}/approve → BE ApprovalRequestService.approve
   async function approveNow() {
     setContinuing(true)
     setContinueProblem(null)
@@ -995,6 +997,7 @@ export function ChangeRequestSheet({ request, etag, onClose, onDone }) {
       ? [{ id: value.newBedId, location: { label: `Giường mã ${value.newBedId} (không còn trống)` } }, ...candidateBeds]
       : candidateBeds
 
+  // [BF-08 B2] Nút "Lưu yêu cầu": kiểm form → POST (lập) / PUT (sửa nháp) → BE ResidencyChangeService.create
   async function save() {
     setSubmitted(true)
     if (Object.values(errors).some(Boolean)) return
