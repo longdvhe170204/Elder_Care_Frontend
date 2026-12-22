@@ -137,7 +137,7 @@ export function LoginShell({ title, titleId, description = null, className, chil
       <main className="flex items-center justify-center px-4 py-10 sm:px-10">
         <div className="flex w-full max-w-[356px] flex-col gap-6">
           <div className="flex flex-col items-center gap-3 text-center lg:gap-5">
-            <span className="text-2xl leading-tight font-semibold text-primary lg:text-[27px]">Elder_Care</span>
+            <span className="text-2xl leading-tight font-semibold text-primary lg:text-[27px]">Elder Care</span>
             <h1 id={titleId} className="text-3xl leading-tight font-semibold text-foreground lg:text-[39px]">
               {title}
             </h1>

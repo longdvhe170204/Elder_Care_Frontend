@@ -137,7 +137,7 @@ function Header({ viewer, page, badge, onNavigate, onLogout }) {
       <div className="mx-auto flex h-16 max-w-[1120px] items-center gap-4">
         <button type="button" onClick={() => onNavigate('home')} className="flex items-center gap-2.5 rounded-lg">
           <LeafMark />
-          <span className="type-title">Elder_Care</span>
+          <span className="type-title">Elder Care</span>
         </button>
         <nav aria-label="Cổng người thân" className="ml-auto hidden lg:block">
           <ul className="flex gap-1">
