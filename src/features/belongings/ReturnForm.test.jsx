@@ -25,8 +25,8 @@ const pdf = () => new File(['k'], 'chu-ky.pdf', { type: 'application/pdf' })
 describe('ReturnForm (013 T019, US3)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  // Demo 2026-11-25: bỏ ô số trả, họ tên, loại và số giấy tờ; họ tên người thân lấy theo hồ sơ đã chọn
-  it('BR_M12_04_traNhieuDoChoNguoiThan_chonTrongDanhSach_khongNhapGiayTo', async () => {
+  // Demo 2026-11-25: bỏ ô số trả, họ tên, loại và số giấy tờ; họ tên người thân lấy theo hồ sơ
+  it('BR_M12_04_traNhieuDoChoNguoiThan_macDinhNguoiThan_khongNhapGiayTo', async () => {
     const api = mockRoutes()
     api.on(
       'GET',
@@ -39,8 +39,9 @@ describe('ReturnForm (013 T019, US3)', () => {
     pick('Điện thoại Nokia')
     pick('Tiền mặt')
     expect(screen.queryByLabelText(/Số trả của/)).not.toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Người nhận'), { target: { value: 'FAMILY_MEMBER' } })
-    fireEvent.change(await screen.findByLabelText('Người thân nhận'), { target: { value: '33' } })
+    expect(screen.getByLabelText('Người nhận')).toHaveValue('FAMILY_MEMBER')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Lưu trả đồ' })).toBeEnabled())
+    expect(screen.queryByLabelText('Người thân nhận')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Họ tên người nhận')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Số giấy tờ')).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Phiếu trả có chữ ký người nhận'), { target: { files: [pdf()] } })
@@ -59,23 +60,43 @@ describe('ReturnForm (013 T019, US3)', () => {
     })
   })
 
-  // Hoàn thiện BF-14 (2026-11-23): chọn người thân nhận theo tên (người đại diện, người được phép đón), điền sẵn họ tên
-  it('FR_016_chonNguoiThanNhanTheoTen_chiNguoiCoQuyenNhan', async () => {
+  // Chủ dự án yêu cầu 2026-12-23: không còn ô chọn người thân nhận; nhiều người có quyền nhận thì lấy người đại diện
+  it('FR_016_nhieuNguoiThan_tuLayNguoiDaiDien_khongHienOChon', async () => {
     const api = mockRoutes()
     api.on(
       'GET',
       '/residents/7/belongings/family-contacts',
       json(200, [
-        { familyMemberId: 33, fullName: 'Trần Văn Bình', representative: true, pickupAllowed: false },
-        { familyMemberId: 34, fullName: 'Lê Thị Đón', representative: false, pickupAllowed: true },
-        { familyMemberId: 35, fullName: 'Ngô Văn Khác', representative: false, pickupAllowed: false },
+        { familyMemberId: 35, fullName: 'Ngô Văn Khác', primaryContact: true },
+        { familyMemberId: 34, fullName: 'Lê Thị Đón', pickupAllowed: true },
+        { familyMemberId: 33, fullName: 'Trần Văn Bình', representative: true },
       ]),
     )
+    api.on('POST', '/files', json(201, { fileId: 700 }))
+    api.on('POST', '/belongings/returns', json(201, { handovers: [], belongings: [] }))
+    const onDone = renderForm()
+    pick('Điện thoại Nokia')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Lưu trả đồ' })).toBeEnabled())
+    expect(screen.queryByLabelText('Người thân nhận')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Phiếu trả có chữ ký người nhận'), { target: { files: [pdf()] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu trả đồ' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('Đã trả đồ.'))
+    expect(JSON.parse(api.calls('POST', '/belongings/returns')[0][1].body).recipient).toEqual({
+      type: 'FAMILY_MEMBER',
+      familyMemberId: 33,
+      fullName: 'Trần Văn Bình',
+    })
+  })
+
+  it('FR_016_khongCoNguoiThanCoQuyenNhan_hienONhapMa', async () => {
+    const api = mockRoutes()
+    api.on(
+      'GET',
+      '/residents/7/belongings/family-contacts',
+      json(200, [{ familyMemberId: 35, fullName: 'Ngô Văn Khác' }]),
+    )
     renderForm()
-    fireEvent.change(screen.getByLabelText('Người nhận'), { target: { value: 'FAMILY_MEMBER' } })
-    const select = await screen.findByLabelText('Người thân nhận')
-    expect(within(select).queryByRole('option', { name: /Ngô Văn Khác/ })).not.toBeInTheDocument()
-    expect(within(select).getByRole('option', { name: /Lê Thị Đón/ })).toBeInTheDocument()
+    expect(await screen.findByLabelText('Mã người thân')).toHaveValue('')
   })
 
   // Test luồng BF-14 2026-11-23 (FR-020): người trả so được tình trạng lúc trả với lúc tiếp nhận
@@ -151,8 +172,9 @@ describe('ReturnForm (013 T019, US3)', () => {
     )
     const onDone = renderForm()
     pick('Điện thoại Nokia')
-    fireEvent.change(screen.getByLabelText('Người nhận'), { target: { value: 'FAMILY_MEMBER' } })
-    fireEvent.change(await screen.findByLabelText('Người thân nhận'), { target: { value: '33' } })
+    expect(screen.getByLabelText('Người nhận')).toHaveValue('FAMILY_MEMBER')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Lưu trả đồ' })).toBeEnabled())
+    expect(screen.queryByLabelText('Người thân nhận')).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Phiếu trả có chữ ký người nhận'), { target: { files: [pdf()] } })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu trả đồ' }))
 
@@ -477,20 +499,5 @@ describe('ReturnForm: dễ thao tác (Q-503)', () => {
     await waitFor(() => expect(create).toHaveBeenCalled())
     const [url] = api.calls('GET', '/residents/7/belongings/return-document')[0]
     expect(new URL(url, 'http://localhost').searchParams.getAll('belongingIds')).toEqual(['90', '92'])
-  })
-
-  it('Q_503_motNguoiThanCoQuyenNhan_chonSan', async () => {
-    const api = mockRoutes()
-    api.on(
-      'GET',
-      '/residents/7/belongings/family-contacts',
-      json(200, [
-        { familyMemberId: 33, fullName: 'Trần Văn Bình', representative: true, pickupAllowed: false },
-        { familyMemberId: 35, fullName: 'Ngô Văn Khác', representative: false, pickupAllowed: false },
-      ]),
-    )
-    renderForm()
-    fireEvent.change(screen.getByLabelText('Người nhận'), { target: { value: 'FAMILY_MEMBER' } })
-    await waitFor(() => expect(screen.getByLabelText('Người thân nhận')).toHaveValue('33'))
   })
 })
