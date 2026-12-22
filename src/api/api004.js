@@ -118,15 +118,18 @@ export const getResidencyChangeRequestsRoomTypeOptions = (params) => request('GE
 export const getResidencyChangeRequestsServiceOptions = (params) => request('GET', '/residency-change-requests/service-options', params)
 
 /** Danh sách yêu cầu thay đổi lưu trú (FR-038) */
+// [BF-08 B1] API danh sách yêu cầu điều chỉnh → BE ResidencyChangeRequestController.list
 export const getResidencyChangeRequests = (params) => request('GET', '/residency-change-requests', params)
 
 /** Lập yêu cầu thay đổi lưu trú ở Nháp (FR-037, FR-038, FR-039, FR-040, FR-043, FR-043k, FR-043l, BR-M01-03, BR-M02-16) */
+// [BF-08 B2] API lập yêu cầu → BE ResidencyChangeRequestController.create
 export const postResidencyChangeRequests = (params) => request('POST', '/residency-change-requests', params)
 
 /** Xem yêu cầu thay đổi lưu trú (FR-038) */
 export const getResidencyChangeRequestsById = (params) => request('GET', '/residency-change-requests/{id}', params)
 
 /** Sửa yêu cầu ở Nháp (Hành chính hoàn thiện yêu cầu của người đại diện) (FR-038, FR-039) */
+// [BF-08 B2] API sửa yêu cầu Nháp → BE ResidencyChangeService.edit
 export const putResidencyChangeRequestsById = (params) => request('PUT', '/residency-change-requests/{id}', params)
 
 /** Ý kiến người cao tuổi về yêu cầu, mới nhất trước (FR-043h) */
@@ -136,9 +139,11 @@ export const getResidencyChangeRequestsByIdResidentOpinions = (params) => reques
 export const postResidencyChangeRequestsByIdResidentOpinions = (params) => request('POST', '/residency-change-requests/{id}/resident-opinions', params)
 
 /** Ghi nhận phụ lục đã ký (chỉ Hành chính, Q-554) (FR-043d) */
+// [BF-08 B5] API ghi nhận phụ lục đã ký
 export const postResidencyChangeRequestsByIdAddendumSignature = (params) => request('POST', '/residency-change-requests/{id}/addendum-signature', params)
 
 /** Hẹn ngày ký phụ lục (chỉ Hành chính, Q-559) (FR-043m) */
+// [BF-08 B5] API hẹn ngày ký phụ lục
 export const postResidencyChangeRequestsByIdSigningAppointment = (params) => request('POST', '/residency-change-requests/{id}/signing-appointment', params)
 
 /** Ghi quyết định của gia đình sau khi Bác sĩ đánh giá khác mức đề nghị (Q-564) (FR-043j) */
